@@ -1,7 +1,7 @@
 // STARSTER's page (gentropic.org/wuffle/1993): boots DOSBox in a real browser, runs STARSTER.EXE, and checks
 // what the VGA shows — the 640x480 plot, F1's help, F9's Mode X, a dropped CSV becoming FIELD.DAT. Also that the
 // page fetches nothing from anywhere but itself. Needs the assembled site:
-//   node tools/starster/build.mjs && node tools/starster/site/publish.mjs tools/starster/build/site --emulators <dist>
+//   node tools/starster/build.mjs && node tools/starster/web/publish.mjs tools/starster/build/site --emulators <dist>
 // Run: node test/starster-page-smoke.mjs [site dir]   (default tools/starster/build/site)
 import { chromium } from 'playwright';
 import http from 'node:http';
