@@ -317,7 +317,10 @@ int main(int argc, char **argv)
             if (r > 0) draw(line); else bottom(line);
             continue;
         }
-        if (c >= 32 && c < 127 && k < 60) { line[k++] = (char)c; line[k] = 0; bottom(line); }
+        if (c >= 32 && c < 127 && k < 60) {
+            if (!k) msg[0] = 0;                           /* typing a command: the line above goes back to the hints */
+            line[k++] = (char)c; line[k] = 0; bottom(line);
+        }
     }
     video_close();
     printf("%s\n", PRODUCT);
