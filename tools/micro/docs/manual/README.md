@@ -31,15 +31,15 @@ Phases: **tools** (Appendix C from `window.micro.tools()`), **data** (every `dat
 `figures/print/`; runs before every pdf), **pdf** (latexmk). A screenshot with no scene yet prints as a labelled placeholder.
 
 Needs: Node with Playwright (the repo's dev dependency), and a TeX distribution with LuaLaTeX, biber and
-latexmk (MiKTeX or TeX Live, 2025 or later). Fonts ship in `fonts/` (Barlow, Barlow Semi Condensed,
-Space Mono, Noto Sans Math — all OFL); the build points `TTFONTS` at that folder.
+latexmk (MiKTeX or TeX Live, 2025 or later). The fonts (Barlow, Barlow Semi Condensed, Space Mono,
+Noto Sans Math — all OFL) ship with the shared style in `tools/gcu-book/fonts/`; the build points `TTFONTS` there.
 
 ## Layout
 
 | path | what |
 |---|---|
 | `micro-manual.tex` | the book's main file |
-| `style/micro.sty` | the design: page, fonts, colors, chapter/part openers, boxes, code, figures |
+| `../../../gcu-book/gcubook.sty` | the design, shared by every GCU manual: page, fonts, colors, openers, boxes, code, figures (see `tools/gcu-book/README.md`) |
 | `references.bib` | the works micro builds on (biblatex/biber, author–year); every entry checked against its publisher's record |
 | `chapters/` | one file per chapter; `index.tex` lists them in order |
 | `figures/wanted/<group>.txt` | the screenshots and charts each group of chapters asks for |

@@ -17,14 +17,14 @@ shoot against a fixed version while lamina itself changes), else `lamina.html` a
 gitignored; so are `build/` and the generated `figures/shots/` and `figures/print/`.
 
 Needs Node with Playwright (the repo's dev dependency) and a TeX distribution with LuaLaTeX, biber and
-latexmk. The fonts are the micro manual's (`tools/micro/docs/manual/fonts/`, all OFL), read in place.
+latexmk. The fonts ship with the shared style (`tools/gcu-book/fonts/`, all OFL), read in place.
 
 ## Layout
 
 | path | what |
 |---|---|
 | `lamina-manual.tex` | the book's main file |
-| `style/lamina.sty` | the design — a FORK of `wuffle.sty`, itself a fork of `micro.sty` (see below) |
+| `../../../gcu-book/gcubook.sty` | the design, shared by every GCU manual (see `tools/gcu-book/README.md`) |
 | `references.bib` | the works the book cites — not yet checked against publishers' records |
 | `chapters/` | one file per chapter; `index.tex` lists them in order |
 | `figures/wanted/shots.txt` | the screenshots the book asks for |
@@ -38,11 +38,10 @@ person, a real menu path and a real number, a try-it per chapter, no summaries).
 `codeblock` environment (fvextra Verbatim), never `listings`, which displaces non-ASCII characters.
 Chapters still waiting on the code track carry a `pending` box.
 
-## The style is the third copy
+## The style
 
-micro → wuffle → lamina: three copies of the same `.sty` with the names changed. They should become one
-shared GCU book style. That is a separate decision (it touches all three builds), deliberately not taken
-here.
+The book uses the shared GCU book style, `tools/gcu-book/gcubook.sty` (2026-11-28; it had been the third
+copy of micro's). A layout fix belongs there, where it reaches all the manuals.
 
 ## Keeping it true
 

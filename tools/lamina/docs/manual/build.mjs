@@ -28,7 +28,7 @@ import { SCENES } from './scenes.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../../..');
-const FONTS = resolve(ROOT, 'tools/micro/docs/manual/fonts');   // the micro manual's faces, read in place
+const FONTS = resolve(ROOT, 'tools/gcu-book/fonts');   // the shared GCU book faces (tools/gcu-book), read in place
 const argv = process.argv.slice(2);
 const onlyArg = argv.find((a) => a.startsWith('--only'));
 const ONLY = onlyArg ? (onlyArg.includes('=') ? onlyArg.split('=')[1] : argv[argv.indexOf(onlyArg) + 1]).split(',') : null;

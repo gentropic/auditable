@@ -1,5 +1,10 @@
 # latexmk settings for the wuffle manual (read from this folder by `node build.mjs pdf`)
-# the index uses the house style file; latexmk runs makeindex inside build/, so the path is absolute
 use Cwd;
-my $ist = getcwd() . '/style/wuffle.ist';
+# the shared GCU book style (tools/gcu-book: gcubook.sty, its break script, its index style, the fonts)
+my $gcubook = getcwd() . '/../../../gcu-book';
+# MSYS/Git perl reports /c/Users/…; MiKTeX reads only C:/Users/…
+$gcubook =~ s{^/([a-zA-Z])/}{uc($1) . ':/'}e;
+$ENV{'TEXINPUTS'} = $gcubook . '//;' . ($ENV{'TEXINPUTS'} // '');
+# the index uses the house style file; latexmk runs makeindex inside build/, so the path is absolute
+my $ist = $gcubook . '/gcubook.ist';
 $makeindex = "makeindex -s \"$ist\" %O -o %D %S";

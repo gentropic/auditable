@@ -1,6 +1,6 @@
 % The wuffle manual — LuaLaTeX. Build: node build.mjs (figures, then latexmk -lualatex).
 \documentclass[11pt, twoside, open=right, parskip=false, headings=standardclasses, numbers=noendperiod, toc=index]{scrbook}
-\usepackage{style/wuffle}
+\usepackage{gcubook}   % the shared GCU book style: tools/gcu-book/gcubook.sty
 
 \title{wuffle}
 \subtitle{a stereonet workbench and geological compass}
@@ -17,6 +17,6 @@
 \input{chapters/index}
 
 \backmatter
-\printbibliography[heading=wuffle, title=References]
+\printbibliography[heading=gcubook, title=References]
 \printindex
 \end{document}

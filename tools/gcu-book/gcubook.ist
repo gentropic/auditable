@@ -1,0 +1,7 @@
+% gcubook.ist — makeindex style for the GCU manuals: a letter heading in the display face above
+% each group (\gcubookidxhead, defined in gcubook.sty)
+headings_flag     1
+heading_prefix    "\\gcubookidxhead{"
+heading_suffix    "}\n"
+symhead_positive  "Symbols"
+numhead_positive  "Numbers"

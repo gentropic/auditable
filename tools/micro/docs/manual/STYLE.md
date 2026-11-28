@@ -1,6 +1,6 @@
 # Writing the micro manual — style guide
 
-The book: `micro-manual.tex` (LuaLaTeX, KOMA `scrbook`), design in `style/micro.sty`, one file per
+The book: `micro-manual.tex` (LuaLaTeX, KOMA `scrbook`), design in the shared `tools/gcu-book/gcubook.sty`, one file per
 chapter in `chapters/`, assembled by `chapters/index.tex`. Build: `node build.mjs` (figures, then
 latexmk). Don't compile the whole book while others write; the editor compiles.
 
@@ -43,7 +43,7 @@ Opening paragraph: what the feature is for, in the reader's terms.
 - End a chapter with nothing — no "summary" sections. A short `\section{In a routine}` where the
   feature is a routine tool (give the YAML).
 
-## Vocabulary (macros in style/micro.sty)
+## Vocabulary (macros in tools/gcu-book/gcubook.sty)
 
 | macro | use |
 |---|---|

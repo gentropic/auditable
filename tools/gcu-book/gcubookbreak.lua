@@ -1,10 +1,10 @@
--- microbreak.lua — line-break points inside \code, \file and \col.
+-- gcubookbreak.lua — line-break points inside \code, \file and \col.
 -- Space Mono doesn't hyphenate, so a long path, file name or expression in running text had no place
--- to break and stuck out into the margin. Text set by those macros carries the `microcode` attribute;
+-- to break and stuck out into the margin. Text set by those macros carries the `gcubookcode` attribute;
 -- before the paragraph is broken into lines this walks it and puts a penalty (a permitted break, no
 -- hyphen drawn) after a path or name separator, and before an opening bracket. Breaks after a slash are
 -- the cheapest; the others cost a little more, so a line prefers to break at a word space.
-local attr   = luatexbase.attributes.microcode
+local attr   = luatexbase.attributes.gcubookcode
 local GLYPH  = node.id('glyph')
 local after  = { [0x2F] = 60,   -- /
                  [0x5C] = 60,   -- \
@@ -45,4 +45,4 @@ local function addbreaks(head)
   return head
 end
 
-luatexbase.add_to_callback('pre_linebreak_filter', addbreaks, 'micro.codebreaks')
+luatexbase.add_to_callback('pre_linebreak_filter', addbreaks, 'gcubook.codebreaks')

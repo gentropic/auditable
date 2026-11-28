@@ -1,7 +1,0 @@
-% lamina.ist — makeindex style for the lamina manual: a letter heading in the display face above
-% each group (\laminaidxhead, defined in lamina.sty)
-headings_flag     1
-heading_prefix    "\\laminaidxhead{"
-heading_suffix    "}\n"
-symhead_positive  "Symbols"
-numhead_positive  "Numbers"

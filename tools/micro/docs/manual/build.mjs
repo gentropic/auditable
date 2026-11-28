@@ -24,6 +24,7 @@ import { SCENES } from './scenes.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../../..');
+const FONTS = resolve(ROOT, 'tools/gcu-book/fonts');   // the shared GCU book faces (tools/gcu-book)
 const argv = process.argv.slice(2);
 const onlyArg = argv.find((a) => a.startsWith('--only'));
 const ONLY = onlyArg ? (onlyArg.includes('=') ? onlyArg.split('=')[1] : argv[argv.indexOf(onlyArg) + 1]).split(',') : null;
@@ -291,7 +292,7 @@ async function phasePrint() {
 
 // ── pdf ──
 function phasePdf() {
-  const r = spawnSync('latexmk', ['-lualatex', '-interaction=nonstopmode', '-halt-on-error', '-file-line-error', '-outdir=build', 'micro-manual.tex'], { cwd: HERE, stdio: 'inherit', shell: true, env: { ...process.env, TTFONTS: './fonts//;', OSFONTDIR: './fonts' } });   // the fallback symbol font ships in fonts/
+  const r = spawnSync('latexmk', ['-lualatex', '-interaction=nonstopmode', '-halt-on-error', '-file-line-error', '-outdir=build', 'micro-manual.tex'], { cwd: HERE, stdio: 'inherit', shell: true, env: { ...process.env, TTFONTS: FONTS + '//;', OSFONTDIR: FONTS } });   // the faces + the fallback symbol font: tools/gcu-book/fonts
   // latexmk exits non-zero on MiKTeX's "you have not checked for updates" nag alone — judge by the log
   let log = ''; try { log = readFileSync(join(HERE, 'build', 'micro-manual.log'), 'utf8'); } catch {}
   const errors = (log.match(/^\S+\.tex:\d+: .*$/gm) || []).length + (/Fatal error occurred/.test(log) ? 1 : 0);

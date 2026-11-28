@@ -13,15 +13,15 @@ node tools/wuffle/docs/manual/build.mjs shots --only console
 ```
 
 Needs Node with Playwright (the repo's dev dependency) and a TeX distribution with LuaLaTeX, biber and
-latexmk (MiKTeX or TeX Live, 2025 or later). The fonts are the micro manual's
-(`tools/micro/docs/manual/fonts/`, all OFL), read in place.
+latexmk (MiKTeX or TeX Live, 2025 or later). The fonts ship with the shared style
+(`tools/gcu-book/fonts/`, all OFL), read in place.
 
 ## Layout
 
 | path | what |
 |---|---|
 | `wuffle-manual.tex` | the book's main file |
-| `style/wuffle.sty` | the design — a FORK of `micro.sty` with the names changed (see its header) |
+| `../../../gcu-book/gcubook.sty` | the design, shared by every GCU manual (see `tools/gcu-book/README.md`) |
 | `references.bib` | the works wuffle builds on — not yet checked against publishers' records |
 | `chapters/` | one file per chapter; `index.tex` lists them in order |
 | `figures/wanted/shots.txt` | the screenshots the book asks for |
