@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Assemble gentropic.org/wuffle/1993/ — STARSTER in DOSBox — into a folder (the wuffle site's 1993/):
 //   index.html            the page (tools/starster/web/index.html)
-//   dos/STARSTER.EXE      the build (node tools/starster/build.mjs first)
+//   dos/STARSTER.EXE      the build (node tools/starster/build.mjs first), and MORE.COM
 //   dos/FIELD94.DAT       the sample: Tocher (1979), from wuffle's samples, DOS line ends
 //   dos/README.TXT        the disk's readme, DOS line ends
 //   emulators/            js-dos's emulators (DOSBox, GPL-2.0), only with --emulators <its dist dir>;
@@ -25,6 +25,7 @@ const dos = (s) => s.replace(/\r?\n/g, '\r\n');
 fs.mkdirSync(path.join(out, 'dos'), { recursive: true });
 fs.copyFileSync(path.join(here, 'index.html'), path.join(out, 'index.html'));
 fs.copyFileSync(exe, path.join(out, 'dos', 'STARSTER.EXE'));
+fs.copyFileSync(path.join(path.dirname(exe), 'MORE.COM'), path.join(out, 'dos', 'MORE.COM'));      // DOSBox's shell has no pager
 const field = ['# FIELD94.DAT - 200 joints, dip direction / dip', '# Tocher, F. E. (1979), Computers & Geosciences 5, 73-126',
   ...TOCHER.split('\n').filter((l) => /^\d/.test(l)).map((l) => { const [dd, dip] = l.split(',').map(Number); return `${dd.toFixed(1).padStart(5, '0')} ${dip.toFixed(1).padStart(4)}`; }), ''].join('\n');
 fs.writeFileSync(path.join(out, 'dos', 'FIELD94.DAT'), dos(field));

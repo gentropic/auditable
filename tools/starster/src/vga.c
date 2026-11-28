@@ -82,16 +82,26 @@ void vga_show(const gfx *g)
         outpw(CRTC, 0x0D | ((page & 0xFF) << 8));
         page = page ? 0 : PAGE_X;
     } else if (mode == VM_12) {
-        /* planar: bit p of each colour goes to plane p. Repacking all 307 200 pixels is half a second on a 386,
-           so only the 8-pixel groups that differ from what is on the screen are sent (a moved cursor: a few dozen) */
+        /* planar: bit p of each colour goes to plane p. Two ways, by how much changed since the last show:
+           a little (a moved cursor, a menu): only the 8-pixel groups that differ, each written to its four
+           planes; a lot: everything packed into four plane images first, then sent with one plane switch each
+           (switching planes is a port write, and port writes are what is slow) */
+        static unsigned char *planes = 0;                 /* 4 x 38 400 */
         unsigned char pb[4];
         const u32 *now, *was;
+        long changed = 0;
         if (!shown) { shown = (unsigned char *)malloc(640L * 480); full = 1; }
+        if (!planes) planes = (unsigned char *)malloc(4L * 38400);
+        if (!full && shown)
+            for (i = 0; i < 38400U; i++) {
+                now = (const u32 *)(g->px + i * 8); was = (const u32 *)(shown + i * 8);
+                if (now[0] != was[0] || now[1] != was[1]) changed++;
+            }
         outpw(GC, 0x0001); outpw(GC, 0x0003); outpw(GC, 0x0005); outpw(GC, 0xFF08);
         for (y = 0; y < 480; y++) {
             src = g->px + y * 640;
             for (x = 0; x < 80; x++) {
-                if (shown && !full) {
+                if (!full && shown && changed <= 1500) {
                     now = (const u32 *)(src + x * 8); was = (const u32 *)(shown + y * 640 + x * 8);
                     if (now[0] == was[0] && now[1] == was[1]) continue;
                 }
@@ -103,11 +113,19 @@ void vga_show(const gfx *g)
                     if (b & 4) pb[2] |= 0x80 >> k;
                     if (b & 8) pb[3] |= 0x80 >> k;
                 }
-                dst = VRAM + y * 80 + x;
-                for (p = 0; p < 4; p++) { outpw(SEQ, 0x02 | ((1 << p) << 8)); *dst = pb[p]; }
+                if (planes && (full || changed > 1500)) {
+                    i = y * 80 + x;
+                    planes[i] = pb[0]; planes[38400U + i] = pb[1]; planes[76800U + i] = pb[2]; planes[115200U + i] = pb[3];
+                } else {
+                    dst = VRAM + y * 80 + x;
+                    for (p = 0; p < 4; p++) { outpw(SEQ, 0x02 | ((1 << p) << 8)); *dst = pb[p]; }
+                    if (shown) memcpy(shown + y * 640 + x * 8, src + x * 8, 8);    /* what the screen holds now */
+                }
             }
         }
-        if (shown) memcpy(shown, g->px, 640L * 480);
+        if (planes && (full || changed > 1500))
+            for (p = 0; p < 4; p++) { outpw(SEQ, 0x02 | ((1 << p) << 8)); memcpy(VRAM, planes + p * 38400U, 38400U); }
+        if (shown && (full || changed > 1500)) memcpy(shown, g->px, 640L * 480);
         full = 0;
     }
 }
