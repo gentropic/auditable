@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "../src/stereo.h"
+#include "../core/stereo.h"
 
 #define MAXN 200000L
 static dvec D[MAXN];

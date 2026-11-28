@@ -1,4 +1,4 @@
-// STARSTER (tools/starster) — the 1993 engine against the 2026 one. The C core (fixed point + CORDIC, no
+// STARSTER (tools/starstereo) — the 1993 engine against the 2026 one. The C core (fixed point + CORDIC, no
 // floating point) is compiled natively with clang and run on the same datasets as @gcu/bearing (what wuffle
 // draws with): directions, both projections, the attitudes back, the orientation tensor, its eigenvalues
 // and axes, Woodcock's K, the mean, and the Kamb / 1% counts on bearing's own grid. Skipped without clang.
@@ -12,7 +12,7 @@ import { conversions, equalArea, equalAngle, statistics, densityGrid } from '../
 import { TOCHER } from '../tools/wuffle/src/samples.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dir = path.join(root, 'tools/starster');
+const dir = path.join(root, 'tools/starstereo');
 const exe = path.join(dir, 'build', process.platform === 'win32' ? 'harness.exe' : 'harness');
 const hasClang = spawnSync('clang', ['--version']).status === 0;
 const Q30 = 2 ** 30, Q16 = 2 ** 16, D = Math.PI / 180;
@@ -51,7 +51,7 @@ describe('STARSTER against bearing', { skip: !hasClang && 'no clang on this mach
   before(() => {
     fs.mkdirSync(path.dirname(exe), { recursive: true });
     execFileSync('clang', ['-std=c89', '-pedantic', '-Wall', '-Wextra', '-Werror', '-Wno-long-long', '-O2', '-o', exe,
-      path.join(dir, 'test/harness.c'), path.join(dir, 'src/stereo.c'), path.join(dir, 'src/fixmath.c')]);
+      path.join(dir, 'test/harness.c'), path.join(dir, 'core/stereo.c'), path.join(dir, 'core/fixmath.c')]);
   });
 
   it('CORDIC: sine and cosine round the circle, atan2 back, sqrt, log2', (t) => {

@@ -5,7 +5,8 @@
  */
 #include <stdlib.h>
 #include <string.h>
-#include "app.h"
+#include <stdio.h>
+#include "data.h"
 
 row  *rows = 0;
 long  nrows = 0, nplanes = 0, nlines = 0, skipped = 0;
@@ -15,6 +16,37 @@ dvec *dv = 0;
 long  n = 0;
 char  fname[80] = "";
 int   changed = 0;
+
+st_eigen E;
+s32  K, rbar;
+int  Kinf;
+dvec mean;
+long counts[G * G];
+int  dirty = 1, cdirty = 1;
+
+void analyse(void)
+{
+    s32 T[6];
+    if (!dirty) return;
+    dirty = 0;
+    if (n < 2) return;
+    st_tensor(dv, n, T);
+    st_eigen3(T, &E);
+    K = st_woodcock(&E, &Kinf);
+    st_mean(dv, n, &mean, &rbar);
+}
+
+void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of), void *ctx)
+{
+    s32 cosc;
+    int j;
+    cosc = method == 1 ? st_kamb_cos(n) : st_percent_cos(1L << 16);
+    for (j = 0; j < G; j++) {
+        st_counts_row(dv, n, pj, G, cosc, j, counts + (long)j * G);
+        if (progress && (j & 3) == 3) progress(ctx, j + 1, G);
+    }
+    cdirty = 0;
+}
 
 /* ---- numbers without floating point ---- */
 void fdeg(char *s, s32 q16, int width)

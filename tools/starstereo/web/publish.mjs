@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Assemble gentropic.org/wuffle/1993/ — STARSTER in DOSBox — into a folder (the wuffle site's 1993/):
-//   index.html, app.js, machine.js   the page: a GCU workbench of DOS machines (tools/starster/web/)
+//   index.html, app.js, machine.js   the page: a GCU workbench of DOS machines (tools/starstereo/web/)
 //   lib/                  its GCU components, as built in ext/: @gcu/rails, menu, dialog, vfs (+ their CSS)
-//   dos/STARSTER.EXE      the build (node tools/starster/build.mjs first), and MORE.COM
+//   dos/STARSTER.EXE      the build (node tools/starstereo/build.mjs first), and MORE.COM
 //   dos/FIELD94.DAT       the sample: Tocher (1979), from wuffle's samples, DOS line ends
 //   dos/README.TXT        the disk's readme, DOS line ends
 //   emulators/            js-dos's emulators (DOSBox, GPL-2.0), only with --emulators <its dist dir>;
 //                         otherwise the folder's copy stays as it is (vendored there, pinned)
 //
-//   node tools/starster/web/publish.mjs ../wuffle/1993 [--emulators <node_modules/emulators/dist>]
+//   node tools/starstereo/web/publish.mjs ../wuffle/1993 [--emulators <node_modules/emulators/dist>]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,7 @@ const out = args[0];
 if (!out) { console.error('publish.mjs <target folder> [--emulators <dist dir>]'); process.exit(1); }
 const ei = args.indexOf('--emulators'), emu = ei >= 0 ? args[ei + 1] : null;
 const exe = path.join(here, '..', 'build', 'dos', 'STARSTER.EXE');
-if (!fs.existsSync(exe)) { console.error('no STARSTER.EXE — run node tools/starster/build.mjs'); process.exit(1); }
+if (!fs.existsSync(exe)) { console.error('no STARSTER.EXE — run node tools/starstereo/build.mjs'); process.exit(1); }
 
 const dos = (s) => s.replace(/\r?\n/g, '\r\n');
 fs.mkdirSync(path.join(out, 'dos'), { recursive: true });

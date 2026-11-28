@@ -7,8 +7,8 @@
 //   sees it; the CPU switch restarts with the drives carried; everything is kept across a reload (IndexedDB);
 //   Reset everything starts over — and the page fetches nothing from anywhere but itself.
 // Needs the assembled site:
-//   node tools/starster/build.mjs && node tools/starster/web/publish.mjs tools/starster/build/site --emulators <dist>
-// Run: node test/starster-page-smoke.mjs [site dir]   (default tools/starster/build/site)
+//   node tools/starstereo/build.mjs && node tools/starstereo/web/publish.mjs tools/starstereo/build/site --emulators <dist>
+// Run: node test/starstereo-page-smoke.mjs [site dir]   (default tools/starstereo/build/site)
 import { chromium } from 'playwright';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -16,8 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const site = path.resolve(process.argv[2] || path.join(root, 'tools/starster/build/site'));
-const shots = path.join(root, 'tools/starster/build');
+const site = path.resolve(process.argv[2] || path.join(root, 'tools/starstereo/build/site'));
+const shots = path.join(root, 'tools/starstereo/build');
 if (!fs.existsSync(path.join(site, 'emulators', 'wdosbox.wasm'))) { console.error(`no assembled site at ${site}`); process.exit(1); }
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.TXT': 'text/plain', '.png': 'image/png' };
 const server = http.createServer((req, res) => {
@@ -146,5 +146,5 @@ chk('File › Reset everything starts over: one PC, the workspace as it came', (
 chk(`nothing fetched from anywhere else (${foreign.join(', ') || 'none'})`, foreign.length === 0);
 chk(`no page errors (${errs.join(' ; ') || 'none'})`, errs.length === 0);
 await browser.close(); server.close();
-console.log(`starster-page-smoke: ${pass} passed, ${fail} failed`);
+console.log(`starstereo-page-smoke: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

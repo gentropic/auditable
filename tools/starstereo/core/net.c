@@ -1,0 +1,145 @@
+/*
+ * NET.C -- the net through a canvas: the graticule (every 10 degrees, both
+ * diameters included), the contours (marching squares over the counts), the
+ * great circles, the poles and lines, the eigenvectors and the beta circle.
+ * Moved here from the DOS edition's VIEW.C unchanged in what it draws and in
+ * what order: the DOS pictures are byte-identical across the move (the
+ * identity test holds 36 of them).
+ */
+#include "net.h"
+
+int proj = ST_EQUAL_AREA, show_data = 1, show_gc = -1, contour = 0, show_stats = 1;
+
+void net_at(const canvas *c, s32 x, s32 y, int *sx, int *sy)
+{
+    *sx = c->cx + (int)mulsh(x, c->r, 30);
+    *sy = c->cy - (int)mulsh(y, c->r, 30);
+}
+void net_dot(const canvas *c, const dvec *d, int *sx, int *sy)
+{
+    s32 x, y;
+    st_project(d, proj, &x, &y);
+    net_at(c, x, y, sx, sy);
+}
+int net_dir(const canvas *c, int sx, int sy, dvec *d)
+{
+    s32 x, y;
+    if (c->r <= 0) return 0;
+    x = divsh(sx - c->cx, c->r, 30); y = divsh(c->cy - sy, c->r, 30);
+    if ((long)(sx - c->cx) * (sx - c->cx) + (long)(sy - c->cy) * (sy - c->cy) > (long)c->r * c->r) return 0;
+    if (!st_inverse(x, y, proj, d)) return 0;
+    st_lower(d);
+    return 1;
+}
+
+/* a run of directions: the lower-hemisphere stretches only, as lines */
+static void path(canvas *c, const dvec *v, int k, int col, int dash)
+{
+    int i, x0 = 0, y0 = 0, x1, y1, have = 0;
+    dvec w;
+    for (i = 0; i < k; i++) {
+        if (v[i].u > (1L << 22)) { have = 0; continue; }
+        w = v[i];
+        if (w.u > 0) w.u = 0;          /* on the horizon, give or take a rounding: not the antipode */
+        net_dot(c, &w, &x1, &y1);
+        if (have) { if (dash) c->dline(c, x0, y0, x1, y1, col, 3 * c->u, 3 * c->u); else c->line(c, x0, y0, x1, y1, col); }
+        x0 = x1; y0 = y1; have = 1;
+    }
+}
+
+static void graticule(canvas *c)
+{
+    dvec pole, ax, pts[73];
+    int k, s;
+    /* every 10 degrees, up to and INCLUDING 90: the vertical N-S plane (the meridian of dip 90) and the E-W great
+       circle (the parallel of 90) are the net's two diameters, drawn once each */
+    for (k = 1; k <= 9; k++) {
+        for (s = 0; s < (k < 9 ? 2 : 1); s++) {
+            st_pole((s ? 270L : 90L) << 16, (long)(k * 10) << 16, &pole);
+            st_gcircle(&pole, pts, MAXGC);
+            path(c, pts, MAXGC, C_GRID, 0);
+        }
+    }
+    for (k = 1; k <= 9; k++) {
+        for (s = 0; s < (k < 9 ? 2 : 1); s++) {
+            ax.e = 0; ax.n = s ? -FRAC_ONE : FRAC_ONE; ax.u = 0;
+            st_scircle(&ax, (long)(k * 10) << 16, pts, 73);
+            path(c, pts, 73, C_GRID, 0);
+        }
+    }
+    c->circle(c, c->cx, c->cy, c->r, C_INK);
+    c->line(c, c->cx, c->cy - c->r, c->cx, c->cy - c->r - 6 * c->u, C_INK);
+    c->text(c, c->cx - 3 * c->u, c->cy - c->r - c->north_dy, "N", C_INK, c->tall);
+}
+
+/* marching squares over the counts: a level's crossings, interpolated in counts */
+static void level(canvas *c, s32 thr, int col)
+{
+    s32 step = divsh(2, G - 1, 30), v[4], px[4], py[4], t, ex[4], ey[4];
+    int i, j, k, m, e, sx0, sy0, sx1, sy1;
+    long q[4];
+    for (j = 0; j < G - 1; j++) for (i = 0; i < G - 1; i++) {
+        q[0] = counts[j * G + i]; q[1] = counts[j * G + i + 1]; q[2] = counts[(j + 1) * G + i + 1]; q[3] = counts[(j + 1) * G + i];
+        if (q[0] < 0 || q[1] < 0 || q[2] < 0 || q[3] < 0) continue;
+        px[0] = -FRAC_ONE + i * step; py[0] = FRAC_ONE - j * step;
+        px[1] = px[0] + step; py[1] = py[0];
+        px[2] = px[1]; py[2] = py[0] - step;
+        px[3] = px[0]; py[3] = py[2];
+        m = 0;
+        for (k = 0; k < 4; k++) { v[k] = (s32)(q[k] << 16); if (v[k] >= thr) m |= 1 << k; }
+        if (m == 0 || m == 15) continue;
+        e = 0;
+        for (k = 0; k < 4; k++) {
+            int a = k, b = (k + 1) & 3;
+            if (((m >> a) & 1) == ((m >> b) & 1)) continue;
+            t = divsh(thr - v[a], v[b] - v[a], 16);
+            ex[e] = px[a] + mulsh(px[b] - px[a], t, 16);
+            ey[e] = py[a] + mulsh(py[b] - py[a], t, 16);
+            e++;
+        }
+        for (k = 0; k + 1 < e; k += 2) {
+            net_at(c, ex[k], ey[k], &sx0, &sy0); net_at(c, ex[k + 1], ey[k + 1], &sx1, &sy1);
+            c->line(c, sx0, sy0, sx1, sy1, col);
+        }
+    }
+}
+
+void net_draw(canvas *c)
+{
+    int i, x, y, k, u = c->u;
+    dvec pts[MAXGC];
+    static const char *nm[3] = { "1", "2", "3" };
+    if (n && contour && cdirty) data_count(contour, proj, 0, 0);
+    graticule(c);
+    if (n && contour) {
+        static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
+        c->clip(c, c->cx, c->cy, c->r);                  /* the rim's nodes reach a little past it */
+        for (k = 0; k < 4; k++) {
+            s32 thr;
+            if (contour == 1) thr = (s32)((2 * k + 2 + 3) * (long)divsh((s32)(3 * n), (s32)(n + 9), 16));   /* (L+3) sd */
+            else thr = divsh((s32)((1L << k) * n), 100, 16);                                                   /* 1 2 4 8 % */
+            level(c, thr, lc[k]);
+        }
+        c->clip(c, 0, 0, 0);
+    }
+    if (show_gc > 0)
+        for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i])) { st_gcircle(&rows[i].d, pts, MAXGC); path(c, pts, MAXGC, C_GC, 0); }
+    if (show_data)
+        for (i = 0; i < nrows; i++) {
+            if (!data_valid(&rows[i])) continue;
+            net_dot(c, &rows[i].d, &x, &y);
+            if (rows[i].kind == 0) c->fill(c, x - (c->small ? 0 : u), y - (c->small ? 0 : u), x + u, y + u, C_POLE);
+            else c->circle(c, x, y, c->small ? 1 : 2 * u, C_LINE);
+        }
+    if (n > 1 && show_stats) {
+        analyse();
+        if (E.shape != ST_UNIFORM) {
+            if (E.shape == ST_GIRDLE) { st_gcircle(&E.vec[2], pts, MAXGC); path(c, pts, MAXGC, C_AXIS, 1); }
+            for (k = 0; k < 3; k++) {
+                net_dot(c, &E.vec[k], &x, &y);
+                c->rect(c, x - 3 * u, y - 3 * u, x + 3 * u, y + 3 * u, C_AXIS);
+                c->text(c, x + 5 * u, y - 9 * u, nm[k], C_AXIS, 0);
+            }
+        }
+    }
+}

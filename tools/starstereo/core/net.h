@@ -1,0 +1,44 @@
+/*
+ * NET.H -- the net, drawn through a canvas: the graticule, the data, the
+ * contours, the eigenvectors. The same code draws the DOS edition's VGA
+ * framebuffer and the Windows edition's window, printer page or metafile --
+ * each supplies a canvas (a handful of drawing calls) and where the net sits.
+ */
+#ifndef NET_H
+#define NET_H
+
+#include "data.h"
+
+#define MAXGC     46                     /* points along a great circle */
+
+/* the colours, by role: each edition maps them to its own palette */
+enum { C_BG, C_INK, C_GRID, C_POLE, C_LINE, C_GC, C_AXIS, C_BAR, C_BARTXT, C_KEY, C_C1, C_C2, C_C3, C_C4, C_DIM, C_HI };
+
+/* what the net shows (both editions' settings) */
+extern int proj, show_data, show_gc, contour, show_stats;
+
+typedef struct canvas canvas;
+struct canvas {
+    void *ctx;                           /* the edition's own: a framebuffer, a device context */
+    int cx, cy, r;                       /* the net's centre and radius, in the canvas's units */
+    int u;                               /* one "pixel" of marks and offsets (1 on a VGA screen; more on a printer) */
+    int small;                           /* the Mode X preview: the smallest marks */
+    int tall;                            /* text twice the font's height (as the 12h screen) */
+    int north_dy;                        /* the N label's top, above the rim */
+    void (*line)(canvas *c, int x0, int y0, int x1, int y1, int col);
+    void (*dline)(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off);   /* dashed */
+    void (*circle)(canvas *c, int x, int y, int r, int col);
+    void (*fill)(canvas *c, int x0, int y0, int x1, int y1, int col);
+    void (*rect)(canvas *c, int x0, int y0, int x1, int y1, int col);
+    void (*text)(canvas *c, int x, int y, const char *s, int col, int tall);
+    void (*clip)(canvas *c, int cx, int cy, int r);   /* draw only inside this circle (r 0: anywhere) */
+};
+
+void net_draw(canvas *c);                /* everything on the net, the counts computed first if stale */
+/* the net coordinates (Q2.30, the unit circle) of a direction / a point, on the canvas */
+void net_at(const canvas *c, s32 x, s32 y, int *sx, int *sy);
+void net_dot(const canvas *c, const dvec *d, int *sx, int *sy);
+/* the direction under a canvas point, if it is on the net (1) */
+int  net_dir(const canvas *c, int sx, int sy, dvec *d);
+
+#endif

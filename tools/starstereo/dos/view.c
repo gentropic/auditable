@@ -6,15 +6,8 @@
 #include "app.h"
 #include "ui.h"
 
-int vmode = VM_12, proj = ST_EQUAL_AREA, show_data = 1, show_gc = -1, contour = 0, show_stats = 1, view_table = 0;
+int vmode = VM_12, view_table = 0;
 char msg[120] = "";
-
-st_eigen E;
-s32  K, rbar;
-int  Kinf;
-dvec mean;
-long counts[G * G];
-int  dirty = 1, cdirty = 1;
 
 unsigned char pal12[256 * 3] = {
     255, 255, 255,   0, 0, 0,   190, 190, 190,   200, 0, 0,   0, 70, 200,   0, 130, 60,   150, 0, 150,   0, 0, 128,
@@ -33,113 +26,32 @@ layout lay_of(const gfx *g)
     return L;
 }
 
-void analyse(void)
+/* ---- the net, through the shared engine's canvas: a framebuffer's calls ---- */
+static void cv_line(canvas *c, int x0, int y0, int x1, int y1, int col) { g_line((gfx *)c->ctx, x0, y0, x1, y1, col); }
+static void cv_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off) { g_dline((gfx *)c->ctx, x0, y0, x1, y1, col, on, off); }
+static void cv_circle(canvas *c, int x, int y, int r, int col) { g_circle((gfx *)c->ctx, x, y, r, col); }
+static void cv_fill(canvas *c, int x0, int y0, int x1, int y1, int col) { g_fill((gfx *)c->ctx, x0, y0, x1, y1, col); }
+static void cv_rect(canvas *c, int x0, int y0, int x1, int y1, int col) { g_rect((gfx *)c->ctx, x0, y0, x1, y1, col); }
+static void cv_text(canvas *c, int x, int y, const char *s, int col, int tall) { g_text((gfx *)c->ctx, x, y, s, col, tall); }
+static void cv_clip(canvas *c, int cx, int cy, int r) { g_clip((gfx *)c->ctx, cx, cy, r); }
+static void canvas_of(canvas *c, gfx *g, const layout *L)
 {
-    s32 T[6];
-    if (!dirty) return;
-    dirty = 0;
-    if (n < 2) return;
-    st_tensor(dv, n, T);
-    st_eigen3(T, &E);
-    K = st_woodcock(&E, &Kinf);
-    st_mean(dv, n, &mean, &rbar);
-}
-
-/* ---- the net ---- */
-static void at(const layout *L, s32 x, s32 y, int *sx, int *sy)
-{
-    *sx = L->cx + (int)mulsh(x, L->r, 30);
-    *sy = L->cy - (int)mulsh(y, L->r, 30);
+    c->ctx = g; c->cx = L->cx; c->cy = L->cy; c->r = L->r; c->u = 1; c->small = L->small; c->tall = L->tall;
+    c->north_dy = L->tall ? 24 : 15;
+    c->line = cv_line; c->dline = cv_dline; c->circle = cv_circle; c->fill = cv_fill; c->rect = cv_rect; c->text = cv_text; c->clip = cv_clip;
 }
 static void dot_at(const layout *L, const dvec *d, int *sx, int *sy)
 {
     s32 x, y;
     st_project(d, proj, &x, &y);
-    at(L, x, y, sx, sy);
+    *sx = L->cx + (int)mulsh(x, L->r, 30);
+    *sy = L->cy - (int)mulsh(y, L->r, 30);
 }
-/* a run of directions: the lower-hemisphere stretches only, as lines */
-static void path(gfx *g, const layout *L, const dvec *v, int k, int c, int dash)
-{
-    int i, x0 = 0, y0 = 0, x1, y1, have = 0;
-    dvec w;
-    for (i = 0; i < k; i++) {
-        if (v[i].u > (1L << 22)) { have = 0; continue; }
-        w = v[i];
-        if (w.u > 0) w.u = 0;          /* on the horizon, give or take a rounding: not the antipode */
-        dot_at(L, &w, &x1, &y1);
-        if (have) { if (dash) g_dline(g, x0, y0, x1, y1, c, 3, 3); else g_line(g, x0, y0, x1, y1, c); }
-        x0 = x1; y0 = y1; have = 1;
-    }
-}
-
-static void graticule(gfx *g, const layout *L)
-{
-    dvec pole, ax, pts[73];
-    int k, s;
-    /* every 10 degrees, up to and INCLUDING 90: the vertical N-S plane (the meridian of dip 90) and the E-W great
-       circle (the parallel of 90) are the net's two diameters, drawn once each */
-    for (k = 1; k <= 9; k++) {
-        for (s = 0; s < (k < 9 ? 2 : 1); s++) {
-            st_pole((s ? 270L : 90L) << 16, (long)(k * 10) << 16, &pole);
-            st_gcircle(&pole, pts, MAXGC);
-            path(g, L, pts, MAXGC, C_GRID, 0);
-        }
-    }
-    for (k = 1; k <= 9; k++) {
-        for (s = 0; s < (k < 9 ? 2 : 1); s++) {
-            ax.e = 0; ax.n = s ? -FRAC_ONE : FRAC_ONE; ax.u = 0;
-            st_scircle(&ax, (long)(k * 10) << 16, pts, 73);
-            path(g, L, pts, 73, C_GRID, 0);
-        }
-    }
-    g_circle(g, L->cx, L->cy, L->r, C_INK);
-    g_line(g, L->cx, L->cy - L->r, L->cx, L->cy - L->r - 6, C_INK);
-    g_text(g, L->cx - 3, L->cy - L->r - (L->tall ? 24 : 15), "N", C_INK, L->tall);
-}
-
-/* marching squares over the counts: a level's crossings, interpolated in counts */
-static void level(gfx *g, const layout *L, s32 thr, int c)
-{
-    s32 step = divsh(2, G - 1, 30), v[4], px[4], py[4], t, ex[4], ey[4];
-    int i, j, k, m, e, sx0, sy0, sx1, sy1;
-    long q[4];
-    for (j = 0; j < G - 1; j++) for (i = 0; i < G - 1; i++) {
-        q[0] = counts[j * G + i]; q[1] = counts[j * G + i + 1]; q[2] = counts[(j + 1) * G + i + 1]; q[3] = counts[(j + 1) * G + i];
-        if (q[0] < 0 || q[1] < 0 || q[2] < 0 || q[3] < 0) continue;
-        px[0] = -FRAC_ONE + i * step; py[0] = FRAC_ONE - j * step;
-        px[1] = px[0] + step; py[1] = py[0];
-        px[2] = px[1]; py[2] = py[0] - step;
-        px[3] = px[0]; py[3] = py[2];
-        m = 0;
-        for (k = 0; k < 4; k++) { v[k] = (s32)(q[k] << 16); if (v[k] >= thr) m |= 1 << k; }
-        if (m == 0 || m == 15) continue;
-        e = 0;
-        for (k = 0; k < 4; k++) {
-            int a = k, b = (k + 1) & 3;
-            if (((m >> a) & 1) == ((m >> b) & 1)) continue;
-            t = divsh(thr - v[a], v[b] - v[a], 16);
-            ex[e] = px[a] + mulsh(px[b] - px[a], t, 16);
-            ey[e] = py[a] + mulsh(py[b] - py[a], t, 16);
-            e++;
-        }
-        for (k = 0; k + 1 < e; k += 2) {
-            at(L, ex[k], ey[k], &sx0, &sy0); at(L, ex[k + 1], ey[k + 1], &sx1, &sy1);
-            g_line(g, sx0, sy0, sx1, sy1, c);
-        }
-    }
-}
-
+static void counting(void *g, int done, int of) { ui_progress((gfx *)g, "Counting", done, of); }
 static void count(gfx *g, int live)
 {
-    s32 cosc;
-    int j;
     if (!cdirty) return;
-    cosc = contour == 1 ? st_kamb_cos(n) : st_percent_cos(1L << 16);
-    for (j = 0; j < G; j++) {
-        st_counts_row(dv, n, proj, G, cosc, j, counts + (long)j * G);
-        if (live && (j & 3) == 3) ui_progress(g, "Counting", j + 1, G);
-    }
-    cdirty = 0;
+    data_count(contour, proj, live ? counting : 0, g);
 }
 
 static const char *shape_name(void) { return E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "uniform"; }
@@ -196,46 +108,6 @@ static void panel(gfx *g, const layout *L)
     }
 }
 
-static void net(gfx *g, const layout *L, int live)
-{
-    int i, x, y, k;
-    dvec pts[MAXGC];
-    static const char *nm[3] = { "1", "2", "3" };
-    if (n && contour && cdirty) count(g, live);
-    graticule(g, L);
-    if (n && contour) {
-        static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
-        g_clip(g, L->cx, L->cy, L->r);                  /* the rim's nodes reach a little past it */
-        for (k = 0; k < 4; k++) {
-            s32 thr;
-            if (contour == 1) thr = (s32)((2 * k + 2 + 3) * (long)divsh((s32)(3 * n), (s32)(n + 9), 16));   /* (L+3) sd */
-            else thr = divsh((s32)((1L << k) * n), 100, 16);                                                   /* 1 2 4 8 % */
-            level(g, L, thr, lc[k]);
-        }
-        g_clip(g, 0, 0, 0);
-    }
-    if (show_gc > 0)
-        for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i])) { st_gcircle(&rows[i].d, pts, MAXGC); path(g, L, pts, MAXGC, C_GC, 0); }
-    if (show_data)
-        for (i = 0; i < nrows; i++) {
-            if (!data_valid(&rows[i])) continue;
-            dot_at(L, &rows[i].d, &x, &y);
-            if (rows[i].kind == 0) g_fill(g, x - (L->small ? 0 : 1), y - (L->small ? 0 : 1), x + 1, y + 1, C_POLE);
-            else g_circle(g, x, y, L->small ? 1 : 2, C_LINE);
-        }
-    if (n > 1 && show_stats) {
-        analyse();
-        if (E.shape != ST_UNIFORM) {
-            if (E.shape == ST_GIRDLE) { st_gcircle(&E.vec[2], pts, MAXGC); path(g, L, pts, MAXGC, C_AXIS, 1); }
-            for (k = 0; k < 3; k++) {
-                dot_at(L, &E.vec[k], &x, &y);
-                g_rect(g, x - 3, y - 3, x + 3, y + 3, C_AXIS);
-                g_text(g, x + 5, y - 9, nm[k], C_AXIS, 0);
-            }
-        }
-    }
-}
-
 void render_plot(gfx *g, int live)
 {
     layout L = lay_of(g);
@@ -248,7 +120,10 @@ void render_plot(gfx *g, int live)
     base = strrchr(fname, '\\'); base = base ? base + 1 : fname;
     sprintf(s, L.small ? "%s" : "%s  -  %s", PRODUCT, base[0] ? base : "untitled");
     g_text(g, 4, 0, s, C_BARTXT, L.tall);
-    net(g, &L, live);
+    {   canvas c;
+        canvas_of(&c, g, &L);
+        net_draw(&c);
+    }
     panel(g, &L);
 }
 
