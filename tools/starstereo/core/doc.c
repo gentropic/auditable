@@ -62,6 +62,14 @@ int doc_add(const char *path, int want, char *msg)
     return 1;
 }
 
+long doc_count(int d, long *pl, long *ln)
+{
+    long a = d == active ? nplanes : ds[d].nplanes, b = d == active ? nlines : ds[d].nlines;
+    if (pl) *pl = a;
+    if (ln) *ln = b;
+    return a + b;
+}
+
 int doc_layer_of(int d) { int i; for (i = 0; i < nlayers; i++) if (layers[i].ds == d) return i; return -1; }
 
 void doc_remove(int li)

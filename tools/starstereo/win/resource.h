@@ -33,3 +33,22 @@
 #define IDM_FIRSTCHILD 2000
 
 #define IDS_READY     1
+
+#define IDM_ADD       1006
+#define IDM_LPROPS    1080
+#define IDM_LVIS      1081
+#define IDM_LUP       1082
+#define IDM_LDOWN     1083
+#define IDM_LREMOVE   1084
+
+#define IDD_LAYER     200
+#define IDC_NAME      201
+#define IDC_COLOUR    202
+#define IDC_POINTS    203
+#define IDC_STATS     204
+#define IDC_GC0       205
+#define IDC_GC1       206
+#define IDC_GCA       207
+#define IDC_C0        208
+#define IDC_C1        209
+#define IDC_C2        210

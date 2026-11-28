@@ -9,6 +9,7 @@ BEGIN
     POPUP "&File"
     BEGIN
         MENUITEM "&Open...\tF2",                    IDM_OPEN
+        MENUITEM "&Add data as a layer...\tF8",     IDM_ADD
         MENUITEM SEPARATOR
         MENUITEM "Save the net as a &picture...",    IDM_SAVEBMP
         MENUITEM "&Export the net (EPS, PDF, DXF, HP-GL)...", IDM_EXPORT
@@ -40,6 +41,17 @@ BEGIN
         MENUITEM "&Kamb (3 sigma cone)",            IDM_KAMB
         MENUITEM "&1% counting",                    IDM_PCT
     END
+    POPUP "&Layer"
+    BEGIN
+        MENUITEM "&Add data...\tF8",                IDM_ADD
+        MENUITEM "&Properties...",                  IDM_LPROPS
+        MENUITEM "&Shown",                          IDM_LVIS
+        MENUITEM SEPARATOR
+        MENUITEM "Move &up",                        IDM_LUP
+        MENUITEM "Move &down",                      IDM_LDOWN
+        MENUITEM SEPARATOR
+        MENUITEM "&Remove",                         IDM_LREMOVE
+    END
     POPUP "&Analysis"
     BEGIN
         MENUITEM "Statistics of the &planes' poles", IDM_OFPLANES
@@ -70,11 +82,35 @@ BEGIN
     VK_F5,  IDM_CIRCLES, VIRTKEY
     VK_F6,  IDM_CNEXT,   VIRTKEY
     VK_F7,  IDM_STATS,   VIRTKEY
+    VK_F8,  IDM_ADD,     VIRTKEY
     VK_F5,  IDM_CASCADE, VIRTKEY, SHIFT
     VK_F4,  IDM_TILE,    VIRTKEY, SHIFT
     "^P",   IDM_PRINT
     "^C",   IDM_COPY
     "^O",   IDM_OPEN
+END
+
+IDD_LAYER DIALOG 20, 20, 204, 150
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Layer Properties"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "&Name:", -1, 8, 10, 36, 8
+    EDITTEXT        IDC_NAME, 46, 8, 150, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Colour:", -1, 8, 28, 36, 8
+    COMBOBOX        IDC_COLOUR, 46, 26, 80, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "&Points", IDC_POINTS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 46, 80, 10
+    CONTROL         "&Eigenvectors", IDC_STATS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 104, 46, 90, 10
+    GROUPBOX        "Great circles", -1, 8, 60, 90, 52
+    CONTROL         "Of&f", IDC_GC0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 72, 76, 10
+    CONTROL         "O&n", IDC_GC1, "Button", BS_AUTORADIOBUTTON, 14, 84, 76, 10
+    CONTROL         "&By themselves", IDC_GCA, "Button", BS_AUTORADIOBUTTON, 14, 96, 80, 10
+    GROUPBOX        "Contours", -1, 104, 60, 92, 52
+    CONTROL         "N&one", IDC_C0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 110, 72, 76, 10
+    CONTROL         "&Kamb", IDC_C1, "Button", BS_AUTORADIOBUTTON, 110, 84, 76, 10
+    CONTROL         "&1% counting", IDC_C2, "Button", BS_AUTORADIOBUTTON, 110, 96, 80, 10
+    DEFPUSHBUTTON   "OK", IDOK, 46, 126, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 106, 126, 50, 14
 END
 
 STRINGTABLE

@@ -17,7 +17,7 @@
 #include <commdlg.h>
 #include <stdio.h>
 #include <string.h>
-#include "net.h"
+#include "doc.h"
 #include "export.h"
 #include "resource.h"
 
@@ -27,23 +27,24 @@
 #define STATUS_H 22
 
 static HINSTANCE hinst;
-static HWND frame, mdi, bar, sbar, netwin;
+static HWND frame, mdi, bar, sbar, netwin, list;
 static HMENU menu;
 static char status_text[200], hover_text[120];
 static int show_bar = 1, show_status = 1;
 static char msg[160];
 
 /* the paper palette (the DOS edition's 12h one), by role */
-static const COLORREF PAL[16] = {
+static const COLORREF PAL[NCOL] = {
     RGB(255, 255, 255), RGB(0, 0, 0), RGB(190, 190, 190), RGB(200, 0, 0), RGB(0, 70, 200), RGB(0, 130, 60),
     RGB(150, 0, 150), RGB(0, 0, 128), RGB(255, 255, 255), RGB(255, 255, 0), RGB(0, 160, 160), RGB(0, 120, 200),
-    RGB(230, 130, 0), RGB(200, 0, 0), RGB(110, 110, 110), RGB(0, 0, 160) };
+    RGB(230, 130, 0), RGB(200, 0, 0), RGB(110, 110, 110), RGB(0, 0, 160),
+    /* the layers' */ RGB(200, 0, 0), RGB(0, 70, 200), RGB(0, 130, 60), RGB(150, 0, 150), RGB(230, 130, 0), RGB(0, 160, 160), RGB(140, 80, 20), RGB(0, 0, 128) };
 
 /* ---------------------------------------------------------------- the GDI canvas */
 typedef struct {
     HDC dc;
-    HPEN pen[16];
-    HBRUSH brush[16];
+    HPEN pen[NCOL];
+    HBRUSH brush[NCOL];
     HFONT font;
     int clipping;                /* 0 in a metafile: a region there is in the wrong units */
     int th;                      /* the text's height */
@@ -111,7 +112,7 @@ static void gdi_open(gdi *g, HDC dc, int u, int clipping)
 {
     int k;
     g->dc = dc; g->clipping = clipping;
-    for (k = 0; k < 16; k++) { g->pen[k] = CreatePen(PS_SOLID, u > 1 ? u : 0, PAL[k]); g->brush[k] = CreateSolidBrush(PAL[k]); }
+    for (k = 0; k < NCOL; k++) { g->pen[k] = CreatePen(PS_SOLID, u > 1 ? u : 0, PAL[k]); g->brush[k] = CreateSolidBrush(PAL[k]); }
     g->th = 14 * u;
     g->font = CreateFont(-g->th, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                          DEFAULT_QUALITY, VARIABLE_PITCH | FF_SWISS, "Arial");
@@ -122,12 +123,17 @@ static void gdi_close(gdi *g)
     SelectObject(g->dc, GetStockObject(BLACK_PEN));
     SelectObject(g->dc, GetStockObject(WHITE_BRUSH));
     SelectObject(g->dc, GetStockObject(SYSTEM_FONT));
-    for (k = 0; k < 16; k++) { DeleteObject(g->pen[k]); DeleteObject(g->brush[k]); }
+    for (k = 0; k < NCOL; k++) { DeleteObject(g->pen[k]); DeleteObject(g->brush[k]); }
     DeleteObject(g->font);
 }
 
 /* ---------------------------------------------------------------- the picture: the net and its panel */
 static canvas last;              /* where the net was last drawn on screen (for the mouse) */
+#define LIST_W 190               /* the layer list, left of the net */
+
+/* the layer showing the active dataset: what the toolbar's toggles and the panel speak of */
+static layer *cur(void) { int i = doc_layer_of(active); return i >= 0 ? &layers[i] : 0; }
+static int circles_on(const layer *L) { return L->circles > 0 || (L->circles < 0 && nplanes && nplanes <= 60); }
 
 static const char *base_name(void)
 {
@@ -144,6 +150,7 @@ static void picture(HDC dc, const RECT *rc, int u, int clipping, canvas *out)
     gdi_open(&g, dc, u, clipping);
     c.ctx = &g;
     {   RECT all = *rc; FillRect(dc, &all, g.brush[C_BG]); }
+    if (cur()) { contour = cur()->contour; show_stats = cur()->stats; }   /* (the panel's key and statistics: the active layer's) */
     c.u = u; c.mini = 0; c.tall = 0; c.lh = g.th + 4 * u; c.cw = 8 * u;
     c.line = g_line; c.dline = g_dline; c.circle = g_circle; c.fill = g_fill; c.rect = g_rect; c.text = g_text; c.clip = g_clip;
     net_figure(&c, rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top, base_name(), "File > Open (F2)");
@@ -159,17 +166,115 @@ static void net_title(void)
     sprintf(t, "Net - %s", base_name());
     SetWindowText(netwin, t);
 }
+static void list_fill(void);
 static void refresh(void)
 {
+    list_fill();
     if (netwin) InvalidateRect(netwin, NULL, FALSE);
     if (bar) InvalidateRect(bar, NULL, FALSE);
     net_title();
 }
 static void set_status(const char *s) { strncpy(status_text, s, sizeof status_text - 1); if (sbar) InvalidateRect(sbar, NULL, FALSE); }
 
+/* ---------------------------------------------------------------- the layer list (left of the net) */
+#define IDC_LIST 3001
+static WNDPROC list_old;
+static void layer_menu(HWND w, LPARAM lp);
+static void layer_props(void);
+
+/* the list shows the top layer first */
+static void list_fill(void)
+{
+    int i, sel;
+    if (!list) return;
+    SendMessage(list, WM_SETREDRAW, FALSE, 0);
+    SendMessage(list, LB_RESETCONTENT, 0, 0);
+    for (i = 0; i < nlayers; i++) SendMessage(list, LB_ADDSTRING, 0, (LPARAM)(long)i);
+    i = doc_layer_of(active);
+    sel = i >= 0 ? nlayers - 1 - i : -1;
+    SendMessage(list, LB_SETCURSEL, (WPARAM)sel, 0);
+    SendMessage(list, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(list, NULL, TRUE);
+}
+static void list_draw(const DRAWITEMSTRUCT *di)
+{
+    const layer *L;
+    RECT r = di->rcItem, b;
+    HDC dc = di->hDC;
+    HBRUSH br;
+    HPEN pen, old;
+    HFONT f, of;
+    char t[64];
+    long pl, ln;
+    int sel = (di->itemState & ODS_SELECTED) != 0, cy = (r.top + r.bottom) / 2;
+    if (di->itemID == (UINT)-1 || (int)di->itemID >= nlayers) return;
+    L = &layers[nlayers - 1 - (int)di->itemID];
+    FillRect(dc, &r, (HBRUSH)(sel ? COLOR_HIGHLIGHT + 1 : COLOR_WINDOW + 1));
+    /* the checkbox: is it shown */
+    b.left = r.left + 5; b.top = cy - 6; b.right = b.left + 12; b.bottom = b.top + 12;
+    FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
+    FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
+    if (L->visible) {
+        pen = CreatePen(PS_SOLID, 0, RGB(0, 0, 0)); old = (HPEN)SelectObject(dc, pen);
+        MoveToEx(dc, b.left + 2, b.top + 2, NULL); LineTo(dc, b.right - 2, b.bottom - 2);
+        MoveToEx(dc, b.right - 3, b.top + 2, NULL); LineTo(dc, b.left + 1, b.bottom - 2);
+        SelectObject(dc, old); DeleteObject(pen);
+    }
+    /* the swatch: its colour */
+    b.left = r.left + 23; b.right = b.left + 12;
+    br = CreateSolidBrush(PAL[L->pcol]); FillRect(dc, &b, br); DeleteObject(br);
+    FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
+    /* the name, the count */
+    f = CreateFont(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, VARIABLE_PITCH | FF_SWISS, "Arial");
+    of = (HFONT)SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : (L->visible ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT)));
+    b = r; b.left += 41; b.right -= 4;
+    DrawText(dc, ds_name[L->ds], -1, &b, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    doc_count(L->ds, &pl, &ln);
+    if (ln && pl) sprintf(t, "%ldP %ldL", pl, ln); else sprintf(t, "%ld", pl + ln);
+    DrawText(dc, t, -1, &b, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(dc, of); DeleteObject(f);
+    if (di->itemState & ODS_FOCUS) DrawFocusRect(dc, &r);
+}
+/* the list's own mouse: the checkbox toggles, a right click opens the layer's menu (3.1 has no LB_ITEMFROMPOINT:
+   the row is the item height into the list, from the top one) */
+static LRESULT CALLBACK ListProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    if (m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN) {
+        int h = (int)SendMessage(w, LB_GETITEMHEIGHT, 0, 0), top = (int)SendMessage(w, LB_GETTOPINDEX, 0, 0);
+        int i = top + (short)HIWORD(lp) / (h > 0 ? h : 1), x = (short)LOWORD(lp);
+        if (i >= 0 && i < nlayers) {
+            int li = nlayers - 1 - i;
+            if (m == WM_LBUTTONDOWN && x < 20) { layers[li].visible = !layers[li].visible; refresh(); return 0; }
+            if (m == WM_RBUTTONDOWN) { doc_select(layers[li].ds); refresh(); layer_menu(w, lp); return 0; }
+        }
+    }
+    return CallWindowProc(list_old, w, m, wp, lp);
+}
+
 static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     switch (m) {
+    case WM_CREATE:
+        list = CreateWindow("LISTBOX", NULL, WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_BORDER | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_NOINTEGRALHEIGHT,
+                            0, 0, LIST_W, 100, w, (HMENU)IDC_LIST, hinst, NULL);
+        list_old = (WNDPROC)SetWindowLong(list, GWL_WNDPROC, (LONG)ListProc);
+        list_fill();
+        break;
+    case WM_MEASUREITEM: ((MEASUREITEMSTRUCT *)lp)->itemHeight = 20; return TRUE;
+    case WM_DRAWITEM: list_draw((const DRAWITEMSTRUCT *)lp); return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDC_LIST) {
+            int sel = (int)SendMessage(list, LB_GETCURSEL, 0, 0);
+            if (sel >= 0 && sel < nlayers && (HIWORD(wp) == LBN_SELCHANGE || HIWORD(wp) == LBN_DBLCLK)) {
+                doc_select(layers[nlayers - 1 - sel].ds);
+                refresh();
+                if (HIWORD(wp) == LBN_DBLCLK) layer_props();
+            }
+            return 0;
+        }
+        break;
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(w, &ps), mem;
@@ -179,14 +284,18 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         mem = CreateCompatibleDC(dc);                 /* drawn off screen, then copied: no flicker */
         bm = CreateCompatibleBitmap(dc, rc.right > 0 ? rc.right : 1, rc.bottom > 0 ? rc.bottom : 1);
         old = (HBITMAP)SelectObject(mem, bm);
+        rc.left = LIST_W;
         picture(mem, &rc, 1, 1, &last);
-        BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+        BitBlt(dc, LIST_W, 0, rc.right - LIST_W, rc.bottom, mem, LIST_W, 0, SRCCOPY);
         SelectObject(mem, old); DeleteObject(bm); DeleteDC(mem);
         EndPaint(w, &ps);
         return 0;
     }
     case WM_ERASEBKGND: return 1;
-    case WM_SIZE: InvalidateRect(w, NULL, FALSE); break;
+    case WM_SIZE:
+        if (list) MoveWindow(list, 0, 0, LIST_W, HIWORD(lp), TRUE);
+        InvalidateRect(w, NULL, FALSE);
+        break;
     case WM_MOUSEMOVE: {
         dvec d;
         char t1[16], t2[16];
@@ -197,7 +306,7 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (sbar) InvalidateRect(sbar, NULL, FALSE);
         return 0;
     }
-    case WM_DESTROY: netwin = 0; break;
+    case WM_DESTROY: netwin = 0; list = 0; break;
     }
     return DefMDIChildProc(w, m, wp, lp);
 }
@@ -240,11 +349,11 @@ static int btn_down(int i)       /* shown pushed in: a toggle that is on */
     switch (BTN[i].id) {
     case IDM_SCHMIDT: return proj == ST_EQUAL_AREA;
     case IDM_WULFF: return proj == ST_EQUAL_ANGLE;
-    case IDM_POINTS: return show_data;
-    case IDM_CIRCLES: return show_gc > 0;
-    case IDM_KAMB: return contour == 1;
-    case IDM_PCT: return contour == 2;
-    case IDM_STATS: return show_stats;
+    case IDM_POINTS: return cur() && cur()->points;
+    case IDM_CIRCLES: return cur() && circles_on(cur());
+    case IDM_KAMB: return cur() && cur()->contour == 1;
+    case IDM_PCT: return cur() && cur()->contour == 2;
+    case IDM_STATS: return cur() && cur()->stats;
     }
     return 0;
 }
@@ -371,17 +480,17 @@ static LRESULT CALLBACK StatusProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 }
 
 /* ---------------------------------------------------------------- the commands */
-static void auto_circles(void) { if (show_gc < 0 || show_gc == 2) show_gc = nplanes && nplanes <= 60 ? 2 : -1; }
-
-static void load(const char *p)
+/* a file as a new layer on top (fresh: a new document first) */
+static void load(const char *p, int fresh)
 {
-    if (data_load(p, -1, msg)) { auto_circles(); sprintf(status_text, "%s: %ld planes, %ld lines", base_name(), nplanes, nlines); }
+    if (fresh) doc_clear();
+    if (doc_add(p, -1, msg)) sprintf(status_text, "%s: %ld planes, %ld lines", base_name(), nplanes, nlines);
     else strcpy(status_text, msg);
     set_status(status_text);
     open_net();
     refresh();
 }
-static void do_open(void)
+static void pick_file(int fresh)
 {
     OPENFILENAME of;
     char p[260] = "";
@@ -389,9 +498,70 @@ static void do_open(void)
     of.lStructSize = sizeof of; of.hwndOwner = frame;
     of.lpstrFilter = "Measurements (*.csv;*.dat;*.txt)\0*.csv;*.dat;*.txt\0All files (*.*)\0*.*\0";
     of.lpstrFile = p; of.nMaxFile = sizeof p;
-    of.lpstrTitle = "Open a file";
+    of.lpstrTitle = fresh ? "Open a file" : "Add data as a layer";
     of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-    if (GetOpenFileName(&of)) load(p);
+    if (GetOpenFileName(&of)) load(p, fresh);
+}
+static void do_open(void) { pick_file(1); }
+
+/* ---- a layer's menu (the list's right click) and its properties ---- */
+static void layer_menu(HWND w, LPARAM lp)
+{
+    HMENU m = CreatePopupMenu();
+    POINT pt;
+    layer *L = cur();
+    int li = doc_layer_of(active);
+    if (!m || !L) return;
+    AppendMenu(m, MF_STRING, IDM_LPROPS, "&Properties...");
+    AppendMenu(m, MF_STRING | (L->visible ? MF_CHECKED : 0), IDM_LVIS, "&Shown");
+    AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    AppendMenu(m, MF_STRING | (li < nlayers - 1 ? 0 : MF_GRAYED), IDM_LUP, "Move &up");
+    AppendMenu(m, MF_STRING | (li > 0 ? 0 : MF_GRAYED), IDM_LDOWN, "Move &down");
+    AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    AppendMenu(m, MF_STRING, IDM_LREMOVE, "&Remove");
+    pt.x = (short)LOWORD(lp); pt.y = (short)HIWORD(lp);
+    ClientToScreen(w, &pt);
+    TrackPopupMenu(m, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, frame, NULL);   /* (the commands go to the frame) */
+    DestroyMenu(m);
+}
+static const char *const COLOURS[8] = { "Red", "Blue", "Green", "Magenta", "Orange", "Teal", "Brown", "Navy" };
+static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    layer *L = cur();
+    int k;
+    (void)lp;
+    if (!L) { if (m == WM_INITDIALOG) EndDialog(d, 0); return FALSE; }
+    switch (m) {
+    case WM_INITDIALOG:
+        SetDlgItemText(d, IDC_NAME, ds_name[L->ds]);
+        for (k = 0; k < 8; k++) SendDlgItemMessage(d, IDC_COLOUR, CB_ADDSTRING, 0, (LPARAM)COLOURS[k]);
+        SendDlgItemMessage(d, IDC_COLOUR, CB_SETCURSEL, (WPARAM)(L->pcol >= C_L1 && L->pcol <= C_L8 ? L->pcol - C_L1 : 0), 0);
+        CheckDlgButton(d, IDC_POINTS, L->points); CheckDlgButton(d, IDC_STATS, L->stats);
+        CheckRadioButton(d, IDC_GC0, IDC_GCA, L->circles > 0 ? IDC_GC1 : L->circles < 0 ? IDC_GCA : IDC_GC0);
+        CheckRadioButton(d, IDC_C0, IDC_C2, IDC_C0 + L->contour);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            int was_gc_own = L->gcol == L->pcol;
+            GetDlgItemText(d, IDC_NAME, ds_name[L->ds], sizeof ds_name[L->ds]);
+            k = (int)SendDlgItemMessage(d, IDC_COLOUR, CB_GETCURSEL, 0, 0);
+            if (k >= 0 && k < 8) { L->pcol = C_L1 + k; if (was_gc_own) L->gcol = L->pcol; }
+            L->points = IsDlgButtonChecked(d, IDC_POINTS) == BST_CHECKED;
+            L->stats = IsDlgButtonChecked(d, IDC_STATS) == BST_CHECKED;
+            L->circles = IsDlgButtonChecked(d, IDC_GC1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_GCA) == BST_CHECKED ? -1 : 0;
+            L->contour = IsDlgButtonChecked(d, IDC_C1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_C2) == BST_CHECKED ? 2 : 0;
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+static void layer_props(void)
+{
+    if (!cur()) return;
+    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_LAYER), frame, (DLGPROC)LayerDlg) == 1) refresh();
 }
 
 /* the net as a picture: a bitmap of w x h, drawn as the window draws it */
@@ -545,16 +715,22 @@ static void command(int id)
     case IDM_PRINT: do_print(); break;
     case IDM_EXIT: PostMessage(frame, WM_CLOSE, 0, 0); break;
     case IDM_COPY: do_copy(); break;
-    case IDM_POINTS: show_data = !show_data; break;
-    case IDM_CIRCLES: show_gc = show_gc > 0 ? 0 : 1; break;
-    case IDM_STATS: show_stats = !show_stats; break;
+    case IDM_POINTS: if (cur()) cur()->points = !cur()->points; break;
+    case IDM_CIRCLES: if (cur()) cur()->circles = circles_on(cur()) ? 0 : 1; break;
+    case IDM_STATS: if (cur()) cur()->stats = !cur()->stats; break;
     case IDM_SCHMIDT: proj = ST_EQUAL_AREA; cdirty = 1; break;
     case IDM_WULFF: proj = ST_EQUAL_ANGLE; cdirty = 1; break;
     case IDM_PROJ: proj = proj == ST_EQUAL_AREA ? ST_EQUAL_ANGLE : ST_EQUAL_AREA; cdirty = 1; break;
-    case IDM_COFF: contour = 0; break;
-    case IDM_KAMB: contour = contour == 1 ? 0 : 1; cdirty = 1; break;
-    case IDM_PCT: contour = contour == 2 ? 0 : 2; cdirty = 1; break;
-    case IDM_CNEXT: contour = (contour + 1) % 3; cdirty = 1; break;
+    case IDM_COFF: if (cur()) cur()->contour = 0; break;
+    case IDM_KAMB: if (cur()) cur()->contour = cur()->contour == 1 ? 0 : 1; break;
+    case IDM_PCT: if (cur()) cur()->contour = cur()->contour == 2 ? 0 : 2; break;
+    case IDM_CNEXT: if (cur()) cur()->contour = (cur()->contour + 1) % 3; break;
+    case IDM_ADD: pick_file(0); break;
+    case IDM_LPROPS: layer_props(); break;
+    case IDM_LVIS: if (cur()) cur()->visible = !cur()->visible; break;
+    case IDM_LUP: { int li = doc_layer_of(active); doc_move(li, li + 1); break; }
+    case IDM_LDOWN: { int li = doc_layer_of(active); doc_move(li, li - 1); break; }
+    case IDM_LREMOVE: doc_remove(doc_layer_of(active)); break;
     case IDM_OFPLANES: akind = 0; data_refresh(); break;
     case IDM_OFLINES: akind = 1; data_refresh(); break;
     case IDM_REPORT: do_report(); break;
@@ -588,10 +764,11 @@ static void command(int id)
 static void check(UINT id, int on) { CheckMenuItem(menu, id, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED)); }
 static void menu_state(void)
 {
-    check(IDM_POINTS, show_data); check(IDM_CIRCLES, show_gc > 0); check(IDM_STATS, show_stats);
+    check(IDM_POINTS, cur() && cur()->points); check(IDM_CIRCLES, cur() && circles_on(cur())); check(IDM_STATS, cur() && cur()->stats);
+    check(IDM_LVIS, cur() && cur()->visible);
     check(IDM_TOOLBAR, show_bar); check(IDM_STATUSBAR, show_status);
     check(IDM_SCHMIDT, proj == ST_EQUAL_AREA); check(IDM_WULFF, proj == ST_EQUAL_ANGLE);
-    check(IDM_COFF, contour == 0); check(IDM_KAMB, contour == 1); check(IDM_PCT, contour == 2);
+    check(IDM_COFF, !cur() || cur()->contour == 0); check(IDM_KAMB, cur() && cur()->contour == 1); check(IDM_PCT, cur() && cur()->contour == 2);
     check(IDM_OFPLANES, akind == 0); check(IDM_OFLINES, akind == 1);
     EnableMenuItem(menu, IDM_OFPLANES, MF_BYCOMMAND | (nplanes > 1 ? MF_ENABLED : MF_GRAYED));
     EnableMenuItem(menu, IDM_OFLINES, MF_BYCOMMAND | (nlines > 1 ? MF_ENABLED : MF_GRAYED));
@@ -603,7 +780,7 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     switch (m) {
     case WM_CREATE: {
         CLIENTCREATESTRUCT cc;
-        cc.hWindowMenu = GetSubMenu(GetMenu(w), 5);
+        cc.hWindowMenu = GetSubMenu(GetMenu(w), 6);   /* File Edit View Plot Layer Analysis WINDOW Help */
         cc.idFirstChild = IDM_FIRSTCHILD;
         mdi = CreateWindow("MDICLIENT", NULL, WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL | WS_HSCROLL | WS_VISIBLE,
                            0, 0, 0, 0, w, (HMENU)0xCAC, hinst, &cc);
@@ -681,13 +858,20 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     UpdateWindow(frame);
     STAGE(4, "the frame shown");
     data_new();
-    /* the command line: a file to open (quotes allowed) */
-    while (*cmd == ' ') cmd++;
-    if (*cmd) {
-        strncpy(file, *cmd == '"' ? cmd + 1 : cmd, sizeof file - 1); file[sizeof file - 1] = 0;
-        file[strcspn(file, "\"")] = 0;
-        load(file);
-    } else open_net();
+    /* the command line: files to open, the first as the document, the rest as layers on it (quotes allowed) */
+    {   int first = 1;
+        for (;;) {
+            size_t k = 0;
+            while (*cmd == ' ') cmd++;
+            if (!*cmd) break;
+            if (*cmd == '"') { cmd++; while (*cmd && *cmd != '"' && k < sizeof file - 1) file[k++] = *cmd++; if (*cmd) cmd++; }
+            else while (*cmd && *cmd != ' ' && k < sizeof file - 1) file[k++] = *cmd++;
+            file[k] = 0;
+            load(file, first);
+            first = 0;
+        }
+        if (first) open_net();
+    }
     STAGE(5, "the net window");
     while (GetMessage(&mg, NULL, 0, 0)) {
 #ifdef STAR_TRACE

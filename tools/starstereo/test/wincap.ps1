@@ -2,7 +2,7 @@
 # each step send its menu command to the window and capture the window (PrintWindow) to a PNG.
 #   powershell -File wincap.ps1 -Exe STAR93.EXE -File FIELD94.DAT -Out shots -Steps "net:0,kamb:1041,wulff:1031"
 # A step is name:commandId (0 = no command, just the picture). The window is closed at the end.
-param([string]$Exe, [string]$File = "", [string]$Out = ".", [string[]]$Steps = @("net:0"), [int]$Width = 1100, [int]$Height = 760)
+param([string]$Exe, [string]$File = "", [string]$ArgLine = "", [string]$Out = ".", [string[]]$Steps = @("net:0"), [int]$Width = 1100, [int]$Height = 760)
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -18,7 +18,7 @@ public static class W {
 "@
 [W]::SetProcessDPIAware() | Out-Null
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
-$args = @(); if ($File) { $args = @("`"$File`"") }
+$args = @(); if ($File) { $args = @("`"$File`"") }; if ($ArgLine) { $args = @($ArgLine) }
 $p = if ($args.Count) { Start-Process -FilePath $Exe -ArgumentList $args -PassThru } else { Start-Process -FilePath $Exe -PassThru }
 for ($i = 0; $i -lt 50 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $p.Refresh() }
 $h = $p.MainWindowHandle
