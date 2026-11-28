@@ -45,7 +45,7 @@ chk('the page offers a power switch, and fetched nothing yet but itself', await 
 await page.click('#start');
 const plot = await until(async () => { const f = await frame(); return f.w === 640 && f.h === 480 && f.white > 100000 && f.colours >= 8 ? f : null; }, 45000);
 chk(`DOSBox boots and STARSTER draws the 640x480 plot (${plot ? `${plot.colours} colours, ${plot.white} paper pixels` : 'nothing'})`, !!plot);
-await page.screenshot({ path: path.join(site, '..', 'page-12h.png') });
+await page.screenshot({ path: path.join(root, 'tools/starster/build', 'page-12h.png') });
 
 await page.keyboard.press('F1');
 const help = await until(async () => { const f = await frame(); return f.mid[2] > 100 && f.mid[0] < 40 && f.mid[1] < 40 ? f : null; }, 8000);
@@ -56,7 +56,7 @@ await page.waitForTimeout(800);
 await page.click('#keys button[data-k="298"]');                  // F9, from the on-screen keys
 const modex = await until(async () => { const f = await frame(); return f.w === 320 && f.h === 240 && f.dark > 20000 ? f : null; }, 10000);
 chk(`the on-screen F9 switches to Mode X (${modex ? `${modex.w}x${modex.h}` : '—'})`, !!modex);
-await page.screenshot({ path: path.join(site, '..', 'page-modex.png') });
+await page.screenshot({ path: path.join(root, 'tools/starster/build', 'page-modex.png') });
 
 // a wuffle desk export, dropped: becomes C:\FIELD.DAT, and STARSTER reads it (10 planes)
 const csv = 'dip direction,dip\n' + Array.from({ length: 10 }, (_, i) => `${(120 + i * 3) % 360},${40 + i}`).join('\n') + '\n';
@@ -67,7 +67,7 @@ await page.evaluate((text) => {
 await until(async () => (await page.textContent('#what')) === 'booting…', 5000);
 const dropped = await until(async () => { const f = await frame(); return (await page.textContent('#what')) !== 'booting…' && f.w === 640 && f.white > 100000 ? f : null; }, 45000);
 chk('a dropped CSV reboots into STARSTER with it', !!dropped && (await page.textContent('#status')).includes('FIELD.DAT'));
-await page.screenshot({ path: path.join(site, '..', 'page-dropped.png') });
+await page.screenshot({ path: path.join(root, 'tools/starster/build', 'page-dropped.png') });
 
 chk(`nothing fetched from anywhere else (${foreign.join(', ') || 'none'})`, foreign.length === 0);
 chk(`no page errors (${errs.join(' ; ') || 'none'})`, errs.length === 0);
