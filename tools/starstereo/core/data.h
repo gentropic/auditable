@@ -45,10 +45,25 @@ extern int  Kinf;
 extern dvec mean;
 extern long counts[G * G];
 extern int  dirty, cdirty;               /* the statistics / the counts are stale */
+extern int  cnt_method, cnt_proj;        /* what the counts were last computed for */
 void analyse(void);
 /* the counts for a contour method (1 Kamb, 2 one per cent), on a projection, a row at a time; `progress`
    (may be null) hears (done, of) every few rows */
 void data_count(int method, int proj, void (*progress)(void *ctx, int done, int of), void *ctx);
+
+/* ---- the active dataset as a value: several datasets live in a document (doc.c) and take turns being the active
+   one -- the globals above. take: the active one into s, the globals left empty (a new file can be read); give: s
+   becomes the active one (the counts come along when they are still good for (method, proj)) ---- */
+typedef struct {
+    row *rows; long nrows, cap, nplanes, nlines, skipped;
+    int akind, changed;
+    char fname[80];
+    long *counts;                         /* G*G, or null: the contour counts as last computed, and for what */
+    int cmethod, cproj, cvalid;
+} data_state;
+void data_take(data_state *s);
+void data_give(const data_state *s);
+void data_keep_counts(data_state *s, int method, int proj);   /* the counts just computed, into s's cache */
 
 /* ---- numbers without floating point ---- */
 void fdeg(char *s, s32 q16, int width);              /* "047" */

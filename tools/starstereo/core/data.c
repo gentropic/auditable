@@ -23,6 +23,7 @@ int  Kinf;
 dvec mean;
 long counts[G * G];
 int  dirty = 1, cdirty = 1;
+int  cnt_method = 0, cnt_proj = 0;               /* what the counts were last computed for */
 
 void analyse(void)
 {
@@ -45,7 +46,7 @@ void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of
         st_counts_row(dv, n, pj, G, cosc, j, counts + (long)j * G);
         if (progress && (j & 3) == 3) progress(ctx, j + 1, G);
     }
-    cdirty = 0;
+    cdirty = 0; cnt_method = method; cnt_proj = pj;
 }
 
 /* ---- numbers without floating point ---- */
@@ -89,6 +90,30 @@ int lower_eq(const char *a, const char *b)
 
 /* ---- rows ---- */
 int data_valid(const row *w) { return w->a1 != NOVAL && w->a2 != NOVAL; }
+
+void data_take(data_state *s)
+{
+    s->rows = rows; s->nrows = nrows; s->cap = cap; s->nplanes = nplanes; s->nlines = nlines; s->skipped = skipped;
+    s->akind = akind; s->changed = changed;
+    memcpy(s->fname, fname, sizeof s->fname);
+    rows = 0; nrows = cap = nplanes = nlines = skipped = 0; changed = 0; fname[0] = 0;
+    data_refresh();
+}
+void data_give(const data_state *s)
+{
+    rows = s->rows; nrows = s->nrows; cap = s->cap; skipped = s->skipped;
+    akind = s->akind; changed = s->changed;
+    memcpy(fname, s->fname, sizeof fname);
+    data_refresh();                                      /* (the analysed set, nplanes/nlines; dirty, cdirty set) */
+    if (s->counts && s->cvalid) { memcpy(counts, s->counts, sizeof counts); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj; }
+}
+void data_keep_counts(data_state *s, int method, int pj)
+{
+    if (!s->counts) s->counts = (long *)malloc(sizeof counts);
+    if (!s->counts) return;
+    memcpy(s->counts, counts, sizeof counts);
+    s->cmethod = method; s->cproj = pj; s->cvalid = 1;
+}
 
 static int grow(long want)
 {

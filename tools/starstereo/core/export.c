@@ -19,15 +19,17 @@
 #include "export.h"
 
 /* the paper palette (as the screens'), by role */
-static const unsigned char RGB[16][3] = {
+static const unsigned char RGB[NCOL][3] = {
     { 255, 255, 255 }, { 0, 0, 0 }, { 190, 190, 190 }, { 200, 0, 0 }, { 0, 70, 200 }, { 0, 130, 60 }, { 150, 0, 150 }, { 0, 0, 128 },
-    { 255, 255, 255 }, { 255, 255, 0 }, { 0, 160, 160 }, { 0, 120, 200 }, { 230, 130, 0 }, { 200, 0, 0 }, { 110, 110, 110 }, { 0, 0, 160 } };
+    { 255, 255, 255 }, { 255, 255, 0 }, { 0, 160, 160 }, { 0, 120, 200 }, { 230, 130, 0 }, { 200, 0, 0 }, { 110, 110, 110 }, { 0, 0, 160 },
+    /* the layers' */ { 200, 0, 0 }, { 0, 70, 200 }, { 0, 130, 60 }, { 150, 0, 150 }, { 230, 130, 0 }, { 0, 160, 160 }, { 140, 80, 20 }, { 0, 0, 128 } };
 /* DXF: a layer per role, coloured with the nearest of AutoCAD's colour index */
-static const char *const LAYER[16] = { "BACKGROUND", "NET", "GRATICULE", "POLES", "LINES", "GREAT_CIRCLES", "EIGENVECTORS", "BAR",
-    "BAR_TEXT", "KEY", "CONTOUR_1", "CONTOUR_2", "CONTOUR_3", "CONTOUR_4", "NOTES", "HIGHLIGHT" };
-static const int ACI[16] = { 7, 7, 8, 1, 5, 3, 6, 5, 7, 2, 4, 150, 30, 1, 8, 5 };
+static const char *const LAYER[NCOL] = { "BACKGROUND", "NET", "GRATICULE", "POLES", "LINES", "GREAT_CIRCLES", "EIGENVECTORS", "BAR",
+    "BAR_TEXT", "KEY", "CONTOUR_1", "CONTOUR_2", "CONTOUR_3", "CONTOUR_4", "NOTES", "HIGHLIGHT",
+    "DATA_1", "DATA_2", "DATA_3", "DATA_4", "DATA_5", "DATA_6", "DATA_7", "DATA_8" };
+static const int ACI[NCOL] = { 7, 7, 8, 1, 5, 3, 6, 5, 7, 2, 4, 150, 30, 1, 8, 5, 1, 5, 3, 6, 30, 4, 34, 170 };
 /* HP-GL: a pen per role (1 black, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 orange, 8 grey) */
-static const int PEN[16] = { 1, 1, 8, 2, 4, 3, 6, 4, 1, 7, 5, 4, 7, 2, 8, 4 };
+static const int PEN[NCOL] = { 1, 1, 8, 2, 4, 3, 6, 4, 1, 7, 5, 4, 7, 2, 8, 4, 2, 4, 3, 6, 7, 5, 8, 1 };
 
 typedef struct {
     FILE *f;
@@ -202,8 +204,8 @@ int net_export(const char *path, int fmt, const char *name, char *msg)
     case EXP_DXF:
         put(&v, "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n");
         put(&v, "0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n0\nENDTAB\n");
-        put(&v, "0\nTABLE\n2\nLAYER\n70\n17\n");
-        for (k = 0; k < 16; k++) put(&v, "0\nLAYER\n2\n%s\n70\n0\n62\n%d\n6\nCONTINUOUS\n", LAYER[k], ACI[k]);
+        put(&v, "0\nTABLE\n2\nLAYER\n70\n%d\n", NCOL + 1);
+        for (k = 0; k < NCOL; k++) put(&v, "0\nLAYER\n2\n%s\n70\n0\n62\n%d\n6\nCONTINUOUS\n", LAYER[k], ACI[k]);
         put(&v, "0\nLAYER\n2\nLABELS\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
         break;
     case EXP_HPGL:

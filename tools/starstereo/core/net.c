@@ -8,7 +8,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "net.h"
+#include "doc.h"
 
 int proj = ST_EQUAL_AREA, show_data = 1, show_gc = -1, contour = 0, show_stats = 1;
 
@@ -126,34 +126,34 @@ static void level(canvas *c, s32 thr, int col)
     }
 }
 
-void net_draw(canvas *c)
+/* the active dataset on the net, as asked: contours (by method: the counts must be current), great circles in gcol,
+   poles in pcol and lines in lcol, the eigenvectors. In this order -- the DOS pictures depend on it */
+void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int lcol, int stats)
 {
     int i, x, y, k, u = c->u;
     dvec pts[MAXGC];
     static const char *nm[3] = { "1", "2", "3" };
-    if (n && contour && cdirty) data_count(contour, proj, 0, 0);
-    graticule(c);
-    if (n && contour) {
+    if (n && method) {
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         if (c->clip) c->clip(c, c->cx, c->cy, c->r);     /* the rim's nodes reach a little past it (no clip: cut as geometry) */
         for (k = 0; k < 4; k++) {
             s32 thr;
-            if (contour == 1) thr = (s32)((2 * k + 2 + 3) * (long)divsh((s32)(3 * n), (s32)(n + 9), 16));   /* (L+3) sd */
-            else thr = divsh((s32)((1L << k) * n), 100, 16);                                                   /* 1 2 4 8 % */
+            if (method == 1) thr = (s32)((2 * k + 2 + 3) * (long)divsh((s32)(3 * n), (s32)(n + 9), 16));   /* (L+3) sd */
+            else thr = divsh((s32)((1L << k) * n), 100, 16);                                                  /* 1 2 4 8 % */
             level(c, thr, lc[k]);
         }
         if (c->clip) c->clip(c, 0, 0, 0);
     }
-    if (show_gc > 0)
-        for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i])) { st_gcircle(&rows[i].d, pts, MAXGC); path(c, pts, MAXGC, C_GC, 0); }
-    if (show_data)
+    if (gc)
+        for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i])) { st_gcircle(&rows[i].d, pts, MAXGC); path(c, pts, MAXGC, gcol, 0); }
+    if (points)
         for (i = 0; i < nrows; i++) {
             if (!data_valid(&rows[i])) continue;
             net_dot(c, &rows[i].d, &x, &y);
-            if (rows[i].kind == 0) c->fill(c, x - (c->mini ? 0 : u), y - (c->mini ? 0 : u), x + u, y + u, C_POLE);
-            else c->circle(c, x, y, c->mini ? 1 : 2 * u, C_LINE);
+            if (rows[i].kind == 0) c->fill(c, x - (c->mini ? 0 : u), y - (c->mini ? 0 : u), x + u, y + u, pcol);
+            else c->circle(c, x, y, c->mini ? 1 : 2 * u, lcol);
         }
-    if (n > 1 && show_stats) {
+    if (n > 1 && stats) {
         analyse();
         if (E.shape != ST_UNIFORM) {
             if (E.shape == ST_GIRDLE) { st_gcircle(&E.vec[2], pts, MAXGC); path(c, pts, MAXGC, C_AXIS, 1); }
@@ -164,6 +164,16 @@ void net_draw(canvas *c)
             }
         }
     }
+}
+
+/* the net: the graticule, then the document's layers -- or, with none (the DOS edition), the one dataset as the
+   settings say */
+void net_draw(canvas *c)
+{
+    if (!nlayers && n && contour && cdirty) data_count(contour, proj, 0, 0);
+    graticule(c);
+    if (nlayers) { doc_draw_layers(c); return; }
+    net_data(c, contour, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
 }
 
 /* ---- the panel and the figure (both editions' Windows / export side; the DOS screen keeps its own panel) ---- */

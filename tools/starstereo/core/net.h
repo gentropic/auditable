@@ -12,7 +12,9 @@
 #define MAXGC     46                     /* points along a great circle */
 
 /* the colours, by role: each edition maps them to its own palette */
-enum { C_BG, C_INK, C_GRID, C_POLE, C_LINE, C_GC, C_AXIS, C_BAR, C_BARTXT, C_KEY, C_C1, C_C2, C_C3, C_C4, C_DIM, C_HI };
+enum { C_BG, C_INK, C_GRID, C_POLE, C_LINE, C_GC, C_AXIS, C_BAR, C_BARTXT, C_KEY, C_C1, C_C2, C_C3, C_C4, C_DIM, C_HI,
+       C_L1, C_L2, C_L3, C_L4, C_L5, C_L6, C_L7, C_L8 };   /* L1..L8: the layers' colours (the Windows edition, the exports) */
+#define NCOL 24
 
 /* what the net shows (both editions' settings) */
 extern int proj, show_data, show_gc, contour, show_stats;
@@ -36,6 +38,7 @@ struct canvas {
 };
 
 void net_draw(canvas *c);                /* everything on the net, the counts computed first if stale */
+void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int lcol, int stats);   /* the active dataset, as asked */
 /* the panel beside the net: the file, the counts, the projection, the statistics, the contour key. hint: a last
    line when there is no data (null: none) */
 void net_panel(canvas *c, int x, int y, const char *name, const char *hint);
