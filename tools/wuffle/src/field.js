@@ -6,10 +6,13 @@ import { compass, Stereonet, conversions, curves } from '@gcu/bearing';
 import { shell } from '@gcu/leadacid';
 import { declination as wmmDeclination } from '@gcu/wmm';
 import { loadKept, keep, settled } from './field-store.js';
+import { parsePairing, openLink, trueNorthMatrix } from './link.js';
 
 const $ = id => document.getElementById(id);
 let mode = 'plane';          // 'plane' | 'line'
 let cur = null;              // last computed reading
+let lastR = null;            // its device frame in true-north ENU (bearing's matrix, declination applied) — what a desk gets
+let link = null;             // the pairing with a desk (link.js), when this page was opened from a desk's QR
 let haveOrientation = false;
 const log = [];
 // a measurement's number, never reused (log.length + 1 repeated a number after a delete, and photos are keyed by it)
@@ -106,12 +109,17 @@ let accuracy = null;            // Android compass accuracy: 3 high · 2 med · 
 function onOrient(e) {
   if (e.alpha == null) return;
   haveOrientation = true;
+  if (source !== 'fused' && !browserCompass) { browserCompass = true; browserStatus(); }
+  // the measure button held down: the dial — and a paired desk — keep the reading taken at the press, so
+  // lifting the phone off the rock doesn't move it (digikom's needle lock)
+  if (held) { sendFrame(held.R, held.mode); return; }
   const opt = { declination: decl == null ? 0 : decl };
   const [d1, d2] = mode === 'plane'
     ? compass.planeFromDeviceOrientation(e.alpha, e.beta, e.gamma, opt)
     : compass.lineFromDeviceOrientation(e.alpha, e.beta, e.gamma, opt);
   cur = { d1, d2 };
-  if (source !== 'fused' && !browserCompass) { browserCompass = true; browserStatus(); }
+  lastR = trueNorthMatrix(compass.deviceOrientationMatrix(e.alpha, e.beta, e.gamma), opt.declination);
+  sendFrame(lastR, mode);
   $('v1').innerHTML = fmt(d1) + '<small>°</small>';
   $('v2').innerHTML = Math.round(d2) + '<small>°</small>';
   $('lvl').style.width = Math.min(100, (d2 / 90) * 100) + '%';
@@ -397,13 +405,36 @@ function record(d1, d2, m, src = 'live') {
   if (decl != null && src !== 'manual') e.decl = +decl.toFixed(2);
   log.push(e);
   renderLog(); updateCount(); drawStatic(); keep(log, photos);
+  // paired: a reading the compass took goes to the desk as well (it stays in this log too — the phone's
+  // own record, with its position, which the desk's row doesn't carry)
+  const sent = src === 'live' && link && link.sendRec(e);
+  return { e, sent };
 }
 
-$('measure').onclick = () => {
-  if (!cur) { msg('no orientation yet — tilt the phone (or type a measurement)', true); return; }
-  record(cur.d1, cur.d2, mode);
+// MEASURE. Press: the reading is held (the dial stops). Release: that held reading is recorded — not the one
+// the phone shows after it has left the rock. A click with no press first (the keyboard) takes the live one.
+let held = null, recordedByRelease = false;
+function takeMeasurement(r) {
+  if (!r) { msg('no orientation yet — tilt the phone (or type a measurement)', true); return; }
+  const { sent } = record(r.cur.d1, r.cur.d2, r.mode);
   if (navigator.vibrate) navigator.vibrate(15);
-  msg('measured ' + (mode === 'plane' ? fmt(cur.d1) + '/' + Math.round(cur.d2) : fmt(cur.d1) + '→' + Math.round(cur.d2)));
+  msg('measured ' + (r.mode === 'plane' ? fmt(r.cur.d1) + '/' + Math.round(r.cur.d2) : fmt(r.cur.d1) + '→' + Math.round(r.cur.d2)) + (sent ? ' · sent to the desk' : ''));
+}
+const unhold = () => { held = null; $('measure').classList.remove('held'); requestLive(); };
+$('measure').addEventListener('pointerdown', () => {
+  if (!cur) return;
+  held = { cur: { ...cur }, mode, R: lastR };
+  $('measure').classList.add('held');
+});
+$('measure').addEventListener('pointerup', () => {
+  if (!held) return;
+  const h = held; unhold(); recordedByRelease = true; takeMeasurement(h);
+});
+$('measure').addEventListener('pointercancel', unhold);
+$('measure').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') unhold(); });   // a mouse dragged off: no measurement
+$('measure').onclick = () => {
+  if (recordedByRelease) { recordedByRelease = false; return; }    // the release already took it
+  takeMeasurement(cur && { cur: { ...cur }, mode });
 };
 
 // manual entry (desktop analysis, or correcting a reading): "045/30" → plane,
@@ -474,6 +505,56 @@ $('publish').onclick = async () => {
 
 function msg(t, warn) { const m = $('msg'); m.textContent = t; m.className = warn ? 'warn' : ''; }
 
+// ── PAIRED WITH A DESK (link.js). The desk's QR opens this page at #pair=…; the fragment never reaches a
+// server, and it is taken off the address bar at once (kept for this tab only, so a reload re-pairs).
+// Nothing connects without it.
+const northNow = () => (northless && source !== 'fused' ? 'none' : decl == null ? 'magnetic' : 'true');
+let lastSent = 0;
+function sendFrame(R, m) {
+  if (!link || !link.connected || !R) return;
+  const t = performance.now(); if (t - lastSent < 50) return;           // ~20 Hz is plenty for a hand
+  lastSent = t;
+  link.sendOri(R, { mode: m, north: northNow(), acc: accuracy == null ? null : accuracy });
+}
+const DOES = { cursor: 'your reading is the cursor on its net', rotate: 'tilting the phone turns its net' };
+function linkChip() {
+  const c = $('link'); if (!link) { c.hidden = true; return; }
+  c.hidden = false;
+  c.textContent = link.connected ? `desk · ${link.mode}` : 'desk · looking…';
+  c.classList.toggle('on', link.connected);
+  c.title = link.connected ? `paired with a desk: ${DOES[link.mode]}. Tap to unpair.` : 'waiting for the desk that showed the QR code. Tap to give up.';
+}
+async function startLink() {
+  let p = parsePairing(location.hash);
+  if (p) {
+    try { sessionStorage.setItem('wuffle.pair', location.hash); } catch { /* private mode: no re-pair on reload */ }
+    history.replaceState(null, '', location.pathname + location.search);
+  } else { try { p = parsePairing(sessionStorage.getItem('wuffle.pair')); } catch { p = null; } }
+  if (!p) return;
+  $('link').hidden = false; $('link').textContent = 'desk · connecting…';
+  try {
+    link = await openLink(p, { role: 'phone',
+      onPeer: () => { linkChip(); msg(`paired with the desk — ${DOES[link.mode]}; measure sends the reading there too`); },
+      onLeave: () => { linkChip(); msg('the desk closed the pairing (or went to sleep) — this page waits for it', true); },
+      onMode: () => { linkChip(); if (link.connected) msg(`desk: ${DOES[link.mode]}`); } });
+    linkChip();
+    if (!browserCompass && !shell.present) msg('paired page open — enable or wait for the compass; the desk sees the reading as soon as there is one');
+  } catch (e) { $('link').textContent = 'desk · ' + (e.message || e); }
+}
+$('link').onclick = () => {
+  if (!link) return;
+  link.close(); link = null;
+  try { sessionStorage.removeItem('wuffle.pair'); } catch { /* fine */ }
+  linkChip(); msg('unpaired from the desk');
+};
+startLink();
+// a pairing link opened in a tab that already shows the compass changes only the fragment: no reload
+addEventListener('hashchange', () => {
+  if (!parsePairing(location.hash)) return;
+  if (link) { link.close(); link = null; }
+  startLink();
+});
+
 setMode('plane');
 $('brandsub').textContent = shell.present ? 'compass · magnetic N' : 'stereonet · manual';
 if (shell.present) msg('lead-acid ready · lay the phone on a surface to measure');
@@ -489,6 +570,7 @@ window.__wuffle = {
   get source() { return source; }, get accuracy() { return accuracy; }, get reading() { return cur; },
   get lastPublish() { return lastPublish; }, get fix() { return lastFix; },
   photos, openCamera, snapPhoto, closeCamera, get lastShot() { return lastShot; }, kept: settled,
+  get link() { return link; }, get held() { return held; }, get frame() { return lastR; },
 };
 
 // the log kept on this phone from the last visit (field-store.js): back before anything new is measured

@@ -6,7 +6,7 @@
 //   Diagram   new diagrams, the active one's layers and settings, contours, Terzaghi, centring
 //   Analysis  statistics, sets, comparison, results kept as data, slope stability, folds, cones
 //   Figure    composed pages
-//   Tools     the net's pointer tools (P L C B M)
+//   Tools     the net's pointer tools (P L C B M), and pairing a phone
 //   View      panels, theme, the layout, field mode
 // An item that changes the project RUNS THE CONSOLE'S OWN COMMAND, shown in the console as if typed: a menu
 // and a typed line make the same change, land in the same history, and a routine can replay either. Items
@@ -41,7 +41,7 @@ const q = (s) => `"${String(s).replace(/"/g, '')}"`;
 const ATT = /^\s*\d+(\.\d+)?\s*[/,→>]\s*\d+(\.\d+)?\s*$/;
 const attOk = (s, what) => (ATT.test(String(s || '')) ? null : `${what}: two numbers, as 045/30`);
 
-export function createMenus(host, { project: p, files, layout, theme, figures, tree, table, select, netMenu, consoleView, onStatus }) {
+export function createMenus(host, { project: p, files, layout, theme, figures, tree, table, select, netMenu, consoleView, phone = null, onStatus }) {
   const status = (s) => onStatus?.(s);
   // ── the active diagram and its layers, as the forms offer them ──
   const active = () => p.diagram(p.activeDiagram);
@@ -87,6 +87,7 @@ export function createMenus(host, { project: p, files, layout, theme, figures, t
     newfabric: () => newDiagram('fabric'),
     rmnet: async () => { const g = active(); if (g && await confirm(`Remove “${g.name}”? Its layers go; the data stays.`, { okLabel: 'Remove', danger: true })) p.removeDiagram(g.id); },
     renamenet: () => { const g = active(); if (g) return tree.diagramAction(g, 'rename'); },
+    pairphone: () => phone?.show(),
     field: () => { const u = new URL(location.href); u.searchParams.delete('desk'); u.searchParams.set('field', ''); location.href = u.toString(); },
     // the build stamp is the page's own footer (the build writes it there; the desk hides the footer)
     about: () => { const v = (document.querySelector('.vfoot')?.textContent || '').trim(); return alert(ABOUT + '\n\n' + (v && !/__WUFFLE_BUILD__/.test(v) ? v : 'the development tree (unbuilt)')); },
@@ -324,6 +325,7 @@ export function createMenus(host, { project: p, files, layout, theme, figures, t
         ...TOOLS.map(([id, label, title, key]) => ({ label: label[0].toUpperCase() + label.slice(1), action: 'tool:' + id, checked: select.tool === id, group: 'tool', shortcut: key, title })),
         '---',
         { label: 'Clear the drawn shapes', action: 'clearshapes', shortcut: 'Esc' },
+        ...(phone ? ['---', { label: phone.pairing ? 'Phone pairing…' : 'Pair a phone…', action: 'pairphone', title: 'a QR code: the phone that scans it becomes the cursor on the net, or turns it' }] : []),
       ]; } },
       { label: 'View', items: () => { const { g, Ls, isNet, nSel } = now(); return [
         { label: 'Theme', children: THEMES.map(([k, t]) => ({ label: t, action: 'theme:' + k, checked: theme.pref === k, group: 'theme' })) },

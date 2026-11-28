@@ -17,6 +17,7 @@
 //   desk-files.js    open / drop / save, the project file
 //   desk-menus.js    the menubar: every item runs the console's own command  ·  desk-ask.js  its forms
 //   desk-keys.js     the keys and small gestures on the nets (R, arrows, Ctrl+A/C, Esc, PgUp/PgDn, ?, double-click)
+//   desk-phone.js    pair a phone (link.js the wire): its orientation is the cursor, or turns the net
 //   desk.css         the styles, all under body.desk
 import { Project } from './model.js';
 import { nextColor } from './palette.js';
@@ -35,6 +36,7 @@ import { createNetMenu } from './desk-netmenu.js';
 import { createFiles } from './desk-files.js';
 import { createMenus } from './desk-menus.js';
 import { createKeys } from './desk-keys.js';
+import { createPhone } from './desk-phone.js';
 
 export function mountDesk() {
   // the field compass's page is the same file: its elements stay, hidden (the desk never runs field.js)
@@ -42,7 +44,7 @@ export function mountDesk() {
   document.body.classList.add('desk');
 
   const root = document.createElement('div'); root.id = 'wdesk';
-  root.innerHTML = '<div class="wbar"><span class="wbrand">wuffle</span><div class="wmenus"></div><span class="wposture" title="Runs entirely in this page. Nothing is fetched when it loads; only commands you type may reach the network (pkg install, a URL). Your project stays in this browser and in the files you save.">● local</span></div>'
+  root.innerHTML = '<div class="wbar"><span class="wbrand">wuffle</span><div class="wmenus"></div><span class="wposture" title="Runs entirely in this page. Nothing is fetched when it loads; only what you start may reach the network: a command you type (pkg install, a URL), or pairing a phone (Tools). Your project stays in this browser and in the files you save.">● local</span></div>'
     + '<div class="wwork"></div><div class="wstatus"><span class="wst-count"></span><span class="wst-hover"></span><span class="wst-theme"></span></div>';
   document.body.append(root);
   const $ = (s) => root.querySelector(s);
@@ -77,7 +79,9 @@ export function mountDesk() {
   const figures = createFigures({ project: p, layout, onStatus: status });
   files = createFiles(root, { project: p, dropHost: $('.wwork'), onOpened: (id) => table.show(id), home: consoleView.home, layoutOf: () => layout.snapshot(), onStatus: status });
   layout.onChange(() => files.touch());          // the arrangement is the project's too: a drag or a tab switch autosaves
-  const menus = createMenus($('.wmenus'), { project: p, files, layout, theme, figures, tree, table, select, netMenu, consoleView, onStatus: status });
+  // a phone paired over WebRTC: its orientation is the cursor, or turns the net (desk-phone.js, link.js)
+  const phone = createPhone({ project: p, layout, consoleView, bar: $('.wbar'), onStatus: status });
+  const menus = createMenus($('.wmenus'), { project: p, files, layout, theme, figures, tree, table, select, netMenu, consoleView, phone, onStatus: status });
   const keys = createKeys({ project: p, layout, select, table, menus, onStatus: status });
   tree.onOpenFigure = (id) => figures.open(id);
   tree.onCommand = (line) => consoleView.cmd.run(line);   // the tree's menu runs the console's own commands (export …)
@@ -94,7 +98,7 @@ export function mountDesk() {
   theme.onChange(() => { $('.wst-theme').textContent = theme.label(); layout.redrawAll(); table.applyTheme(); });
   theme.apply();
 
-  const api = { project: p, layout, keys, rails: layout.rails, views: layout.views, table, tree, menus, theme, select, measure, netMenu, stats, console: consoleView, figures, files,
+  const api = { project: p, layout, keys, phone, rails: layout.rails, views: layout.views, table, tree, menus, theme, select, measure, netMenu, stats, console: consoleView, figures, files,
     addData: files.addData, loadProject: files.loadProject, open: files.open, setTheme: (t) => theme.set(t),
     restored: files.restore() };                       // the last session, from this browser's autosave (a promise → true / false)
   window.__wuffleDesk = api;

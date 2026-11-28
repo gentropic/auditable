@@ -2072,7 +2072,9 @@ if (target === 'wuffle') {
     // the console: a terminal, the geas shell, its filesystem
     '../../../ext/term/index.js': '#term', '../../../ext/geas/index.js': '#geas', '../../../ext/vfs/index.js': '#vfs',
     // the project file: archive's self-contained streaming zip (not all of @gcu/archive — geas carries its own copy)
-    '../../../ext/archive/src/zipstream.js': '#zipstream' };
+    '../../../ext/archive/src/zipstream.js': '#zipstream',
+    // pairing a phone with the desk: vendored Trystero, imported only when a pairing starts (import(), below)
+    '../../../ext/trystero/index.js': '#trystero' };
   const libs = [
     ['bearing', 'ext/bearing/index.js'],
     ['leadacid', 'ext/leadacid/index.js'],
@@ -2089,6 +2091,7 @@ if (target === 'wuffle') {
     ['geas', 'ext/geas/index.js'],
     ['vfs', 'ext/vfs/index.js'],
     ['zipstream', 'ext/archive/src/zipstream.js'],
+    ['trystero', 'ext/trystero/index.js'],      // carried, but evaluated only when a phone pairs (a dynamic import)
   ];
   const modules = [];
   for (const [name, rel] of libs) {
@@ -2101,7 +2104,7 @@ if (target === 'wuffle') {
   if (!appMatch) { console.error('Error: tools/wuffle/index.html — inline module script not found.'); process.exit(1); }
   // ./src/<name>.js modules (and their ./ siblings) → registry modules '#<name>'; bare @gcu specifiers → SPEC
   const wfRewrite = (src) => {
-    for (const [from, to] of Object.entries(SPEC)) src = src.split(`from '${from}'`).join(`from '${to}'`);
+    for (const [from, to] of Object.entries(SPEC)) src = src.split(`from '${from}'`).join(`from '${to}'`).split(`import('${from}')`).join(`import('${to}')`);
     return src.replace(/(from\s+|import\s+|import\()'\.\/(?:src\/)?([\w-]+)\.js'/g, (_, k, n) => `${k}'#wf-${n}'`);
   };
   const wfSeen = new Set();

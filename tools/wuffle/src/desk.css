@@ -180,3 +180,24 @@ body.desk .wpt-ramp { width: 120px; height: 10px; border-radius: 2px; display: i
 body.desk .wpt-inline { display: flex; align-items: center; gap: 4px; }
 body.desk .wpt-inline input { width: 64px; }
 body.desk .wpt-pane > button { margin-top: 8px; font: 12px var(--w-sans); padding: 3px 10px; border-radius: 3px; border: 1px solid var(--w-border); background: var(--w-bg-bright); color: var(--w-text); cursor: pointer; }
+
+/* a paired phone (desk-phone.js): the chip, its cursor on the net, the pairing dialog */
+#wdesk .wphone { font:11px var(--w-mono); color:var(--w-blue); background:none; border:1px solid var(--w-blue); border-radius:3px; padding:0 6px; cursor:pointer; }
+#wdesk .wphone.on { color:var(--w-green); border-color:var(--w-green); }
+#wdesk .wposture.paired { color:var(--w-green); }
+.wphone-gc { fill:none; stroke:var(--w-green); stroke-width:2; stroke-dasharray:6 4; pointer-events:none; }
+.wphone-pole { fill:var(--w-green); pointer-events:none; }
+.wphone-line { fill:var(--w-green); stroke:var(--w-net-bg); stroke-width:1.5; pointer-events:none; }
+.wphone-dlg { display:flex; flex-direction:column; gap:10px; font:13px var(--w-sans); }
+.wphone-dlg .wphone-how { margin:0; color:var(--w-text-mid); line-height:1.4; }
+.wphone-qr { align-self:center; width:220px; height:220px; }
+.wphone-qr svg { width:100%; height:100%; display:block; }
+.wphone-url { font:11px var(--w-mono); word-break:break-all; color:var(--w-blue); }
+.wphone-st { font:12px var(--w-mono); color:var(--w-green); }
+.wphone-adv summary { cursor:pointer; color:var(--w-text-mid); }
+.wphone-adv select, .wphone-adv input { display:block; width:100%; box-sizing:border-box; margin-top:6px; font:12px var(--w-mono); }
+.wphone-adv input[hidden] { display:none; }
+.wphone-adv p { margin:6px 0 0; color:var(--w-text-soft); font-size:12px; line-height:1.4; }
+.wphone-err { color:var(--w-red); font:12px var(--w-mono); }
+.wphone-err:empty { display:none; }
+.wphone-btns { display:flex; justify-content:space-between; }
