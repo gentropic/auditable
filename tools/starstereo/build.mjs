@@ -64,7 +64,7 @@ const core = ['core/fixmath.c', 'core/stereo.c'].map(compile);
 const harness = link('HARNESS.EXE', [...core, compile('test/harness.c')]);
 const built = [harness];
 {
-  const app = ['core/data.c', 'core/net.c', 'dos/gfx.c', 'dos/font8x8.c', 'dos/vga.c', 'dos/view.c', 'dos/ui.c', 'dos/browse.c', 'dos/table.c', 'dos/starster.c'].map(compile);
+  const app = ['core/data.c', 'core/net.c', 'core/export.c', 'dos/gfx.c', 'dos/font8x8.c', 'dos/vga.c', 'dos/view.c', 'dos/ui.c', 'dos/browse.c', 'dos/table.c', 'dos/starster.c'].map(compile);
   built.push(link('STARSTER.EXE', [...core, ...app]));
 }
 // MORE.COM: DOSBox's shell has no pager. A 16-bit .COM (tiny model) -- a pager needs no extender
@@ -98,7 +98,7 @@ for (const f of built) console.log(`built ${path.relative(here, f)} (${(fs.statS
     if (hit) throw new Error(`${src} (Windows): an x87 instruction — ${hit.trim()}`);
     return obj;
   };
-  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false)];
+  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/export.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false)];
   const { makeIcon } = await import('./win/icon.mjs');
   fs.writeFileSync(path.join(wout, 'star93.ico'), makeIcon());
   const res = path.join(wout, 'star93.res');

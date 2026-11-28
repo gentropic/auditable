@@ -25,6 +25,7 @@ struct canvas {
     int mini;                            /* the Mode X preview: the smallest marks ("small" is a macro in windows.h) */
     int tall;                            /* text twice the font's height (as the 12h screen) */
     int north_dy;                        /* the N label's top, above the rim */
+    int lh, cw;                          /* the panel's line height and a character's width (net_panel, net_figure) */
     void (*line)(canvas *c, int x0, int y0, int x1, int y1, int col);
     void (*dline)(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off);   /* dashed */
     void (*circle)(canvas *c, int x, int y, int r, int col);
@@ -35,6 +36,12 @@ struct canvas {
 };
 
 void net_draw(canvas *c);                /* everything on the net, the counts computed first if stale */
+/* the panel beside the net: the file, the counts, the projection, the statistics, the contour key. hint: a last
+   line when there is no data (null: none) */
+void net_panel(canvas *c, int x, int y, const char *name, const char *hint);
+/* the net and its panel laid out in a rectangle of the canvas (cx, cy, r, north_dy set from it; u, lh, cw and the
+   calls the caller's). The Windows window, its printer page, its metafile and every export draw through this */
+void net_figure(canvas *c, int x, int y, int w, int h, const char *name, const char *hint);
 /* the net coordinates (Q2.30, the unit circle) of a direction / a point, on the canvas */
 void net_at(const canvas *c, s32 x, s32 y, int *sx, int *sy);
 void net_dot(const canvas *c, const dvec *d, int *sx, int *sy);

@@ -5,6 +5,7 @@
 
 #define IDM_OPEN      1001
 #define IDM_SAVEBMP   1002
+#define IDM_EXPORT    1005
 #define IDM_PRINT     1003
 #define IDM_EXIT      1004
 #define IDM_COPY      1010

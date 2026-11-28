@@ -11,6 +11,7 @@ BEGIN
         MENUITEM "&Open...\tF2",                    IDM_OPEN
         MENUITEM SEPARATOR
         MENUITEM "Save the net as a &picture...",    IDM_SAVEBMP
+        MENUITEM "&Export the net (EPS, PDF, DXF, HP-GL)...", IDM_EXPORT
         MENUITEM "&Print the net...\tCtrl+P",       IDM_PRINT
         MENUITEM SEPARATOR
         MENUITEM "E&xit\tAlt+F4",                   IDM_EXIT

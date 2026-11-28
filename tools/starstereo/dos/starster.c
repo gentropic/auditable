@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "app.h"
+#include "export.h"
 #include "ui.h"
 
 #define CFG "STARSTER.CFG"
@@ -262,11 +263,13 @@ static int run(int cmd)
 int main(int argc, char **argv)
 {
     int i, want = -1, batch = 0, c, quit = 0, redraw = 1, nologo = 0, cmd, show, quick;
-    const char *file = 0, *pcx = 0;
+    const char *file = 0, *pcx = 0, *xfile = 0;
+    int xfmt = 0;
     char text[1200];
     scr.px = base.px = 0;
     for (i = 1; i < argc; i++)                           /* a batch run reads no STARSTER.CFG: its picture is the same every time */
-        if (lower_eq(argv[i], "/batch") || lower_eq(argv[i], "-batch") || lower_eq(argv[i], "/pcx") || lower_eq(argv[i], "-pcx")) batch = 1;
+        if (lower_eq(argv[i], "/batch") || lower_eq(argv[i], "-batch") || lower_eq(argv[i], "/pcx") || lower_eq(argv[i], "-pcx")
+            || lower_eq(argv[i], "/eps") || lower_eq(argv[i], "/pdf") || lower_eq(argv[i], "/dxf") || lower_eq(argv[i], "/hpgl")) batch = 1;
     if (!batch) cfg_read();
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -283,8 +286,12 @@ int main(int argc, char **argv)
             else if (lower_eq(a, "batch")) batch = 1;
             else if (lower_eq(a, "nologo")) nologo = 1;
             else if (lower_eq(a, "pcx") && i + 1 < argc) pcx = argv[++i];
+            else if ((lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "dxf") || lower_eq(a, "hpgl")) && i + 1 < argc) {
+                xfmt = lower_eq(a, "eps") ? EXP_EPS : lower_eq(a, "pdf") ? EXP_PDF : lower_eq(a, "dxf") ? EXP_DXF : EXP_HPGL;
+                xfile = argv[++i];
+            }
             else if (lower_eq(a, "?") || lower_eq(a, "h")) {
-                printf("%s  %s\nSTARSTER [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/BATCH] [/NOLOGO]\n", PRODUCT, ENGINE);
+                printf("%s  %s\nSTARSTER [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL out] [/BATCH] [/NOLOGO]\n", PRODUCT, ENGINE);
                 return 0;
             } else { printf("STARSTER: unknown switch %s (STARSTER /? for help)\n", argv[i]); return 1; }
         } else file = a;
@@ -305,6 +312,12 @@ int main(int argc, char **argv)
             fclose(f);
             printf("the picture is in %s\n", pcx);
             g_close(&pic);
+        }
+        if (xfile) {                                     /* the figure for a journal, a CAD drawing or a plotter */
+            const char *b = file ? strrchr(file, '\\') : 0;
+            b = b ? b + 1 : (file ? file : "untitled");
+            if (!net_export(xfile, xfmt, b, msg)) { printf("STARSTER: %s\n", msg); return 1; }
+            printf("%s\n", msg);
         }
         return 0;
     }

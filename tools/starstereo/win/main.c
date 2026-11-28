@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "net.h"
+#include "export.h"
 #include "resource.h"
 
 #define PRODUCT  "StarStereo 93"
@@ -134,67 +135,18 @@ static const char *base_name(void)
     if (c > b) b = c;
     return fname[0] ? (b ? b + 1 : fname) : "(untitled)";
 }
-static const char *shape_name(void) { return E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "uniform"; }
-
-/* the panel beside the net: what is plotted, the statistics, the contour key (as the DOS edition's) */
-static void panel(canvas *c, int x, int y, int u)
-{
-    gdi *g = (gdi *)c->ctx;
-    int lh = g->th + 4 * u, k;
-    char s[120], t1[16], t2[16];
-    static const char *nm[3] = { "S1", "S2", "S3" };
-    g_text(c, x, y, base_name(), C_INK, 0);
-    if (changed) g_text(c, x + 8 * u * (int)strlen(base_name()), y, "*", C_POLE, 0);
-    y += lh;
-    sprintf(s, "%ld plane%s, %ld line%s", nplanes, nplanes == 1 ? "" : "s", nlines, nlines == 1 ? "" : "s");
-    g_text(c, x, y, s, C_INK, 0); y += lh;
-    g_text(c, x, y, proj ? "equal-angle (Wulff)" : "equal-area (Schmidt)", C_DIM, 0); y += lh;
-    g_text(c, x, y, "lower hemisphere", C_DIM, 0); y += lh + 8 * u;
-    if (n > 1 && show_stats) {
-        analyse();
-        g_text(c, x, y, akind ? "of the lines:" : "of the poles:", C_DIM, 0); y += lh;
-        for (k = 0; k < 3; k++) {
-            fdec(t1, E.val[k], 30, 4); fatt(t2, &E.vec[k], 0);
-            sprintf(s, "%s  %s   %s", nm[k], t1, t2);
-            g_text(c, x, y, s, C_INK, 0); y += lh;
-        }
-        if (Kinf) strcpy(t1, "inf"); else fdec(t1, K, 16, 2);
-        sprintf(s, "K  %s   %s", t1, shape_name()); g_text(c, x, y, s, C_INK, 0); y += lh;
-        if (E.shape == ST_GIRDLE) { fatt(t1, &E.vec[2], 0); sprintf(s, "beta axis %s", t1); g_text(c, x, y, s, C_AXIS, 0); y += lh; }
-        fatt(t1, &mean, akind == 0); fdec(t2, rbar, 30, 3);
-        sprintf(s, "mean %s   R %s", t1, t2); g_text(c, x, y, s, C_INK, 0); y += lh;
-    }
-    if (contour && n) {
-        static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
-        y += 8 * u;
-        g_text(c, x, y, contour == 1 ? "Kamb, 3 sigma cone" : "1% counting", C_INK, 0); y += lh;
-        for (k = 0; k < 4; k++) {
-            g_fill(c, x, y + lh / 2 - 2 * u, x + 16 * u, y + lh / 2 + u, lc[k]);
-            if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else sprintf(s, "%d %%", 1 << k);
-            g_text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
-        }
-    }
-    if (!nrows) { y += 8 * u; g_text(c, x, y, "File > Open (F2)", C_DIM, 0); }
-}
 
 /* the net and its panel in a rectangle, at u device units a "pixel" */
 static void picture(HDC dc, const RECT *rc, int u, int clipping, canvas *out)
 {
     gdi g;
     canvas c;
-    int w = rc->right - rc->left, h = rc->bottom - rc->top, pw = 230 * u, nw, r;
     gdi_open(&g, dc, u, clipping);
     c.ctx = &g;
     {   RECT all = *rc; FillRect(dc, &all, g.brush[C_BG]); }
-    if (w < 2 * pw) pw = w / 3;
-    nw = w - pw;
-    r = (nw < h ? nw : h) / 2 - 30 * u;
-    if (r < 20) r = 20;
-    c.cx = rc->left + nw / 2; c.cy = rc->top + h / 2 + 6 * u; c.r = r; c.u = u; c.mini = 0; c.tall = 0;
-    c.north_dy = g.th + 10 * u;
+    c.u = u; c.mini = 0; c.tall = 0; c.lh = g.th + 4 * u; c.cw = 8 * u;
     c.line = g_line; c.dline = g_dline; c.circle = g_circle; c.fill = g_fill; c.rect = g_rect; c.text = g_text; c.clip = g_clip;
-    net_draw(&c);
-    panel(&c, rc->left + nw + 6 * u, rc->top + 16 * u, u);
+    net_figure(&c, rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top, base_name(), "File > Open (F2)");
     if (out) *out = c;
     gdi_close(&g);
 }
@@ -520,6 +472,28 @@ static void do_savebmp(void)
     set_status(write_bmp(p, bm, 1000, 700) ? "the net is saved as a bitmap" : "couldn't write the picture");
     DeleteObject(bm);
 }
+/* the net as a figure file: the dialog's file type picks the format (the engine writes it: core/export.c) */
+static void do_export(void)
+{
+    OPENFILENAME of;
+    char p[260] = "NET.EPS";
+    static const char *const ext[] = { "eps", "pdf", "dxf", "plt" };
+    memset(&of, 0, sizeof of);
+    of.lStructSize = sizeof of; of.hwndOwner = frame;
+    of.lpstrFilter = "Encapsulated PostScript (*.eps)\0*.eps\0PDF (*.pdf)\0*.pdf\0AutoCAD R12 DXF (*.dxf)\0*.dxf\0HP-GL plotter file (*.plt)\0*.plt\0";
+    of.nFilterIndex = 1;
+    of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "eps";
+    of.lpstrTitle = "Export the net";
+    of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
+    if (!GetSaveFileName(&of)) return;
+    if (of.nFilterIndex < 1 || of.nFilterIndex > 4) of.nFilterIndex = 1;
+    {   /* a name typed without the right extension gets it (a 3.1 dialog doesn't change it with the file type) */
+        char *dot = strrchr(p, '.'), *slash = strrchr(p, '\\');
+        if (!dot || (slash && dot < slash)) { strcat(p, "."); strcat(p, ext[of.nFilterIndex - 1]); }
+    }
+    net_export(p, (int)of.nFilterIndex, base_name(), msg);   /* EXP_EPS 1, EXP_PDF 2, EXP_DXF 3, EXP_HPGL 4 */
+    set_status(msg);
+}
 static void do_print(void)
 {
     PRINTDLG pd;
@@ -567,6 +541,7 @@ static void command(int id)
     switch (id) {
     case IDM_OPEN: do_open(); break;
     case IDM_SAVEBMP: do_savebmp(); break;
+    case IDM_EXPORT: do_export(); break;
     case IDM_PRINT: do_print(); break;
     case IDM_EXIT: PostMessage(frame, WM_CLOSE, 0, 0); break;
     case IDM_COPY: do_copy(); break;

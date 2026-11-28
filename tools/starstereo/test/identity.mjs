@@ -46,6 +46,15 @@ for (const c of cases) {
   const report = execFileSync(exe, [...c, '/BATCH', '/PCX', 'out.pcx'], { cwd: work, encoding: 'latin1' });
   got[c.join(' ')] = { pcx: md5(fs.readFileSync(pcx)), report: md5(report.replace(/\r\n/g, '\n')) };
 }
+// the figure exports (core/export.c): EPS, PDF, DXF, HP-GL of two cases, as hashes
+for (const c of [['PLANES.DAT', '/KAMB'], ['MIXED.CSV', '/WULFF', '/PCT']])
+  for (const f of ['EPS', 'PDF', 'DXF', 'HPGL']) {
+    const out = path.join(work, 'out.' + f.toLowerCase());
+    if (fs.existsSync(out)) fs.unlinkSync(out);
+    execFileSync(exe, [...c, '/' + f, 'out.' + f.toLowerCase()], { cwd: work, encoding: 'latin1' });
+    got[`EXPORT ${f} ${c.join(' ')}`] = { file: md5(fs.readFileSync(out)) };
+    cases.push(['EXPORT']);
+  }
 const file = path.join(here, 'identity.json');
 if (mode === 'record') { fs.writeFileSync(file, JSON.stringify(got, null, 1) + '\n'); console.log(`recorded ${cases.length} cases → ${path.relative(process.cwd(), file)}`); process.exit(0); }
 const want = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -55,6 +64,7 @@ for (const [k, v] of Object.entries(want)) {
   if (!g) { console.log(`MISSING  ${k}`); bad++; continue; }
   if (g.pcx !== v.pcx) { console.log(`PICTURE  ${k}`); bad++; }
   if (g.report !== v.report) { console.log(`REPORT   ${k}`); bad++; }
+  if (g.file !== v.file) { console.log(`EXPORT   ${k}`); bad++; }
 }
 console.log(bad ? `identity: ${bad} difference(s) in ${cases.length} cases` : `identity: all ${cases.length} cases identical (pictures and reports)`);
 process.exit(bad ? 1 : 0);

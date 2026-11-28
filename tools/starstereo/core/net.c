@@ -6,6 +6,8 @@
  * what order: the DOS pictures are byte-identical across the move (the
  * identity test holds 36 of them).
  */
+#include <stdio.h>
+#include <string.h>
 #include "net.h"
 
 int proj = ST_EQUAL_AREA, show_data = 1, show_gc = -1, contour = 0, show_stats = 1;
@@ -162,4 +164,59 @@ void net_draw(canvas *c)
             }
         }
     }
+}
+
+/* ---- the panel and the figure (both editions' Windows / export side; the DOS screen keeps its own panel) ---- */
+static const char *shape_name(void) { return E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "uniform"; }
+
+void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
+{
+    int lh = c->lh, u = c->u, k;
+    char s[120], t1[16], t2[16];
+    static const char *nm[3] = { "S1", "S2", "S3" };
+    c->text(c, x, y, name, C_INK, 0);
+    if (changed) c->text(c, x + c->cw * (int)strlen(name), y, "*", C_POLE, 0);
+    y += lh;
+    sprintf(s, "%ld plane%s, %ld line%s", nplanes, nplanes == 1 ? "" : "s", nlines, nlines == 1 ? "" : "s");
+    c->text(c, x, y, s, C_INK, 0); y += lh;
+    c->text(c, x, y, proj ? "equal-angle (Wulff)" : "equal-area (Schmidt)", C_DIM, 0); y += lh;
+    c->text(c, x, y, "lower hemisphere", C_DIM, 0); y += lh + 8 * u;
+    if (n > 1 && show_stats) {
+        analyse();
+        c->text(c, x, y, akind ? "of the lines:" : "of the poles:", C_DIM, 0); y += lh;
+        for (k = 0; k < 3; k++) {
+            fdec(t1, E.val[k], 30, 4); fatt(t2, &E.vec[k], 0);
+            sprintf(s, "%s  %s   %s", nm[k], t1, t2);
+            c->text(c, x, y, s, C_INK, 0); y += lh;
+        }
+        if (Kinf) strcpy(t1, "inf"); else fdec(t1, K, 16, 2);
+        sprintf(s, "K  %s   %s", t1, shape_name()); c->text(c, x, y, s, C_INK, 0); y += lh;
+        if (E.shape == ST_GIRDLE) { fatt(t1, &E.vec[2], 0); sprintf(s, "beta axis %s", t1); c->text(c, x, y, s, C_AXIS, 0); y += lh; }
+        fatt(t1, &mean, akind == 0); fdec(t2, rbar, 30, 3);
+        sprintf(s, "mean %s   R %s", t1, t2); c->text(c, x, y, s, C_INK, 0); y += lh;
+    }
+    if (contour && n) {
+        static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
+        y += 8 * u;
+        c->text(c, x, y, contour == 1 ? "Kamb, 3 sigma cone" : "1% counting", C_INK, 0); y += lh;
+        for (k = 0; k < 4; k++) {
+            c->fill(c, x, y + lh / 2 - 2 * u, x + 16 * u, y + lh / 2 + u, lc[k]);
+            if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else sprintf(s, "%d %%", 1 << k);
+            c->text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
+        }
+    }
+    if (!nrows && hint) { y += 8 * u; c->text(c, x, y, hint, C_DIM, 0); }
+}
+
+void net_figure(canvas *c, int x, int y, int w, int h, const char *name, const char *hint)
+{
+    int u = c->u, pw = 230 * u, nw, r;
+    if (w < 2 * pw) pw = w / 3;
+    nw = w - pw;
+    r = (nw < h ? nw : h) / 2 - 30 * u;
+    if (r < 20 * u) r = 20 * u;
+    c->cx = x + nw / 2; c->cy = y + h / 2 + 6 * u; c->r = r;
+    c->north_dy = c->lh + 6 * u;
+    net_draw(c);
+    net_panel(c, x + nw + 6 * u, y + 16 * u, name, hint);
 }

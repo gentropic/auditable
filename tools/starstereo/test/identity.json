@@ -150,5 +150,29 @@
  "MIXED.CSV /12 /WULFF /P /KAMB": {
   "pcx": "e0b50615fa5e9f811e0790437bdcf02a",
   "report": "c902f43b8a6bda20fad92420326da59c"
+ },
+ "EXPORT EPS PLANES.DAT /KAMB": {
+  "file": "a375a8dffa0aeec8c21e244461146617"
+ },
+ "EXPORT PDF PLANES.DAT /KAMB": {
+  "file": "a2865c2da340a09c963ced8454c2b3aa"
+ },
+ "EXPORT DXF PLANES.DAT /KAMB": {
+  "file": "1d0d046fb0e728eb9245eb38e04cb112"
+ },
+ "EXPORT HPGL PLANES.DAT /KAMB": {
+  "file": "42a663e274f8cd40276063b52c6d7296"
+ },
+ "EXPORT EPS MIXED.CSV /WULFF /PCT": {
+  "file": "984ea124e56cac91396d2557ce6a68be"
+ },
+ "EXPORT PDF MIXED.CSV /WULFF /PCT": {
+  "file": "789c80d71fc0516884414e77d23aab18"
+ },
+ "EXPORT DXF MIXED.CSV /WULFF /PCT": {
+  "file": "2619f30d8ec340857bc7735f8d4e6683"
+ },
+ "EXPORT HPGL MIXED.CSV /WULFF /PCT": {
+  "file": "dcacfe11bb3d76f292b166c8da5f6f3a"
  }
 }
