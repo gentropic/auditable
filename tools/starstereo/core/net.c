@@ -72,6 +72,25 @@ static void graticule(canvas *c)
     c->text(c, c->cx - 3 * c->u, c->cy - c->r - c->north_dy, "N", C_INK, c->tall);
 }
 
+/* the rim as geometry, for canvases with no clip region (DXF, HP-GL, PostScript as drawn here): a contour piece
+   is one counting cell long, so it is wholly inside the net (kept), wholly outside (dropped), or crosses the rim
+   once -- cut there, found by bisection in net coordinates (Q2.30). Returns 0 to drop the piece */
+static int inside(s32 x, s32 y) { return mulsh(x, x, 30) + mulsh(y, y, 30) <= FRAC_ONE; }
+static int rim_clip(s32 *x0, s32 *y0, s32 *x1, s32 *y1)
+{
+    int in0 = inside(*x0, *y0), in1 = inside(*x1, *y1), k;
+    s32 ax, ay, bx, by, mx, my;
+    if (in0 && in1) return 1;
+    if (!in0 && !in1) return 0;
+    if (in0) { ax = *x0; ay = *y0; bx = *x1; by = *y1; } else { ax = *x1; ay = *y1; bx = *x0; by = *y0; }
+    for (k = 0; k < 24; k++) {                           /* a is inside, b outside: halve until they meet */
+        mx = ax + (bx - ax) / 2; my = ay + (by - ay) / 2;
+        if (inside(mx, my)) { ax = mx; ay = my; } else { bx = mx; by = my; }
+    }
+    if (in0) { *x1 = ax; *y1 = ay; } else { *x0 = ax; *y0 = ay; }
+    return 1;
+}
+
 /* marching squares over the counts: a level's crossings, interpolated in counts */
 static void level(canvas *c, s32 thr, int col)
 {
@@ -98,6 +117,7 @@ static void level(canvas *c, s32 thr, int col)
             e++;
         }
         for (k = 0; k + 1 < e; k += 2) {
+            if (!c->clip && !rim_clip(&ex[k], &ey[k], &ex[k + 1], &ey[k + 1])) continue;
             net_at(c, ex[k], ey[k], &sx0, &sy0); net_at(c, ex[k + 1], ey[k + 1], &sx1, &sy1);
             c->line(c, sx0, sy0, sx1, sy1, col);
         }
@@ -113,14 +133,14 @@ void net_draw(canvas *c)
     graticule(c);
     if (n && contour) {
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
-        c->clip(c, c->cx, c->cy, c->r);                  /* the rim's nodes reach a little past it */
+        if (c->clip) c->clip(c, c->cx, c->cy, c->r);     /* the rim's nodes reach a little past it (no clip: cut as geometry) */
         for (k = 0; k < 4; k++) {
             s32 thr;
             if (contour == 1) thr = (s32)((2 * k + 2 + 3) * (long)divsh((s32)(3 * n), (s32)(n + 9), 16));   /* (L+3) sd */
             else thr = divsh((s32)((1L << k) * n), 100, 16);                                                   /* 1 2 4 8 % */
             level(c, thr, lc[k]);
         }
-        c->clip(c, 0, 0, 0);
+        if (c->clip) c->clip(c, 0, 0, 0);
     }
     if (show_gc > 0)
         for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i])) { st_gcircle(&rows[i].d, pts, MAXGC); path(c, pts, MAXGC, C_GC, 0); }

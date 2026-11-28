@@ -666,6 +666,15 @@ static int reg(const char *name, WNDPROC proc, HBRUSH bg, HICON icon)
     return RegisterClass(&wc) != 0;
 }
 
+/* STAR_TRACE builds only (STAR93T.EXE, for finding where a Windows stops it): started with /T<n>, the program
+   stops at stage n with a box saying it got there */
+#ifdef STAR_TRACE
+static int stop_at = 0;
+#define STAGE(k, what) do { if (stop_at == (k)) { MessageBox(NULL, "reached: " what, "StarStereo trace", MB_OK); ExitProcess(0); } } while (0)
+#else
+#define STAGE(k, what) do { } while (0)
+#endif
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     MSG mg;
@@ -674,18 +683,28 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     char file[260];
     (void)prev;
     hinst = inst;
+#ifdef STAR_TRACE
+    while (*cmd == ' ') cmd++;
+    if ((cmd[0] == '/' || cmd[0] == '-') && (cmd[1] == 'T' || cmd[1] == 't')) { stop_at = cmd[2] - '0'; cmd += 3; }
+#endif
+    STAGE(7, "WinMain");
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
+    STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
         !reg("StarStereoNet", NetProc, NULL, icon) ||
         !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL)) return 1;
+    STAGE(1, "the window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
     acc = LoadAccelerators(inst, MAKEINTRESOURCE(IDR_ACCEL));
     LoadString(inst, IDS_READY, status_text, sizeof status_text);
+    STAGE(2, "the menu and the keys");
     frame = CreateWindow("StarStereoFrame", PRODUCT, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                          CW_USEDEFAULT, CW_USEDEFAULT, 820, 600, NULL, menu, inst, NULL);
     if (!frame) return 1;
+    STAGE(3, "the frame created");
     ShowWindow(frame, show);
     UpdateWindow(frame);
+    STAGE(4, "the frame shown");
     data_new();
     /* the command line: a file to open (quotes allowed) */
     while (*cmd == ' ') cmd++;
@@ -694,7 +713,11 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         file[strcspn(file, "\"")] = 0;
         load(file);
     } else open_net();
+    STAGE(5, "the net window");
     while (GetMessage(&mg, NULL, 0, 0)) {
+#ifdef STAR_TRACE
+        if (stop_at == 6 && mg.message == WM_PAINT) { static int np = 0; if (++np > 20) STAGE(6, "twenty paints"); }
+#endif
         if (!TranslateMDISysAccel(mdi, &mg) && !TranslateAccelerator(frame, acc, &mg)) {
             TranslateMessage(&mg);
             DispatchMessage(&mg);

@@ -31,7 +31,7 @@ struct canvas {
     void (*fill)(canvas *c, int x0, int y0, int x1, int y1, int col);
     void (*rect)(canvas *c, int x0, int y0, int x1, int y1, int col);
     void (*text)(canvas *c, int x, int y, const char *s, int col, int tall);
-    void (*clip)(canvas *c, int cx, int cy, int r);   /* draw only inside this circle (r 0: anywhere) */
+    void (*clip)(canvas *c, int cx, int cy, int r);   /* draw only inside this circle (r 0: anywhere); null: the engine cuts at the rim itself */
 };
 
 void net_draw(canvas *c);                /* everything on the net, the counts computed first if stale */
