@@ -261,8 +261,7 @@ export function createHostApi(d) {
     }),
   };
 
-  // events, on lamina's window: lamina:ready, lamina:opened, lamina:open-failed,
-  // lamina:filter, lamina:selection
+  // events, on lamina's window: lamina:ready, lamina:opened, lamina:open-failed, lamina:selection
   const fire = (name, detail) => dispatchEvent(new CustomEvent('lamina:' + name, { detail }));
   const announce = () => {
     ready(api);

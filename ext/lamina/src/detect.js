@@ -34,6 +34,7 @@ function isNumeric(s, decimal) {
 // Pick the delimiter with a consistent, >0 column count across the sample lines.
 function sniffDelimiter(lines) {
   let best = null, bestScore = 0;
+  const cand = new Map();   // delimiter → { mode, consistent }
   for (const d of DELIMS) {
     const counts = lines.map((l) => splitBy(l, d).length - 1).filter((c, i) => lines[i] !== '');
     if (!counts.length) continue;
@@ -48,8 +49,21 @@ function sniffDelimiter(lines) {
       const numFrac = toks.length ? toks.filter(isNumeric).length / toks.length : 0;
       if (numFrac < 0.5) continue;                    // prose / non-numeric → not whitespace-delimited
     }
+    cand.set(d, { mode, consistent });
     const score = mode * consistent * (d === ' ' ? 0.9 : 1);
     if (score > bestScore) { bestScore = score; best = { delimiter: d, columns: mode + 1, consistent }; }
+  }
+  // An all-number file written with DECIMAL COMMAS and another delimiter (620000,5;7780000,5;400,0) has a
+  // comma in every field, so ',' out-scores the real ';' or tab. When that other delimiter splits the lines
+  // just as consistently and leaves decimal-comma numbers behind, the commas are decimals.
+  if (best && best.delimiter === ',') {
+    for (const d of [';', '\t']) {
+      const o = cand.get(d);
+      if (!o || o.consistent < 0.9 || o.consistent + 1e-9 < best.consistent) continue;
+      const fields = lines.slice(0, 60).flatMap((l) => (l === '' ? [] : splitBy(l, d))).map((v) => v.trim()).filter((v) => v !== '');
+      const decComma = fields.filter((v) => /^-?\d+(\.\d{3})*,\d+$/.test(v)).length;
+      if (decComma >= 3 && decComma >= fields.length * 0.5) return { delimiter: d, columns: o.mode + 1, consistent: o.consistent };
+    }
   }
   return best;   // best candidate (may be low-consistency); the caller gates it
 }

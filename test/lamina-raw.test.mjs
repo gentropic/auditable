@@ -24,12 +24,15 @@ test('raw lines: each line with its byte offset and its ending, CRLF and LF told
   assert.deepEqual(rows, [['0', 'id,v␍␊'], ['6', '1,"a␊'], ['11', 'b"␊'], ['14', '2,x·␊'], ['19', '3,y']]);
 });
 
-test('raw cursor: the same fields for a scan, and readByLoc reads one line back', async () => {
+test('raw cursor: a scan sees the line as written (no glyphs, no line end); readByLoc shows it made visible', async () => {
   const bytes = enc('alpha\nbeta\r\ngamma\n');
   const cur = installRawCursor(buildMemorySource(bytes, { kind: 'text', blockSize: 2 }));
   const seen = [];
   await cur.eachRecord({}, (disp, f, loc, len) => { seen.push([disp, f, loc, len]); });
-  assert.deepEqual(seen, [[0, ['0', 'alpha␊'], 0, 6], [1, ['6', 'beta␍␊'], 6, 6], [2, ['12', 'gamma␊'], 12, 6]]);
+  assert.deepEqual(seen, [[0, ['0', 'alpha'], 0, 6], [1, ['6', 'beta'], 6, 6], [2, ['12', 'gamma'], 12, 6]]);
+  const tabbed = installRawCursor(buildMemorySource(enc('DH01\tOXIDE \r\n'), { kind: 'text' })), got = [];
+  await tabbed.eachRecord({}, (d, f) => { got.push(f[1]); });
+  assert.deepEqual(got, ['DH01\tOXIDE ']);   // what `line matches "OXIDE $"` and an export see
   assert.deepEqual(await cur.readByLoc(6, 6), ['6', 'beta␍␊']);
 });
 

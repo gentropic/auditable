@@ -599,16 +599,18 @@ try {
     const mgrShown = document.getElementById('calcManager').classList.contains('show');
     const listed = [...document.querySelectorAll('#cmList .cm-name')].map((e) => e.textContent);
     const headerCalc = window._lamina.grid.provider.header(2).calc === true;   // 'ab' header flagged calc → ƒ glyph
-    [...document.querySelectorAll('#cmList .cm-acts button')].find((b) => b.textContent === 'Remove').click();   // remove first via the manager
+    window._lamina.removeCalc(0);                               // ab: refused while big uses it
+    const refused = window._lamina.calcs.length === 2 && /can't remove ƒ ab — ƒ big uses it/.test(document.getElementById('meta').textContent);
+    [...document.querySelectorAll('#cmList .cm-acts button')].filter((b) => b.textContent === 'Remove').pop().click();   // big, via the manager
     const listedAfter = [...document.querySelectorAll('#cmList .cm-name')].map((e) => e.textContent);
     document.getElementById('cmClose').click();
     window._lamina.removeCalc(0);                               // remove the remaining → back to base
     const afterCols = window._laminaVS.cols, afterCalcs = window._lamina.calcs.length;
-    return { cols, h1, h2, ab1: row1[cols - 2], big1: row1[cols - 1], filtered, afterCols, afterCalcs, editorOpen: window.__calcEditorOpened, mgrShown, listed, headerCalc, listedAfter };
+    return { cols, h1, h2, ab1: row1[cols - 2], big1: row1[cols - 1], filtered, afterCols, afterCalcs, editorOpen: window.__calcEditorOpened, mgrShown, listed, headerCalc, listedAfter, refused };
   });
   (calc.cols === 4 && calc.h1 === 'ab' && calc.h2 === 'big' && calc.ab1 === '60' && calc.big1 === 'Y'
     && calc.filtered === 2 && calc.afterCols === 2 && calc.afterCalcs === 0 && calc.editorOpen
-    && calc.mgrShown && calc.headerCalc && calc.listed.join(',') === 'ab,big' && calc.listedAfter.join(',') === 'big')
+    && calc.mgrShown && calc.headerCalc && calc.listed.join(',') === 'ab,big' && calc.listedAfter.join(',') === 'ab' && calc.refused)
     ? ok(`calc columns: ƒ+ col opens editor; header marked ƒ; manager lists [${calc.listed}] → remove → [${calc.listedAfter}]; filter ab>50 → ${calc.filtered}; remove all → ${calc.afterCols} cols`)
     : fail(`calc columns failed: ${JSON.stringify(calc)}`);
 
@@ -629,7 +631,7 @@ try {
     };
   });
   const distinctColors = gut.litoColors && gut.litoColors.length === gut.litoSegs && new Set(gut.litoColors).size === gut.litoSegs;
-  (gut.n === 2 && gut.gradeKind === 'hist' && gut.litoKind === 'cat' && gut.gradeBins > 0 && gut.litoSegs === 3 && gut.approx && gut.provKind === 'hist' && distinctColors)
+  (gut.n === 2 && gut.gradeKind === 'hist' && gut.litoKind === 'cat' && gut.gradeBins > 0 && gut.litoSegs === 3 && !gut.approx && gut.provKind === 'hist' && distinctColors)
     ? ok(`gutter: grade→histogram (${gut.gradeBins} bins, ≈) · lito→top-${gut.litoSegs} bar w/ distinct colors · provider feeds loom`)
     : fail(`gutter failed: ${JSON.stringify(gut)}`);
 
@@ -677,16 +679,21 @@ try {
   const brush = await page.evaluate(async () => {
     window._lamina.setBrushMode('apply');
     await window._lamina.applyFilter('');                 // clean slate
-    await window._lamina.brushFilter(0, 0.0, 0.5);        // grade col, lower half of the range (apply → await the scan)
+    await window._lamina.brushFilter(0, 0.0, 0.5);        // run to the left edge → open-ended: `grade <= b`
+    const edge = document.getElementById('filter').value;
+    await window._lamina.brushFilter(0, 0.5, 1.0);        // … and to the right edge: `grade >= a` (the sample's max isn't the file's)
+    const edgeHi = document.getElementById('filter').value;
+    await window._lamina.brushFilter(0, 0.25, 0.5);       // an inner range (apply → await the scan)
     const box = document.getElementById('filter').value, rows = window._laminaVS.rowCount();
     window._lamina.setBrushMode('stage');
     window._lamina.applyFilter('');
-    window._lamina.brushFilter(0, 0.0, 0.5);             // stage: fills the box, does NOT apply
+    window._lamina.brushFilter(0, 0.25, 0.5);            // stage: fills the box, does NOT apply
     const stagedBox = document.getElementById('filter').value, stagedRows = window._laminaVS.rowCount();
     window._lamina.setBrushMode('auto'); window._lamina.applyFilter('');
-    return { box, rows, stagedBox, stagedRows };
+    return { box, rows, stagedBox, stagedRows, edge, edgeHi };
   });
   (/^grade between [\d.]+ and [\d.]+$/.test(brush.box) && brush.rows > 0 && brush.rows < 300
+    && /^grade <= [\d.]+$/.test(brush.edge) && /^grade >= [\d.]+$/.test(brush.edgeHi)
     && /^grade between/.test(brush.stagedBox) && brush.stagedRows === 300)
     ? ok(`brush: drag → "${brush.box}" applied (${brush.rows}/300); stage mode fills box but holds (${brush.stagedRows}/300, press Enter)`)
     : fail(`brush failed: ${JSON.stringify(brush)}`);

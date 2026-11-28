@@ -58,10 +58,10 @@ export async function scanColumnStats(source, { col, dataStart = 0, numeric = tr
       const n1 = nNum, delta = x - mean, dn = delta / n1, t1 = delta * dn * (n1 - 1);   // online M2 + M3 (Welford)
       mean += dn; m3 += t1 * dn * (n1 - 2) - 3 * dn * m2; m2 += t1;
       if (collecting) {
-        if (nv === vals.length) {
-          if (nv >= max) collecting = false;
-          else { const a = new Float64Array(vals.length * 2); a.set(vals); vals = a; }
-        }
+        // the cap is `max` values exactly: the test ran only when the doubling buffer was full, so the cap was
+        // the first power-of-two size ≥ max (5 Mi → 8 Mi). Grow no further than max; stop at max.
+        if (nv >= max) collecting = false;
+        else if (nv === vals.length) { const a = new Float64Array(Math.min(vals.length * 2, max)); a.set(vals); vals = a; }
         if (collecting) vals[nv++] = x;
       }
     } else {

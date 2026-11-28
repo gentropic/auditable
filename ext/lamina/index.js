@@ -881,10 +881,10 @@ async function scanColumnStats(source, { col, dataStart = 0, numeric = true, dec
       const n1 = nNum, delta = x - mean, dn = delta / n1, t1 = delta * dn * (n1 - 1);   // online M2 + M3 (Welford)
       mean += dn; m3 += t1 * dn * (n1 - 2) - 3 * dn * m2; m2 += t1;
       if (collecting) {
-        if (nv === vals.length) {
-          if (nv >= max) collecting = false;
-          else { const a = new Float64Array(vals.length * 2); a.set(vals); vals = a; }
-        }
+        // the cap is `max` values exactly: the test ran only when the doubling buffer was full, so the cap was
+        // the first power-of-two size ≥ max (5 Mi → 8 Mi). Grow no further than max; stop at max.
+        if (nv >= max) collecting = false;
+        else if (nv === vals.length) { const a = new Float64Array(Math.min(vals.length * 2, max)); a.set(vals); vals = a; }
         if (collecting) vals[nv++] = x;
       }
     } else {
@@ -1173,6 +1173,7 @@ function isNumeric(s, decimal) {
 // Pick the delimiter with a consistent, >0 column count across the sample lines.
 function sniffDelimiter(lines) {
   let best = null, bestScore = 0;
+  const cand = new Map();   // delimiter → { mode, consistent }
   for (const d of DELIMS) {
     const counts = lines.map((l) => splitBy(l, d).length - 1).filter((c, i) => lines[i] !== '');
     if (!counts.length) continue;
@@ -1187,8 +1188,21 @@ function sniffDelimiter(lines) {
       const numFrac = toks.length ? toks.filter(isNumeric).length / toks.length : 0;
       if (numFrac < 0.5) continue;                    // prose / non-numeric → not whitespace-delimited
     }
+    cand.set(d, { mode, consistent });
     const score = mode * consistent * (d === ' ' ? 0.9 : 1);
     if (score > bestScore) { bestScore = score; best = { delimiter: d, columns: mode + 1, consistent }; }
+  }
+  // An all-number file written with DECIMAL COMMAS and another delimiter (620000,5;7780000,5;400,0) has a
+  // comma in every field, so ',' out-scores the real ';' or tab. When that other delimiter splits the lines
+  // just as consistently and leaves decimal-comma numbers behind, the commas are decimals.
+  if (best && best.delimiter === ',') {
+    for (const d of [';', '\t']) {
+      const o = cand.get(d);
+      if (!o || o.consistent < 0.9 || o.consistent + 1e-9 < best.consistent) continue;
+      const fields = lines.slice(0, 60).flatMap((l) => (l === '' ? [] : splitBy(l, d))).map((v) => v.trim()).filter((v) => v !== '');
+      const decComma = fields.filter((v) => /^-?\d+(\.\d{3})*,\d+$/.test(v)).length;
+      if (decComma >= 3 && decComma >= fields.length * 0.5) return { delimiter: d, columns: o.mode + 1, consistent: o.consistent };
+    }
   }
   return best;   // best candidate (may be low-consistency); the caller gates it
 }
@@ -1454,7 +1468,8 @@ function createRawLinesView(src, { cacheBlocks = 8, maxBlockBytes = 8 << 20 } = 
 
 /**
  * The record cursor for raw lines (the cursor.js contract): fields = [offset, line], locator =
- * (offset, length). Filter / find / export run on it unchanged.
+ * (offset, length). Filter / find / export run on it unchanged. eachRecord gives the line's own text (what a
+ * filter and an export want); readByLoc gives it made visible (what a filtered view shows).
  */
 function installRawCursor(src, { maxBlockBytes = 8 << 20 } = {}) {
   const K = src.blockSize, enc = src.encoding, nBlocks = src.blockOffsets.length;
@@ -1473,7 +1488,9 @@ function installRawCursor(src, { maxBlockBytes = 8 << 20 } = {}) {
           const disp = srcRow - dataStart; if (disp < 0) continue;
           if (rows) { while (sp < rows.length && rows[sp] < disp) sp++; if (sp >= rows.length || rows[sp] !== disp) continue; sp++; }
           const l = ls[i];
-          const rv = visit(disp, [String(s + l.start), lineText(bytes, l, enc)], s + l.start, l.end - l.start + (l.eol === '␍␊' ? 2 : l.eol ? 1 : 0));
+          // the FILE's text, not the display's: a filter (`line matches "OXIDE$"`) and an export see the line as
+          // written — no ⇥ · ␊ glyphs, no line end. The glyphs are for looking (rowAt, readByLoc).
+          const rv = visit(disp, [String(s + l.start), dec(enc).decode(bytes.subarray(l.start, l.end))], s + l.start, l.end - l.start + (l.eol === '␍␊' ? 2 : l.eol ? 1 : 0));
           if (rv && rv.then) await rv;
           if (++seen >= limit) return;
         }

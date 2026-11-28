@@ -32,4 +32,15 @@ export const idbCache = {
   async get(key) { try { return await tx('readonly', (s) => s.get(key)); } catch { return undefined; } },
   async set(key, val) { try { await tx('readwrite', (s) => s.put(val, key)); } catch { /* best-effort */ } },
   async clear() { try { await tx('readwrite', (s) => s.clear()); } catch { /* best-effort */ } },
+  // delete every key `match` accepts (string keys only) — how "forget recents" reaches the session and each file's views
+  async forget(match) {
+    try {
+      const db = await open();
+      await new Promise((res, rej) => {
+        const t = db.transaction(STORE, 'readwrite'), req = t.objectStore(STORE).openCursor();
+        req.onsuccess = () => { const cur = req.result; if (!cur) return; if (typeof cur.key === 'string' && match(cur.key)) cur.delete(); cur.continue(); };
+        t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+      });
+    } catch { /* best-effort */ }
+  },
 };

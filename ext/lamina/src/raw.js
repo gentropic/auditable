@@ -98,7 +98,8 @@ export function createRawLinesView(src, { cacheBlocks = 8, maxBlockBytes = 8 << 
 
 /**
  * The record cursor for raw lines (the cursor.js contract): fields = [offset, line], locator =
- * (offset, length). Filter / find / export run on it unchanged.
+ * (offset, length). Filter / find / export run on it unchanged. eachRecord gives the line's own text (what a
+ * filter and an export want); readByLoc gives it made visible (what a filtered view shows).
  */
 export function installRawCursor(src, { maxBlockBytes = 8 << 20 } = {}) {
   const K = src.blockSize, enc = src.encoding, nBlocks = src.blockOffsets.length;
@@ -117,7 +118,9 @@ export function installRawCursor(src, { maxBlockBytes = 8 << 20 } = {}) {
           const disp = srcRow - dataStart; if (disp < 0) continue;
           if (rows) { while (sp < rows.length && rows[sp] < disp) sp++; if (sp >= rows.length || rows[sp] !== disp) continue; sp++; }
           const l = ls[i];
-          const rv = visit(disp, [String(s + l.start), lineText(bytes, l, enc)], s + l.start, l.end - l.start + (l.eol === '␍␊' ? 2 : l.eol ? 1 : 0));
+          // the FILE's text, not the display's: a filter (`line matches "OXIDE$"`) and an export see the line as
+          // written — no ⇥ · ␊ glyphs, no line end. The glyphs are for looking (rowAt, readByLoc).
+          const rv = visit(disp, [String(s + l.start), dec(enc).decode(bytes.subarray(l.start, l.end))], s + l.start, l.end - l.start + (l.eol === '␍␊' ? 2 : l.eol ? 1 : 0));
           if (rv && rv.then) await rv;
           if (++seen >= limit) return;
         }

@@ -703,3 +703,23 @@ test('scanSortKeys: MULTI-key — sort by lito asc, then grade desc (ties broken
   assert.deepEqual(await v.ensureRow(3), ['B', '5']);
   assert.deepEqual(await v.ensureRow(4), ['B', '1']);
 });
+
+// the review's bugs (2026-11-28)
+test('detect: an all-number semicolon file with decimal commas is semicolon-delimited (not comma)', () => {
+  const d = detectKind(B('X;Y;Z\n620000,5;7780000,5;400,0\n620005,5;7780000,5;400,0\n620010,5;7780005,5;405,0\n620015,5;7780010,5;410,0\n'));
+  assert.equal(d.delimiter, ';');
+  assert.deepEqual(d.schema.map((s) => s.name), ['X', 'Y', 'Z']);
+  assert.equal(d.decimal, ',');
+  const two = detectKind(B('CU;AU\n1,25;0,5\n0,8;1,1\n2,4;0,3\n0,1;0,9\n'));
+  assert.equal(two.delimiter, ';');
+  const plain = detectKind(B('a,b,c\n1,2,3\n4,5,6\n7,8,9\n'));   // a real comma CSV stays one
+  assert.equal(plain.delimiter, ',');
+});
+
+test('scanColumnStats: the quantile cap is `max` values exactly (it overshot to the next power of two)', async () => {
+  const csv = (n) => { let t = 'v\n'; for (let i = 0; i < n; i++) t += i + '\n'; return B(t); };
+  for (const [n, capped] of [[3000, false], [3001, true]]) {
+    const st = await scanColumnStats(buildMemorySource(csv(n), { kind: 'delimited' }), { col: 0, dataStart: 1, numeric: true, max: 3000 });
+    assert.equal(st.quantilesCapped, capped, `${n} values, cap 3000`);
+  }
+});

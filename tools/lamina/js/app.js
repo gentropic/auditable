@@ -119,7 +119,7 @@ function showNote(name, badge, title, msg, meta) {
   installView(v);                                       // a tab of its own (or in place of the focused view), saying why
 }
 function showBinary(name, totalBytes) {
-  showNote(name, 'binary', 'binary file', 'not a table — View → Raw (hex) shows its bytes', `${fmtBytes(totalBytes)} · binary`);
+  showNote(name, 'binary', 'binary file', 'not a table — View → Raw — the bytes in hex shows them', `${fmtBytes(totalBytes)} · binary`);
 }
 
 // ── views ─────────────────────────────────────────────────────────────────────────
@@ -329,7 +329,10 @@ function restoreLayout(layout, tabFor) {
 }
 // a second view of the doc without copying any state (the lens fills it)
 async function freshViewOf(v) { setFocus(v); _openNext = 'tab'; await v.again(); return current; }
-const interpDiffers = (c, want) => want && ['kind', 'delimiter', 'hasHeader', 'decimal', 'skip', 'comment', 'encoding'].some((k) => want[k] != null && want[k] !== '' && want[k] !== (c.force || {})[k]);
+// the interpretation settings a lens carries — ONE list for saving it and for deciding to re-read (the save
+// kept `quote` but the check didn't look at it; the check looked at `encoding`, which the save never wrote)
+const INTERP_KEYS = ['kind', 'delimiter', 'hasHeader', 'decimal', 'skip', 'comment', 'quote', 'encoding'];
+const interpDiffers = (c, want) => want && INTERP_KEYS.some((k) => want[k] != null && want[k] !== '' && want[k] !== (c.force || {})[k]);
 // apply a source's views to the document a view `t` belongs to
 async function applyViewsToDoc(t, src, tabFor, skipped) {
   const doc = docIdOf(t);
@@ -486,6 +489,7 @@ function saveSession() {
 }
 window.addEventListener('pagehide', () => { if (_remember && views.size) saveSession(); });
 async function offerSession() {
+  if (!_remember) return;   // recents off: nothing remembered, nothing offered
   let rec; try { rec = await idbCache.get('session'); } catch { return; }
   const box = $('#emptyRecents'); if (!box || !cacheFresh(rec) || !rec.lens || views.size) return;
   const n = rec.lens.sources.length;
@@ -817,6 +821,9 @@ function rerender(c = current) { if (c && !c.note && c.view && alive(c)) mountVi
 function setColType(uc, type) {
   if (!current || !current.schema[uc]) return;
   current.schema[uc].type = type;
+  if (current.schema[uc].calc) {   // a calc's type lives on the calc: the next applyCalcs rebuilds the schema from calcs[].type
+    const k = current.calcs.find((x) => x.name === current.schema[uc].name); if (k) k.type = type;
+  }
   current.typeOverrides = current.typeOverrides || {};
   current.typeOverrides[current.schema[uc].name] = type;   // by name → round-trips in the lens
   if (current._statsCache) current._statsCache.clear();    // type change → stats meaning changed
@@ -1224,7 +1231,9 @@ function copyText(text) {
 
 // A column reference for the filter grammar: a bare ident if safe, else the
 // ["…"] bracket escape (geo columns are "Cu (ppm)", "a Domains", …).
-function colRef(name) { return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(name) ? name : `[${JSON.stringify(name)}]`; }
+// a column name as an expression writes it: @gcu/expr's own rule (backticks for anything not a plain name —
+// its old regex let "-" through, so Filter by on OK-Indic wrote `OK-Indic == 1`, which reads as OK minus Indic)
+function colRef(name) { return quoteIdent(name); }
 
 // Filter to the right-clicked cell's value (numeric → bare number, else quoted).
 function filterByValue(uc, val) {
@@ -1396,10 +1405,11 @@ async function applyFilter(str, c = current) {
   if (!c || c.note) return;
   if (c._statsCache) c._statsCache.clear();              // filter changes the matched set → cached stats are stale
   c.filterText = str;
-  if (!str.trim()) { filterOk(c); c.filterResult = null; const r = recompute(c); refreshGutterFiltered(c); return r; }
+  if (!str.trim()) { c.appliedFilter = ''; filterOk(c); c.filterResult = null; const r = recompute(c); refreshGutterFiltered(c); return r; }
   const cols = c.d.kind === 'text' ? [{ name: 'line' }] : c.d.schema;
   const v = validate(str, cols);                          // parse + unknown-column → red box, friendly message
   if (!v.ok) return filterErr(new Error(friendlyError(v.errors, cols, str)), c);
+  c.appliedFilter = str.trim();   // what the rows ARE filtered by (filterText may hold typing not yet applied)
   let predicate;
   try { predicate = compileBool(str, cols, { decimal: c.d.decimal }); } catch (e) { return filterErr(e, c); }
   filterOk(c);
@@ -1781,7 +1791,20 @@ async function addCalc(name, expr) {
   c.calcs.push({ name, expr, type: await inferCalcType(expr, c.schema) });
   return applyCalcs();
 }
-function removeCalc(idx) { const c = current; if (!c) return; c.calcs.splice(idx, 1); return applyCalcs(); }
+// Remove a calc column. Not while another calc uses it (that one would go blank on every row, silently):
+// say which, so it can be edited or removed first. A filter that used it is cleared — and that is said too.
+function removeCalc(idx) {
+  const c = current; if (!c || !c.calcs[idx]) return;
+  const shown = c.calcs[idx].name, name = shown.toLowerCase();
+  const uses = (expr) => { try { return [...deps(expr)].some((d) => String(d).toLowerCase() === name); } catch { return false; } };
+  const users = c.calcs.filter((x, i) => i !== idx && uses(x.expr)).map((x) => x.name);
+  if (users.length) { $('#meta').textContent = `can't remove ƒ ${c.calcs[idx].name} — ${users.map((u) => 'ƒ ' + u).join(', ')} ${users.length > 1 ? 'use' : 'uses'} it; edit or remove ${users.length > 1 ? 'those' : 'that'} first`; return; }
+  const box = $('#filter').value, filterUsed = box.trim() && uses(box);
+  c.calcs.splice(idx, 1);
+  const done = applyCalcs();
+  if (filterUsed) Promise.resolve(done).then(() => { if (current === c) $('#meta').textContent = `removed ƒ ${shown} — the filter used it, so it was cleared`; });
+  return done;
+}
 
 // ── lens: save / apply a VIEW (filter · sort · calc columns · per-column number
 // format / color-scale / hidden / width) as a small .lamina JSON. The data stays
@@ -1799,7 +1822,7 @@ function buildLens(c = current) {
   const lens = { kind: 'lamina-lens', version: LENS_VERSION, source: c.label || null };
   const f = c.force || {};                                  // interpretation — only the bits the user forced (auto handles the rest)
   const interp = {};
-  for (const k of ['kind', 'delimiter', 'hasHeader', 'decimal', 'skip', 'comment', 'quote']) if (f[k] != null && f[k] !== '') interp[k] = f[k];
+  for (const k of INTERP_KEYS) if (f[k] != null && f[k] !== '') interp[k] = f[k];
   if (Object.keys(interp).length) lens.interpretation = interp;
   const box = (c === current ? $('#filter').value : (c.filterText || '')).trim(); if (box) lens.filter = box;
   if (c.sort && c.sort.length) lens.sort = c.sort.map((s) => ({ col: nameOf(s.col), dir: s.dir })).filter((s) => s.col);
@@ -1861,9 +1884,8 @@ function sniffLens(bytes) {
 function applyLens(lens) {
   if (lens && lens.version >= 2 && Array.isArray(lens.sources)) return applyLensV2(lens);
   if (!current) { _pendingLens = lens; $('#empty').style.display = ''; $('#meta').textContent = 'lens loaded — open a data file to apply it to'; return; }
-  const c = current, want = lens.interpretation, cur = c.force || {};
-  const differs = want && ['kind', 'delimiter', 'hasHeader', 'decimal', 'skip', 'comment'].some((k) => want[k] != null && want[k] !== '' && want[k] !== cur[k]);
-  if (differs && (c.file || c.bytes)) { _pendingLensView = lens; reopen(want); }   // mount() applies the view after the re-read
+  const c = current, want = lens.interpretation;
+  if (interpDiffers(c, want) && (c.file || c.bytes)) { _pendingLensView = lens; reopen(want); }   // mount() applies the view after the re-read
   else return applyLensView(lens);
 }
 
@@ -1871,10 +1893,25 @@ async function applyLensView(lens) {
   const c = current; if (!c) return;
   const skip = [];
   const hasBase = (name) => c._schema0.some((s) => s.name.toLowerCase() === String(name).toLowerCase());
-  if (Array.isArray(lens.calcs)) for (const cc of lens.calcs) {           // 1) calc columns (whose name is free)
-    if (!cc.name || !cc.expr) continue;
-    if (hasBase(cc.name) || c.calcs.some((x) => x.name.toLowerCase() === cc.name.toLowerCase())) { skip.push(`calc "${cc.name}" (name taken)`); continue; }
-    c.calcs.push({ name: cc.name, expr: cc.expr, type: cc.type || 'number' });
+  if (Array.isArray(lens.calcs)) {                                        // 1) calc columns (whose name is free, whose columns exist)
+    let want = [];
+    for (const cc of lens.calcs) {
+      if (!cc.name || !cc.expr) continue;
+      if (hasBase(cc.name) || c.calcs.some((x) => x.name.toLowerCase() === cc.name.toLowerCase())) { skip.push(`calc "${cc.name}" (name taken)`); continue; }
+      want.push({ name: cc.name, expr: cc.expr, type: cc.type || 'number' });
+    }
+    // a calc naming a column this file hasn't is skipped and reported, not added blank on every row; one
+    // calc may use another, so drop until nothing more drops (a calc built on a dropped one goes too)
+    for (let dropped = true; dropped;) {
+      dropped = false;
+      const known = [...c._schema0, ...c.calcs, ...want].map((s) => ({ name: s.name, type: s.type }));
+      want = want.filter((cc) => {
+        const v = validate(cc.expr, known); if (v.ok) return true;
+        skip.push(`calc "${cc.name}" (${v.errors.some((e) => e.kind === 'parse') ? "the expression doesn't parse" : 'a referenced column is missing'})`);
+        dropped = true; return false;
+      });
+    }
+    c.calcs.push(...want);
   }
   if (lens.filter) { $('#filter').value = lens.filter; } else { $('#filter').value = ''; }   // 2) filter — applyCalcs runs it vs the rebuilt schema
   syncFilterClear();
@@ -2050,6 +2087,11 @@ async function publishedNote(r, mime) {
   meta.appendChild(b);
 }
 
+// A MEASURE column: a number that isn't an identifier, a coordinate or a block size — what an
+// instrument offers first as a grade or a value (group by, grade–tonnage, "+ add grade").
+const NOT_A_MEASURE = /^(id|x|y|z|dx|dy|dz|xc|yc|zc|east|north|elev|rl|row|ijk|i|j|k)$/i;
+const isMeasureCol = (s) => s.type === 'number' && !NOT_A_MEASURE.test(s.name);
+
 let _exSignal = null;
 function openExportDialog() {
   const c = current; if (!c) return;
@@ -2131,8 +2173,11 @@ async function doExport() {
   }
   try {
     const n = await runExport({ ...opts, sink, signal, onProgress: (r, tot) => { $('#exProgress').textContent = `exporting… ${tot ? Math.round(100 * r / tot) : 0}%  (${r.toLocaleString()} rows)`; } });
-    $('#exProgress').textContent = signal.cancelled ? 'cancelled' : `✓ ${n.toLocaleString()} rows → ${fname}`;
-    if (!signal.cancelled) setTimeout(() => { if (_exSignal === signal) $('#exportDialog').classList.remove('show'); }, 1100);
+    const done = signal.cancelled ? 'cancelled' : `✓ ${n.toLocaleString()} rows → ${fname}`;
+    $('#exProgress').textContent = done;
+    // close a moment after "✓" — unless another export started, or the dialog moved on (closed and reopened).
+    // (It used to test `_exSignal === signal`, which the finally below had already cleared: it never closed.)
+    if (!signal.cancelled) setTimeout(() => { if (!_exSignal && $('#exProgress').textContent === done) $('#exportDialog').classList.remove('show'); }, 1100);
   } catch (e) { $('#exProgress').textContent = 'export failed: ' + e.message; }
   finally { _exSignal = null; }
 }
@@ -2235,9 +2280,14 @@ async function previewCalc() {
   $('#ceCommit').disabled = !ok;
   _calcDraft = { ok, name, expr, type };
 }
-function commitCalc() {
+async function commitCalc() {
   const c = current; if (!c || !_calcDraft.ok) return;
-  const entry = { name: _calcDraft.name, expr: _calcDraft.expr, type: _calcDraft.type };
+  // typed over the SPREAD sample, as lamina.addCalc does (bug #11's fix): the editor's 6 preview rows are the
+  // file's first, and a formula blank on all of them (a cut-off on the waste) read as text
+  const { name, expr } = _calcDraft;
+  const type = await inferCalcType(expr, c.schema);
+  if (current !== c) return;
+  const entry = { name, expr, type };
   if (_calcEdit == null) c.calcs.push(entry); else c.calcs[_calcEdit] = entry;
   closeCalcEditor();
   applyCalcs();
@@ -2370,7 +2420,7 @@ function friendlyError(errors, cols, str) {
     const src = String(str || ''), at = src.toLowerCase().indexOf(String(e.name).toLowerCase() + '-');
     const tail = at >= 0 ? (src.slice(at + String(e.name).length + 1).match(/^[A-Za-z_][A-Za-z0-9_-]*/) || [])[0] : null;
     const m = tail ? [null, tail] : null;
-    if (m) { const whole = `${e.name}-${m[1]}`, col = cols.map((c) => (typeof c === 'string' ? c : c.name)).find((n) => n.toLowerCase() === whole.toLowerCase()); return `${whole} reads as ${e.name} minus ${m[1]} — a name with a "-" is written ${colRef(col || whole).startsWith('[') ? colRef(col || whole) : `["${col || whole}"]`}`; }
+    if (m) { const whole = `${e.name}-${m[1]}`, col = cols.map((c) => (typeof c === 'string' ? c : c.name)).find((n) => n.toLowerCase() === whole.toLowerCase()); return `${whole} reads as ${e.name} minus ${m[1]} — a name with a "-" is written ${quoteIdent(col || whole)}`; }
   }
   if (e.kind === 'column' && current && current.gutter) {          // a bare word that is a VALUE of a text column: say so
     const lb0 = String(e.name).toLowerCase();
@@ -2813,7 +2863,7 @@ $('#goto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.targe
 // ── file pick ──
 // Type hints for the OS dialog (lamina still opens anything — All Files stays).
 const PICK_TYPES = [
-  { description: 'Tables', accept: { 'text/csv': ['.csv', '.tsv', '.tab', '.txt'], 'application/octet-stream': ['.dm', '.parquet', '.lam', '.lamina'] } },
+  { description: 'Tables', accept: { 'text/csv': ['.csv', '.tsv', '.tab', '.txt', '.dat'], 'application/octet-stream': ['.dm', '.parquet', '.lam', '.lamina'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'], 'application/vnd.ms-excel.sheet.macroEnabled.12': ['.xlsm'] } },
   { description: 'Archives', accept: { 'application/octet-stream': ['.zip', '.tar', '.gz', '.zst', '.bz2', '.xz'] } },
 ];
 // ── in-grid find (Ctrl+F) ───────────────────────────────────────────────────────
@@ -2908,7 +2958,16 @@ async function addRecent(file, handle) {
     renderEmptyRecents();
   } catch { /* best-effort */ }
 }
-async function clearRecents() { try { await idbCache.set(RECENTS_KEY, []); } catch { /* ignore */ } _recents = []; renderEmptyRecents(); }
+// Clearing recents (or switching them off) forgets everything lamina kept about which files you opened: the
+// list, the last session, and each file's remembered views (filters and expressions included) — the "shared
+// computer" case. It used to clear the list alone, and the empty page still offered the last session.
+async function clearRecents() {
+  try { await idbCache.set(RECENTS_KEY, []); } catch { /* ignore */ }
+  clearTimeout(_sessTimer);
+  await idbCache.forget((k) => k === 'session' || k.startsWith('views::'));
+  _recents = []; renderEmptyRecents();
+  const offer = document.querySelector('.session-offer'); if (offer) offer.remove();
+}
 function setRemember(on) { _remember = on; try { localStorage.setItem('lamina.recents', on ? 'on' : 'off'); } catch { /* ignore */ } if (on) refreshRecents(); else clearRecents(); }
 
 // Reopen a recent: with a handle → re-grant permission + getFile (instant via the
@@ -3010,7 +3069,7 @@ $('#mTools').onclick = () => menuAt($('#mTools'), [
   { label: 'Data quality…', action: () => { if (hasTable()) showDataQuality(); } },
 ]);
 $('#mView').onclick = () => menuAt($('#mView'), [
-  { label: (showGutter ? '✓ ' : '') + 'Column distributions', action: () => { showGutter = !showGutter; for (const v of views.values()) refreshGutter(v); } },
+  { label: (showGutter ? '✓ ' : '') + 'Column distributions', action: () => { showGutter = !showGutter; try { localStorage.setItem('lamina.gutter', showGutter ? 'on' : 'off'); } catch { /* ignore */ } for (const v of views.values()) refreshGutter(v); } },
   { label: (autoLog ? '✓ ' : '') + 'Auto log-scale skewed columns', action: () => { autoLog = !autoLog; try { localStorage.setItem('lamina.autoLog', autoLog ? 'on' : 'off'); } catch { /* ignore */ } if (current) { current.gutterLog = null; refreshGutter(); } } },
   { label: (scrollLock ? '✓ ' : '') + 'Lock scroll to one axis', action: () => { scrollLock = !scrollLock; try { localStorage.setItem('lamina.scrollLock', scrollLock ? 'on' : 'off'); } catch { /* ignore */ } for (const v of views.values()) if (v.grid) v.grid.setAxisLock(scrollLock); } },
   { label: 'Theme', submenu: [
@@ -3061,7 +3120,7 @@ const HELP = {
     + `<b>Compare</b> <code>=</code> <code>!=</code> <code>&gt;</code> <code>&gt;=</code> <code>&lt;</code> <code>&lt;=</code> · <b>combine</b> <code>and</code> <code>or</code> <code>not</code>, group with parentheses: <code>(grade >= 1 or cu > 0.3) and lito = "OXIDE"</code>.<br>`
     + `<b>Range</b> <code>grade between 1 and 5</code> · <b>set</b> <code>lito in ("OXIDE", "SULF")</code> (or click values in a column's Statistics) · <b>text</b> <code>code contains "DDH"</code>, <code>code like "DDH%"</code>, <code>code matches "^DDH"</code> · <b>blanks</b> <code>au is blank</code> / <code>au is filled</code> (and <code>is not blank</code>).<br>`
     + `<b>Functions</b> <code>round int abs sqrt log exp pow min max clamp bin if(c, a, b)</code> · casts <code>coalesce ifnum</code> · tests <code>isnum isnan</code> — e.g. <code>sqrt(au) > 0.5</code>. As a calculated column, <code>bin(grade, 0.5)</code> buckets a number to its bin's lower edge — group by it for elevation bands and the like. (For grade–tonnage there's a dedicated <b>Tools → Grade–tonnage…</b>.)<br><br>`
-    + `<b>Quote text values</b> (like SQL) — a bare word is a <i>column</i> (so <code>fe &gt; cu</code> compares two columns), a quoted word is text: <code>lito = "OXIDE"</code>. Columns are case-insensitive; bracket awkward names: <code>["Cu (ppm)"] &gt; 30</code>. Blanks behave sanely — <code>blank = blank</code> is true, no SQL <code>NULL</code> trap.<br>`
+    + `<b>Quote text values</b> (like SQL) — a bare word is a <i>column</i> (so <code>fe &gt; cu</code> compares two columns), a quoted word is text: <code>lito = "OXIDE"</code>. Columns are case-insensitive; put awkward names in backticks: <code>\`Cu (ppm)\` &gt; 30</code>. Blanks behave sanely — <code>blank = blank</code> is true, no SQL <code>NULL</code> trap.<br>`
     + `<span style="color:#666">(C-style <code>==</code> <code>&amp;&amp;</code> <code>~</code> also work, if that's your habit.)</span> Right-click a column header for <b>Filter by &lt;col&gt;…</b>.`],
   analysis: ['Analysis & quality',
     `<b>Column statistics</b> — click a header's glyph (double-click), or right-click → Statistics. A histogram (log-x toggle) + quantiles, count / nulls / non-numeric (with examples), min / max / mean / std / <b>CV</b> / <b>skew</b> / <b>zeros</b>. Tick <b>exclude zeros</b> / <b>exclude negatives</b> and <b>apply</b> to re-stat grade-only. Copy as TSV. Big columns scan with a cancel (or <code>Esc</code>).<br><br>`
@@ -3106,7 +3165,9 @@ function pinnable(name, c, run) {
   _pin = name ? { name, src: c, run } : null;
   const b = $('#helpPin'); if (b) b.style.display = _pin ? '' : 'none';
 }
-const viewSig = (c) => JSON.stringify([c === current ? $('#filter').value.trim() : (c.filterText || '').trim(), (c.calcs || []).map((x) => x.expr), c.sort || null]);
+// a view's state as a pinned result compares it: the APPLIED filter, not the box (typing without Enter
+// changes nothing, and used to mark every pin "changed")
+const viewSig = (c) => JSON.stringify([(c.appliedFilter || '').trim(), (c.calcs || []).map((x) => x.expr), c.sort || null]);
 function snapshotOverlay() {
   const live = $('#helpBody'), copy = live.cloneNode(true);
   const lc = live.querySelectorAll('canvas'), cc = copy.querySelectorAll('canvas');
@@ -3125,7 +3186,7 @@ function snapshotOverlay() {
 function pinResult(replace = null) {
   const pr = _pin; if (!pr || !pr.src || !alive(pr.src)) return;
   const src = pr.src, title = $('#helpTitle').textContent;
-  const sig = viewSig(src), filter = (src === current ? $('#filter').value : src.filterText || '').trim();
+  const sig = viewSig(src), filter = (src.appliedFilter || '').trim();
   const at = new Date().toTimeString().slice(0, 5);
   const v = { label: `${pr.name} · ${src.label}`, note: { badge: 'result', title, msg: '', meta: `${pr.name} · ${src.label}${filter ? ` · filter ${filter}` : ''} · ${at}`, result: { src: src.tabId, sig, run: pr.run, name: pr.name } } };
   const body = snapshotOverlay();
@@ -3145,7 +3206,11 @@ function pinResult(replace = null) {
     const t = findTab(rails.state, src.tabId);
     if (t && t.container === 'dock') { rails.moveTab(v.tabId, { to: 'split', nodeId: t.stack.id, side: 'bottom' }); rails.activateTab(v.tabId); }
   }
-  if (replace && alive(replace)) rails.closeTab(replace.tabId);
+  if (replace && alive(replace)) {   // the new result takes the old one's place AND its name (counted as a twin of it, it was "… (2)")
+    const old = findTab(rails.state, replace.tabId);
+    if (old && old.tab) rails.updateTab(v.tabId, { title: old.tab.title });
+    rails.closeTab(replace.tabId);
+  }
   setFocus(v);
   return v;
 }
@@ -3195,7 +3260,7 @@ function applyStatFilter() {
 // APPROXIMATE glyph from the first GUTTER_SAMPLE records (one quick scan, all
 // columns, marked ≈); click a gutter → the full exact stats popover.
 const GUTTER_H = 26, GUTTER_SAMPLE = 8192, GUTTER_BINS = 22;
-let showGutter = true;
+let showGutter = (() => { try { return localStorage.getItem('lamina.gutter') !== 'off'; } catch { return true; } })();   // remembered, as the other View toggles
 let autoLog = (() => { try { return localStorage.getItem('lamina.autoLog') !== 'off'; } catch { return true; } })();   // auto-swap skewed positive columns to a log gutter
 let scrollLock = (() => { try { return localStorage.getItem('lamina.scrollLock') !== 'off'; } catch { return true; } })();   // lock wheel scroll to one axis (helps 2D trackball drag-scroll)
 
@@ -3223,7 +3288,10 @@ function brushFilter(uc, lo, hi) {
     a = roundSig(g.min + lo * span); b = roundSig(g.min + hi * span);
   }
   const name = c.baseVs.header(uc).label;
-  const expr = `${colRef(name)} between ${a} and ${b}`;
+  // the glyph spans the SAMPLE's range: a brush run to an end means "and beyond" — `between` stopped at the
+  // sample's maximum and quietly left out the file's top values (17 blocks above 5.156 on Cu_pct)
+  const toTop = hi >= 0.995, toBottom = lo <= 0.005, ref = colRef(name);
+  const expr = toTop && toBottom ? `${ref} is filled` : toTop ? `${ref} >= ${a}` : toBottom ? `${ref} <= ${b}` : `${ref} between ${a} and ${b}`;
   $('#filter').value = expr; syncFilterClear();
   const apply = brushMode === 'apply' || (brushMode === 'auto' && c.baseVs.rowCount() < BRUSH_AUTO_ROWS);
   if (apply) return applyFilter(expr);
@@ -3451,6 +3519,7 @@ async function computeGutterStats(source, schema, dataStart, decimal) {
     ? { num: true, vals: [], n: 0, nulls: 0, min: Infinity, max: -Infinity }
     : { num: false, n: 0, nulls: 0, freq: new Map() }));
   const rows = gutterSampleRows(source, dataStart);
+  const approx = !!rows;   // a small file is read whole (null rows): no ≈ on its glyphs
   await source.eachRecord(rows ? { dataStart, rows } : { dataStart, limit: GUTTER_SAMPLE }, (disp, fields) => {
     for (let i = 0; i < cols; i++) {
       const a = acc[i]; if (!a) continue; a.n++;
@@ -3471,7 +3540,7 @@ async function computeGutterStats(source, schema, dataStart, decimal) {
     if (!a || !a.n) return null;
     const nullRate = a.nulls / a.n;
     if (a.num) {
-      if (!a.vals.length || !(a.max > a.min)) return { kind: 'hist', bins: [], nullRate, approx: true, min: a.vals.length ? a.min : null, max: a.vals.length ? a.max : null };
+      if (!a.vals.length || !(a.max > a.min)) return { kind: 'hist', bins: [], nullRate, approx, min: a.vals.length ? a.min : null, max: a.vals.length ? a.max : null };
       const linBins = binVals(a.vals, a.min, a.max - a.min, false);
       // Detect an obvious log-normal column (skewed, mostly-positive — grades,
       // assays) and pre-render the glyph in log space. logSuggested drives the
@@ -3491,16 +3560,19 @@ async function computeGutterStats(source, schema, dataStart, decimal) {
           }
         }
       }
-      return { kind: 'hist', bins: logSuggested ? logBins : linBins, linBins, logBins, log: logSuggested, logSuggested, logMin, nullRate, approx: true, min: a.min, max: a.max };   // min/max(/logMin) → the brush maps a drag fraction to a value range
+      return { kind: 'hist', bins: logSuggested ? logBins : linBins, linBins, logBins, log: logSuggested, logSuggested, logMin, nullRate, approx, min: a.min, max: a.max };   // min/max(/logMin) → the brush maps a drag fraction to a value range
     }
     const tot = [...a.freq.values()].reduce((s, v) => s + v, 0) || 1;
     const top = [...a.freq.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8);
-    return { kind: 'cat', segments: top.map(([, nn]) => nn / tot), values: top.map(([v]) => v), colors: top.map((_, i) => CAT_COLORS[i % CAT_COLORS.length]), nullRate, approx: true };
+    return { kind: 'cat', segments: top.map(([, nn]) => nn / tot), values: top.map(([v]) => v), colors: top.map((_, i) => CAT_COLORS[i % CAT_COLORS.length]), nullRate, approx };
   });
 }
 
 // ── column statistics (respects the current filter) ──
-const fmtN = (x) => x == null ? '—' : (Math.abs(x) >= 1e6 || (x !== 0 && Math.abs(x) < 1e-4) ? x.toExponential(4) : (Number.isInteger(x) ? x.toLocaleString() : x.toPrecision(6).replace(/\.?0+$/, '')));
+// trailing zeros go only AFTER a decimal point: 620290.4 → toPrecision(6) '620290', which a bare /\.?0+$/
+// cut to '62029' — ten times too small (the column summary's X median read 62029)
+const trimZeros = (t) => t.includes('.') && !/e/i.test(t) ? t.replace(/\.?0+$/, '') : t;
+const fmtN = (x) => x == null ? '—' : (Math.abs(x) >= 1e6 || (x !== 0 && Math.abs(x) < 1e-4) ? x.toExponential(4) : (Number.isInteger(x) ? x.toLocaleString() : trimZeros(x.toPrecision(6))));
 const fmtInt = (x) => x == null ? '—' : Math.round(x).toLocaleString();   // big totals (tonnes / metal / counts) — whole, thousands-separated
 const esc = (s) => String(s).replace(/[&<>]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
 
@@ -3750,6 +3822,7 @@ function showSummary() {
 
 // ── data quality (per-column quiet-bug flags over a sample) ─────────────────────
 let _dqFindings = null;
+let _dqScope = 'from a sample';   // what the scan read: the words the panel says it over
 async function showDataQuality() {
   const c = current; if (!c || c.d.kind !== 'delimited') return;
   pinnable('Data quality', c, () => showDataQuality());
@@ -3761,13 +3834,15 @@ async function showDataQuality() {
   let rows, limit;
   if (c.filterResult) { rows = c.filterResult.nums; limit = Infinity; }   // the filtered subset
   else { rows = gutterSampleRows(c.source, c.dataStart); limit = GUTTER_SAMPLE; }   // spread sample (or all if small)
+  // say what was read: every filtered row, every row of a small file, or a spread sample of a big one
+  const scope = c.filterResult ? `over all ${c.filterResult.nums.length.toLocaleString()} filtered rows` : rows ? `from a sample of ${rows.length.toLocaleString()} rows` : 'over every row';
   try {
     const findings = await scanDataQuality(c.source, {
       schema: c.schema, dataStart: c.dataStart, decimal: c.d.decimal, rows: rows || null, limit, signal: ac.signal,
       onProgress: (b, n) => { const e = $('#scanPct'); if (e) e.textContent = `${n ? Math.round(100 * b / n) : 0}%`; },
     });
     if (ac.signal.aborted) return;
-    _dqFindings = findings;
+    _dqFindings = findings; _dqScope = scope;
     paintDataQuality(c);
   } catch (e) {
     if (e && e.name === 'AbortError') $('#helpBody').innerHTML = '<div style="color:var(--dim)">cancelled</div>';
@@ -3776,10 +3851,10 @@ async function showDataQuality() {
 }
 function paintDataQuality(c) {
   const f = _dqFindings || [];
-  if (!f.length) { $('#helpBody').innerHTML = '<div style="color:var(--ok);padding:8px 2px">✓ no data-quality flags in the sample</div>'; return; }
+  if (!f.length) { $('#helpBody').innerHTML = '<div style="color:var(--ok);padding:8px 2px">✓ no data-quality flags ' + esc(_dqScope) + '</div>'; return; }
   const dot = { high: 'var(--fault)', warn: 'var(--accent)', info: 'var(--muted)' };
   let h = '<button id="dqCopy" class="sum-copy">copy all</button>';
-  h += `<div style="color:var(--dim);font-size:11px;margin:2px 0 6px">${f.length} flag(s) — from a sample · click a row to inspect the column</div>`;
+  h += `<div style="color:var(--dim);font-size:11px;margin:2px 0 6px">${f.length} flag(s) ${esc(_dqScope)} · click a row to inspect the column</div>`;
   h += '<div style="overflow:auto;max-height:60vh"><table class="sum-tbl"><thead><tr><th></th><th>column</th><th>flag</th><th>detail</th><th>first at</th></tr></thead><tbody>';
   const canRaw = rawLocatable(c);
   for (const x of f) {
@@ -3809,9 +3884,11 @@ function openGroupBy() {
   pinnable('Group by', c, () => openGroupBy());
   const firstCat = c.schema.findIndex((s) => s.type !== 'number');
   // the value: the first number that isn't an identifier, a coordinate or a block size (grade–tonnage's rule)
-  const notId = (s) => s.type === 'number' && !/^(id|x|y|z|dx|dy|dz|xc|yc|zc|east|north|elev|rl|row|ijk|i|j|k)$/i.test(s.name);
-  let firstNum = c.schema.findIndex(notId); if (firstNum < 0) firstNum = c.schema.findIndex((s) => s.type === 'number');
-  _gbConfig = { group: firstCat >= 0 ? firstCat : 0, values: [firstNum >= 0 ? firstNum : 0], weight: null };
+  let firstNum = c.schema.findIndex(isMeasureCol); if (firstNum < 0) firstNum = c.schema.findIndex((s) => s.type === 'number');
+  // the setup is the VIEW's, as grade–tonnage's: reopening (or "run again" on a pinned result) keeps it
+  const kept = c._gbCfg && [c._gbCfg.group, c._gbCfg.weight, ...c._gbCfg.values].every((i) => i == null || i < c.schema.length) ? c._gbCfg : null;
+  _gbConfig = kept || { group: firstCat >= 0 ? firstCat : 0, values: [firstNum >= 0 ? firstNum : 0], weight: null };
+  c._gbCfg = _gbConfig;
   _gbResult = null;
   $('#helpTitle').textContent = `Group by — ${c.label}${c.filterResult ? ' (filtered)' : ''}`;
   $('.help-box').classList.add('wide');
@@ -3895,7 +3972,10 @@ function wireGroupBy(c) {
   const g = $('#gbGroup'); if (g) g.onchange = () => { _gbConfig.group = +g.value; };
   $('#helpBody').querySelectorAll('.gb-value').forEach((sel) => sel.onchange = () => { _gbConfig.values[+sel.dataset.vi] = +sel.value; });
   $('#helpBody').querySelectorAll('.gb-rm').forEach((b) => b.onclick = () => { _gbConfig.values.splice(+b.dataset.vi, 1); paintGroupBy(); });
-  const add = $('#gbAdd'); if (add) add.onclick = () => { const fn = c.schema.findIndex((s) => s.type === 'number'); _gbConfig.values.push(fn >= 0 ? fn : 0); paintGroupBy(); };
+  const add = $('#gbAdd'); if (add) add.onclick = () => {   // the next measure not already chosen (as "+ add grade")
+    let fn = c.schema.findIndex((s, i) => isMeasureCol(s) && !_gbConfig.values.includes(i));
+    if (fn < 0) fn = c.schema.findIndex(isMeasureCol); if (fn < 0) fn = c.schema.findIndex((s) => s.type === 'number');
+    _gbConfig.values.push(fn >= 0 ? fn : 0); paintGroupBy(); };
   const w = $('#gbWeight'); if (w) w.onchange = () => { _gbConfig.weight = w.value === '' ? null : +w.value; };
   const run = $('#gbRun'); if (run) run.onclick = () => computeGroupBy();
   $('#helpBody').querySelectorAll('.sum-tbl th[data-k]').forEach((th) => th.onclick = () => { const k = th.getAttribute('data-k'); if (_gbSort.col === k) _gbSort.dir *= -1; else _gbSort = { col: k, dir: k === 'key' ? 1 : -1 }; paintGroupBy(); });
@@ -3921,7 +4001,7 @@ function openGradeTonnage() {
   const colName = (re) => { const s = c.schema.find((x) => re.test(x.name)); return s ? colRef(s.name) : null; };
   const d3 = c.schema.filter((s) => /^d[xyz]$/i.test(s.name));   // block dims → volume = dx·dy·dz
   const firstCat = c.schema.findIndex((s) => s.type !== 'number');
-  const grade = num.find((o) => !/^(id|x|y|z|dx|dy|dz|east|north|elev|rl|row)$/i.test(o.s.name));
+  const grade = num.find((o) => isMeasureCol(o.s));
   const kept = c._gtCfg && [c._gtCfg.group, ...c._gtCfg.grades].every((i) => i == null || i < c.schema.length) ? c._gtCfg : null;
   _gtConfig = kept || {   // volume/density/proportion are EXPRESSIONS (a column, a constant, dx*dy*dz, or blank = 1)
     group: firstCat >= 0 ? firstCat : null,
@@ -4263,7 +4343,10 @@ function wireGradeTonnage(c) {
   $('#helpBody').querySelectorAll('.gt-cut').forEach((inp) => inp.oninput = () => { _gtConfig.cutoffs[+inp.dataset.gi] = inp.value; });
   $('#helpBody').querySelectorAll('.gt-rng').forEach((inp) => { inp.oninput = () => { _gtConfig.ranges[+inp.dataset.gi] = inp.value; }; inp.onchange = () => { if (_gtResult) drawGTCurves(c); }; });
   $('#helpBody').querySelectorAll('.gt-rm').forEach((b) => b.onclick = () => { const gi = +b.dataset.gi; _gtConfig.grades.splice(gi, 1); _gtConfig.gradeUnits.splice(gi, 1); _gtConfig.cutoffs.splice(gi, 1); _gtConfig.ranges.splice(gi, 1); paintGradeTonnage(); });
-  const add = $('#gtAdd'); if (add) add.onclick = () => { const fn = c.schema.findIndex((s) => s.type === 'number'); _gtConfig.grades.push(fn >= 0 ? fn : 0); _gtConfig.gradeUnits.push(''); _gtConfig.cutoffs.push(''); _gtConfig.ranges.push(''); paintGradeTonnage(); };
+  const add = $('#gtAdd'); if (add) add.onclick = () => {   // the next measure not already chosen, else any measure, else any number
+    const pick = (ok) => c.schema.findIndex((s, i) => ok(s) && !_gtConfig.grades.includes(i));
+    let fn = pick(isMeasureCol); if (fn < 0) fn = c.schema.findIndex(isMeasureCol); if (fn < 0) fn = c.schema.findIndex((s) => s.type === 'number');
+    _gtConfig.grades.push(fn >= 0 ? fn : 0); _gtConfig.gradeUnits.push(''); _gtConfig.cutoffs.push(''); _gtConfig.ranges.push(''); paintGradeTonnage(); };
   const run = $('#gtRun'); if (run) run.onclick = () => computeGradeTonnage();
   $('#helpBody').querySelectorAll('.sum-tbl th[data-k]').forEach((th) => th.onclick = () => { const k = th.getAttribute('data-k'); if (_gtSort.col === k) _gtSort.dir *= -1; else _gtSort = { col: k, dir: k === 'key' ? 1 : -1 }; paintGradeTonnage(); });
   const cp = $('#gtCopy'); if (cp) cp.onclick = () => { copyText(gtTSV(c)); cp.textContent = 'copied ✓'; setTimeout(() => { cp.textContent = 'copy all'; }, 1200); };
@@ -4582,6 +4665,15 @@ function toggleFilterDrawer(force) {
 $('#filterWidgets').onclick = () => toggleFilterDrawer();
 $('#filter').addEventListener('change', () => { if (_fdOpen) fdDrawer().render(); });
 $('#filter').addEventListener('input', syncFilterClear);
+// Pasting several lines into a one-line box: the browser turns the line ends into spaces, so the first
+// "# comment" swallowed everything after it — a commented filter ran its first line alone, silently.
+// Flatten it as the drawer does (comments off each line, lines joined), and keep it undoable.
+for (const id of ['#filter', '#ceExpr']) $(id).addEventListener('paste', (e) => {
+  const t = e.clipboardData && e.clipboardData.getData('text/plain');
+  if (!t || !/[\r\n]/.test(t)) return;
+  e.preventDefault();
+  document.execCommand('insertText', false, flattenExpr(t.replace(/\r\n?/g, '\n')));
+});
 $('#filter').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') applyFilter(e.target.value);
   else if (e.key === 'Escape') { e.target.value = ''; syncFilterClear(); applyFilter(''); e.target.blur(); }
