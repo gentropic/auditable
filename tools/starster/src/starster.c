@@ -220,9 +220,10 @@ static int run(int cmd)
     int i;
     switch (cmd) {
     case CMD_OPEN:
+        strcpy(p, fname[0] ? fname : lastdir);           /* the file first; then, if the data has changed, the question */
+        if (!browse(&scr, &base, "Open a file", p, 0)) { light = 1; break; }
         if (!keep_changes()) break;
-        strcpy(p, fname[0] ? fname : lastdir);
-        if (browse(&scr, &base, "Open a file", p, 0)) { data_load(p, -1, msg); table_reset(); cur_on = 0; auto_circles(); } else light = 1;
+        data_load(p, -1, msg); table_reset(); cur_on = 0; auto_circles();
         break;
     case CMD_SAVE: save(); break;
     case CMD_SAVEAS: save_as(); break;

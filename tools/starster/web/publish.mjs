@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Assemble gentropic.org/wuffle/1993/ — STARSTER in DOSBox — into a folder (the wuffle site's 1993/):
-//   index.html            the page (tools/starster/web/index.html)
+//   index.html, app.js, machine.js   the page: a GCU workbench of DOS machines (tools/starster/web/)
+//   lib/                  its GCU components, as built in ext/: @gcu/rails, menu, dialog, vfs (+ their CSS)
 //   dos/STARSTER.EXE      the build (node tools/starster/build.mjs first), and MORE.COM
 //   dos/FIELD94.DAT       the sample: Tocher (1979), from wuffle's samples, DOS line ends
 //   dos/README.TXT        the disk's readme, DOS line ends
@@ -23,7 +24,13 @@ if (!fs.existsSync(exe)) { console.error('no STARSTER.EXE — run node tools/sta
 
 const dos = (s) => s.replace(/\r?\n/g, '\r\n');
 fs.mkdirSync(path.join(out, 'dos'), { recursive: true });
-fs.copyFileSync(path.join(here, 'index.html'), path.join(out, 'index.html'));
+for (const f of ['index.html', 'app.js', 'machine.js']) fs.copyFileSync(path.join(here, f), path.join(out, f));
+const ext = path.join(here, '..', '..', '..', 'ext');
+fs.mkdirSync(path.join(out, 'lib'), { recursive: true });
+for (const [from, to] of [['rails/index.js', 'rails.js'], ['rails/rails.css', 'rails.css'], ['rails/rails-default.css', 'rails-default.css'],
+  ['menu/index.js', 'menu.js'], ['menu/menu.css', 'menu.css'], ['menu/menu-default.css', 'menu-default.css'],
+  ['dialog/index.js', 'dialog.js'], ['dialog/dialog.css', 'dialog.css'], ['dialog/dialog-default.css', 'dialog-default.css'],
+  ['vfs/index.js', 'vfs.js']]) fs.copyFileSync(path.join(ext, from), path.join(out, 'lib', to));
 fs.copyFileSync(exe, path.join(out, 'dos', 'STARSTER.EXE'));
 fs.copyFileSync(path.join(path.dirname(exe), 'MORE.COM'), path.join(out, 'dos', 'MORE.COM'));      // DOSBox's shell has no pager
 const field = ['# FIELD94.DAT - 200 joints, dip direction / dip', '# Tocher, F. E. (1979), Computers & Geosciences 5, 73-126',
@@ -39,4 +46,4 @@ if (emu) {
   fs.writeFileSync(path.join(dir, 'README.md'), `# emulators ${pkg.version}\n\njs-dos's emulators package (DOSBox compiled to WebAssembly), vendored as published on npm — five files of its dist/, unmodified, and its LICENSE.\nGPL-2.0 — (c) Alexander Guryanov and contributors; DOSBox (c) the DOSBox Team. Source: https://github.com/js-dos/emulators\n`);
 }
 const size = (p) => (fs.statSync(p).size / 1024).toFixed(1) + ' KB';
-console.log(`1993 → ${out}: index.html, dos/STARSTER.EXE (${size(exe)}), FIELD94.DAT, README.TXT${emu ? ', emulators/' : ''}`);
+console.log(`1993 → ${out}: index.html, app.js, machine.js, lib/, dos/STARSTER.EXE (${size(exe)}), FIELD94.DAT, README.TXT${emu ? ', emulators/' : ''}`);
