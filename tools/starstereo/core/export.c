@@ -57,7 +57,7 @@ static void put(vx *v, const char *fmt, ...)
     memcpy(v->buf + v->len, t, (size_t)k + 1); v->len += k;
 }
 /* "1.000" from 0..255, "12.34" from 1234 hundredths (signed): numbers as text without floating point */
-static void unit3(char *s, int c) { int m = c * 1000 / 255; sprintf(s, "%d.%03d", m / 1000, m % 1000); }
+static void unit3(char *s, int c) { long m = (long)c * 1000 / 255; sprintf(s, "%ld.%03ld", m / 1000, m % 1000); }
 static void cent(char *s, long x) { sprintf(s, "%s%ld.%02ld", x < 0 ? "-" : "", (x < 0 ? -x : x) / 100, (x < 0 ? -x : x) % 100); }
 static void colour(vx *v, int col)
 {

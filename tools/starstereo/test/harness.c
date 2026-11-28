@@ -12,9 +12,14 @@
 #include <stdlib.h>
 #include "../core/stereo.h"
 
+#ifndef MAXN                     /* (smaller for the 16-bit build, which has 640 KB of DOS) */
 #define MAXN 200000L
+#endif
+#ifndef GMAX
+#define GMAX 200
+#endif
 static dvec D[MAXN];
-static long counts[200 * 200];
+static long counts[GMAX * GMAX];
 
 static void pv(const char *k, const dvec *v) { printf("\"%s\":[%ld,%ld,%ld]", k, (long)v->e, (long)v->n, (long)v->u); }
 

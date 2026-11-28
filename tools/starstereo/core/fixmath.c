@@ -22,8 +22,8 @@ static const s32 atan_deg[CORDIC_N] = {          /* atan(2^-i), degrees, Q9.22 *
 #define DEG90      (90L << 16)
 #define DEG360     (360L << 16)
 
-/* ---- the 64-bit operations: two instructions each on a 386 ---- */
-#ifdef __WATCOMC__
+/* ---- the 64-bit operations: two instructions each on a 386 (an 8086 gets the compiler's 64-bit helpers) ---- */
+#if defined(__WATCOMC__) && defined(__386__)
 s32 mulsh_(s32 a, s32 b, int sh);
 #pragma aux mulsh_ = \
     "imul edx"           \
@@ -47,7 +47,7 @@ s32 mulsh(s32 a, s32 b, int sh) { return mulsh_(a, b, sh); }
 static s32 divsh_raw(s32 a, s32 b, int sh) { return divsh_(a, b, sh); }
 static s32 accdiv_raw(u32 lo, s32 hi, s32 n) { return accdiv_(lo, hi, n); }
 #else
-/* the native test build only: the same results, by the compiler's 64 bits */
+/* the native test build and the 16-bit one: the same results, by the compiler's 64 bits */
 s32 mulsh(s32 a, s32 b, int sh) { return (s32)(((long long)a * b) >> sh); }
 static s32 divsh_raw(s32 a, s32 b, int sh) { return (s32)(((long long)a * ((long long)1 << sh)) / b); }
 static s32 accdiv_raw(u32 lo, s32 hi, s32 n) { return (s32)((((long long)hi * 4294967296LL) + lo) / n); }

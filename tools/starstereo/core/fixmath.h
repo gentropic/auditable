@@ -14,8 +14,13 @@
 #ifndef FIXMATH_H
 #define FIXMATH_H
 
+#if defined(__WATCOMC__) && !defined(__386__)   /* 16-bit real mode (StarStereo 1.9): int is 16 bits there */
+typedef long s32;
+typedef unsigned long u32;
+#else
 typedef int s32;                 /* 32 bits on a 386 flat model, and on any host we test on */
 typedef unsigned int u32;
+#endif
 
 #define FRAC_ONE   (1L << 30)
 #define FIX_ONE    (1L << 16)
