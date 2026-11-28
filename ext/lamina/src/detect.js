@@ -6,9 +6,49 @@
 const DELIMS = [',', '\t', ';', '|', ' '];   // ' ' = whitespace-run mode (GSLIB / scientific dumps)
 
 // Split a line by a delimiter; ' ' means split on whitespace runs (trimmed).
-function splitBy(line, delim) {
+function splitBy(line, delim, q = '"') {
   if (delim === ' ') { const t = line.trim(); return t === '' ? [] : t.split(/\s+/); }
-  return line.split(delim);
+  if (!line.includes(q)) return line.split(delim);
+  // quote-aware, as the scanner reads it (RFC 4180): a delimiter inside "…" is text, "" is a quote
+  const out = []; let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) { if (ch === q) { if (line[i + 1] === q) { cur += q; i++; } else inQ = false; } else cur += ch; }
+    else if (ch === q && cur === '') inQ = true;
+    else if (line.startsWith(delim, i)) { out.push(cur); cur = ''; i += delim.length - 1; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+// The sample as RECORDS, not lines: a quoted field may hold a line break (`"two\nlines"`), and splitting
+// there typed the halves (an `id` column read as text). Lines join while a quote is open — as the scanner
+// joins them — up to JOIN_MAX lines, so a stray quote (a 5" pipe) can't swallow the sample; a record the
+// sample cut off mid-quote is dropped.
+const JOIN_MAX = 50;
+// Is a quote still open at the end of `text`? RFC 4180: a quote OPENS only at a field's start (the line's
+// start or just after a delimiter — any of , ; tab | here, as the delimiter isn't known yet); inside, "" is a
+// quote and a lone " closes. A " in the middle of a field (5" pipe) is just a character.
+function quoteOpen(text, q = '"') {
+  let inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) { if (ch === q) { if (text[i + 1] === q) i++; else inQ = false; } }
+    else if (ch === q && (i === 0 || ',;\t|\n'.includes(text[i - 1]))) inQ = true;
+  }
+  return inQ;
+}
+function joinQuoted(lines, q = '"') {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    let rec = lines[i], j = i, open = quoteOpen(rec, q);
+    while (open && j + 1 < lines.length && j - i < JOIN_MAX) { j++; rec += '\n' + lines[j]; open = quoteOpen(rec, q); }
+    if (open && j + 1 >= lines.length) break;                        // cut off by the sample's end
+    if (open) { out.push(lines[i]); continue; }                       // never closed within JOIN_MAX: take the line as it is
+    out.push(rec); i = j;
+  }
+  return out;
 }
 
 // Binary = a NUL byte (text files don't have them) or a high ratio of control
@@ -167,7 +207,7 @@ export function detectKind(sample, { sniff, force, name } = {}) {
   if (!f.kind && !f.delimiter && f.skip == null) { const g = detectGeoEAS(all, decimal); if (g) return g; }
 
   const { skip, comment } = leadingSkip(all, f);
-  const lines = all.slice(skip);                    // the body, past the preamble
+  const lines = joinQuoted(all.slice(skip));       // the body, past the preamble — as records (a quoted line break joined)
 
   if (f.kind === 'text') return { kind: 'text', skip, comment, dataStart: skip };
 

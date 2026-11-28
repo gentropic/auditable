@@ -11,3 +11,4 @@ export { scanColumnStats, scanAllColumnStats, scanGroupBy, scanGradeTonnage, sca
 export { detectKind } from './detect.js';
 export { createLaminaProvider } from './provider.js';
 export { visibleText, createRawLinesView, installRawCursor, lineOfOffset, recordOffset, recordAtOffset, createHexView } from './raw.js';
+export { sampleBlockModel } from './sample.js';

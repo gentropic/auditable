@@ -723,3 +723,14 @@ test('scanColumnStats: the quantile cap is `max` values exactly (it overshot to 
     assert.equal(st.quantilesCapped, capped, `${n} values, cap 3000`);
   }
 });
+
+test('detect: quote-aware — a quoted line break or delimiter does not split a record (an id column stays a number)', () => {
+  const d = detectKind(B('id,name,note\n1,"Smith, J.","said ""hi"""\n2,"multi\nline",x\n3,plain,y\n4,"a,b",z\n'));
+  assert.equal(d.delimiter, ',');
+  assert.deepEqual(d.schema.map((s) => s.name), ['id', 'name', 'note']);
+  assert.equal(d.schema[0].type, 'number');
+  // a stray quote (5" pipe) takes its line as it is, and can't swallow the rest of the sample
+  const p = detectKind(B('id,item,qty\n1,5" pipe,3\n2,valve,4\n3,flange,5\n4,bolt,6\n'));
+  assert.deepEqual(p.schema.map((s) => s.name), ['id', 'item', 'qty']);
+  assert.equal(p.schema[2].type, 'number');
+});

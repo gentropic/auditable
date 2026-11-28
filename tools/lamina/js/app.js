@@ -9,7 +9,7 @@
 
 import { createGrid, PENDING } from '@gcu/loom';
 import { shell } from '@gcu/leadacid';   // the lead-acid shell shim — feature-detected, dormant on the web
-import { detectKind, buildMemorySource, buildFileSource, buildStreamSource, buildSourceFromIndex, indexOf, fileKey, createRecordViewSource, scanFilter, createResultView, scanSortKeys, scanColumnStats, scanAllColumnStats, scanGroupBy, scanGradeTonnage, scanDataQuality, parseNum, createLaminaProvider, LOADING, withCalcCursor, withCalcView, splitRecordsPos, createRawLinesView, installRawCursor, lineOfOffset, recordOffset, recordAtOffset, createHexView } from '@gcu/lamina';
+import { detectKind, buildMemorySource, buildFileSource, buildStreamSource, buildSourceFromIndex, indexOf, fileKey, createRecordViewSource, scanFilter, createResultView, scanSortKeys, scanColumnStats, scanAllColumnStats, scanGroupBy, scanGradeTonnage, scanDataQuality, parseNum, createLaminaProvider, LOADING, withCalcCursor, withCalcView, splitRecordsPos, createRawLinesView, installRawCursor, lineOfOffset, recordOffset, recordAtOffset, createHexView, sampleBlockModel } from '@gcu/lamina';
 import { compile, compileBool, validate, deps, complete, tokenize, parse as exprParse, quoteIdent, canMatch } from '@gcu/expr';   // SQL-WHERE-flavored filter + calc language; complete() drives autocomplete, tokenize() the highlight overlay
 import { gradeTonnage } from '@gcu/sluice';   // streaming accumulators — the grade-tonnage cutoff curve (one accumulator per grade field, driven from lamina's record cursor)
 import { convert as unitConvert } from '@gcu/units';   // grade/density unit declarations — the block-model report
@@ -4521,26 +4521,10 @@ function gsTSV(c) {
 // file) so a first-time visitor with nothing to open can see lamina work: coordinates,
 // grades (Au/Cu/Ag/Fe), density + ore proportion (→ grade-tonnage), lithology + zone.
 function openSampleData() {
-  let s = 987654321;
-  const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff, s / 0x7fffffff);
-  const randn = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-  const nx = 60, ny = 50, nz = 40, x0 = 620000, y0 = 7780000, z0 = 400, cx = nx / 2, cy = ny / 2, cz = nz * 0.45;
-  const rows = ['ID,X,Y,Z,dx,dy,dz,Au_gpt,Cu_pct,Ag_gpt,Fe_pct,density,ore_pct,recovery,LITO,ZONE'];
-  let id = 1;
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const dxi = (i - cx) / nx, dyj = (j - cy) / ny, dzk = (k - cz) / nz;
-    const ore = Math.exp(-(dxi * dxi * 4 + dyj * dyj * 4 + dzk * dzk * 6) * 3);
-    const cu = Math.max(0, ore * 1.8 * Math.exp(0.5 * randn()) - 0.02), au = Math.max(0, ore * 1.2 * Math.exp(0.6 * randn()) - 0.01);
-    const ag = Math.max(0, cu * 8 * Math.exp(0.4 * randn())), fe = Math.max(1, 8 + ore * 12 + 2 * randn());
-    const dens = 2.55 + ore * 0.35 + 0.03 * randn(), rec = Math.min(98, Math.max(60, 78 + ore * 14 + 2 * randn()));
-    const orep = Math.min(1, Math.max(0, ore * 1.2)), depth = k / nz;
-    const lito = (cu < 0.05 && au < 0.05) ? 'WASTE' : depth < 0.25 ? 'OXIDE' : depth < 0.45 ? 'TRANSITION' : 'SULPHIDE';
-    rows.push([id++, x0 + i * 10, y0 + j * 10, z0 + k * 5, 10, 10, 5, au.toFixed(3), cu.toFixed(3), ag.toFixed(2), fe.toFixed(2), dens.toFixed(3), orep.toFixed(3), rec.toFixed(1), lito, 'Z' + (1 + Math.min(4, Math.floor(depth * 5)))].join(','));
-  }
   _openNext = 'tab';
-  open('sample_blockmodel.csv', new TextEncoder().encode(rows.join('\n')));
-  // The block model is generated top-down, so its first rows are the waste cap
-  // (grades 0). Land a newcomer on the ORE instead: sort by copper grade
+  open('sample_blockmodel.csv', new TextEncoder().encode(sampleBlockModel()));   // @gcu/lamina's — one model for lamina, the DD-60 and the manual
+  // The block model is written from the lowest bench up, so its first rows are
+  // waste (grades 0). Land a newcomer on the ORE instead: sort by copper grade
   // descending and heat-map that column — so the sample opens straight onto
   // high-grade material with the distribution glyphs, showcasing sort +
   // colour-scale at once rather than a wall of zeros.

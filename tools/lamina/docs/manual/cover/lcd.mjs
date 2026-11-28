@@ -3,22 +3,13 @@ import { chromium } from 'playwright';
 import { writeFileSync, mkdirSync } from 'fs';
 import { dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { sampleBlockModel } from '../../../../../ext/lamina/src/sample.js';
 const DIR = dirname(fileURLToPath(import.meta.url)) + '/';
 mkdirSync(DIR, { recursive: true });
 const b = await chromium.launch(); const p = await b.newPage();
-const png = await p.evaluate(() => {
-  let s = 987654321;
-  const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff, s / 0x7fffffff);
-  const randn = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-  const nx = 60, ny = 50, nz = 40, cx = nx / 2, cy = ny / 2, cz = nz * 0.45, rows = [];
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const dxi = (i - cx) / nx, dyj = (j - cy) / ny, dzk = (k - cz) / nz;
-    const ore = Math.exp(-(dxi * dxi * 4 + dyj * dyj * 4 + dzk * dzk * 6) * 3);
-    const cu = Math.max(0, ore * 1.8 * Math.exp(0.5 * randn()) - 0.02), au = Math.max(0, ore * 1.2 * Math.exp(0.6 * randn()) - 0.01);
-    randn(); randn(); randn(); randn();
-    const depth = k / nz, lito = (cu < 0.05 && au < 0.05) ? 'WASTE' : depth < 0.25 ? 'OXIDE' : depth < 0.45 ? 'TRANS' : 'SULPH';
-    rows.push({ id: rows.length + 1, z: 400 + k * 5, au, cu, lito });
-  }
+// the rows: @gcu/lamina's sample generator (the one lamina and the DD-60 open), parsed here, handed to the page
+const SAMPLE = sampleBlockModel().split('\n').slice(1).map((l) => { const f = l.split(','); return { id: +f[0], z: +f[3], au: +f[7], cu: +f[8], lito: f[14] === 'TRANSITION' ? 'TRANS' : f[14] === 'SULPHIDE' ? 'SULPH' : f[14] }; });
+const png = await p.evaluate((rows) => {
   const W = 256, H = 192, lime = '#c6d197', navy = '#1f3a72', inv = '#25499c';
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = lime; g.fillRect(0, 0, W, H);
@@ -58,6 +49,6 @@ const png = await p.evaluate(() => {
   for (let x = 0; x < W; x++) o.fillRect(x * S + S - 1, 0, 1, H * S);
   for (let y = 0; y < H; y++) o.fillRect(0, y * S + S - 1, W * S, 1);
   return out.toDataURL('image/png');
-});
+}, SAMPLE);
 writeFileSync(DIR + 'lcd.png', Buffer.from(png.split(',')[1], 'base64'));
 await b.close(); console.log('lcd ok');

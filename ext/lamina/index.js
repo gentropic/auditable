@@ -1145,9 +1145,49 @@ async function scanAllColumnStats(source, { schema, dataStart = 0, decimal = '.'
 const DELIMS = [',', '\t', ';', '|', ' '];   // ' ' = whitespace-run mode (GSLIB / scientific dumps)
 
 // Split a line by a delimiter; ' ' means split on whitespace runs (trimmed).
-function splitBy(line, delim) {
+function splitBy(line, delim, q = '"') {
   if (delim === ' ') { const t = line.trim(); return t === '' ? [] : t.split(/\s+/); }
-  return line.split(delim);
+  if (!line.includes(q)) return line.split(delim);
+  // quote-aware, as the scanner reads it (RFC 4180): a delimiter inside "…" is text, "" is a quote
+  const out = []; let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) { if (ch === q) { if (line[i + 1] === q) { cur += q; i++; } else inQ = false; } else cur += ch; }
+    else if (ch === q && cur === '') inQ = true;
+    else if (line.startsWith(delim, i)) { out.push(cur); cur = ''; i += delim.length - 1; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+// The sample as RECORDS, not lines: a quoted field may hold a line break (`"two\nlines"`), and splitting
+// there typed the halves (an `id` column read as text). Lines join while a quote is open — as the scanner
+// joins them — up to JOIN_MAX lines, so a stray quote (a 5" pipe) can't swallow the sample; a record the
+// sample cut off mid-quote is dropped.
+const JOIN_MAX = 50;
+// Is a quote still open at the end of `text`? RFC 4180: a quote OPENS only at a field's start (the line's
+// start or just after a delimiter — any of , ; tab | here, as the delimiter isn't known yet); inside, "" is a
+// quote and a lone " closes. A " in the middle of a field (5" pipe) is just a character.
+function quoteOpen(text, q = '"') {
+  let inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) { if (ch === q) { if (text[i + 1] === q) i++; else inQ = false; } }
+    else if (ch === q && (i === 0 || ',;\t|\n'.includes(text[i - 1]))) inQ = true;
+  }
+  return inQ;
+}
+function joinQuoted(lines, q = '"') {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    let rec = lines[i], j = i, open = quoteOpen(rec, q);
+    while (open && j + 1 < lines.length && j - i < JOIN_MAX) { j++; rec += '\n' + lines[j]; open = quoteOpen(rec, q); }
+    if (open && j + 1 >= lines.length) break;                        // cut off by the sample's end
+    if (open) { out.push(lines[i]); continue; }                       // never closed within JOIN_MAX: take the line as it is
+    out.push(rec); i = j;
+  }
+  return out;
 }
 
 // Binary = a NUL byte (text files don't have them) or a high ratio of control
@@ -1306,7 +1346,7 @@ function detectKind(sample, { sniff, force, name } = {}) {
   if (!f.kind && !f.delimiter && f.skip == null) { const g = detectGeoEAS(all, decimal); if (g) return g; }
 
   const { skip, comment } = leadingSkip(all, f);
-  const lines = all.slice(skip);                    // the body, past the preamble
+  const lines = joinQuoted(all.slice(skip));       // the body, past the preamble — as records (a quoted line break joined)
 
   if (f.kind === 'text') return { kind: 'text', skip, comment, dataStart: skip };
 
@@ -1613,6 +1653,39 @@ function createHexView(src, { cacheBlocks = 16, rowsPerBlock = 4096 } = {}) {
   return { view, cursor };
 }
 
+// ── src/sample.js ──
+
+// lamina's sample block model — ONE generator for every place that shows it: lamina's File → Open sample,
+// the DD-60 edition's MENU → OPEN SAMPLE, and the manual's cover (cover/lcd.mjs). Deterministic (a fixed-seed
+// LCG), so every number the manual quotes from it holds on every machine.
+//
+// 60 × 50 × 40 blocks of 10 × 10 × 5 m from (620000, 7780000, 400): 120,000 rows, written bench by bench from
+// the LOWEST (k = 0 → Z = 400). One orebody, centred a little below mid-height. Weathering comes from the TOP:
+// OXIDE in the upper quarter of the model, TRANSITION below it, SULPHIDE beneath; a block with no copper or
+// gold to speak of is WASTE whatever its depth. ZONE is Z1 at the top to Z5 at the bottom, in 40 m bands.
+
+/** @returns {string} the CSV text (header + 120,000 rows, '\n' line ends, no trailing newline) */
+function sampleBlockModel() {
+  let s = 987654321;
+  const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff, s / 0x7fffffff);
+  const randn = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const nx = 60, ny = 50, nz = 40, x0 = 620000, y0 = 7780000, z0 = 400, cx = nx / 2, cy = ny / 2, cz = nz * 0.45;
+  const rows = ['ID,X,Y,Z,dx,dy,dz,Au_gpt,Cu_pct,Ag_gpt,Fe_pct,density,ore_pct,recovery,LITO,ZONE'];
+  let id = 1;
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const dxi = (i - cx) / nx, dyj = (j - cy) / ny, dzk = (k - cz) / nz;
+    const ore = Math.exp(-(dxi * dxi * 4 + dyj * dyj * 4 + dzk * dzk * 6) * 3);
+    const cu = Math.max(0, ore * 1.8 * Math.exp(0.5 * randn()) - 0.02), au = Math.max(0, ore * 1.2 * Math.exp(0.6 * randn()) - 0.01);
+    const ag = Math.max(0, cu * 8 * Math.exp(0.4 * randn())), fe = Math.max(1, 8 + ore * 12 + 2 * randn());
+    const dens = 2.55 + ore * 0.35 + 0.03 * randn(), rec = Math.min(98, Math.max(60, 78 + ore * 14 + 2 * randn()));
+    const orep = Math.min(1, Math.max(0, ore * 1.2));
+    const depth = (nz - 1 - k) / nz;   // 0 at the top bench — weathering works down from the surface
+    const lito = (cu < 0.05 && au < 0.05) ? 'WASTE' : depth < 0.25 ? 'OXIDE' : depth < 0.45 ? 'TRANSITION' : 'SULPHIDE';
+    rows.push([id++, x0 + i * 10, y0 + j * 10, z0 + k * 5, 10, 10, 5, au.toFixed(3), cu.toFixed(3), ag.toFixed(2), fe.toFixed(2), dens.toFixed(3), orep.toFixed(3), rec.toFixed(1), lito, 'Z' + (1 + Math.min(4, Math.floor(depth * 5)))].join(','));
+  }
+  return rows.join('\n');
+}
+
 // ── src/main.js ──
 
 // @gcu/lamina — windowed, read-only viewer for arbitrarily huge files.
@@ -1655,4 +1728,5 @@ export {
   recordOffset,
   recordAtOffset,
   createHexView,
+  sampleBlockModel,
 };
