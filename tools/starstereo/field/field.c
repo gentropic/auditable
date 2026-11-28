@@ -1,0 +1,325 @@
+/*
+ * FIELD.C -- StarStereo 1.9, the Field Edition (1991): the last of the 1.x
+ * line, small enough for any PC that goes into the field -- an 8086 with CGA,
+ * a Hercules portable, DOS 2 -- and kept alive by the developers inside
+ * StarStereo 93 for Windows as its DOS part: run STAR93.EXE on a PC without
+ * Windows and this is what answers.
+ *
+ * The net is always on the screen; you talk to it on the command line at the
+ * bottom (as on AutoCAD's), any unambiguous beginning of a command will do:
+ *
+ *   open FILE   add 045/30 120/60 l 200/40   list   del N   save FILE
+ *   net schmidt|wulff   poles on|off   circles on|off|auto   contour kamb|1%|off
+ *   stats on|off   screen cga|herc|ega|mcga|vga   eps|pdf|dxf|hpgl FILE
+ *   run SCRIPT   dir   help   quit
+ *
+ * The same engine as STARSTER.EXE and STAR93.EXE, compiled for 16-bit real
+ * mode: the same numbers to the last bit (test/engine16.mjs).
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <conio.h>
+#include <dos.h>
+#include "video.h"
+#include "export.h"
+
+#define PRODUCT "StarStereo 1.9 - Field Edition"
+static char msg[120], last[80];
+static int screen_on = 0, want_mode = -1, as_stub = 0, timing = 0;
+static long ticks(void) { return *(volatile long __far *)MK_FP(0x40, 0x6C); }   /* the BIOS clock: 18.2 a second */
+
+/* ---------------------------------------------------------------- the picture */
+static const char *base(void)
+{
+    const char *b = strrchr(fname, '\\');
+    if (!b) b = strrchr(fname, ':');
+    return fname[0] ? (b ? b + 1 : fname) : "(no data)";
+}
+static void auto_circles(void) { if (show_gc < 0 || show_gc == 2) show_gc = nplanes && nplanes <= 60 ? 2 : -1; }
+
+static const char *HINT = "open add list del save net poles circles contour stats screen eps run help quit";
+
+static void bottom(const char *cmd)
+{
+    char t[90];
+    video_fill(0, scr.h - 19, scr.w - 1, scr.h - 1, C_BG);
+    video_fill(0, scr.h - 20, scr.w - 1, scr.h - 20, C_INK);
+    video_text(4, scr.h - 18, msg[0] ? msg : HINT, msg[0] ? C_POLE : C_DIM);
+    sprintf(t, "Command: %s_", cmd);
+    video_text(4, scr.h - 9, t, C_INK);
+}
+static void draw(const char *cmd)
+{
+    canvas c;
+    int avail = scr.h - 20 - 16, ry, rx, lim = (scr.w - 260) / 2;
+    video_clear();
+    ry = avail / 2 - 2;
+    rx = (int)((long)ry * scr.asp_num / scr.asp_den);
+    if (rx > lim) { rx = lim; ry = (int)((long)rx * scr.asp_den / scr.asp_num); }
+    video_canvas(&c);
+    c.cx = rx + 16; c.cy = 14 + ry; c.r = rx; c.ry = ry;
+    if (n && contour && cdirty) { strcpy(msg, "counting..."); bottom(cmd); }
+    net_draw(&c);
+    net_panel(&c, 2 * rx + 40, 10, base(), "type: open FILE");
+    {   char t[60]; sprintf(t, "%s  %s", PRODUCT, scr.name); video_text(scr.w - 8 * (int)strlen(t) - 4, scr.h - 30, t, C_DIM); }
+    if (!strcmp(msg, "counting...")) msg[0] = 0;
+    bottom(cmd);
+}
+
+/* ---------------------------------------------------------------- text screens (list, help, dir) */
+static void text_screen(void) { if (screen_on) video_close(); screen_on = 0; }
+static void wait_key(void) { printf("\n  -- press a key --"); if (getch() == 0) getch(); }
+static void back(void) { if (!video_open(want_mode)) { want_mode = video_detect(); video_open(want_mode); } screen_on = 1; }
+
+static void list(void)
+{
+    long i;
+    char t1[16], t2[16];
+    text_screen();
+    printf("\n  %s -- %s: %ld planes, %ld lines\n\n", PRODUCT, base(), nplanes, nlines);
+    for (i = 0; i < nrows; i++) {
+        if (!data_valid(&rows[i])) continue;
+        fval(t1, rows[i].a1); fval(t2, rows[i].a2);
+        printf("  %4ld  %-5s %6s/%-5s %s\n", i + 1, rows[i].kind ? "line" : "plane", t1, t2, rows[i].label);
+        if ((i + 1) % 20 == 0 && i + 1 < nrows) { printf("  -- more: a key --"); if (getch() == 0) getch(); printf("\r                  \r"); }
+    }
+    wait_key();
+}
+static void help(void)
+{
+    text_screen();
+    printf("\n  %s\n  (c) 1989-1991 Geoscientific Chaos Union.\n\n", PRODUCT);
+    printf("  open FILE                  read measurements (DAT, CSV, TXT: dip direction/dip, trend/plunge)\n");
+    printf("  add 045/30 120/60 l 200/40 type them in: planes; after 'l', lines; 'p' back to planes\n");
+    printf("  list   del N   save FILE   the data: list it, delete row N, save it (wuffle's field-log columns)\n");
+    printf("  net schmidt|wulff          equal-area or equal-angle\n");
+    printf("  poles on|off  circles on|off|auto  stats on|off   what is drawn\n");
+    printf("  contour kamb|1%%|off        contours (counting takes a while on an 8086)\n");
+    printf("  screen cga|herc|ega|mcga|vga   another mode, if the card has it\n");
+    printf("  eps|pdf|dxf|hpgl FILE      the figure for a journal, a CAD drawing, a plotter\n");
+    printf("  run SCRIPT                 these commands from a file, one a line\n");
+    printf("  dir   help   quit          any beginning of a command will do; up-arrow repeats\n\n");
+    printf("  On a 386, STARSTER.EXE is the full DOS program; under Windows, STAR93.EXE.\n");
+    wait_key();
+}
+static void dir(void)
+{
+    struct find_t f;
+    int k = 0;
+    text_screen();
+    printf("\n");
+    if (!_dos_findfirst("*.*", _A_NORMAL, &f)) do { printf("  %-13s%8ld%s", f.name, f.size, ++k % 3 ? "" : "\n"); } while (!_dos_findnext(&f));
+    printf("\n");
+    wait_key();
+}
+
+/* ---------------------------------------------------------------- the commands */
+static int is(const char *w, const char *name) { size_t k = strlen(w); return k && k <= strlen(name) && !strncmp(w, name, k); }
+static char *word(char **p)
+{
+    char *s = *p, *w;
+    while (*s == ' ') s++;
+    if (!*s) { *p = s; return 0; }
+    w = s;
+    while (*s && *s != ' ') { if (*s >= 'A' && *s <= 'Z' && w[0] != '"') *s = (char)(*s + 32); s++; }
+    if (*s) *s++ = 0;
+    *p = s;
+    return w;
+}
+/* "045/30" (or 45,30) into a row */
+static int add_one(const char *t, int kind)
+{
+    char a[16], *sl;
+    s32 a1, a2;
+    long r;
+    strncpy(a, t, sizeof a - 1); a[sizeof a - 1] = 0;
+    sl = strchr(a, '/'); if (!sl) sl = strchr(a, ',');
+    if (!sl) return 0;
+    *sl = 0;
+    if (!st_parse_deg(a, &a1) || !st_parse_deg(sl + 1, &a2)) return 0;
+    r = data_insert(nrows - 1, kind);
+    if (r < 0) return 0;
+    data_set(r, a1, a2);
+    return 1;
+}
+static int onoff(const char *w, int *v, int autov)
+{
+    if (!w) return 0;
+    if (is(w, "on")) *v = 1; else if (is(w, "off")) *v = 0; else if (autov && is(w, "auto")) { *v = -1; auto_circles(); } else return 0;
+    return 1;
+}
+static void run_file(const char *path);
+
+/* one command; 1: the picture changed */
+static int command(char *line)
+{
+    char *p = line, *w = word(&p), *a;
+    msg[0] = 0;
+    if (!w) return 0;
+    a = word(&p);
+    if (is(w, "open")) {
+        if (!a) { strcpy(msg, "open what? (dir lists the files)"); return 0; }
+        if (data_load(a, -1, msg)) { auto_circles(); sprintf(msg, "%s: %ld planes, %ld lines", base(), nplanes, nlines); }
+        return 1;
+    }
+    if (is(w, "add")) {
+        int kind = 0, k = 0;
+        while (a) { if (is(a, "l")) kind = 1; else if (is(a, "p")) kind = 0; else k += add_one(a, kind); a = word(&p); }
+        data_refresh(); changed = 1; auto_circles();
+        sprintf(msg, "%d added: %ld planes, %ld lines", k, nplanes, nlines);
+        return 1;
+    }
+    if (is(w, "list")) { list(); back(); return 1; }
+    if (is(w, "del")) {
+        long r = a ? atol(a) : 0;
+        if (r < 1 || r > nrows) { strcpy(msg, "del N: a row of the list"); return 0; }
+        data_delete(r - 1); data_refresh(); changed = 1;
+        sprintf(msg, "row %ld deleted", r);
+        return 1;
+    }
+    if (is(w, "save")) { if (!a) a = fname; if (!*a) { strcpy(msg, "save FILE"); return 0; } data_save(a, msg); return 1; }
+    if (is(w, "net")) {
+        if (a && is(a, "wulff")) proj = ST_EQUAL_ANGLE; else if (a && is(a, "schmidt")) proj = ST_EQUAL_AREA;
+        else { strcpy(msg, "net schmidt | net wulff"); return 0; }
+        cdirty = 1; return 1;
+    }
+    if (is(w, "poles")) { if (!onoff(a, &show_data, 0)) strcpy(msg, "poles on|off"); return 1; }
+    if (is(w, "circles")) { if (!onoff(a, &show_gc, 1)) strcpy(msg, "circles on|off|auto"); return 1; }
+    if (is(w, "stats")) { if (!onoff(a, &show_stats, 0)) strcpy(msg, "stats on|off"); return 1; }
+    if (is(w, "contour")) {
+        if (a && is(a, "kamb")) contour = 1; else if (a && (is(a, "1%") || is(a, "1"))) contour = 2;
+        else if (a && is(a, "off")) contour = 0; else { strcpy(msg, "contour kamb | 1% | off"); return 0; }
+        cdirty = 1; return 1;
+    }
+    if (is(w, "screen")) {
+        int m = !a ? -1 : is(a, "cga") ? V_CGA : is(a, "herc") ? V_HERC : is(a, "ega") ? V_EGA : is(a, "mcga") ? V_MCGA : is(a, "vga") ? V_VGA : -1;
+        if (m < 0) { strcpy(msg, "screen cga | herc | ega | mcga | vga"); return 0; }
+        if (screen_on) video_close();
+        if (!video_open(m)) { video_open(want_mode); strcpy(msg, "this card can't"); return 1; }
+        want_mode = m; return 1;
+    }
+    if (is(w, "eps") || is(w, "pdf") || is(w, "dxf") || is(w, "hpgl")) {
+        int f = is(w, "eps") ? EXP_EPS : is(w, "pdf") ? EXP_PDF : is(w, "dxf") ? EXP_DXF : EXP_HPGL;
+        if (!a) { sprintf(msg, "%s FILE", w); return 0; }
+        net_export(a, f, base(), msg);
+        return 0;
+    }
+    if (is(w, "run")) { if (a) run_file(a); else strcpy(msg, "run SCRIPT"); return 1; }
+    if (is(w, "dir")) { dir(); back(); return 1; }
+    if (is(w, "help") || !strcmp(w, "?")) { help(); back(); return 1; }
+    if (is(w, "quit") || is(w, "exit")) return -1;
+    sprintf(msg, "%s? -- help lists the commands", w);
+    return 0;
+}
+static void run_file(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char line[128];
+    if (!f) { sprintf(msg, "can't open %s", path); return; }
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (line[0] == ';' || line[0] == '#') continue;
+        if (command(line) < 0) break;
+    }
+    fclose(f);
+}
+
+/* ---------------------------------------------------------------- the report (batch) */
+static void report(void)
+{
+    char s[24], t[16];
+    int k;
+    printf("%s\n%s: %ld planes, %ld lines\n", PRODUCT, base(), nplanes, nlines);
+    if (n < 2) return;
+    analyse();
+    for (k = 0; k < 3; k++) { fdec(t, E.val[k], 30, 4); fatt(s, &E.vec[k], 0); printf(" S%d %s  axis %s\n", k + 1, t, s); }
+    if (Kinf) strcpy(t, "inf"); else fdec(t, K, 16, 3);
+    printf(" K  %s  %s\n", t, E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "no preferred orientation");
+    fatt(s, &mean, akind == 0); fdec(t, rbar, 30, 4);
+    printf(" mean %s  R %s\n", s, t);
+}
+
+/* are we STAR93.EXE's DOS part? Then our own file has a Windows program in it: its header points at "PE" */
+static int inside_star93(const char *self)
+{
+    FILE *f;
+    unsigned char h[64], sig[4];
+    long at;
+    int pe = 0;
+    if (!self || !*self || !(f = fopen(self, "rb"))) return 0;
+    if (fread(h, 1, 64, f) == 64 && h[0] == 'M' && h[1] == 'Z') {
+        at = h[0x3C] | (long)h[0x3D] << 8 | (long)h[0x3E] << 16 | (long)h[0x3F] << 24;
+        if (at > 0 && !fseek(f, at, SEEK_SET) && fread(sig, 1, 4, f) == 4) pe = sig[0] == 'P' && sig[1] == 'E' && !sig[2] && !sig[3];
+    }
+    fclose(f);
+    return pe;
+}
+
+int main(int argc, char **argv)
+{
+    char line[80];
+    int i, k, batch = 0, c, x;
+    as_stub = inside_star93(argv[0]);
+    data_new();
+    for (i = 1; i < argc; i++) {
+        char *a = argv[i];
+        if (a[0] == '/') {
+            a++;
+            for (k = 0; a[k]; k++) if (a[k] >= 'A' && a[k] <= 'Z') a[k] = (char)(a[k] + 32);
+            if (!strcmp(a, "batch")) batch = 1;
+            else if (!strcmp(a, "time")) { timing = 1; batch = 1; }
+            else if (!strcmp(a, "wulff")) proj = ST_EQUAL_ANGLE;
+            else if (!strcmp(a, "kamb")) contour = 1;
+            else if (!strcmp(a, "pct")) contour = 2;
+            else if (!strcmp(a, "cga")) want_mode = V_CGA; else if (!strcmp(a, "herc")) want_mode = V_HERC;
+            else if (!strcmp(a, "ega")) want_mode = V_EGA; else if (!strcmp(a, "mcga")) want_mode = V_MCGA; else if (!strcmp(a, "vga")) want_mode = V_VGA;
+            else if ((!strcmp(a, "eps") || !strcmp(a, "pdf") || !strcmp(a, "dxf") || !strcmp(a, "hpgl") || !strcmp(a, "run")) && i + 1 < argc) {
+                batch = batch || strcmp(a, "run");
+                sprintf(line, "%s %s", a, argv[++i]);
+                if (batch) { command(line); if (msg[0]) printf("%s\n", msg); }
+                else strcpy(last, line);
+            }
+            else if (!strcmp(a, "?")) { printf("%s\nSTAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA] [/WULFF] [/KAMB|/PCT] [/RUN script] [/EPS|/PDF|/DXF|/HPGL out /BATCH]\n", PRODUCT); return 0; }
+        } else {
+            if (!data_load(argv[i], -1, msg)) { printf("%s\n", msg); return 1; }
+            auto_circles();
+            sprintf(msg, "%s: %ld planes, %ld lines", base(), nplanes, nlines);
+        }
+    }
+    if (batch) {
+        if (timing && contour) { long t0 = ticks(); data_count(contour, proj, 0, 0); printf("counting: %ld ticks (%d x %d nodes, %ld points)\n", ticks() - t0, G, G, n); }
+        report();
+        return 0;
+    }
+    if (want_mode < 0) want_mode = video_detect();
+    if (want_mode == V_TEXT) { printf("%s needs a graphics card (CGA or better). help: STAR19 /?\n", PRODUCT); report(); return 1; }
+    if (!video_open(want_mode)) { printf("no graphics\n"); return 1; }
+    screen_on = 1;
+    if (last[0]) { strcpy(line, last); command(line); }
+    if (as_stub) strcpy(msg, "StarStereo 93 needs Windows -- on this PC, 1.9, the field edition (help)");
+    else if (!msg[0]) strcpy(msg, "help lists the commands");
+    line[0] = 0; k = 0;
+    draw(line);
+    for (;;) {
+        c = getch();
+        if (c == 0) { x = getch(); if (x == 72) { strcpy(line, last); k = (int)strlen(line); bottom(line); } continue; }   /* up: the last command */
+        if (c == 27) { line[0] = 0; k = 0; msg[0] = 0; bottom(line); continue; }
+        if (c == 8) { if (k) line[--k] = 0; bottom(line); continue; }
+        if (c == 13) {
+            int r;
+            char run[80];
+            if (!k) continue;
+            strcpy(last, line); strcpy(run, line);
+            r = command(run);
+            line[0] = 0; k = 0;
+            if (r < 0) break;
+            if (r > 0) draw(line); else bottom(line);
+            continue;
+        }
+        if (c >= 32 && c < 127 && k < 60) { line[k++] = (char)c; line[k] = 0; bottom(line); }
+    }
+    video_close();
+    printf("%s\n", PRODUCT);
+    return 0;
+}

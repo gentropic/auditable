@@ -51,6 +51,36 @@ function link(name, objs) {
 const FLOAT_RT = /\b(_fltused_|__FPE_exception_|__FLDA|__setEFGfmt_|__cvtld_|__LDcvt_|__iLDFD|__Strtold_)\b/;
 function floatRuntime(map) { const l = fs.readFileSync(map, 'utf8').split('\n').find((x) => FLOAT_RT.test(x)); return l ? l.trim() : null; }
 
+// STAR93.EXE's DOS part, grafted on AFTER the PE rather than linked in front of it as a stub. wlink's `op stub=`
+// puts the stub before the PE headers and counts it in SizeOfHeaders, pushing every section's RVA up by its size;
+// NT and later map that fine, Win32s doesn't (a 30 KB stub: an access violation at startup; 52 KB: nothing at all --
+// both found on the WfW 3.11 box). So the PE stays textbook (wlink's own tiny stub, sections from RVA 0x1000), and
+// the 16-bit program's load image goes at the end of the file, paragraph-aligned; the MZ header is rewritten to load
+// it from there (its header size reaching past the whole PE) with its relocations at 0x40. PE loaders never read past
+// the last section; DOS never reads the PE. The one cost: the PE checksum field, which nothing checks on an EXE.
+function graftDos(exe, dosExe) {
+  const pe = fs.readFileSync(exe), dos = fs.readFileSync(dosExe);
+  const u16 = (b, o) => b.readUInt16LE(o);
+  const lfanew = pe.readUInt32LE(0x3C);
+  const nrel = u16(dos, 6), hdr = u16(dos, 8) * 16, relAt = u16(dos, 0x18);
+  const dosEnd = u16(dos, 4) * 512 - (u16(dos, 2) ? 512 - u16(dos, 2) : 0);
+  if (0x40 + 4 * nrel > lfanew) throw new Error(`graft: ${nrel} relocations don't fit before the PE header at ${lfanew}`);
+  const at = Math.ceil(pe.length / 16) * 16;
+  const total = at + (dosEnd - hdr);
+  if (at / 16 > 0xFFFF) throw new Error('graft: the PE is past 1 MB, beyond a DOS header size');
+  const out = Buffer.alloc(total);
+  pe.copy(out, 0);
+  dos.copy(out, at, hdr, dosEnd);
+  out.fill(0, 2, lfanew > 0x3C ? 0x3C : lfanew);                           // the old stub's header ...
+  out.fill(0, 0x40, lfanew);                                              // ... and its code
+  out.writeUInt16LE(total % 512, 2); out.writeUInt16LE(Math.ceil(total / 512), 4);
+  out.writeUInt16LE(nrel, 6); out.writeUInt16LE(at / 16, 8);
+  for (const o of [0x0A, 0x0C, 0x0E, 0x10, 0x14, 0x16]) out.writeUInt16LE(u16(dos, o), o);   // memory, ss:sp, cs:ip
+  out.writeUInt16LE(0x40, 0x18);                                          // relocations at 0x40: Windows' sign of a new-style EXE
+  dos.copy(out, 0x40, relAt, relAt + 4 * nrel);
+  fs.writeFileSync(exe, out);
+}
+
 // the gate checks itself: a program that does use a double must trip it
 {
   const probe = path.join(out, 'fpprobe.c');
@@ -79,6 +109,32 @@ const built = [harness];
 }
 for (const f of built) console.log(`built ${path.relative(here, f)} (${(fs.statSync(f).size / 1024).toFixed(1)} KB) — no x87, no float runtime`);
 
+// ---- StarStereo 1.9, the Field Edition: STAR19.EXE, 16-bit real mode (8086 instructions, DOS 2+, CGA up), the
+// same engine. It is also STAR93.EXE's DOS part (its stub): run STAR93.EXE where there is no Windows and 1.9 answers.
+// Gates: no x87 in any object, no floating-point runtime, and under 64 KB -- Windows 3.x won't load a program whose
+// DOS part is bigger (its Windows header past 64 KB: "Unexpected DOS error 21", found on the WfW 3.11 box).
+let dosStub = null;
+{
+  const fout = path.join(here, 'build', 'field');
+  fs.mkdirSync(fout, { recursive: true });
+  const F16 = ['-q', '-bt=dos', '-ms', '-0', '-za', '-wx', '-we', '-ox', `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'field')}`, `-i=${path.join(here, 'dos')}`];
+  const objs = ['field/field.c', 'field/video.c', 'core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'dos/font8x8.c'].map((src) => {
+    const obj = path.join(fout, path.basename(src, '.c') + '.obj');
+    run('wcc', [...F16, `-fo=${obj}`, path.join(here, src)]);
+    const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));
+    if (hit) throw new Error(`${src} (16-bit): an x87 instruction — ${hit.trim()}`);
+    return obj;
+  });
+  dosStub = path.join(fout, 'STAR19.EXE');
+  const map = path.join(fout, 'star19.map');
+  run('wlink', ['op', 'q', 'system', 'dos', 'name', dosStub, 'op', `map=${map}`, ...objs.flatMap((o) => ['file', o])]);
+  const bad = floatRuntime(map);
+  if (bad) throw new Error(`STAR19.EXE: the floating-point runtime was linked — ${bad}`);
+  const size = fs.statSync(dosStub).size;
+  if (size >= 65536) throw new Error(`STAR19.EXE is ${size} bytes: over 64 KB, Windows 3.x would refuse STAR93.EXE`);
+  console.log(`built ${path.relative(here, dosStub)} (${(size / 1024).toFixed(1)} KB of 64) — 8086, no x87, no float runtime`);
+}
+
 // ---- StarStereo 93 for Windows: STAR93.EXE, one 32-bit program for Windows 3.1 + Win32s and every Windows after.
 // The shared engine is compiled again for it (strict C89, the same x87 gate); main.c needs windows.h's extensions.
 // Linked for subsystem version 3.10, relocations kept (Win32s loads programs wherever it can), and two more gates:
@@ -106,6 +162,7 @@ for (const f of built) console.log(`built ${path.relative(here, f)} (${(fs.statS
   const exe = path.join(wout, 'STAR93.EXE'), map = path.join(wout, 'star93.map');
   run('wlink', ['op', 'q', 'system', 'nt_win', 'name', exe, 'op', `map=${map}`, 'runtime', 'windows=3.10', 'op', `resource=${res}`,
     ...objs.flatMap((o) => ['file', o]), 'library', 'comdlg32.lib']);
+  graftDos(exe, dosStub);
   const bad = floatRuntime(map);
   if (bad) throw new Error(`STAR93.EXE: the floating-point runtime was linked — ${bad}`);
   // the imports, as wdump -a lists them: "DLL name = <KERNEL32.DLL>", then "  0000E464   1   CloseHandle" rows

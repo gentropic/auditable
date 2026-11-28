@@ -343,10 +343,27 @@ void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long
         if (h > limh) continue;
         if (!st_inverse(x, y, proj, &node)) continue;
         c = 0;
+#if defined(__WATCOMC__) && !defined(__386__)
+        /* an 8086: most points are nowhere near the cone's edge, and three 16x16 IMULs on the directions cut to Q2.14
+           settle them; only a dot within the error's margin (6 units of 2^-14 at most; margin 2^-11) takes the exact
+           32-bit test -- so the counts are exactly the 386's */
+        {   int ne = (int)(node.e >> 16), nn = (int)(node.n >> 16), nu = (int)(node.u >> 16);
+            long c28 = cosc >> 2, M = 1L << 17, d16;
+            for (m = 0; m < n; m++) {
+                d16 = (long)ne * (int)(d[m].e >> 16) + (long)nn * (int)(d[m].n >> 16) + (long)nu * (int)(d[m].u >> 16);
+                if (d16 < 0) d16 = -d16;
+                if (d16 >= c28 + M) { c++; continue; }
+                if (d16 < c28 - M) continue;
+                dot = st_dot(&node, &d[m]);
+                if (sabs(dot) >= cosc) c++;
+            }
+        }
+#else
         for (m = 0; m < n; m++) {
             dot = st_dot(&node, &d[m]);
             if (sabs(dot) >= cosc) c++;
         }
+#endif
         row[i] = c;
     }
 }

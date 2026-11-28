@@ -15,7 +15,7 @@ int proj = ST_EQUAL_AREA, show_data = 1, show_gc = -1, contour = 0, show_stats =
 void net_at(const canvas *c, s32 x, s32 y, int *sx, int *sy)
 {
     *sx = c->cx + (int)mulsh(x, c->r, 30);
-    *sy = c->cy - (int)mulsh(y, c->r, 30);
+    *sy = c->cy - (int)mulsh(y, c->ry ? c->ry : c->r, 30);   /* (ry: a screen whose pixels aren't square) */
 }
 void net_dot(const canvas *c, const dvec *d, int *sx, int *sy)
 {
@@ -70,8 +70,10 @@ static void graticule(canvas *c)
         }
     }
     c->circle(c, c->cx, c->cy, c->r, C_INK);
-    c->line(c, c->cx, c->cy - c->r, c->cx, c->cy - c->r - 6 * c->u, C_INK);
-    c->text(c, c->cx - 3 * c->u, c->cy - c->r - c->north_dy, "N", C_INK, c->tall);
+    {   int ry = c->ry ? c->ry : c->r;
+        c->line(c, c->cx, c->cy - ry, c->cx, c->cy - ry - 6 * c->u, C_INK);
+        c->text(c, c->cx - 3 * c->u, c->cy - ry - c->north_dy, "N", C_INK, c->tall);
+    }
 }
 
 /* the rim as geometry, for canvases with no clip region (DXF, HP-GL, PostScript as drawn here): a contour piece
@@ -225,7 +227,7 @@ void net_figure(canvas *c, int x, int y, int w, int h, const char *name, const c
     nw = w - pw;
     r = (nw < h ? nw : h) / 2 - 30 * u;
     if (r < 20 * u) r = 20 * u;
-    c->cx = x + nw / 2; c->cy = y + h / 2 + 6 * u; c->r = r;
+    c->cx = x + nw / 2; c->cy = y + h / 2 + 6 * u; c->r = r; c->ry = 0;
     c->north_dy = c->lh + 6 * u;
     net_draw(c);
     net_panel(c, x + nw + 6 * u, y + 16 * u, name, hint);

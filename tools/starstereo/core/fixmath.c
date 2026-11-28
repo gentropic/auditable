@@ -46,8 +46,27 @@ s32 accdiv_(u32 lo, s32 hi, s32 n);
 s32 mulsh(s32 a, s32 b, int sh) { return mulsh_(a, b, sh); }
 static s32 divsh_raw(s32 a, s32 b, int sh) { return divsh_(a, b, sh); }
 static s32 accdiv_raw(u32 lo, s32 hi, s32 n) { return accdiv_(lo, hi, n); }
+#elif defined(__WATCOMC__)
+/* 16-bit real mode (StarStereo 1.9): the product from four 16x16 MULs -- the compiler's general 64x64 helper is
+   several times slower, and this is the counting's inner loop. Exactly (long long)a*b >> sh: the magnitude's 64-bit
+   product, negated in two's complement when the signs differ, shifted arithmetically */
+s32 mulsh(s32 a, s32 b, int sh)
+{
+    unsigned long ua = a < 0 ? 0UL - (unsigned long)a : (unsigned long)a, ub = b < 0 ? 0UL - (unsigned long)b : (unsigned long)b;
+    unsigned long al = ua & 0xFFFFUL, ah = ua >> 16, bl = ub & 0xFFFFUL, bh = ub >> 16;
+    unsigned long lo = al * bl, m1 = al * bh, m2 = ah * bl, hi = ah * bh, t;
+    t = (lo >> 16) + (m1 & 0xFFFFUL) + (m2 & 0xFFFFUL);
+    lo = (lo & 0xFFFFUL) | (t << 16);
+    hi += (m1 >> 16) + (m2 >> 16) + (t >> 16);
+    if ((a < 0) != (b < 0)) { lo = 0UL - lo; hi = ~hi + (lo == 0); }   /* -(hi:lo) */
+    if (sh == 0) return (s32)lo;
+    if (sh >= 32) return (s32)((long)hi >> (sh - 32));
+    return (s32)((lo >> sh) | (hi << (32 - sh)));
+}
+static s32 divsh_raw(s32 a, s32 b, int sh) { return (s32)(((long long)a * ((long long)1 << sh)) / b); }
+static s32 accdiv_raw(u32 lo, s32 hi, s32 n) { return (s32)((((long long)hi * 4294967296LL) + lo) / n); }
 #else
-/* the native test build and the 16-bit one: the same results, by the compiler's 64 bits */
+/* the native test build: the same results, by the compiler's 64 bits */
 s32 mulsh(s32 a, s32 b, int sh) { return (s32)(((long long)a * b) >> sh); }
 static s32 divsh_raw(s32 a, s32 b, int sh) { return (s32)(((long long)a * ((long long)1 << sh)) / b); }
 static s32 accdiv_raw(u32 lo, s32 hi, s32 n) { return (s32)((((long long)hi * 4294967296LL) + lo) / n); }

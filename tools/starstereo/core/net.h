@@ -23,6 +23,7 @@ typedef struct canvas canvas;
 struct canvas {
     void *ctx;                           /* the edition's own: a framebuffer, a device context */
     int cx, cy, r;                       /* the net's centre and radius, in the canvas's units */
+    int ry;                              /* its vertical radius where pixels aren't square (CGA, EGA, Hercules); 0: r */
     int u;                               /* one "pixel" of marks and offsets (1 on a VGA screen; more on a printer) */
     int mini;                            /* the Mode X preview: the smallest marks ("small" is a macro in windows.h) */
     int tall;                            /* text twice the font's height (as the 12h screen) */

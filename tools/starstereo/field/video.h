@@ -1,0 +1,32 @@
+/*
+ * VIDEO.H -- StarStereo 1.9's screens: whatever card the PC has, from an
+ * 8086's CGA up. Drawn straight into video memory (an 8086 has no room for a
+ * framebuffer), one pixel routine per mode, under the engine's canvas.
+ */
+#ifndef VIDEO_H
+#define VIDEO_H
+
+#include "net.h"
+
+enum { V_TEXT, V_CGA, V_HERC, V_EGA, V_MCGA, V_VGA };
+
+typedef struct {
+    int mode;                    /* V_... */
+    int w, h;                    /* pixels */
+    int asp_num, asp_den;        /* a pixel's height over its width, as num/den (CGA 12/5, VGA 1/1) */
+    int colour;                  /* 16 colours (EGA, VGA) or 2 */
+    const char *name;
+} screen;
+
+extern screen scr;
+
+int  video_detect(void);         /* the best mode this PC has */
+int  video_open(int mode);       /* into it; 0: this card can't */
+void video_close(void);          /* back to text */
+void video_clear(void);          /* paper white */
+void video_fill(int x0, int y0, int x1, int y1, int col);
+void video_text(int x, int y, const char *s, int col);   /* 8x8 font, top-left at x, y */
+void video_canvas(canvas *c);    /* the engine's canvas over the screen (cx, cy, r, ry left to the caller) */
+const char *video_name(int mode);
+
+#endif
