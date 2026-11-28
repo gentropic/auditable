@@ -127,7 +127,10 @@ export function createPhone({ project: p, layout, consoleView, bar, onStatus = (
         onPeer: () => { ori = null; hold = null; paint(); tell('a phone is paired'); status(`phone paired — ${mode === 'cursor' ? 'its reading is the cursor; its measure button records here' : 'it turns the active net'}`); setTimeout(() => { if (link && link.connected) dialog?.close(true); }, 900); },
         onLeave: () => { ori = null; hold = null; paint(); later(); tell('the phone left — waiting for it to come back'); status('the phone left the pairing (asleep, or closed) — it can come back on the same link'); },
         onOri: (o) => { ori = o; later(); },
-        onRec: (r) => record(r) });
+        onRec: (r) => record(r),
+        // the phone asks: a mode (this answers with its own, so both agree), re-centre, reset
+        onMode: (m) => { if (m !== mode) setMode(m); else link?.setMode(m); },
+        onCmd: (c) => { if (c === 'recentre') recentre(); else if (c === 'reset') resetNet(); } });
       if (pairing !== mine) { l.close(); return; }      // stopped (or restarted) while connecting
       link = l; paint();
     } catch (e) { const m = `couldn't open the pairing: ${e.message || e}`; tell(m); status(m); pairing = null; paint(); }
@@ -152,6 +155,8 @@ export function createPhone({ project: p, layout, consoleView, bar, onStatus = (
     status(m === 'cursor' ? 'phone: the cursor — its measure button records here' : 'phone: turns the active net (re-centre from the chip when your arm tires)');
   }
   const tell = (s) => { if (dialogStatus) dialogStatus.textContent = s; };
+  function recentre() { hold = null; later(); status('re-centred: the net holds here, the phone starts again from its pose now'); }
+  function resetNet() { if (!p.activeDiagram) return; p.setDiagramProps(p.activeDiagram, { matrix: null, rotation: null }); hold = null; status('the net is back north-up'); }
 
   // ── the dialog: the QR code, the link, how to signal
   async function show() {
@@ -216,8 +221,8 @@ export function createPhone({ project: p, layout, consoleView, bar, onStatus = (
       { label: 'Stop pairing', action: 'stop', danger: true },
     ], { x: r.left, y: r.bottom + 2 });
     if (a === 'cursor' || a === 'rotate') setMode(a);
-    else if (a === 'recentre') { hold = null; later(); status('re-centred: the net holds here, the phone starts again from its pose now'); }
-    else if (a === 'reset') { if (p.activeDiagram) { p.setDiagramProps(p.activeDiagram, { matrix: null, rotation: null }); hold = null; } }
+    else if (a === 'recentre') recentre();
+    else if (a === 'reset') resetNet();
     else if (a === 'show') show();
     else if (a === 'stop') stop();
   }

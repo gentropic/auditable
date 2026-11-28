@@ -129,6 +129,12 @@
   .strip span:empty { display:none; }
   .strip .linkchip { margin-left:0; color:var(--au-info); border-color:var(--au-info); }
   .strip .linkchip.on { color:var(--au-go); border-color:var(--au-go); }
+  .linkmenu { display:flex; flex-wrap:wrap; gap:6px; margin:-2px 0 10px; }
+  .linkmenu[hidden] { display:none; }
+  .linkmenu button { font:inherit; font-size:13px; padding:6px 10px; background:none; color:var(--au-text); border:1px solid var(--au-border, #444); border-radius:4px; }
+  .linkmenu button.on { color:var(--au-go); border-color:var(--au-go); }
+  .linkmenu button.warn { color:var(--au-fault, #e75a51); border-color:currentColor; margin-left:auto; }
+  .linkmenu button:disabled { opacity:.4; }
   .strip button { font:inherit; font-size:12px; padding:2px 10px; margin-left:auto; background:none; color:var(--au-action); border:1px solid var(--au-action); border-radius:3px; }
 </style>
 </head>
@@ -142,6 +148,12 @@
 </div>
 <!-- the status strip: position accuracy + which north the readings use; iOS's compass permission button -->
 <div class="strip"><span id="pos"></span><span id="north"></span><button id="link" class="linkchip" hidden></button><button id="compassOn" hidden>enable compass</button></div>
+<!-- paired with a desk: what the orientation drives there (the chip opens this) -->
+<div id="linkmenu" class="linkmenu" hidden>
+  <button data-do="cursor">the cursor</button><button data-do="rotate">turn the net</button>
+  <button data-do="recentre">re-centre</button><button data-do="reset">reset the net</button>
+  <button data-do="unpair" class="warn">unpair</button>
+</div>
 
 <div class="net" id="net">
   <div id="netHost"></div>

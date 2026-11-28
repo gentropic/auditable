@@ -108,6 +108,8 @@ export function createNetMenu({ project: p, tree, table, select, layout, command
       if (g.kind === 'net' && measure) items.push({ label: 'Measure from here', action: 'h:measure', title: 'the angle from here to wherever you click next (Esc cancels)' });
       items.push({ label: 'Copy this attitude', action: 'h:copy' });
     }
+    // a turned net (a drag, the arrows, a centre, a paired phone): the way back, here and not only in the diagram's submenu
+    if (g.kind === 'net') items.push({ label: 'Reset rotation', action: 'n:unrotate', shortcut: 'R', disabled: !g.props.matrix && !g.props.rotation, title: 'north up, the centre straight down' });
     // the selection, wherever it is (it's the data's): only what this net shows
     const shown = [...new Set(p.layersOf(view.id).filter((L) => L.visible !== false).map((L) => L.datasetId))];
     const nSel = shown.reduce((a, id) => a + p.selected(id).length, 0);
@@ -142,7 +144,8 @@ export function createNetMenu({ project: p, tree, table, select, layout, command
         else if (a === 'h:center') run(`rotate "${here.line[0]}→${here.line[1]}"`);
         else if (a === 'h:copy') await copy(`${formatPlane(here.plane)} (pole ${formatLine(here.line)})`);
       }
-      if (a === 's:stats') await alert(selectionReport(view), { title: 'statistics of the selection' });
+      if (a === 'n:unrotate') { p.setActive(view.id); run('rotate off'); }    // the console's own line (it acts on the active net)
+      else if (a === 's:stats') await alert(selectionReport(view), { title: 'statistics of the selection' });
       else if (a === 's:ds') { let last = null; for (const id of shown) if (p.selected(id).length) last = p.selectionToDataset(id); if (last) { p.addLayer(view.id, last); table.show(last); } }
       else if (a === 's:all' || a === 's:inv') { p.setActive(view.id); run(`select ${a === 's:all' ? 'all' : 'invert'}`); }
       else if (a === 's:none') p.clearSelection();

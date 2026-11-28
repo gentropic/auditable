@@ -132,7 +132,26 @@ const M1 = await desk.page.evaluate(() => { const p = window.__wuffleDesk.projec
 const want = mat3.multiply(mat3.multiply(compass.deviceOrientationMatrix(0, 40, 0), mat3.transpose(compass.deviceOrientationMatrix(0, 0, 0))), M0 || mat3.identity());
 chk(`the net turned 40° with the phone (M = R·R₀ᵀ·M₀, max |Δ| ${M1 ? Math.max(...M1.map((x, i) => Math.abs(x - want[i]))).toExponential(1) : '—'})`,
   !!M1 && M1.every((x, i) => Math.abs(x - want[i]) < 2e-3));
-await desk.page.evaluate(() => window.__wuffleDesk.phone.setMode('cursor'));
+// from the phone: its chip opens the desk's choices (it used to unpair)
+await phone.page.tap('#link');
+chk('the phone’s chip opens a panel, and stays paired', await phone.page.evaluate(() => !document.getElementById('linkmenu').hidden && window.__wuffle.link.connected));
+chk('the panel shows the mode on, re-centre on in rotate', await phone.page.evaluate(() => {
+  const b = (d) => document.querySelector(`#linkmenu [data-do="${d}"]`); return b('rotate').classList.contains('on') && !b('recentre').disabled; }));
+await phone.page.tap('#linkmenu [data-do="reset"]');
+chk('“reset the net” from the phone puts the desk’s net north-up', await until(desk.page, () => { const p = window.__wuffleDesk.project; return !p.diagram(p.activeDiagram).props.matrix; }, null, 5000));
+await tilt(0, 40, 0); await desk.page.waitForTimeout(300);
+chk('… and the phone’s pose then is the start: no jump', await desk.page.evaluate(() => { const p = window.__wuffleDesk.project, M = p.diagram(p.activeDiagram).props.matrix; return !M || Math.abs(M[0] - 1) + Math.abs(M[4] - 1) + Math.abs(M[8] - 1) < 1e-3; }));
+await phone.page.tap('#link'); await phone.page.tap('#linkmenu [data-do="cursor"]');
+chk('the phone switches the desk to the cursor', await until(desk.page, () => window.__wuffleDesk.phone.mode === 'cursor', null, 5000)
+  && await phone.page.evaluate(() => document.getElementById('link').textContent === 'desk · cursor' && document.getElementById('linkmenu').hidden));
+// the net's own menu: Reset rotation, there and not only in the diagram's submenu
+await desk.page.evaluate(() => { const p = window.__wuffleDesk.project; p.setDiagramProps(p.activeDiagram, { matrix: [0, -1, 0, 1, 0, 0, 0, 0, 1] }); });
+const netBox = await desk.page.locator('.wn-stage svg').first().boundingBox();
+await desk.page.mouse.click(netBox.x + netBox.width * 0.5, netBox.y + netBox.height * 0.08, { button: 'right' });
+const resetItem = desk.page.locator('.gcu-menu-item, [role="menuitem"]', { hasText: 'Reset rotation' }).first();
+chk('the net’s right-click menu has Reset rotation', await resetItem.isVisible().catch(() => false));
+await resetItem.click().catch(() => {});
+chk('… and it resets the net', await until(desk.page, () => { const p = window.__wuffleDesk.project; return !p.diagram(p.activeDiagram).props.matrix; }, null, 3000));
 
 // stop
 await desk.page.evaluate(() => window.__wuffleDesk.phone.stop());

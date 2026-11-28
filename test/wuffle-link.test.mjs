@@ -137,6 +137,18 @@ describe('the link', () => {
     assert.deepEqual(seen.rec, [{ kind: 'plane', d1: 40, d2: 30, north: 'true', i: 1 }]);
     desk.setMode('cursor'); assert.equal(phone.mode, 'cursor');
   });
+  it('the phone asks for a mode, a re-centre, a reset — and only its own desk hears', async () => {
+    const net = mockNetwork(), p = newPairing(), asked = { mode: [], cmd: [] };
+    const desk = await openLink(p, { role: 'desk', join: net.join, onMode: (m) => asked.mode.push(m), onCmd: (c) => asked.cmd.push(c) });
+    const phone = await openLink(p, { role: 'phone', join: net.join });
+    await tick();
+    phone.setMode('rotate'); assert.deepEqual(asked.mode, ['rotate']);
+    assert.equal(phone.command('recentre'), true); assert.equal(phone.command('reset'), true);
+    assert.equal(phone.command('rm -rf'), false); assert.equal(desk.command('reset'), false, 'the desk asks nothing of the phone');
+    assert.deepEqual(asked.cmd, ['recentre', 'reset']);
+    const stranger = (await net.join())({}, p.room); stranger.makeAction('cmd').send({ do: 'reset' }); stranger.makeAction('mode').send({ mode: 'cursor' });
+    assert.deepEqual(asked.cmd, ['recentre', 'reset']); assert.deepEqual(asked.mode, ['rotate']);
+  });
   it('ignores a stranger, lets a reloaded phone take over, and says when the phone goes', async () => {
     const net = mockNetwork(), p = newPairing();
     let left = 0; const ori = [];

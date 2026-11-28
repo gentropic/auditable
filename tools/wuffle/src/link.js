@@ -12,7 +12,8 @@
 //   hi    { role: 'desk'|'phone', v }            both, on join (the desk's carries its mode)
 //   ori   { R: [9], m: 'plane'|'line', n, a }     phone → desk, ~20 Hz: the device frame in true-north ENU
 //   rec   { k: 'plane'|'line', d1, d2, n, i }      phone → desk: a measurement the phone just took
-//   mode  { mode: 'cursor'|'rotate' }              desk → phone: what the orientation is driving now
+//   mode  { mode: 'cursor'|'rotate' }              either way: what the orientation drives (the desk decides; the phone asks)
+//   cmd   { do: 'recentre'|'reset' }               phone → desk: hold the net here · put the net back north-up
 // (action names are ≤12 bytes — Trystero's cap)
 
 import { mat3 } from '../../../ext/bearing/index.js';
@@ -22,6 +23,7 @@ export const PAIR_VERSION = 1;
 export const STRATEGIES = ['relay', 'nostr', 'torrent'];
 export const STRATEGY_LABEL = { relay: 'GCU relays (thurn + taxis)', nostr: 'public Nostr relays', torrent: 'public WebTorrent trackers' };
 export const MODES = ['cursor', 'rotate'];
+export const CMDS = ['recentre', 'reset'];
 const NORTHS = ['true', 'magnetic', 'none'];
 
 // ── the pairing: a room, its secret, how to signal. It travels in the URL FRAGMENT (#pair=…), which a browser
@@ -122,14 +124,14 @@ export function recCommand(r) {
 // ── the connection. `join` resolves a strategy's joinRoom (the default imports the vendored Trystero — the
 // first time a pairing starts, never before). Returns the link; handlers fire with parsed messages only.
 // The DESK keeps one phone: the latest to say hello (a phone that reloads is a new peer and simply takes over).
-export async function openLink(p, { role, join = loadJoin, onPeer = () => {}, onLeave = () => {}, onOri = () => {}, onRec = () => {}, onMode = () => {}, mode = 'cursor' } = {}) {
+export async function openLink(p, { role, join = loadJoin, onPeer = () => {}, onLeave = () => {}, onOri = () => {}, onRec = () => {}, onMode = () => {}, onCmd = () => {}, mode = 'cursor' } = {}) {
   if (role !== 'desk' && role !== 'phone') throw new Error('a link is the desk or the phone');
   const joinRoom = await join(p.strategy);
   const cfg = { appId: APP_ID, password: p.secret };
   if (p.strategy === 'relay') cfg.relayConfig = { urls: p.relays || (await loadRelays()) };
   const room = joinRoom(cfg, p.room);
   const act = (name) => room.makeAction(name);
-  const hi = act('hi'), ori = act('ori'), rec = act('rec'), md = act('mode');
+  const hi = act('hi'), ori = act('ori'), rec = act('rec'), md = act('mode'), cmd = act('cmd');
   let other = null, curMode = MODES.includes(mode) ? mode : 'cursor';
   const want = role === 'desk' ? 'phone' : 'desk';
   const sayHi = (peerId) => hi.send({ role, v: PAIR_VERSION, ...(role === 'desk' ? { mode: curMode } : {}) }, { target: peerId });
@@ -144,9 +146,10 @@ export async function openLink(p, { role, join = loadJoin, onPeer = () => {}, on
   if (role === 'desk') {
     ori.onMessage((d, { peerId }) => { if (peerId !== other) return; const o = parseOri(d); if (o) onOri(o); });
     rec.onMessage((d, { peerId }) => { if (peerId !== other) return; const r = parseRec(d); if (r) onRec(r); });
-  } else {
-    md.onMessage((d, { peerId }) => { if (peerId !== other || !d || !MODES.includes(d.mode)) return; curMode = d.mode; onMode(curMode); });
+    cmd.onMessage((d, { peerId }) => { if (peerId === other && d && CMDS.includes(d.do)) onCmd(d.do); });
   }
+  // the mode, either way: the desk's word is final (it answers a phone's ask with its own setMode)
+  md.onMessage((d, { peerId }) => { if (peerId !== other || !d || !MODES.includes(d.mode)) return; curMode = d.mode; onMode(curMode); });
   const to = () => (other ? { target: other } : null);
   return {
     get connected() { return !!other; },
@@ -154,6 +157,7 @@ export async function openLink(p, { role, join = loadJoin, onPeer = () => {}, on
     sendOri: (R, opts) => { const t = to(); if (t) ori.send(oriMessage(R, opts), t); },
     sendRec: (e) => { const t = to(); if (t) rec.send(recMessage(e), t); return !!t; },
     setMode: (m) => { if (!MODES.includes(m)) return; curMode = m; const t = to(); if (t) md.send({ mode: m }, t); },
+    command: (c) => { const t = to(); if (t && role === 'phone' && CMDS.includes(c)) { cmd.send({ do: c }, t); return true; } return false; },
     close: () => { try { room.leave(); } catch { /* gone */ } other = null; },
   };
 }

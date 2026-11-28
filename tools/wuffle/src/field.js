@@ -518,11 +518,17 @@ function sendFrame(R, m) {
 }
 const DOES = { cursor: 'your reading is the cursor on its net', rotate: 'tilting the phone turns its net' };
 function linkChip() {
-  const c = $('link'); if (!link) { c.hidden = true; return; }
+  const c = $('link'); if (!link) { c.hidden = true; $('linkmenu').hidden = true; return; }
   c.hidden = false;
   c.textContent = link.connected ? `desk · ${link.mode}` : 'desk · looking…';
   c.classList.toggle('on', link.connected);
-  c.title = link.connected ? `paired with a desk: ${DOES[link.mode]}. Tap to unpair.` : 'waiting for the desk that showed the QR code. Tap to give up.';
+  c.title = link.connected ? `paired with a desk: ${DOES[link.mode]}. Tap for the choices.` : 'waiting for the desk that showed the QR code. Tap for the choices.';
+  // the panel the chip opens: the desk's own choices, from here
+  for (const btn of $('linkmenu').querySelectorAll('button')) {
+    const d = btn.dataset.do;
+    btn.classList.toggle('on', d === link.mode);
+    btn.disabled = d !== 'unpair' && (!link.connected || (d === 'recentre' && link.mode !== 'rotate'));
+  }
 }
 async function startLink() {
   let p = parsePairing(location.hash);
@@ -541,11 +547,17 @@ async function startLink() {
     if (!browserCompass && !shell.present) msg('paired page open — enable or wait for the compass; the desk sees the reading as soon as there is one');
   } catch (e) { $('link').textContent = 'desk · ' + (e.message || e); }
 }
-$('link').onclick = () => {
-  if (!link) return;
-  link.close(); link = null;
-  try { sessionStorage.removeItem('wuffle.pair'); } catch { /* fine */ }
-  linkChip(); msg('unpaired from the desk');
+$('link').onclick = () => { if (link) { linkChip(); $('linkmenu').hidden = !$('linkmenu').hidden; } };
+$('linkmenu').onclick = (e) => {
+  const d = e.target.closest('button')?.dataset.do; if (!d || !link) return;
+  if (d === 'unpair') {
+    link.close(); link = null; $('linkmenu').hidden = true;
+    try { sessionStorage.removeItem('wuffle.pair'); } catch { /* fine */ }
+    linkChip(); msg('unpaired from the desk'); return;
+  }
+  if (d === 'cursor' || d === 'rotate') { link.setMode(d); msg(`desk: ${DOES[d]}`); }
+  else if (link.command(d)) msg(d === 'recentre' ? 'the desk’s net holds here — turn the phone from this pose' : 'the desk’s net is back north-up');
+  linkChip(); $('linkmenu').hidden = true;
 };
 startLink();
 // a pairing link opened in a tab that already shows the compass changes only the fragment: no reload
