@@ -42,7 +42,7 @@ const ready = () => until(() => page.evaluate(() => !!window.__starster), 15000)
 
 // a machine's screen, as numbers: its size, how many pixels are each colour, two probe pixels
 const frame = (i = 0) => page.evaluate((i) => {
-  const c = [...window.__starster.machines.values()][i].cv, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, hist = {};
+  const c = [...window.__starster.machines.values()][i].src, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, hist = {};
   for (let k = 0; k < d.length; k += 4) { const v = (d[k] << 16) | (d[k + 1] << 8) | d[k + 2]; hist[v] = (hist[v] || 0) + 1; }
   const px = (x, y) => { const k = (y * c.width + x) * 4; return [d[k], d[k + 1], d[k + 2]]; };
   return { w: c.width, h: c.height, colours: Object.keys(hist).length, white: hist[0xFFFFFF] || 0, top: px(4, 4), mid: px(c.width >> 1, c.height >> 1) };
