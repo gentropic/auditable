@@ -24,6 +24,10 @@ export const ABOUT = 'wuffle — a stereonet workbench and a field compass, one 
   + 'nets by @gcu/stereonet. In the line of OpenStereo (Grohmann & Campanha, 2009/10) and its 2016 rewrite. Sample data: '
   + 'Tocher, F. E. (1979), The computer contouring of fabric diagrams, Computers & Geosciences 5, 73–126.';
 
+// the book (tools/wuffle/docs/manual), served beside the app — the site's publish fetches it from the newest
+// auditable release that carries it. Opening it is a link you follow, nothing the page fetches.
+export const MANUAL = 'https://gentropic.org/wuffle/wuffle-manual.pdf';
+
 const SHORTCUTS = [
   ['Ctrl+O', 'open data or a project'], ['Ctrl+S', 'save the project'], ['Ctrl+Z / Ctrl+Shift+Z', 'undo / redo'],
   ['`', 'the console'], ['P L C B M', 'pick, lasso, cone, band, measure (on a net)'], ['Esc', 'clear the drawn shapes; again, the selection'],
@@ -88,6 +92,7 @@ export function createMenus(host, { project: p, files, layout, theme, figures, t
     rmnet: async () => { const g = active(); if (g && await confirm(`Remove “${g.name}”? Its layers go; the data stays.`, { okLabel: 'Remove', danger: true })) p.removeDiagram(g.id); },
     renamenet: () => { const g = active(); if (g) return tree.diagramAction(g, 'rename'); },
     pairphone: () => phone?.show(),
+    manual: () => { window.open(MANUAL, '_blank', 'noopener'); status(`the manual: ${MANUAL}`); },
     field: () => { const u = new URL(location.href); u.searchParams.delete('desk'); u.searchParams.set('field', ''); location.href = u.toString(); },
     // the build stamp is the page's own footer (the build writes it there; the desk hides the footer)
     about: () => { const v = (document.querySelector('.vfoot')?.textContent || '').trim(); return alert(ABOUT + '\n\n' + (v && !/__WUFFLE_BUILD__/.test(v) ? v : 'the development tree (unbuilt)')); },
@@ -340,6 +345,8 @@ export function createMenus(host, { project: p, files, layout, theme, figures, t
         { label: 'Field mode (the compass)', action: 'field' },
       ]; } },
       { label: 'Help', items: () => { const { g, Ls, isNet, nSel } = now(); return [
+        { label: 'The manual (PDF) ↗', action: 'manual', title: `${MANUAL} — opens in a new tab` },
+        '---',
         { label: 'Console commands', action: 'help' },
         { label: 'Keyboard and mouse', action: 'keys' },
         '---',

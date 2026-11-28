@@ -166,6 +166,15 @@ chk('the net’s right-click menu has Reset rotation', await resetItem.isVisible
 await resetItem.click().catch(() => {});
 chk('… and it resets the net', await until(desk.page, () => { const p = window.__wuffleDesk.project; return !p.diagram(p.activeDiagram).props.matrix; }, null, 3000));
 
+// Help → the manual, in a new tab (window.open caught: the test opens nothing)
+await desk.page.evaluate(() => { window.__opened = []; window.open = (u, t, f) => { window.__opened.push([u, t, f]); return null; }; });
+await desk.page.locator('.wmenus').getByText('Help', { exact: true }).click();
+const manualItem = desk.page.locator('.gcu-menu-item, [role="menuitem"]', { hasText: 'The manual (PDF)' }).first();
+chk('Help has the manual', await manualItem.isVisible().catch(() => false));
+await manualItem.click().catch(() => {});
+const opened = await desk.page.evaluate(() => window.__opened);
+chk(`… which opens in a new tab (${JSON.stringify(opened[0] || null)})`, opened.length === 1 && opened[0][0] === 'https://gentropic.org/wuffle/wuffle-manual.pdf' && opened[0][1] === '_blank');
+
 // stop
 await desk.page.evaluate(() => window.__wuffleDesk.phone.stop());
 chk('stopping makes the desk local again', await desk.page.evaluate(() => document.querySelector('.wposture').textContent === '● local' && document.querySelector('.wphone').hidden));
