@@ -16,7 +16,7 @@ export const DD60_CSS = `
   --lcd-bg: #c6d197; --lcd-bg2: #b9c889; --lcd-ink: #1f3a72; --lcd-dim: #5a6a86; --lcd-hi: #25499c;
   --key-1: #8b8e92; --key-2: #54575a; --key-edge: #3a3d40; --key-ink: #eef0f1;
   --red: #d8463a; --green: #58b389; --dark-1: #45494d; --dark-2: #202326;
-  min-height: 100%; display: grid; place-items: center; padding: 10px 0 24px;
+  min-height: 100vh; min-height: 100dvh; box-sizing: border-box; display: grid; place-items: center; padding: 6px 0;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .dd60-stage * { box-sizing: border-box; }
 .dd8 { width: 480px; position: relative; font-family: 'Barlow', Arial, system-ui, sans-serif;
@@ -194,14 +194,20 @@ export function mountDD60(host, { tabs = [], model = 'DD-60', maker = 'GCU', tit
     if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) emit({ type: 'key', ch: ev.key, physical: true });
   });
 
-  // fit: the whole device in a wide window; the WIDTH on a narrow one (the page scrolls, the keys stay big)
+  // fit: the whole device in the window, always — no scrolling, no pinch. The width is the VISUAL viewport's:
+  // a 480 px device on a 384 px phone makes a mobile browser widen the layout viewport (innerWidth reads 468),
+  // and fitting to that width would keep it too wide forever.
   function fit() {
-    dev.style.zoom = 1;
-    const w = innerWidth, h = innerHeight, narrow = w < 560;
-    const s = narrow ? Math.min(1, (w - 12) / dev.offsetWidth) : Math.min(1, (h - 30) / dev.offsetHeight, (w - 30) / dev.offsetWidth);
-    dev.style.zoom = s;
+    const vv = window.visualViewport;
+    const w = Math.min(innerWidth, document.documentElement.clientWidth || innerWidth, vv ? vv.width * vv.scale : innerWidth);
+    const h = Math.min(innerHeight, vv ? vv.height * vv.scale : innerHeight);
+    const DEV_H = 480 * dev.offsetHeight / dev.offsetWidth;   // the device's height at zoom 1 (a ratio, so the current zoom doesn't matter)
+    const pad = w < 560 ? 14 : 30;   // more than the stage's 6 px padding, top and bottom
+    dev.style.zoom = Math.min(1, (w - pad) / 480, (h - pad) / DEV_H);
   }
-  addEventListener('resize', fit); fit();
+  addEventListener('resize', fit);
+  if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+  fit();
 
   let flashTimer = null;
   return {

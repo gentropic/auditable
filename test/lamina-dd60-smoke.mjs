@@ -90,8 +90,12 @@ for (const [tag, url, vp] of [['dev', '/tools/lamina-dd60/index.html', { width: 
   check(st.n === 50000 && /big\.csv/.test(st.status), `[${tag}] a 50,000-row file streamed in (quoted commas, CRLF)`, st);
 
   if (vp.mobile) {
-    const m = await E(() => { const d = document.querySelector('.dd8').getBoundingClientRect(); const k = document.querySelector('.key').getBoundingClientRect(); return { right: d.right, width: innerWidth, overflow: document.documentElement.scrollWidth > innerWidth + 1, key: Math.round(k.width) }; });
-    check(!m.overflow && m.right <= m.width + 1 && m.key >= 28, `[${tag}] fits the phone's width, no sideways scroll; keys ${m.key} px`, m);
+    // against the PHONE's size, not innerWidth: an overflowing page makes a mobile browser widen the layout
+    // viewport, and innerWidth then agrees with the overflow (the bug this check missed the first time)
+    const m = await E(() => { const d = document.querySelector('.dd8').getBoundingClientRect(); const k = document.querySelector('.key').getBoundingClientRect(); const de = document.documentElement;
+      return { right: d.right, bottom: d.bottom, inner: innerWidth, sw: de.scrollWidth, sh: de.scrollHeight, key: Math.round(k.width) }; });
+    check(m.inner === vp.width && m.sw <= vp.width && m.sh <= vp.height && m.right <= vp.width && m.bottom <= vp.height && m.key >= 26,
+      `[${tag}] the whole device fits the phone: no zooming out, no scrolling; keys ${m.key} px`, m);
   }
   if (SHOTS) { await E(() => window._dd60.openSample()); await wait(800); await page.screenshot({ path: `${SHOTS}/dd60-${tag}.png`, fullPage: true }); }
   if (tag !== 'dev') check(!requests.length, `[${tag}] no network requests`, requests);
