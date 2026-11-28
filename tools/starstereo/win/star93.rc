@@ -1,0 +1,108 @@
+/* STAR93.RC -- StarStereo 93 for Windows: menus, keys, the icon, the version */
+#include <windows.h>
+#include "resource.h"
+
+IDI_STAR ICON "star93.ico"
+
+IDR_MENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Open...\tF2",                    IDM_OPEN
+        MENUITEM SEPARATOR
+        MENUITEM "Save the net as a &picture...",    IDM_SAVEBMP
+        MENUITEM "&Print the net...\tCtrl+P",       IDM_PRINT
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4",                   IDM_EXIT
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Copy the net\tCtrl+C",           IDM_COPY
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Points\tF4",                     IDM_POINTS
+        MENUITEM "&Great circles\tF5",              IDM_CIRCLES
+        MENUITEM "&Statistics\tF7",                 IDM_STATS
+        MENUITEM SEPARATOR
+        MENUITEM "&Toolbar",                        IDM_TOOLBAR
+        MENUITEM "Status &bar",                     IDM_STATUSBAR
+        MENUITEM SEPARATOR
+        MENUITEM "The &net window",                 IDM_NET
+    END
+    POPUP "&Plot"
+    BEGIN
+        MENUITEM "Equal-&area (Schmidt)",          IDM_SCHMIDT
+        MENUITEM "Equal-an&gle (Wulff)",           IDM_WULFF
+        MENUITEM SEPARATOR
+        MENUITEM "&No contours",                    IDM_COFF
+        MENUITEM "&Kamb (3 sigma cone)",            IDM_KAMB
+        MENUITEM "&1% counting",                    IDM_PCT
+    END
+    POPUP "&Analysis"
+    BEGIN
+        MENUITEM "Statistics of the &planes' poles", IDM_OFPLANES
+        MENUITEM "Statistics of the &lines",        IDM_OFLINES
+        MENUITEM SEPARATOR
+        MENUITEM "&Report...",                      IDM_REPORT
+    END
+    POPUP "&Window"
+    BEGIN
+        MENUITEM "&Cascade\tShift+F5",              IDM_CASCADE
+        MENUITEM "&Tile\tShift+F4",                 IDM_TILE
+        MENUITEM "&Arrange Icons",                  IDM_ARRANGE
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Keys\tF1",                       IDM_KEYS
+        MENUITEM SEPARATOR
+        MENUITEM "&About StarStereo 93...",         IDM_ABOUT
+    END
+END
+
+IDR_ACCEL ACCELERATORS
+BEGIN
+    VK_F1,  IDM_KEYS,    VIRTKEY
+    VK_F2,  IDM_OPEN,    VIRTKEY
+    VK_F3,  IDM_PROJ,    VIRTKEY
+    VK_F4,  IDM_POINTS,  VIRTKEY
+    VK_F5,  IDM_CIRCLES, VIRTKEY
+    VK_F6,  IDM_CNEXT,   VIRTKEY
+    VK_F7,  IDM_STATS,   VIRTKEY
+    VK_F5,  IDM_CASCADE, VIRTKEY, SHIFT
+    VK_F4,  IDM_TILE,    VIRTKEY, SHIFT
+    "^P",   IDM_PRINT
+    "^C",   IDM_COPY
+    "^O",   IDM_OPEN
+END
+
+STRINGTABLE
+BEGIN
+    IDS_READY "F2 opens a file  -  F3 Schmidt/Wulff  -  F6 contours  -  F1 the keys"
+END
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "CompanyName",     "Geoscientific Chaos Union\0"
+            VALUE "FileDescription", "StarStereo 93 for Windows\0"
+            VALUE "FileVersion",     "1.0\0"
+            VALUE "InternalName",    "STAR93\0"
+            VALUE "LegalCopyright",  "(c) 1989-1993 Geoscientific Chaos Union. MIT licence.\0"
+            VALUE "OriginalFilename","STAR93.EXE\0"
+            VALUE "ProductName",     "StarStereo 93\0"
+            VALUE "ProductVersion",  "1.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END

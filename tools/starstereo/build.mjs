@@ -78,3 +78,60 @@ const built = [harness];
   built.push(com);
 }
 for (const f of built) console.log(`built ${path.relative(here, f)} (${(fs.statSync(f).size / 1024).toFixed(1)} KB) — no x87, no float runtime`);
+
+// ---- StarStereo 93 for Windows: STAR93.EXE, one 32-bit program for Windows 3.1 + Win32s and every Windows after.
+// The shared engine is compiled again for it (strict C89, the same x87 gate); main.c needs windows.h's extensions.
+// Linked for subsystem version 3.10, relocations kept (Win32s loads programs wherever it can), and two more gates:
+//   imports — every function STAR93.EXE imports must be one Win32s exports (else Windows 3.1 won't load it at
+//             all). Checked against the export names taken from the Win32s 1.30c DLLs, when they are on this
+//             machine (WIN32S_EXPORTS, default ~/Documents/retro-pc/work/win32s/exports.txt; never in the repo)
+//   stubs   — and none of the functions Win32s exports but doesn't implement (threads, Unicode, ...)
+{
+  const wout = path.join(here, 'build', 'win');
+  fs.mkdirSync(wout, { recursive: true });
+  const WFLAGS = ['-q', '-bt=nt', '-3r', '-fpc', '-wx', '-we', '-ox', `-i=${path.join(W, 'h')}`, `-i=${path.join(W, 'h', 'nt')}`,
+    `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'win')}`];
+  const wcompile = (src, strict) => {
+    const obj = path.join(wout, path.basename(src, '.c') + '.obj');
+    run('wcc386', [...WFLAGS, ...(strict ? ['-za'] : []), `-fo=${obj}`, path.join(here, src)]);
+    const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));
+    if (hit) throw new Error(`${src} (Windows): an x87 instruction — ${hit.trim()}`);
+    return obj;
+  };
+  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false)];
+  const { makeIcon } = await import('./win/icon.mjs');
+  fs.writeFileSync(path.join(wout, 'star93.ico'), makeIcon());
+  const res = path.join(wout, 'star93.res');
+  run('wrc', ['-q', '-r', '-bt=nt', `-i=${path.join(W, 'h')}`, `-i=${path.join(W, 'h', 'nt')}`, `-i=${path.join(here, 'win')}`, `-i=${wout}`, `-fo=${res}`, path.join(here, 'win', 'star93.rc')]);
+  const exe = path.join(wout, 'STAR93.EXE'), map = path.join(wout, 'star93.map');
+  run('wlink', ['op', 'q', 'system', 'nt_win', 'name', exe, 'op', `map=${map}`, 'runtime', 'windows=3.10', 'op', `resource=${res}`,
+    ...objs.flatMap((o) => ['file', o]), 'library', 'comdlg32.lib']);
+  const bad = floatRuntime(map);
+  if (bad) throw new Error(`STAR93.EXE: the floating-point runtime was linked — ${bad}`);
+  // the imports, as wdump -a lists them: "DLL name = <KERNEL32.DLL>", then "  0000E464   1   CloseHandle" rows
+  const imports = [];
+  let dll = null;
+  for (const l of run('wdump', ['-a', exe]).split('\n')) {
+    const d = l.match(/DLL name = <([^>]+)>/);
+    if (d) { dll = d[1].toUpperCase(); continue; }
+    const f = l.match(/^\s+[0-9A-F]{8}\s+\d+\s+([A-Za-z_][A-Za-z0-9_]*)\s*$/);
+    if (dll && f) imports.push([dll, f[1]]);
+  }
+  fs.writeFileSync(path.join(wout, 'imports.txt'), imports.map((x) => x.join(' ')).join('\n') + '\n');
+  // Win32s exports these but doesn't implement them: a program that calls one fails on 3.1 only. (Watcom's own C
+  // runtime imports a few Unicode ...W functions and calls them only where Windows has them: listed, not refused.)
+  const STUBS = /^(CreateThread|ExitThread|TerminateThread|SuspendThread|ResumeThread|CreateEnhMetaFileA|CloseEnhMetaFile|PlayEnhMetaFile|SetEnhMetaFileBits|GetEnhMetaFileBits)$/;
+  const stub = imports.find(([, f]) => STUBS.test(f));
+  if (stub) throw new Error(`STAR93.EXE imports ${stub[1]}, which Win32s does not implement`);
+  const wide = imports.filter(([, f]) => /[a-z]W$/.test(f)).map(([, f]) => f);
+  const expFile = process.env.WIN32S_EXPORTS || path.join(os.homedir(), 'Documents', 'retro-pc', 'work', 'win32s', 'exports.txt');
+  let note = 'imports not checked against Win32s (no export list on this machine)';
+  if (fs.existsSync(expFile)) {
+    const have = new Set(fs.readFileSync(expFile, 'utf8').split(/\r?\n/).map((l) => l.split(' ')[1]).filter(Boolean));
+    const missing = imports.filter(([, f]) => !have.has(f));
+    if (missing.length) throw new Error(`STAR93.EXE imports what Win32s 1.30c doesn't export: ${missing.map((x) => x.join(' ')).join(', ')}`);
+    note = `all ${imports.length} imports exported by Win32s 1.30c` + (wide.length ? ` (the C runtime's Unicode ones: ${wide.join(', ')})` : '');
+  }
+  if (!imports.length) throw new Error('STAR93.EXE: no imports read (did wdump change its format?)');
+  console.log(`built ${path.relative(here, exe)} (${(fs.statSync(exe).size / 1024).toFixed(1)} KB) — no x87, no float runtime; ${note}`);
+}

@@ -128,8 +128,8 @@ void net_draw(canvas *c)
         for (i = 0; i < nrows; i++) {
             if (!data_valid(&rows[i])) continue;
             net_dot(c, &rows[i].d, &x, &y);
-            if (rows[i].kind == 0) c->fill(c, x - (c->small ? 0 : u), y - (c->small ? 0 : u), x + u, y + u, C_POLE);
-            else c->circle(c, x, y, c->small ? 1 : 2 * u, C_LINE);
+            if (rows[i].kind == 0) c->fill(c, x - (c->mini ? 0 : u), y - (c->mini ? 0 : u), x + u, y + u, C_POLE);
+            else c->circle(c, x, y, c->mini ? 1 : 2 * u, C_LINE);
         }
     if (n > 1 && show_stats) {
         analyse();

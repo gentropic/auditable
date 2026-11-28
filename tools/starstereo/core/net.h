@@ -22,7 +22,7 @@ struct canvas {
     void *ctx;                           /* the edition's own: a framebuffer, a device context */
     int cx, cy, r;                       /* the net's centre and radius, in the canvas's units */
     int u;                               /* one "pixel" of marks and offsets (1 on a VGA screen; more on a printer) */
-    int small;                           /* the Mode X preview: the smallest marks */
+    int mini;                            /* the Mode X preview: the smallest marks ("small" is a macro in windows.h) */
     int tall;                            /* text twice the font's height (as the 12h screen) */
     int north_dy;                        /* the N label's top, above the rim */
     void (*line)(canvas *c, int x0, int y0, int x1, int y1, int col);
