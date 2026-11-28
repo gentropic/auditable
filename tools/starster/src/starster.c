@@ -214,15 +214,17 @@ static void graticule(gfx *g, const layout *L)
 {
     dvec pole, ax, pts[73];
     int k, s;
-    for (k = 1; k < 9; k++) {                       /* meridians: planes striking north, dipping east and west */
-        for (s = 0; s < 2; s++) {
+    /* every 10 degrees, up to and INCLUDING 90: the vertical N-S plane (the meridian of dip 90) and the E-W great
+       circle (the parallel of 90) are the net's two diameters, drawn once each */
+    for (k = 1; k <= 9; k++) {                      /* meridians: planes striking north, dipping east and west */
+        for (s = 0; s < (k < 9 ? 2 : 1); s++) {
             st_pole((s ? 270L : 90L) << 16, (long)(k * 10) << 16, &pole);
             st_gcircle(&pole, pts, MAXGC);
             path(g, L, pts, MAXGC, C_GRID, 0);
         }
     }
-    for (k = 1; k < 9; k++) {                       /* parallels: small circles about the north-south axis */
-        for (s = 0; s < 2; s++) {
+    for (k = 1; k <= 9; k++) {                      /* parallels: small circles about the north-south axis */
+        for (s = 0; s < (k < 9 ? 2 : 1); s++) {
             ax.e = 0; ax.n = s ? -FRAC_ONE : FRAC_ONE; ax.u = 0;
             st_scircle(&ax, (long)(k * 10) << 16, pts, 73);
             path(g, L, pts, 73, C_GRID, 0);
