@@ -334,19 +334,64 @@ void cursor_add(void)
     fatt(t, &rows[r].d, akind == 0);
     sprintf(msg, "row %ld: %s %s, from the cursor", r + 1, akind ? "line" : "plane", t);
 }
-void draw_cursor(gfx *g)
+/* the cursor as line segments: the plane's great circle (dashed), the crosshair, a ring at its centre. One
+   list, drawn two ways: into a framebuffer (Mode X), or XORed straight onto a 12h screen (and XORed off again) */
+typedef struct { short x0, y0, x1, y1; char dash; } seg;
+static int cursor_segs(const layout *L, seg *sg, int max)
+{
+    dvec d, pts[MAXGC], w;
+    int x, y, i, k = 0, x0 = 0, y0 = 0, x1, y1, have = 0;
+    cursor_dir(&d);
+    if (akind == 0) {                                    /* the plane it is */
+        st_gcircle(&d, pts, MAXGC);
+        for (i = 0; i < MAXGC && k < max - 8; i++) {
+            if (pts[i].u > (1L << 22)) { have = 0; continue; }
+            w = pts[i]; if (w.u > 0) w.u = 0;
+            dot_at(L, &w, &x1, &y1);
+            if (have) { sg[k].x0 = (short)x0; sg[k].y0 = (short)y0; sg[k].x1 = (short)x1; sg[k].y1 = (short)y1; sg[k].dash = 1; k++; }
+            x0 = x1; y0 = y1; have = 1;
+        }
+    }
+    dot_at(L, &d, &x, &y);
+    {
+        static const short c[8][4] = { { -9, 0, -3, 0 }, { 3, 0, 9, 0 }, { 0, -9, 0, -3 }, { 0, 3, 0, 9 },
+                                       { -1, -1, 1, -1 }, { -1, 1, 1, 1 }, { -1, 0, -1, 0 }, { 1, 0, 1, 0 } };
+        for (i = 0; i < 8; i++) { sg[k].x0 = (short)(x + c[i][0]); sg[k].y0 = (short)(y + c[i][1]); sg[k].x1 = (short)(x + c[i][2]); sg[k].y1 = (short)(y + c[i][3]); sg[k].dash = 0; k++; }
+    }
+    return k;
+}
+
+void draw_cursor(gfx *g)                                 /* into a framebuffer */
 {
     layout L = lay_of(g);
-    dvec d, pts[MAXGC];
-    int x, y, c = C_HI;
-    char s[100];
+    seg sg[MAXGC + 8];
+    int i, k;
     if (!cur_on || view_table) return;
-    cursor_dir(&d);
-    if (akind == 0) { st_gcircle(&d, pts, MAXGC); path(g, &L, pts, MAXGC, C_HI, 1); }   /* the plane it is */
-    dot_at(&L, &d, &x, &y);
-    g_line(g, x - 9, y, x - 3, y, c); g_line(g, x + 3, y, x + 9, y, c);
-    g_line(g, x, y - 9, x, y - 3, c); g_line(g, x, y + 3, x, y + 9, c);
-    g_rect(g, x - 1, y - 1, x + 1, y + 1, c);
-    cursor_status(s);
-    ui_status(g, s);
+    k = cursor_segs(&L, sg, MAXGC + 8);
+    for (i = 0; i < k; i++) {
+        if (sg[i].dash) g_dline(g, sg[i].x0, sg[i].y0, sg[i].x1, sg[i].y1, C_HI, 3, 3);
+        else g_line(g, sg[i].x0, sg[i].y0, sg[i].x1, sg[i].y1, C_HI);
+    }
 }
+
+/* the 12h cursor, on the screen itself: cursor_xor(1) draws it where it is now, cursor_xor(0) takes off what
+   was drawn (the same lines XORed again) */
+static seg xs[MAXGC + 8];
+static int nxs = 0;
+void cursor_xor(int on)
+{
+    gfx dims;
+    layout L;
+    int i;
+    if (!vga_direct()) return;
+    if (on) {
+        if (nxs || !cur_on || view_table) return;
+        dims.w = 640; dims.h = 480;
+        L = lay_of(&dims);
+        nxs = cursor_segs(&L, xs, MAXGC + 8);
+    }
+    for (i = 0; i < nxs; i++) vga_xor_line(xs[i].x0, xs[i].y0, xs[i].x1, xs[i].y1, C_HI, xs[i].dash ? 3 : 1, xs[i].dash ? 3 : 0);
+    vga_xor_end();
+    if (!on) nxs = 0;
+}
+int cursor_xored(void) { return nxs > 0; }

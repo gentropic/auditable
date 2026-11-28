@@ -81,7 +81,22 @@ void g_fill(gfx *g, int x0, int y0, int x1, int y1, int c)
 
 int g_text(gfx *g, int x, int y, const char *s, int c, int tall)
 {
-    int i, r, b, ch;
+    int i, r, b, ch, n = (int)strlen(s), rows = tall ? 16 : 8;
+    unsigned char *row, bits;
+    /* wholly inside, nothing clipped (nearly always): straight into the rows -- a 386 draws a screen of text so */
+    if (!g->r2 && x >= 0 && y >= 0 && x + 8 * n <= g->w && y + rows <= g->h) {
+        for (i = 0; i < n; i++) {
+            ch = (unsigned char)s[i];
+            if (ch < 32 || ch > 126) ch = '?';
+            for (r = 0; r < rows; r++) {
+                bits = font8x8[ch - 32][tall ? r >> 1 : r];
+                if (!bits) continue;
+                row = g->px + (long)(y + r) * g->w + x + i * 8;
+                for (b = 0; bits; b++, bits >>= 1) if (bits & 1) row[b] = (unsigned char)c;   /* stops at the last lit pixel */
+            }
+        }
+        return x + n * 8;
+    }
     for (i = 0; s[i]; i++) {
         ch = (unsigned char)s[i];
         if (ch < 32 || ch > 126) ch = '?';

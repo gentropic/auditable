@@ -19,6 +19,10 @@
 int  vga_mode(int m);                                   /* 0: no such screen here */
 void vga_palette(const unsigned char *pal, int n);      /* n colours, RGB 0-255 */
 void vga_show(const gfx *g);                            /* the framebuffer to the screen */
+void vga_show_rows(const gfx *g, int y0, int y1);       /* 12h: only these rows (a status line) */
+int  vga_direct(void);                                  /* drawing straight into video memory works here (12h) */
+void vga_xor_line(int x0, int y0, int x1, int y1, int c, int on, int off);   /* 12h: XORed onto the screen itself */
+void vga_xor_end(void);                                 /* the graphics controller back as vga_show wants it */
 int  vga_key(void);                                     /* waits: ASCII, or 256 + scan code */
 int  vga_keyready(void);
 long vga_ticks(void);                                   /* 18.2 a second (the BIOS clock) */

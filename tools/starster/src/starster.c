@@ -88,6 +88,23 @@ static int screen(int m)
 
 static void auto_circles(void) { if (show_gc < 0 || show_gc == 2) show_gc = nplanes && nplanes <= 60 ? 2 : -1; }   /* 2 / -1: on / off by themselves */
 
+/* the status line over the frame: a message, or what the cursor points at (else the base's own key hints) */
+static void status_line(void)
+{
+    char s[120];
+    if (msg[0]) ui_status(&scr, msg);
+    else if (cur_on && !view_table) { cursor_status(s); ui_status(&scr, s); }
+}
+/* the status line alone, from the base again, to the screen (the moved cursor's readout) */
+static void status_rows(void)
+{
+    layout L = lay_of(&scr);
+    long off = (long)L.bottom * scr.w;
+    memcpy(scr.px + off, base.px + off, (size_t)(scr.h - L.bottom) * scr.w);
+    status_line();
+    vga_show_rows(&scr, L.bottom, scr.h - 1);
+}
+
 int ui_checked(int cmd)
 {
     switch (cmd) {
@@ -241,7 +258,8 @@ static int run(int cmd)
 
 int main(int argc, char **argv)
 {
-    int i, want = -1, batch = 0, c, quit = 0, redraw = 1, nologo = 0, cmd;
+    int i, want = -1, batch = 0, c, quit = 0, redraw = 1, nologo = 0, cmd, show, quick;
+    FILE *klog = 0;
     const char *file = 0, *pcx = 0;
     char text[1200];
     scr.px = base.px = 0;
@@ -293,15 +311,39 @@ int main(int argc, char **argv)
     if (!file) { view_table = 0; strcpy(msg, "F2 opens a file, Tab a new table  -  F1 the keys  -  F10 the menus"); }
     render_base(&base, 1);
     if (!nologo) ui_splash(&scr, &base);
+    show = 1;
+    klog = getenv("STARLOG") ? fopen(getenv("STARLOG"), "w") : 0;     /* timing, for the developers: key and BIOS ticks */
     while (!quit) {
-        if (redraw) { render_base(&base, 1); redraw = 0; }
-        ui_restore(&scr, &base);
-        draw_cursor(&scr);
-        if (msg[0]) ui_status(&scr, msg);
-        vga_show(&scr);
+        if (redraw) {
+            if (klog) fprintf(klog, "base< %ld\n", vga_ticks());
+            render_base(&base, 1); redraw = 0; show = 1;
+            if (klog) fprintf(klog, "base> %ld\n", vga_ticks());
+        }
+        if (show) {                                      /* the whole frame: the base, the status line, the cursor */
+            cursor_xor(0);                               /* (the XORed cursor off the screen before the frame goes) */
+            ui_restore(&scr, &base);
+            if (!vga_direct()) draw_cursor(&scr);
+            status_line();
+            if (klog) fprintf(klog, "vga< %ld\n", vga_ticks());
+            vga_show(&scr);
+            if (klog) fprintf(klog, "vga> %ld\n", vga_ticks());
+            cursor_xor(1);
+            show = 0;
+        }
+        if (klog) { fprintf(klog, "shown %ld\n", vga_ticks()); fflush(klog); }
         c = vga_key();
+        if (klog) fprintf(klog, "key %d %ld\n", c, vga_ticks());
         msg[0] = 0;
         cmd = CMD_NONE;
+        quick = !view_table && (c == K_UP || c == K_DOWN || c == K_LEFT || c == K_RIGHT || (cur_on && (c == ' ' || c == K_ESC)));
+        if (!quick && !view_table) cursor_xor(0);        /* anything else may draw over it: off first */
+        if (quick) {                                     /* the net's cursor: off the screen, moved, back on */
+            cursor_xor(0);
+            if (c == K_ESC) cur_on = 0;                  /* off: the screen under it is the base already */
+            else if (c == ' ') cursor_key(' ', 0); else cursor_key(c, vga_shift());
+            if (vga_direct()) { cursor_xor(1); status_rows(); } else show = 1;
+            continue;
+        }
         redraw = 1;
         if (c == K_F10) cmd = ui_menu(&scr, &base, 0);
         else if (alt_letter(c) == 'x') cmd = CMD_EXIT;
@@ -316,15 +358,26 @@ int main(int argc, char **argv)
         else if (c == K_F8) cmd = CMD_PCX;
         else if (c == K_F9) cmd = vmode == VM_X ? CMD_SCR12 : CMD_SCRX;
         else if (c == K_CTRL('S')) cmd = CMD_SAVE;
-        else if (c == K_TAB) { if (!view_table || !table_key(&scr, c)) cmd = CMD_TABLE; }    /* (a cell being edited takes Tab) */
-        else if (view_table) { if (!table_key(&scr, c) && c == K_ESC) view_table = 0; }
-        else if (c == K_UP || c == K_DOWN || c == K_LEFT || c == K_RIGHT) { cursor_key(c, vga_shift()); redraw = 0; }
-        else if (c == ' ' && cur_on) { cursor_key(' ', 0); redraw = 0; }
+        else if (c == K_TAB && !view_table) cmd = CMD_TABLE;
+        else if (view_table) {
+            int t = table_key(&scr, c), y0[4], y1[4], k, nb;
+            if (t == 2) {                                /* only rows changed: redraw them in the base, send only them */
+                nb = table_quick(&base, y0, y1);
+                for (k = 0; k < nb; k++) {
+                    memcpy(scr.px + (long)y0[k] * scr.w, base.px + (long)y0[k] * scr.w, (size_t)(y1[k] - y0[k] + 1) * scr.w);
+                    if (vga_direct()) vga_show_rows(&scr, y0[k], y1[k]);
+                }
+                if (!vga_direct()) show = 1;
+                redraw = 0;
+            } else if (!t && (c == K_TAB || c == K_ESC)) view_table = 0;
+            else if (!t) redraw = 0;
+        }
         else if (c == K_ENTER && cur_on) cursor_add();
-        else if (c == K_ESC && cur_on) { cur_on = 0; redraw = 0; }
+        else if (c == K_ESC && cur_on) { cur_on = 0; redraw = 0; show = 1; }
         else if (c == K_INS) cmd = CMD_INSROW;
-        else redraw = 0;
+        else { redraw = 0; show = 1; }
         if (cmd != CMD_NONE) quit = run(cmd);
+        if (!redraw && !quick) show = show || cmd != CMD_NONE || c == K_F10;
     }
     cfg_write();
     g_close(&scr); g_close(&base);

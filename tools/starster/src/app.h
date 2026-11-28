@@ -81,8 +81,11 @@ int  lower_eq(const char *a, const char *b);
 void render_plot(gfx *g, int live);      /* the net and its panel: what a PCX holds */
 void render_base(gfx *g, int live);      /* that, or the table, plus the menu bar and the status line */
 void draw_cursor(gfx *g);                /* the arrow-key cursor, over a copy of the base */
+void cursor_xor(int on);                 /* 12h: the cursor XORed onto the screen itself (1), or off it (0) */
+int  cursor_xored(void);
 void table_draw(gfx *g, const layout *L);
-int  table_key(gfx *g, int c);           /* 1: used */
+int  table_key(gfx *g, int c);           /* 0: not a table key; 1: used, redraw; 2: used, only rows changed (table_quick) */
+int  table_quick(gfx *g, int *y0, int *y1);   /* those rows, redrawn into g; their bands */
 void table_reset(void);
 
 /* the cursor */

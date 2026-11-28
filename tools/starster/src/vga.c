@@ -22,6 +22,42 @@
 static int mode = VM_TEXT;
 static unsigned char *shown = 0;          /* 12h: what is on the screen now (only what changes is sent) */
 static int full = 1;                      /* the next show sends everything */
+static int xor_c = -1;                    /* the graphics controller is set up to XOR this colour (-1: as vga_show leaves it) */
+
+/* eight pixels into four plane bytes at once: each colour's lookup word has its plane bits one to a byte, so
+   shifting the word left and ORing the next pixel's in builds all four bytes together (byte p: plane p) */
+static u32 spread[16];
+static void spread_init(void)
+{
+    int c, p;
+    for (c = 0; c < 16; c++) { spread[c] = 0; for (p = 0; p < 4; p++) if (c & (1 << p)) spread[c] |= 1UL << (8 * p); }
+}
+/* ...and two at a time: a 16-bit read is two pixels, p0 | p1 << 8 -- under 4096, both being under 16 -- and a
+   16 KB table turns it into both pixels' bits in all four planes: eight pixels in four lookups */
+static u32 *pair = 0;
+static void pair_init(void)
+{
+    int a, b;
+    if (!pair) pair = (u32 *)malloc(4096 * sizeof *pair);
+    if (!pair) return;
+    for (a = 0; a < 16; a++) for (b = 0; b < 16; b++) pair[a | (b << 8)] = (spread[a] << 1) | spread[b];
+}
+static u32 pack8(const unsigned char *s)
+{
+    const unsigned short *w = (const unsigned short *)s;
+    u32 a;
+    if (!pair) {                                         /* (no memory for the table: a pixel at a time) */
+        a = spread[s[0] & 15];
+        a = (a << 1) | spread[s[1] & 15]; a = (a << 1) | spread[s[2] & 15]; a = (a << 1) | spread[s[3] & 15];
+        a = (a << 1) | spread[s[4] & 15]; a = (a << 1) | spread[s[5] & 15]; a = (a << 1) | spread[s[6] & 15];
+        return (a << 1) | spread[s[7] & 15];
+    }
+    a = pair[w[0] & 0x0F0F];
+    a = (a << 2) | pair[w[1] & 0x0F0F];
+    a = (a << 2) | pair[w[2] & 0x0F0F];
+    return (a << 2) | pair[w[3] & 0x0F0F];
+}
+
 static unsigned page = 0;                /* Mode X: the page being drawn (not shown) */
 
 static void bios_mode(int m) { union REGS r; r.w.ax = (unsigned short)m; int386(0x10, &r, &r); }
@@ -34,6 +70,7 @@ int vga_mode(int m)
     union REGS r;
     unsigned i;
     full = 1;                                      /* a new mode: the screen holds nothing of ours */
+    if (!spread[1]) { spread_init(); pair_init(); }
     if (m == VM_TEXT) { bios_mode(0x03); mode = m; return 1; }
     if (m == VM_12) {
         bios_mode(0x12);
@@ -67,7 +104,7 @@ static void retrace(void) { while (inp(STATUS) & 8) ; while (!(inp(STATUS) & 8))
 
 void vga_show(const gfx *g)
 {
-    unsigned p, i, x, y, b, k;
+    unsigned p, i, x, y;
     const unsigned char *src;
     unsigned char *dst;
     if (mode == VM_X) {                            /* into the hidden page, a plane at a time; then flip */
@@ -95,8 +132,9 @@ void vga_show(const gfx *g)
         if (!full && shown)
             for (i = 0; i < 38400U; i++) {
                 now = (const u32 *)(g->px + i * 8); was = (const u32 *)(shown + i * 8);
-                if (now[0] != was[0] || now[1] != was[1]) changed++;
+                if ((now[0] != was[0] || now[1] != was[1]) && ++changed > 1500) break;   /* enough: it's a full repaint */
             }
+        xor_c = -1;
         outpw(GC, 0x0001); outpw(GC, 0x0003); outpw(GC, 0x0005); outpw(GC, 0xFF08);
         for (y = 0; y < 480; y++) {
             src = g->px + y * 640;
@@ -105,14 +143,8 @@ void vga_show(const gfx *g)
                     now = (const u32 *)(src + x * 8); was = (const u32 *)(shown + y * 640 + x * 8);
                     if (now[0] == was[0] && now[1] == was[1]) continue;
                 }
-                pb[0] = pb[1] = pb[2] = pb[3] = 0;
-                for (k = 0; k < 8; k++) {
-                    b = src[x * 8 + k];
-                    if (b & 1) pb[0] |= 0x80 >> k;
-                    if (b & 2) pb[1] |= 0x80 >> k;
-                    if (b & 4) pb[2] |= 0x80 >> k;
-                    if (b & 8) pb[3] |= 0x80 >> k;
-                }
+                {   u32 a = pack8(src + x * 8);
+                    pb[0] = (unsigned char)a; pb[1] = (unsigned char)(a >> 8); pb[2] = (unsigned char)(a >> 16); pb[3] = (unsigned char)(a >> 24); }
                 if (planes && (full || changed > 1500)) {
                     i = y * 80 + x;
                     planes[i] = pb[0]; planes[38400U + i] = pb[1]; planes[76800U + i] = pb[2]; planes[115200U + i] = pb[3];
@@ -128,6 +160,71 @@ void vga_show(const gfx *g)
         if (shown && (full || changed > 1500)) memcpy(shown, g->px, 640L * 480);
         full = 0;
     }
+}
+
+/* only these rows, plane by plane (four port writes): the status line under a moving cursor */
+void vga_show_rows(const gfx *g, int y0, int y1)
+{
+    static unsigned char *rp = 0;                        /* the rows' plane bytes: 4 x up to 480 x 80 */
+    unsigned p, y, x, n;
+    u32 a;
+    if (mode != VM_12) { vga_show(g); return; }
+    if (y0 < 0) y0 = 0;
+    if (y1 > 479) y1 = 479;
+    if (!rp && !(rp = (unsigned char *)malloc(4L * 38400))) return;
+    n = (unsigned)(y1 - y0 + 1) * 80;
+    for (y = (unsigned)y0; y <= (unsigned)y1; y++)
+        for (x = 0; x < 80; x++) {
+            unsigned i = (y - y0) * 80 + x;
+            a = pack8(g->px + y * 640 + x * 8);
+            rp[i] = (unsigned char)a; rp[n + i] = (unsigned char)(a >> 8); rp[2 * n + i] = (unsigned char)(a >> 16); rp[3 * n + i] = (unsigned char)(a >> 24);
+        }
+    xor_c = -1;
+    outpw(GC, 0x0001); outpw(GC, 0x0003); outpw(GC, 0x0005); outpw(GC, 0xFF08);
+    for (p = 0; p < 4; p++) { outpw(SEQ, 0x02 | ((1 << p) << 8)); memcpy(VRAM + y0 * 80, rp + p * n, n); }
+    if (shown) memcpy(shown + y0 * 640L, g->px + y0 * 640L, (size_t)(y1 - y0 + 1) * 640);
+}
+
+int vga_direct(void) { return mode == VM_12; }
+
+/* XOR, as cursors were drawn: the graphics controller combines colour c with what the screen holds, a pixel at
+   a time (the bit mask picks it; reading first loads the latches). The same line again takes it away -- so the
+   picture underneath is never redrawn. Bresenham, lit `on` pixels and dark `off` (0: solid). */
+void vga_xor_line(int x0, int y0, int x1, int y1, int c, int on, int off)
+{
+    int dx = x1 > x0 ? x1 - x0 : x0 - x1, sx = x0 < x1 ? 1 : -1;
+    int dy = y1 > y0 ? y0 - y1 : y1 - y0, sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy, e2, k = 0;
+    volatile unsigned char *v;
+    unsigned char latch;
+    if (mode != VM_12) return;
+    if (xor_c != c) {
+        outpw(SEQ, 0x0F02);                       /* all planes */
+        outpw(GC, (c << 8) | 0x00);               /* set/reset: the colour */
+        outpw(GC, 0x0F01);                        /* ... on all four planes */
+        outpw(GC, 0x1803);                        /* the function: XOR */
+        outpw(GC, 0x0005);                        /* write mode 0 */
+        xor_c = c;
+    }
+    for (;;) {
+        if (x0 >= 0 && y0 >= 0 && x0 < 640 && y0 < 480 && (!off || k % (on + off) < on)) {
+            v = VRAM + y0 * 80 + (x0 >> 3);
+            outpw(GC, ((0x80 >> (x0 & 7)) << 8) | 0x08);
+            latch = *v; (void)latch;
+            *v = 0xFF;
+        }
+        k++;
+        if (x0 == x1 && y0 == y1) break;
+        e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+void vga_xor_end(void)
+{
+    if (mode != VM_12 || xor_c < 0) return;
+    outpw(GC, 0x0001); outpw(GC, 0x0003); outpw(GC, 0xFF08);
+    xor_c = -1;
 }
 
 int vga_key(void)
@@ -146,6 +243,10 @@ int vga_mode(int m) { (void)m; return 0; }
 void vga_palette(const unsigned char *pal, int n) { (void)pal; (void)n; }
 void vga_show(const gfx *g) { (void)g; }
 int vga_key(void) { return K_ESC; }
+void vga_show_rows(const gfx *g, int y0, int y1) { (void)g; (void)y0; (void)y1; }
+int vga_direct(void) { return 0; }
+void vga_xor_line(int x0, int y0, int x1, int y1, int c, int on, int off) { (void)x0; (void)y0; (void)x1; (void)y1; (void)c; (void)on; (void)off; }
+void vga_xor_end(void) { }
 int vga_keyready(void) { return 0; }
 int vga_shift(void) { return 0; }
 long vga_ticks(void) { return 0; }
