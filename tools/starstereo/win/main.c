@@ -40,6 +40,18 @@ static const COLORREF PAL[NCOL] = {
     RGB(230, 130, 0), RGB(200, 0, 0), RGB(110, 110, 110), RGB(0, 0, 160),
     /* the layers' */ RGB(200, 0, 0), RGB(0, 70, 200), RGB(0, 130, 60), RGB(150, 0, 150), RGB(230, 130, 0), RGB(0, 160, 160), RGB(140, 80, 20), RGB(0, 0, 128) };
 
+/* the same roles in the sixteen colours a VGA card shows without dithering: a 16-colour display (Windows 3.1's own,
+   and many a 1993 PC's) dithers a brush of any other colour into a speckle -- chosen per device, never on paper */
+static const COLORREF PAL16[NCOL] = {
+    RGB(255, 255, 255), RGB(0, 0, 0), RGB(192, 192, 192), RGB(255, 0, 0), RGB(0, 0, 255), RGB(0, 128, 0),
+    RGB(128, 0, 128), RGB(0, 0, 128), RGB(255, 255, 255), RGB(255, 255, 0), RGB(0, 128, 128), RGB(0, 0, 255),
+    RGB(128, 128, 0), RGB(255, 0, 0), RGB(128, 128, 128), RGB(0, 0, 128),
+    RGB(255, 0, 0), RGB(0, 0, 255), RGB(0, 128, 0), RGB(128, 0, 128), RGB(128, 128, 0), RGB(0, 128, 128), RGB(128, 0, 0), RGB(0, 0, 128) };
+static const COLORREF *pal_of(HDC dc)
+{
+    return GetDeviceCaps(dc, TECHNOLOGY) == DT_RASDISPLAY && GetDeviceCaps(dc, BITSPIXEL) * GetDeviceCaps(dc, PLANES) <= 4 ? PAL16 : PAL;
+}
+
 /* ---------------------------------------------------------------- the GDI canvas */
 typedef struct {
     HDC dc;
@@ -48,6 +60,7 @@ typedef struct {
     HFONT font;
     int clipping;                /* 0 in a metafile: a region there is in the wrong units */
     int th;                      /* the text's height */
+    const COLORREF *pal;         /* PAL, or PAL16 on a 16-colour display */
 } gdi;
 
 static void g_line(canvas *c, int x0, int y0, int x1, int y1, int col)
@@ -93,7 +106,7 @@ static void g_text(canvas *c, int x, int y, const char *s, int col, int tall)
     gdi *g = (gdi *)c->ctx;
     (void)tall;
     SelectObject(g->dc, g->font);
-    SetTextColor(g->dc, PAL[col]);
+    SetTextColor(g->dc, g->pal[col]);
     SetBkMode(g->dc, TRANSPARENT);
     TextOut(g->dc, x, y, s, (int)strlen(s));
 }
@@ -112,7 +125,8 @@ static void gdi_open(gdi *g, HDC dc, int u, int clipping)
 {
     int k;
     g->dc = dc; g->clipping = clipping;
-    for (k = 0; k < NCOL; k++) { g->pen[k] = CreatePen(PS_SOLID, u > 1 ? u : 0, PAL[k]); g->brush[k] = CreateSolidBrush(PAL[k]); }
+    g->pal = pal_of(dc);
+    for (k = 0; k < NCOL; k++) { g->pen[k] = CreatePen(PS_SOLID, u > 1 ? u : 0, g->pal[k]); g->brush[k] = CreateSolidBrush(g->pal[k]); }
     g->th = 14 * u;
     g->font = CreateFont(-g->th, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                          DEFAULT_QUALITY, VARIABLE_PITCH | FF_SWISS, "Arial");
@@ -209,7 +223,8 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     int sel = (di->itemState & ODS_SELECTED) != 0, cy = (r.top + r.bottom) / 2;
     if (di->itemID == (UINT)-1 || (int)di->itemID >= nlayers) return;
     L = &layers[nlayers - 1 - (int)di->itemID];
-    FillRect(dc, &r, (HBRUSH)(sel ? COLOR_HIGHLIGHT + 1 : COLOR_WINDOW + 1));
+    /* (a real brush: "COLOR_x + 1" passed as a brush works on 95 and NT, but on 3.1 only as a window class's) */
+    br = CreateSolidBrush(GetSysColor(sel ? COLOR_HIGHLIGHT : COLOR_WINDOW)); FillRect(dc, &r, br); DeleteObject(br);
     /* the checkbox: is it shown */
     b.left = r.left + 5; b.top = cy - 6; b.right = b.left + 12; b.bottom = b.top + 12;
     FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
@@ -222,7 +237,7 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     }
     /* the swatch: its colour */
     b.left = r.left + 23; b.right = b.left + 12;
-    br = CreateSolidBrush(PAL[L->pcol]); FillRect(dc, &b, br); DeleteObject(br);
+    br = CreateSolidBrush(pal_of(dc)[L->pcol]); FillRect(dc, &b, br); DeleteObject(br);
     FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
     /* the name, the count */
     f = CreateFont(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, VARIABLE_PITCH | FF_SWISS, "Arial");
