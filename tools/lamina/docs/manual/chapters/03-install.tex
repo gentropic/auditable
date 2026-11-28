@@ -85,14 +85,22 @@ start, not their contents. \\
 the recent files & names and, where the browser allows, handles to reopen them with permission
 (\cref{sec:recents}). \menu{File>Clear recents}, or turn \menu{File>Remember recent files} off. \\
 each file's last views, and the last session & so a file reopens as you left it, and the empty screen can
-offer the files you had open (\cref{sec:last-views}). Off with \menu{File>Remember recent files}. \\
-your settings & the theme, whether distributions are drawn and log-scaled, scroll lock, the brush mode,
-the width of the side panels. \\
+offer the files you had open (\cref{sec:last-views}). \menu{File>Clear recents} deletes them, and
+\menu{File>Remember recent files} off deletes them and stops lamina keeping them. \\
+your settings & the theme, whether the column distributions are shown, whether skewed ones are
+log-scaled, scroll lock, the brush mode, the width of the side panels. \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-The index cache and the settings go when you clear the site's data in the browser (in Chrome and Edge,
+\begin{note}
+Turning \menu{File>Remember recent files} off, or \menu{File>Clear recents}, forgets everything lamina
+kept about which files you opened: the recents list, the last session and each file's last views,
+filters and expressions included. With the setting off the empty screen offers no session. The index
+cache stays (it holds where rows start, not what they hold); clear the site's data to remove it too.
+\end{note}
+
+The index cache, the session and the settings go when you clear the site's data in the browser (in Chrome and Edge,
 the padlock or page-info icon in the address bar, then \emph{Site settings} and \emph{Delete data}).
 Each copy of lamina keeps its own: lamina from the web, the installed app, and \file{lamina.html} on
 disk are different origins to the browser.

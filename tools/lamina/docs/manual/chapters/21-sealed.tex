@@ -44,14 +44,17 @@ there. That is why lamina reads Snappy, gzip and Zstandard Parquet but not LZ4 o
 (\cref{sec:parquet}): the decoders available for those are WebAssembly.
 
 The third-party decoders it carries are fflate (zip and gzip), fzstd (Zstandard) and hyparquet (Parquet),
-all under the MIT licence; xz and bzip2 are GCU's own. lamina itself is MIT.
+all under the MIT licence. xz and bzip2 are GCU's own ports: @gcu/lzma (MIT, from liblzma) and @gcu/bz2
+(an altered libbzip2, under libbzip2's own licence). lamina itself is MIT.
 
 \section{What stays on the machine}\label{sec:sealed-local}
 
-lamina keeps a file's block index and the recent-files list in the browser's storage for the page
+lamina keeps a file's block index, the recent-files list, and with recents on, each file's last views
+and the files you had open last (\cref{sec:last-views}) in the browser's storage for the page
 (\cref{sec:local-state}). They stay on this machine, since nothing can be sent. The index holds where
-rows start, not what they hold. Reopening a recent file asks the browser for permission each time; lamina
-never re-reads a file silently. Turn recents off on a shared machine.
+rows start, not what they hold; the views hold what a lens holds, filter texts and expressions included,
+and those can name values. Reopening a recent file needs the browser's permission to read it again, which
+the browser asks you for; lamina never re-reads a file silently. Turn recents off on a shared machine.
 
 \section{The installed app}
 
@@ -85,7 +88,7 @@ The build derives all of these from the file and stops if a claim is false: a re
 rule, or a network request when the file is opened (a test opens the built file in a browser and records
 every request it tries). A lamina that isn't Sealed can't be released as one.
 
-The build stamp at the bottom right of the window, \code{0.1.0 · b31bbe3 · 2026-11-27}, identifies the
+The build stamp at the bottom right of the window, \code{0.1.0 · 6ac6689 · 2026-11-28}, identifies the
 copy at a glance: version, a hash of lamina's code, and the build date. Two copies with the same stamp are
 the same lamina; the SHA-256 is the full check.
 

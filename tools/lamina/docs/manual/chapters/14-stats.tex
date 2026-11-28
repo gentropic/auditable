@@ -38,7 +38,7 @@ p5, p25, median, p75, p95 & the quantiles \\
 \end{center}
 
 Above the figures is the column's histogram, 40 bars, with the middle half of the values (p25 to p75)
-shaded and the median marked. \ui{log x} draws it on a log scale of value, for a skewed grade.
+shaded, the median marked, and p5 and p95 drawn faintly. \ui{log x} draws it on a log scale of value, for a skewed grade.
 \ui{copy} copies the figures as tab-separated text; \ui{png} saves the histogram as an image.
 
 \subsection{Leaving out zeros and negatives}
@@ -50,8 +50,8 @@ and both distort its statistics. Tick \ui{exclude zeros}, \ui{exclude negatives}
 \subsection{A text column}
 
 For text, the window gives the count, the blanks and the number of distinct values (\ui{+} after it when
-there are more than 100{,}000 and lamina stopped counting), and the most common values with their counts
-and shares. Click values in that list to build a filter of them, one click to add a value and another to
+there are more than 100{,}000 and lamina stopped counting), and the twelve most common values with their
+counts and shares. Click values in that list to build a filter of them, one click to add a value and another to
 take it away: \code{LITO in "OXIDE", "TRANSITION"}. The grid follows as you click.
 
 \subsection{How the figures are computed}\label{sec:stats-maths}
@@ -70,9 +70,10 @@ than a few hundred values the two agree.
 The quantiles are exact: lamina keeps the column's numbers as it scans, sorts them, and takes the
 \term{nearest rank}, the value at position $\mathrm{round}(p(n-1))$ counting from 0. It doesn't
 interpolate between neighbours, so on a short column the median can differ a little from a package that
-does. Keeping the numbers is what costs memory here: eight bytes a value. Past 5{,}242{,}880 values lamina
-stops keeping them, and the window says \ui{quantiles: too many values}; every other figure is still
-exact. Filter first to get the quantiles of a subset.
+does. Keeping the numbers is what costs memory here: eight bytes a value. Past 5{,}242{,}880 values (five
+mebi-values, 40~MB) lamina stops keeping
+them, and the window says \ui{quantiles: too many values} and draws no histogram; every other figure is
+still exact. Filter first to get the quantiles of a subset.
 
 \section{Every column: the column summary}\label{sec:summary}
 
@@ -112,11 +113,11 @@ Meet a file in a minute.
 \begin{enumerate}
 \item Open the sample and click \ui{Σ stats}.
 \item Sort the summary by \ui{CV}, highest first: the three grades \col{Ag\_gpt}, \col{Au\_gpt} and
-\col{Cu\_pct} lead, then \col{ore\_pct}; \col{density}, the coordinates and the constant block sizes
-trail.
+\col{Cu\_pct} lead (2.2, 2.1, 2.0), then \col{ore\_pct}; \col{density}, the eastings and northings
+and the constant block sizes trail.
 \item Click the \col{Au\_gpt} row. Its statistics open from the cache, with \ui{≈} quantiles. Click
 \ui{compute exact}.
-\item Tick \ui{exclude zeros} and \ui{apply}: the quarter of the blocks with no gold leave the mean, and
-the median rises.
+\item Tick \ui{exclude zeros} and \ui{apply}: the quarter of the blocks with no gold (31,767) leave the
+mean, which goes from 0.145 to 0.197, and the median rises from 0.031 to 0.071.
 \end{enumerate}
 \end{tryit}

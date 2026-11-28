@@ -8,7 +8,10 @@ text in all its dialects, and how to correct it when it decides wrong.
 
 \begin{description}
 \item[\menu{File>Open…}] or \key{Ctrl}+\key{O}: the system's file picker. In Chrome and Edge the picker
-hands lamina a handle it can keep, so the file can be reopened from the recents later.
+hands lamina a handle it can keep, so the file can be reopened from the recents later. Its filter offers
+\ui{Tables} (\file{.csv}, \file{.tsv}, \file{.tab}, \file{.txt}, \file{.dat}, \file{.dm},
+\file{.parquet}, \file{.xlsx}, \file{.xlsm}, a lens) and \ui{Archives} (\file{.zip}, \file{.tar},
+\file{.gz}, \file{.zst}, \file{.bz2}, \file{.xz}); for any other name, switch the picker to all files.
 \item[Drag and drop] a file anywhere onto the window. Each file opens in a tab of its own, so dropping
 several opens them all (\cref{ch:views}).
 \item[A recent file] from the \menu{File} menu or the empty screen (\cref{sec:recents}).
@@ -35,8 +38,8 @@ its start (\cref{sec:archives}).
 time), lamina reuses it with the interpretation it found then, and the table appears without a scan
 (\cref{sec:index-cache}).
 \item \textbf{Text}: anything else is examined as text, from its first 64~KB. A table if a delimiter
-splits its lines consistently; plain text otherwise; binary if it holds the zero bytes and control
-characters text doesn't.
+splits its lines consistently; plain text otherwise; binary if its first 8~KB hold a zero byte, or are
+more than 30\% control characters, which text doesn't.
 \end{enumerate}
 
 The kind badge at the top right names the result.
@@ -45,8 +48,10 @@ The kind badge at the top right names the result.
 
 \subsection{The delimiter}
 
-lamina tries comma, tab, semicolon, pipe and runs of whitespace, and picks the one that splits the most
-lines into the same number of columns. A delimiter that gives a consistent count wins; a file whose name
+lamina tries comma, tab, semicolon, pipe and runs of whitespace on the file's first 200 lines. For each
+it takes the number of columns most lines split into, and how many lines agree with it, and picks the
+delimiter with the best product of the two: many columns, consistently. One that at least 60\% of the
+lines agree with is taken; a file whose name
 ends \file{.csv}, \file{.tsv} or \file{.tab} is read as a table even when its rows are ragged, using the
 best delimiter found. A file with no consistent delimiter and no such name opens as plain text
 (\cref{sec:text}).
@@ -111,6 +116,10 @@ those columns as numbers.
 When the guess is wrong, or a file has too few such numbers near its top to tell, set \ui{Decimal} to
 \ui{point (1.5)} or \ui{comma (1,5)} in the popover.
 
+A file whose columns are all numbers is read the same way, though each of its rows holds more commas
+than semicolons: \code{X;Y;Z} over rows like \code{620000,5;7780000,25;400,5} opens as three number
+columns, the first row \code{620000.5}, \code{7780000.25}, \code{400.5}.
+
 \subsection{Encodings}\label{sec:encodings}
 
 lamina reads text as UTF-8 unless told otherwise. A file written by older Windows software is often in
@@ -128,8 +137,9 @@ A text file that isn't a table opens as one column, \col{line}, with a row per l
 jump to a line, filter it (\code{line contains "ERROR"}) and export what the filter keeps: a log or a
 report of any size is readable this way.
 
-A file that holds bytes text never does opens as a note in its tab, \ui{not a table}, with its size.
-\menu{View>Raw — the bytes in hex} shows its bytes (\cref{ch:raw}).
+A file that holds bytes text never does opens as a note in its tab, \ui{binary file: not a table — View
+→ Raw — the bytes in hex shows them}, with its size in the status line; that menu item does
+(\cref{ch:raw}).
 
 \section{The interpretation popover}\label{sec:interpretation}
 
@@ -142,8 +152,8 @@ first lines as they're read, and the settings.}
 
 \subsection{The first lines, as they're read}\label{sec:first-lines}
 
-The pane headed \ui{the first lines, as they're read} shows the start of the file's own text, line by
-line, marked with how lamina is reading it:
+The pane headed \ui{the first lines, as they're read} shows the start of the file's own text, its first
+14 lines, marked with how lamina is reading it:
 
 \begin{itemize}
 \item each delimiter that splits fields is marked; one inside quotes, which doesn't, isn't;
@@ -172,7 +182,7 @@ file reads wrong, and to see that a change fixes it.
 \ui{Decimal} & how numbers write their fraction & auto · point (1.5) · comma (1,5) \\
 \ui{Encoding} & how the bytes become characters & UTF-8 · Windows-1252 · Latin-1 · UTF-16 LE · UTF-16 BE \\
 \ui{Skip rows} & lines to skip before the header & a number \\
-\ui{Comment} & skip the leading lines that start with this & a character or word \\
+\ui{Comment} & skip the leading lines that start with this & one or two characters \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -197,7 +207,7 @@ lamina says why rather than showing an empty grid or garbage. The file's tab hol
 of a table (a \term{note tab}, \cref{sec:note-tabs}):
 
 \begin{description}
-\item[\ui{not a table}] the bytes aren't text and no reader recognised them; \menu{View>Raw — the bytes
+\item[\ui{binary file}] the bytes aren't text and no reader recognised them; \menu{View>Raw — the bytes
 in hex} shows them (\cref{ch:raw}).
 \item[\ui{archive too large}] a Zstandard, xz, bzip2 or tar archive larger than 32~MB: these must be
 decompressed whole, in memory (\cref{sec:archives}).
@@ -223,7 +233,9 @@ DH2;0,0;2,0;38,9
 numbers. The semicolon and the decimal comma were both found.
 \item Click the kind badge. The pane shows the four lines with the semicolons marked, the first labelled
 as the header, and four fields beside each.
-\item Set \ui{Delimiter} to \ui{comma}. The pane now marks the decimal commas as delimiters, the field
-counts go wrong, and the table behind it changes to match. Set it back to \ui{auto}.
+\item Set \ui{Delimiter} to \ui{comma}. The pane now marks the decimal commas as delimiters. The header
+line, which has none, counts one field, in red; each data row happens to split into four, at the wrong
+places. The table behind it changes to match: one column called \col{HOLE;FROM;TO;FE}, then \col{col 2},
+\col{col 3} and \col{col 4}. Set it back to \ui{auto}.
 \end{enumerate}
 \end{tryit}

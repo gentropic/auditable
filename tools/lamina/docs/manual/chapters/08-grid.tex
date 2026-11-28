@@ -38,9 +38,10 @@ it. With a filter on, the sort orders only the matches.
 \section{Selecting and copying}\label{sec:selection}
 
 Click a cell to select it; drag, or \key{Shift}-click, to select a block of rows and columns. The
-selection line in the status bar shows how many cells are selected and, over the numbers among them,
-their sum, mean, minimum and maximum: \code{sel 200 · Σ 566.502 · x̄ 2.83251 · min 0.267 · max 7.983}. For
-a very large selection it is computed over the first 50{,}000 cells.
+selection line in the status bar shows how many of the selected cells hold a value and, over the numbers
+among them, their sum, mean, minimum and maximum: \code{sel 200 · Σ 566.502 · x̄ 2.83251 · min 0.267 · max
+7.983}. For a very large selection it is computed over the first 50{,}000 cells, and the count ends in
+\code{+}.
 
 \key{Ctrl}+\key{C} copies the selection as tab-separated text, which pastes into a spreadsheet as cells.
 The cell's right-click menu also copies it \ui{with header}, \ui{with row \#}, or both.
@@ -73,9 +74,9 @@ the sentinel values.
 
 \begin{description}
 \item[\ui{Palette}] Viridis (the default), Magma, Inferno, Plasma, Turbo, Cividis, Grayscale, and
-Blue–red, a diverging palette for values either side of a middle.
+\ui{Blue–red (diverging)}, for values either side of a middle.
 \item[\ui{Scale}] Linear or Log. A log scale suits grades, which are usually skewed; it needs positive
-values, so a range starting at zero is given a small positive floor.
+values, so a range starting at zero or below is given a floor of a thousandth of its maximum.
 \item[\ui{Clip outliers (p5–p95)}] stretches the palette over the 5th to 95th percentiles instead of the
 whole range, so a few extreme values don't flatten the rest into one colour.
 \item[\ui{Reverse}] runs the palette the other way.
@@ -143,7 +144,7 @@ Read the sample's richest block.
 \begin{enumerate}
 \item Open the sample; it is sorted by \col{Cu\_pct}, highest first.
 \item Right-click any cell of the first row and choose \ui{Inspect this row…}. The record inspector
-lists the block: \col{Cu\_pct} 7.983, \col{LITO} SULPHIDE.
+lists the block: \col{Cu\_pct} 7.983, \col{LITO} TRANSITION.
 \item Click \ui{⊙} to pin it, then \ui{↓}. The inspector shows the second-richest block beside the first.
 \item Right-click the \col{Au\_gpt} header, then \ui{Then by Au\_gpt ↓}: ties on copper, if any, now
 put the higher gold first.

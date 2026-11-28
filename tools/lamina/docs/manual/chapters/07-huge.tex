@@ -34,11 +34,12 @@ itself.
 
 \subsection{Building it}
 
-The pass that builds the index runs in a background worker, so the window stays responsive and you can
-watch the status line count \code{indexing… 37\%}. It reads the file in chunks straight from the disk, so
-a file larger than memory is indexed without being loaded. Where a worker can't be started (lamina on
-\file{file://}, \cref{sec:single-file}), the same pass runs on the page itself, and the status line
-counts it the same way.
+The pass that builds the index runs in a background worker, so the window stays responsive while the
+status line says \code{indexing…} (a worker doesn't report how far it has got, so there is no
+percentage). It reads the file in chunks straight from the disk, so a file larger than memory is indexed
+without being loaded. Where a worker can't be started (lamina on \file{file://},
+\cref{sec:single-file}), the same pass runs on the page itself, and the status line counts it:
+\code{indexing… 37\%}.
 
 The detection of the file's format (\cref{sec:detection}) uses only its first 64~KB and happens before
 the pass, so a misread file can be corrected before you wait for a full index.
@@ -121,7 +122,7 @@ statistics of one column & one pass; the column's values, for the quantiles \\
 column summary (Σ stats) & two passes, every column at once \\
 group by, grade–tonnage & one pass each (grade–tonnage's curves, a second) \\
 export & one pass; nothing kept \\
-the distributions over the headers & a sample of 8{,}192 rows, read when the file opens \\
+the distributions over the headers & a sample of 8{,}208 rows, read when the file opens \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -134,9 +135,10 @@ to find any field); a filter over a \file{.dm} or Parquet decodes only its colum
 
 Holding only locations has a price: the number of locations. A filter keeps at most 16{,}777{,}216
 matches and a sort at most 5{,}242{,}880 rows. Past the first, the filter stops with
-\code{too many matches — refine the filter} and the view stays as it was; past the second, the sort
-stops with \code{too many rows to sort — filter first} and the view is shown unsorted. The exact quantiles of a column are computed over at most 5{,}242{,}880 values; past
-that, the statistics window shows the rest without them. \Cref{app:limits} lists every limit.
+\code{filter: too many matches — refine the filter} and the view stays as it was; past the second, the
+sort stops with \code{sort: too many rows to sort — filter first} and the view is shown unsorted. The exact
+quantiles of a column are computed over at most 5{,}242{,}880 values; past that, the statistics window
+shows the rest without them (\ui{quantiles: too many values}, and no histogram). \Cref{app:limits} lists every limit.
 
 \begin{tip}
 On a very large file, filter first. A filter is cheap in memory and makes every later sort, statistic

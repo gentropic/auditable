@@ -18,9 +18,10 @@ LITO = "SULPHIDE" and Cu_pct > 0.5
 \end{codeblock}
 
 The grid shows the matching rows, and the status line counts them:
-\code{5,362 of 120,000 rows (filtered)}. \key{Esc} in the box clears the filter, and so does the \ui{×}
-at its end; \ui{Filter} applies it, as \key{Enter} does. The box keeps its own undo: \key{Ctrl}+\key{Z}
-brings back what it held before.
+\code{10,615 of 120,000 rows (filtered)}. \key{Esc} in the box clears the filter, and so does the \ui{×}
+at its end; \ui{Filter} applies it, as \key{Enter} does. \key{Ctrl}+\key{Z} in the box undoes your typing (and
+the name a header's \ui{Filter by …} put in); it doesn't bring back a filter cleared with \key{Esc} or
+\ui{×}.
 
 As you type, the box colours the expression: column names, text, numbers, keywords and functions each
 in their own colour, so a column name typed where text was meant shows at once. A list of suggestions
@@ -59,8 +60,8 @@ Three of lamina's messages answer the usual slips directly:
 \begin{itemize}
 \item A value typed without quotes: \code{LITO = OXIDE} gives \code{OXIDE is a value of LITO — quote it},
 when the value is one lamina has seen in the column.
-\item A name with a hyphen typed bare: \code{ok-indic > 2} says it reads as \col{ok} minus \col{indic},
-and how to write the name.
+\item A name with a hyphen typed bare: \code{OK-Indic == 1} gives \code{OK-Indic reads as OK minus Indic
+— a name with a "-" is written `OK-Indic`}.
 \item A misspelt function: \code{flor(Au\_gpt)} gives \code{unknown function flor — did you mean
 floor?}.
 \end{itemize}
@@ -71,7 +72,9 @@ You don't have to type a filter. Several things in the grid write one into the b
 
 \begin{description}
 \item[A cell's menu] \ui{Filter LITO = OXIDE}: the rows with that cell's value. lamina writes it in
-the C-style spelling, \code{LITO == "OXIDE"}, which means the same as \code{=}.
+the C-style spelling, \code{LITO == "OXIDE"}, which means the same as \code{=}. A column whose name
+isn't a plain name (\col{OK-Indic}, \col{Cu (ppm)}) is written in backticks: \code{`OK-Indic` == 1}
+(\cref{sec:names}).
 \item[A header's menu] \ui{Filter by Cu\_pct…} puts the column's name in the box, ready for you to type
 the rest.
 \item[A distribution] a click or a drag over the glyph above a column (\cref{sec:gutter-use}).
@@ -80,7 +83,8 @@ the rest.
 \item[Group by] a click on a group filters to it (\cref{ch:groupby}).
 \end{description}
 
-Each of these replaces the filter in the box; none adds to it. To combine, edit the box.
+All but the last replace the filter in the box. Group by adds its group to the filter that was on, with
+\code{and} (\cref{ch:groupby}). To combine the others, edit the box.
 
 \section{The filter as controls}\label{sec:drawer}
 
@@ -95,7 +99,7 @@ and the rest is left as you wrote it, comments and all. \ui{reset} goes back to 
 opened with.
 
 \shot[0.75\linewidth]{drawer}{The filter drawer for \code{LITO in ("SULPHIDE", "TRANSITION") and
-Cu\_pct between 0.5 and 2}: checkboxes for the lithologies, a slider for copper.}
+Cu\_pct between 0.5 and 2}: chips for the lithologies, a slider for copper.}
 
 The sliders' ranges come from the sample behind the distributions (\cref{sec:gutter-sample}), so they
 are approximate; the numbers they write into the expression are exact. The filter is applied a moment

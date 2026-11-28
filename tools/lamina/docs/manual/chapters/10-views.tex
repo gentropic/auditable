@@ -8,9 +8,11 @@ by side; and you keep an instrument's result open beside the table it came from.
 
 Every file you open gets a tab. What the tab shows is a \term{view}: one way of looking at the file, with
 its own filter, sort, calculated columns, formats, colour scales and hidden columns. A file can have
-several views, each in its own tab. They share the file's index and its caches, so a second view of a
-5~GB file costs a grid, not another pass through the file. They share nothing else: a filter in one view
-doesn't touch another.
+several views, each in its own tab. A second view is built from the index lamina made of the file the
+first time (and keeps in the browser's storage), so a second view of a 5~GB file costs a grid, not
+another pass through the file. (A file read with settings of your own, \cref{sec:interpretation}, is
+indexed again: lamina keeps the index of its own reading only.) They share nothing else: a filter in one
+view doesn't touch another, and each keeps its own statistics.
 
 \shot{views}{Two views of the sample side by side: sulphide on the left, everything but sulphide on the
 right, each with its own filter, sort and status line.}
@@ -82,9 +84,12 @@ Group by · sample_blockmodel.csv · filter LITO = "SULPHIDE" · 14:31
 \end{codeblock}
 
 A pinned result is a snapshot: it doesn't change when the view does. When the view's filter, sort or
-calculated columns have changed since, it says so (\ui{— the view has changed since}); \ui{run again}
-runs the instrument on the view as it is now, and the new result replaces the old in place. If the table
-is closed, the result says that too, and keeps what it showed.
+calculated columns have changed since, it says so (\ui{— the view has changed since (filter, sort or
+calculated columns)}). The filter it compares is the one applied: an expression typed into the box but
+not yet run with \key{Enter} hasn't changed the view. \ui{run again} opens the instrument's window again
+on the view as it is now. Run it there (\ui{Report}, \ui{Group}…) and click \ui{⧉ pin}, and the new
+result takes the old one's place, under the same tab title.
+If the table is closed, the result says so (\ui{— its table is closed}) and keeps what it showed.
 
 \shot{pin}{A group-by result pinned under its table: what it is, of which view, under which filter, and
 when.}
@@ -114,6 +119,6 @@ filtered \code{not (LITO = "SULPHIDE")}.
 \item Click into the left view and open \menu{Tools>Grade–tonnage…}, \ui{Report}, then \ui{⧉ pin}.
 Do the same in the right view.
 \item In the left view, change the filter to \code{LITO = "TRANSITION"}. Its pinned result says the view
-has changed; \ui{run again} brings it up to date.
+has changed. \ui{run again}, \ui{Report}, \ui{⧉ pin}: the result is up to date, in the same place.
 \end{enumerate}
 \end{tryit}

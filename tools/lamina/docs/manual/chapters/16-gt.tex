@@ -48,7 +48,9 @@ thousand times heavier. The formula line under the report shows the conversion w
 \subsection{Grades and their units}\label{sec:gt-grade-unit}
 
 Each \ui{Grade} has a unit: \ui{\%}, \ui{g/t}, \ui{ppm}, \ui{oz/t} (troy ounces per short ton), or none.
-\ui{+ add grade} adds another grade to report; \ui{✕} removes one. With a unit, the report labels the
+\ui{+ add grade} adds another grade to report, set to the next number column not yet chosen that isn't
+an identifier, a coordinate or a block size (\col{Cu\_pct} after \col{Au\_gpt} on the sample); \ui{✕}
+removes one. With a unit, the report labels the
 grade and gives contained metal in tonnes. Without one, metal is reported as tonnes times grade, in
 whatever the grade's unit is, and the column is headed \ui{Au\_gpt·t}.
 
@@ -115,7 +117,7 @@ metal & $\bar{g}(c)\,T(c)$, in the grade's unit as above \\
 
 The curve is computed in a second pass, with the block grades put in bins of a round width (1, 2, 2.5 or
 5 times a power of ten, chosen to give at most about 150 bins) from zero (or from the lowest grade, if some are negative) to
-the highest. The table's automatic cutoffs are bin edges, about eight of them, so its figures are exact,
+the highest. The table's automatic cutoffs are bin edges, at most about eight of them, so its figures are exact,
 not read off the curve; rows past the last tonnes are dropped.
 
 \subsection{Your own cutoffs}\label{sec:gt-cutoffs}
@@ -146,7 +148,7 @@ An empty box, or a setting left out, is automatic.
 \subsection{Taking it away}
 
 Above each curve, \ui{copy} copies its table as tab-separated text, \ui{copy png} puts the chart on the
-clipboard as a picture, and \ui{save png} saves it as an image file. Neither touches the network: the
+clipboard as a picture, and \ui{save png} saves it as an image file. None of them touches the network: the
 picture is drawn in the page.
 
 \section{Grade–tonnage in a lens}
@@ -163,7 +165,8 @@ The sample's resource above 0.5~g/t gold.
 \ui{g/t}.
 \item Type \code{0.5, 1, 2} as the cutoffs and click \ui{Report}. The total is about 20.3 million tonnes,
 by lithology above, with the curve and the three cutoffs below.
-\item Add a grade, \col{Cu\_pct}, unit \ui{\%}, and report again: copper metal in tonnes beside the gold.
+\item Click \ui{+ add grade}: it comes up as \col{Cu\_pct}. Set its unit to \ui{\%} and report again:
+copper metal in tonnes beside the gold.
 \item Close the window, filter \code{Z >= 500}, and report again: the upper half of the model only.
 \end{enumerate}
 \end{tryit}

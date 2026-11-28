@@ -13,13 +13,19 @@ column, statistics of the others.
 \item[\ui{Group by}] the column whose values make the groups. Usually a category (\col{LITO},
 \col{ZONE}, a domain code), but any column will do: a number column gives one group per distinct number,
 which is what a banded calculated column is for (\cref{sec:bands}).
-\item[\ui{Value}] a number column to summarise. \ui{+ add variable} adds another; \ui{✕} removes one.
+\item[\ui{Value}] a number column to summarise, at first the first one that isn't an identifier, a
+coordinate or a block size (\col{Au\_gpt} on the sample). \ui{+ add variable} adds another, the next
+such column not yet chosen (\col{Cu\_pct}); \ui{✕} removes one.
 \item[\ui{Weight by}] optionally, a number column to weight the values by: the sample length for
 assays, the tonnes for blocks.
 \end{description}
 
 Click \ui{Group}. lamina scans the view once (with a filter on, only its rows; the title says
-\ui{(filtered)}) and fills the table.
+\ui{(filtered)}) and fills the table, its groups largest first.
+
+The view keeps the window's settings, as it does grade–tonnage's: open \menu{Tools>Group by…} again on
+the same view, or press \ui{run again} on a pinned group by (\cref{sec:pins}), and the group, the values
+and the weight are as you left them.
 
 \shot{groupby}{Group by \col{LITO} on the sample, values \col{Cu\_pct} and \col{Au\_gpt}, weighted by
 \col{density}: each value's sum, mean, weighted mean, standard deviation, minimum and maximum, per
@@ -56,7 +62,8 @@ grade. When \ui{mean} and \ui{wmean} disagree, that is worth knowing before anyt
 
 Click a group's row: the window closes and the grid is filtered to that group (\code{LITO == "OXIDE"}, or
 \code{LITO is blank} for the blank group). If a filter was already on, the group's condition is added to
-it with \code{and}, so you see the group's part of what you grouped.
+it with \code{and}, \code{(Z > 500) and LITO == "SULPHIDE"}, so you see the group's part of what you
+grouped.
 
 \section{Limits}
 
@@ -70,7 +77,7 @@ Weighted and plain, by lithology.
 \item Open the sample, then \menu{Tools>Group by…}. \ui{Group by} is \col{LITO}.
 \item Set \ui{Value} to \col{Cu\_pct}, add \col{Au\_gpt}, and set \ui{Weight by} to \col{density}. Click
 \ui{Group}.
-\item Compare \ui{Cu\_pct·mean} and \ui{Cu\_pct·wmean} for TRANSITION: about 0.475 against 0.487. The
+\item Compare \ui{Cu\_pct·mean} and \ui{Cu\_pct·wmean} for TRANSITION: about 0.363 against 0.371. The
 denser blocks are a little richer.
 \item Sort by \ui{Cu\_pct·sum}, then click the SULPHIDE row to see its blocks.
 \end{enumerate}

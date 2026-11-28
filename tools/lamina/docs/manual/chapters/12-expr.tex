@@ -41,7 +41,8 @@ Any other name goes between backticks:
 That covers spaces, brackets, hyphens and names that are also keywords. Two other forms are read too:
 \code{\$\{site\_id\}}, the reference form of XLSForm, for names made of letters, digits, \code{\_},
 \code{.} and \code{-} (so \code{\$\{1st\_pass\}} and \code{\$\{fe-pct\}} work); and \code{["Cu (ppm)"]},
-an older form lamina's lenses may still hold.
+an older form. When lamina builds an expression for such a name itself (from a cell, a distribution, a
+group, a lens, an error message), it writes it in backticks: \code{`OK-Indic` == 1}.
 
 \begin{caution}
 A hyphen between two words is always a minus: \code{OK-Indic} is the column \col{OK} minus the column
@@ -139,7 +140,8 @@ that quietly became zero would pull every mean and every tonnage down with it.
 is \code{Cu\_pct + 1} and \code{Cu\_pct * 0}. A blank never turns into zero by itself.
 \item[You turn it into a value on purpose.] \code{coalesce(Cu\_pct, 0)} is \col{Cu\_pct}, or 0 where it
 is blank; \code{ifnum(x, 0)} is \code{x} where \code{x} is a number and 0 otherwise. These, with
-\code{if}, are the only ways a blank becomes a value.
+\code{if}, are how you replace a blank. (\code{min}, \code{max} and \code{concat} also leave blanks
+out of what they combine, \cref{sec:functions}.)
 \item[A blank never satisfies an order.] \code{Cu\_pct > 1} and \code{Cu\_pct <= 1} are both false where
 \col{Cu\_pct} is blank: a missing grade is neither high nor low.
 \item[Equality is friendly.] \code{x = blank} is true where \code{x} is blank, \code{blank = blank} is
@@ -260,14 +262,22 @@ rows where \col{Cu\_pct} holds something like \code{<0.01} or \code{n/a}.
 \section{Long expressions}\label{sec:comments}
 
 An expression can run over several lines, and \code{\#} starts a comment that runs to the end of its
-line. In the filter box and the calculated-column editor, that lets a long condition be laid out and
-explained:
+line. The place to lay out and explain a long condition is the editor at the top of the filter drawer
+(\cref{sec:drawer}), which takes several lines:
 
 \begin{codeblock}
 LITO in ("SULPHIDE", "TRANSITION")   # the fresh rock
 and Cu_pct >= 0.3                    # the reporting cutoff
 and Z between 400 and 520            # above the 2030 pit floor
 \end{codeblock}
+
+The drawer puts the condition into the filter box on one line, without the comments, and runs it. The
+lines and comments last only while the drawer is open: opened again, it starts from the one line in the
+box. The filter box itself and the calculated-column editor hold a single line, and a comment at the
+end of it is fine. Paste several commented lines into either and lamina flattens them as the drawer
+does: each line's comment is dropped and the lines are joined, so pasting the three lines above leaves
+\code{LITO in ("SULPHIDE", "TRANSITION") and Cu\_pct >= 0.3 and Z between 400 and 520} in the box, the
+whole condition (19{,}626 blocks on the sample).
 
 \section{It never fails as it runs}\label{sec:totality}
 
@@ -289,10 +299,11 @@ Blanks, on purpose.
 \begin{enumerate}
 \item In the sample, add a calculated column (\ui{ƒ+ col}) called \col{cu\_hi} with the expression
 \code{if(Cu\_pct >= 1, Cu\_pct, blank)}.
-\item Filter \code{cu\_hi is blank}. These are the blocks under 1\%: most of the model.
-\item Change the filter to \code{not (cu\_hi > 2)}. The blocks between 1 and 2\% and every blank: the
-complement of \code{cu\_hi > 2}.
-\item Clear the filter, right-click the \col{cu\_hi} header and choose \ui{Statistics — cu\_hi…}: the
-blanks are counted as blanks, and the mean is the mean of the blocks at or above 1\% only.
+\item Filter \code{cu\_hi is blank}. These are the blocks under 1\%: 114,416 of the 120,000.
+\item Change the filter to \code{not (cu\_hi > 2)}. The blocks between 1 and 2\% and every blank,
+118,884 rows: the complement of \code{cu\_hi > 2}, which keeps 1,116.
+\item Clear the filter, right-click \col{cu\_hi}'s header and choose \ui{Statistics — cu\_hi…}:
+114,416 blanks counted as blanks, and the mean, 1.63, is the mean of the 5,584 blocks at or above 1\%
+only.
 \end{enumerate}
 \end{tryit}

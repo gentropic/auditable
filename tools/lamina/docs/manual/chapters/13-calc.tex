@@ -34,12 +34,14 @@ The new column appears at the right of the table, its header marked \ui{ƒ}.
 
 \subsection{The column's type}\label{sec:calc-type}
 
-lamina decides whether the new column holds numbers or text by working it out on the sample spread
-through the file (\cref{sec:gutter-sample}): a number column when every non-blank result there is a
-number (or text that reads as one), a text column otherwise. Spread, so that an expression blank on the
-file's first rows (\code{if(Cu\_pct >= 1, Cu\_pct, blank)} on a model whose first rows are waste) is still
-seen to give numbers further down. If it decides wrong, the header's menu has \ui{Treat as number} and
-\ui{Treat as text}.
+lamina decides whether the new column holds numbers or text by working it out over the sample spread
+through the file (\cref{sec:gutter-sample}), not the six rows it previews: a number column when the
+results that aren't blank are all numbers, a text column otherwise. Numbers and blanks make a number
+column, so \code{if(Cu\_pct >= 1, Cu\_pct, blank)} on the sample is a number column though its first
+six rows, the waste at the bottom of the model, are all blank. The header's menu has \ui{Treat as
+number} and \ui{Treat as text} for a column that comes out otherwise than you mean; the type you set
+stays when you add other calculated columns. A column added through lamina's page interface,
+\code{lamina.addCalc}, is typed the same way.
 
 \section{Using another calculated column}
 
@@ -51,8 +53,10 @@ the columns were added.
 
 A calculated column's header menu has \ui{Edit …} and \ui{Remove …}. \menu{Data>Calculated columns…}
 lists them all, with their expressions, to edit, remove or add from one place. Editing a column the
-filter or another column uses changes what they show; removing one they use leaves the filter or the
-column referring to a name that isn't there, which lamina reports as for any unknown column.
+filter or another column uses changes what they show. A column another calculated column uses can't be
+removed: the status line says \code{can't remove ƒ t — ƒ cu\_t uses it; edit or remove that first}.
+Removing one the filter uses clears the filter, and the status line says so: \code{removed ƒ t — the
+filter used it, so it was cleared}.
 
 \section{What they cost}\label{sec:calc-cost}
 
@@ -70,8 +74,9 @@ difference.
 \file{.dm} with a calculated tonnes column exported to CSV gives a CSV with a real tonnes column.
 \item \textbf{A lens} keeps their names and expressions, and adds them to the next file it is applied to
 (\cref{ch:lens}).
-\item \textbf{Closing the view}, or lamina, drops them, as it drops the filter and the sort. They were
-never in the file.
+\item \textbf{Closing the view}, or lamina, takes them away with the filter and the sort; they were
+never in the file. Opening the file again from the recent files can bring the view back, calculated
+columns and all (\cref{sec:last-views}).
 \end{itemize}
 
 \section{Bands to group by}\label{sec:bands}

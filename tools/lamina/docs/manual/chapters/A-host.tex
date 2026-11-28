@@ -35,9 +35,10 @@ at any commit. Build on \code{window.lamina}.
 \item[\code{open(file, \{ name, newView \})}] Opens a \code{File}, \code{Blob}, \code{FileSystemFileHandle}
 or bytes, as a dropped file is opened. By default it replaces the focused view; with \code{newView: true}
 it opens in a new tab. Resolves to \code{info()}. Rejects when the file isn't a table (it still gets a
-note tab), or holds several (an archive) and lamina is showing its picker.
-\item[\code{views()}] \code{[\{ id, name, kind, focused \}]}, one per tab; \code{kind} is \code{table}, or
-\code{note} for a note tab or a pinned result.
+note tab), holds several (an archive) and lamina is showing its picker, or is a lens (use
+\code{applyLens}).
+\item[\code{views()}] \code{[\{ id, name, kind, focused \}]}, one per tab; \code{kind} is \code{table},
+\code{raw lines} or \code{raw hex} for a raw view, or \code{note} for a note tab or a pinned result.
 \item[\code{focus(id)}] makes that view the focused one.
 \item[\code{info()}] \code{null}, or \code{\{ view, name, format, bytes, rows, totalRows, columns,
 filter, sort \}} for the focused view. \code{rows} counts the view; \code{format} is \code{csv},
@@ -66,13 +67,17 @@ and columns, or the row holding a file record (rejected when the filter leaves i
 \item[\code{lens(\{ file | all \})}, \code{applyLens(lens)}] a lens object (\cref{ch:lens}): with no
 argument, the focused view as a version-1 lens; with \code{\{ file: true \}}, the focused file's views as
 a version-2 lens; with \code{\{ all: true \}}, every open file and the layout. \code{applyLens} takes
-either version, with or without a table open, and resolves to \code{\{ skipped \}}.
+either version (a version-2 lens with or without a table open, since it names its files; a version-1 lens
+needs one) and resolves to \code{\{ skipped \}}.
 \item[\code{stats(column)}] count, blanks, minimum, maximum, mean, standard deviation, quantiles and
 histogram (or a text column's top values), over the filtered rows when a filter is on.
 \item[\code{groupBy(\{ by, values, weight \})}] \code{\{ by, groups: [\{ key, count, values: \{ column:
 \{ n, mean, std, min, max, sum, wmean \} \} \}], total, truncated \}}.
-\item[\code{gradeTonnage(\{ by, grades, volume, density, proportion, densityUnit \})}] tonnes and
-tonnage-weighted grade per group; the factors are expressions.
+\item[\code{gradeTonnage(\{ by, grades, volume, density, proportion, densityUnit \})}] the report of
+\cref{sec:gt-report}: \code{\{ by, groups: [\{ key, count, tonnes, grades: \{ column: \{ grade, metal,
+gmin, gmax \} \} \}], total, truncated \}}. The factors are expressions and default to \code{'1'}, not to
+the window's guesses; \code{densityUnit} is \code{'t/m3'}, \code{'kg/m3'} or \code{'lb/ft3'}. \code{metal}
+is tonnes times grade, with no grade unit applied. No cutoff curve.
 \item[\code{export(\{ format, columns, allRows, header, to \})}] the current view, or all rows, as CSV or
 TSV: a \code{Blob}, or with \code{to}, a \code{WritableStream}, streamed, resolving to \code{\{ rows \}}.
 Use \code{to} for large extracts.

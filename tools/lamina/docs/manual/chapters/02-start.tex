@@ -8,8 +8,8 @@ where the actions live, and spend a first ten minutes asking the sample question
 
 lamina opens on an empty screen that says what it takes: \ui{Open…}, or drag a file anywhere onto the
 window. Below that are a link to the sample block model, a line about verifying lamina before using it at
-work (\cref{ch:sealed}), and, once you have opened a few files, chips for the most recent ones
-(\cref{sec:recents}).
+work (\cref{ch:sealed}), a link to download \file{lamina.html} itself (\cref{sec:single-file}), and, once
+you have opened a few files, chips for the most recent ones (\cref{sec:recents}).
 
 \shot{empty}{The empty screen: what lamina opens, the sample block model, and the files opened
 recently.}
@@ -34,13 +34,13 @@ density & the dry bulk density, t/m³, about 2.4 to 3.0 \\
 ore\_pct & the proportion of the block that is ore, 0 to 1 \\
 recovery & a metallurgical recovery, \% \\
 LITO & WASTE, OXIDE, TRANSITION or SULPHIDE \\
-ZONE & Z1 to Z5, by depth \\
+ZONE & Z1 to Z5, in 40~m bands of Z, Z1 at the top \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-The model is generated from the top down, so its first rows are the waste above the orebody. So that the
-first thing you see isn't a page of zeros, lamina opens the sample sorted by \col{Cu\_pct}, highest
+The model is written bench by bench from the lowest, Z~=~400, upwards, so its first rows are the waste of
+that bench, the deepest, below the orebody. So that the first thing you see isn't a page of zeros, lamina opens the sample sorted by \col{Cu\_pct}, highest
 first, with that column coloured as a heat map.
 
 \shot{overview}{The sample block model, sorted by copper grade with \col{Cu\_pct} as a heat map. Above
@@ -59,17 +59,19 @@ controls (\cref{sec:drawer}), and \ui{Filter} applies it, as \key{Enter} does.
 pass without opening the summary.
 \item[The row box] jumps to a row: type a number and press \key{Enter}.
 \item[The file name and the kind badge] (top right). The badge says how lamina read the file:
-\ui{CSV · delimited}, \ui{dm}, \ui{parquet}, \ui{text}, \ui{binary}. Click it to change how the file is
-read (\cref{sec:interpretation}).
+\ui{CSV · delimited} (or \ui{CSV · TSV} for tabs), \ui{dm}, \ui{parquet}, \ui{xlsx ·} and the sheet,
+\ui{text}, \ui{binary}, and \ui{raw · lines} or \ui{raw · hex} on a raw view. Click it to change how the
+file is read (\cref{sec:interpretation}).
+\item[The tabs] above the grid: one for each open view, of this file or another (\cref{ch:views}).
 \item[The grid] fills the rest: a header row with a distribution drawn above each column, row numbers
 down the left, and the rows (\cref{ch:grid}).
 \item[The status line] (bottom left). What you are looking at, kept current:
 \code{120,000 rows · sorted by Cu\_pct ↓ × 16 cols · 9.5 MB · delimited}. With a filter on, it starts
-with the count of matches: \code{5,362 of 120,000 rows (filtered)}. While a long scan runs, it shows the
+with the count of matches: \code{4,318 of 120,000 rows (filtered)}. While a long scan runs, it shows the
 scan's progress and that \key{Esc} cancels it.
 \item[The selection line] beside it, when you have cells selected: their count and, for numbers, their
 sum, mean, minimum and maximum (\cref{sec:selection}).
-\item[The build stamp] (bottom right): \code{0.1.0 · b31bbe3 · 2026-11-27}, the version, a hash of
+\item[The build stamp] (bottom right): \code{0.1.0 · 6ac6689 · 2026-11-28}, the version, a hash of
 lamina's code, and the date it was built. It is the quick way to tell two copies of lamina apart
 (\cref{sec:verify}).
 \end{description}
@@ -80,27 +82,29 @@ lamina's code, and the date it was built. It is the quick way to tell two copies
 \item[\menu{File}]\index{menus!File} open a file; open a second lamina window; the recent files and
 whether to remember them (\cref{sec:recents}).
 \item[\menu{Data}]\index{menus!Data} the file and its view: how it is read
-(\menu{Data>Interpretation (delimiter / header / skip)…}), export, save and apply a lens, the calculated
+(\menu{Data>Interpretation (delimiter / header / skip)…}), export, save a lens of this file or of every
+open one and apply a lens, the calculated
 columns, clear the filter or the sort, and how a brush on a distribution applies
 (\cref{sec:brush-modes}).
 \item[\menu{Tools}]\index{menus!Tools} the instruments: \ui{Column summary (Σ stats)…},
 \ui{Group by…}, \ui{Grade–tonnage…}, \ui{Grid summary…}, \ui{Data quality…} (Part~V).
 \item[\menu{View}]\index{menus!View} the distributions above the columns and whether skewed ones are
-drawn on a log scale; scrolling locked to one axis; the theme; the columns panel and the record
-inspector; go to row; column widths; show all columns.
+drawn on a log scale; scrolling locked to one axis; the theme; a new view of this file, or of the rows
+its filter leaves out (\cref{sec:new-view}); the raw view, as lines or as hex (\cref{ch:raw}); the
+columns panel and the record inspector; go to row; column widths; show all columns.
 \item[\menu{Help}]\index{menus!Help} short guides to getting started, the filter, the analyses and the
 keys; a link to this manual on the web; and \ui{About lamina}, with the build stamp.
 \end{description}
 
 Most of what you do to a column or a cell is on the right-click menu, not the menu bar. Right-click a
 column header for sort, statistics, filter, number format, colour scale, text or number, hide, and
-calculated columns. Right-click a cell for copy, filter by this value, statistics and the record
-inspector.
+calculated columns. Right-click a cell for copy, filter by this value, statistics, the record
+inspector, and \ui{Show raw}, the bytes the row was read from (\cref{sec:raw-jumps}).
 
 \section{Recent files}\label{sec:recents}
 
 lamina remembers the files you open, up to twelve, and lists the last ten at the foot of the
-\menu{File} menu and on the empty screen. Choosing one reopens it. Where the browser lets lamina keep a
+\menu{File} menu and the last eight on the empty screen. Choosing one reopens it. Where the browser lets lamina keep a
 handle to the file (Chrome and Edge, when you opened it with \ui{Open…}), the browser asks you once to
 allow lamina to read it again, and the file opens. Where it doesn't (a file you dropped, or another
 browser), the entry carries a \ui{↻} and choosing it asks you to pick the file again: lamina never reads
@@ -110,8 +114,9 @@ A file reopened this way, or any other way, comes back with the views you last h
 the sort, the calculated columns, the formats (\cref{sec:last-views}). And when lamina starts with nothing
 open, the empty screen offers to reopen the files you had open last time.
 
-\menu{File>Clear recents} empties the list. \menu{File>Remember recent files} turns the list off
-altogether, and clears it. On a shared computer, leave it off.
+\menu{File>Clear recents} empties the list and forgets the last session and every file's last views.
+\menu{File>Remember recent files} turns the list off altogether, and forgets the same; with it off, the
+empty screen offers no session. On a shared computer, leave it off (\cref{sec:local-state}).
 
 \section{The theme}
 

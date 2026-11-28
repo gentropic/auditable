@@ -4,7 +4,8 @@
 noticing: codes that lost their leading zeros, junk in numeric columns, missing-value codes, and more.
 \end{goals}
 
-\menu{Tools>Data quality…} reads a sample of the file (or, with a filter on, every filtered row) and flags
+\menu{Tools>Data quality…} reads a sample of a large file (every row of a small one, or, with a filter
+on, every filtered row) and flags
 each column that shows a known kind of fault. Every flag is something that has, somewhere, ruined an
 estimate quietly: a hole called \code{007} that became \code{7} and stopped joining to its collar, a
 $-999$ averaged in as a grade.
@@ -22,7 +23,7 @@ missing-value code.}
 wrong number of fields & high & rows with more or fewer fields than the table has columns: a stray
 delimiter, a broken quote, a short line. Reported once, for \ui{(every column)}, with how many rows and
 the first of them \\
-all blank & high & every value in the sample is empty \\
+all blank & high & every value read is empty \\
 leading zeros lost & high & a number column has values written with a leading zero (\code{007},
 \code{012}): codes, read as numbers \\
 non-numeric values & warn & a number column has values that aren't numbers, with examples \\
@@ -32,7 +33,7 @@ whitespace padding & warn & values with spaces before or after them, which break
 (\code{"OXIDE "} isn't \code{"OXIDE"}) \\
 possible sentinel & warn & the column's minimum is $-9$, $-99$, $-999$, $-9999$ or $-99999$ and occurs at
 least twice: a missing-value code, not a measurement \\
-constant & info & every value is the same \\
+constant & info & every value present is the same (blanks aside) \\
 dates stored as text & info & at least 80\% of a text column's values look like dates
 (\code{2024-03-15}, \code{2024/3/15}); lamina has no date type, so they sort and compare as text \\
 high blank rate & info & half the column or more is blank \\
@@ -45,10 +46,16 @@ with nothing wrong isn't listed; a file with nothing wrong says \ui{✓}.
 
 \section{The sample}\label{sec:dq-sample}
 
-Without a filter, the check reads the same spread sample of 8{,}192 rows the distributions are drawn from
-(\cref{sec:gutter-sample}): quick on any file, and spread through it, but a sample. A fault in a few rows
-can be missed. With a filter on, it reads every row the filter keeps, so to check a whole large file
-exactly, filter it to everything a column can hold (\code{ID is filled}) first; that is a full scan.
+Without a filter, the check on a file of more than 8{,}192 rows reads the same spread sample of 8{,}208
+rows the distributions are drawn from (\cref{sec:gutter-sample}): quick on any file, and spread through
+it, but a sample. A fault in a few rows can be missed. A smaller file is read whole. With a filter on, it
+reads every row the filter keeps, so to check a whole large file exactly, filter it to everything a
+column can hold (\code{ID is filled}) first; that is a full scan.
+
+The first line of the report says which it read: \code{3 flag(s) from a sample of 8,208 rows} on the
+sample model, \code{2 flag(s) over every row} on a small file, \code{1 flag(s) over all 4 filtered
+rows} with a filter on. A file with nothing to flag says the same of its \ui{✓}: \code{✓ no
+data-quality flags over every row}.
 
 \section{Acting on a flag}\label{sec:dq-act}
 

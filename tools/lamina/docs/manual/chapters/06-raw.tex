@@ -40,7 +40,9 @@ nothing at the end & the last line, with no ending \\
 \end{tabularx}
 \end{center}
 
-A line longer than lamina reads at once (8~MB) is cut, and ends \code{… (the line goes on — see hex)}.
+lamina reads the lines 4{,}096 at a time, and reads at most 8~MB of a stretch: a line longer than that
+is cut, and ends \code{… (the line goes on — see hex)}, and in a stretch of very long lines, the lines
+past its first 8~MB read \code{(in a very long stretch — not read; see hex)}.
 
 The lines are the file's lines, not its records: a quoted field with a line break in it, which the table
 reads as one record, is two lines here. That is often exactly what you are looking for.
@@ -55,28 +57,36 @@ Windows-1252. That shows which encoding the file was written in before you chang
 
 Find (\key{Ctrl}+\key{F}) works in the raw view as in the table. The filter works too, on the column
 \col{line}: \code{line contains "ERROR"}, \code{line matches "\textasciicircum{}DH0[0-9]+;"}. On raw lines
-a filter is \texttt{grep}: it keeps the matching lines, with their offsets, and \menu{Data>Export…} writes
-them out.
+a filter is \texttt{grep}: it keeps the matching lines, with their offsets.
+
+It matches the line as the file has it, not as the view draws it: the marks (\code{⇥}, \code{·}, the
+line ending) are for looking, so \code{line matches "OXIDE\$"} finds the lines that end in
+\code{OXIDE}, and \code{line matches "OXIDE \$"} the ones with a stray space after it.
+\menu{Data>Export…} writes the matching lines the same way, as the file has them, in a CSV of
+\col{offset} and \col{line}.
 
 \section{Hex}\label{sec:raw-hex}
 
 The hex view shows 16 bytes a row: the \col{offset} (in hexadecimal), the bytes in hexadecimal, and the
 bytes as text, a dot for each that isn't printable. It needs no index (row $n$ is the 16 bytes at offset
-$16n$), so it opens at once on any file, of any size, binary or not. A binary file's note tab
-(\cref{sec:note-tabs}) opens it.
+$16n$), so it opens at once on any file, of any size, binary or not. On a binary file's note tab
+(\cref{sec:note-tabs}), \menu{View>Raw — the bytes in hex} opens it; so does \menu{View>Raw — the lines as
+they are}, since such a file has no lines.
 
 \section{Between a row and its bytes}\label{sec:raw-jumps}
 
 \begin{description}
 \item[\ui{Show raw}] on a cell's menu in the table opens the raw view (or brings it forward) at the bytes
 of that row's record, with the line selected. A record that spans several lines, by a quoted line break,
-is found where it starts.
+is found where it starts. It is on the menu wherever a row's bytes can be found: a delimited file or a
+\file{.dm} (opened at its record, in hex), not a Parquet file or a workbook sheet.
 \item[\ui{Show as a row}] on a raw line's menu goes the other way: to the table's row that line belongs
 to, selected. For a header or a skipped preamble line it says
 \code{that line is the header (or a preamble line lamina skips)}; for a row the filter leaves out,
 \code{that line is row 1,204, filtered out of this view}.
 \item[Lines and hex] \menu{View>Raw — the bytes in hex} on a lines view switches it to hex at the same
-bytes, and \menu{View>Raw — the lines as they are} on a hex view back.
+bytes, and \menu{View>Raw — the lines as they are} on a hex view back. A raw cell's menu does the same,
+from the line you right-clicked: \ui{Show these bytes in hex}, \ui{Show these bytes as lines}.
 \end{description}
 
 Data quality's flags lead here too: a flag's \ui{first at} column gives the first row it was seen in,

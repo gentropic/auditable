@@ -9,9 +9,16 @@ an argument they need is blank or makes no sense, never an error.
 \normalfont\sffamily\bfseries function & \sffamily\bfseries gives \\
 \midrule
 abs(x) & the absolute value \\
+acos(x), asin(x), atan(x) & the inverse trigonometric functions, in degrees; blank outside $-1$…1 for
+\code{acos}, \code{asin} \\
+angle(t1, p1, t2, p2) & the angle (0–90°) between two axes given as trend and plunge in degrees; a line
+and its reverse are one axis \\
+atan2(y, x) & the angle of the point $(x, y)$, in degrees \\
+azimuth(a) & an angle in degrees brought into 0–360 \\
 bin(x, w), bin(x, w, origin) & the lower edge of the width-\code{w} band holding \code{x} \\
 ceil(x) & up to a whole number \\
 clamp(x, lo, hi) & \code{x} held between \code{lo} and \code{hi} \\
+cos(x) & the cosine of \code{x} degrees \\
 coalesce(a, b, …) & the first argument that isn't blank \\
 concat(…) & the arguments joined as text, blanks left out \\
 day(s) & the day of a \code{YYYY-MM-DD} date \\
@@ -40,10 +47,12 @@ pow(x, y) & $x^y$ \\
 remap(x, a1, b1, a2, b2) & \code{x} from the range \code{a1}–\code{b1} to \code{a2}–\code{b2} \\
 replace(s, find, with) & every \code{find} replaced, literally \\
 right(s, n) & the last \code{n} characters \\
+sin(x) & the sine of \code{x} degrees \\
 round(x), round(x, n) & to the nearest whole number, or \code{n} decimals; halves up \\
 smoothstep(a, b, x) & 0 below \code{a}, 1 above \code{b}, an S-curve between \\
 sqrt(x) & the square root \\
 substr(s, start), substr(s, start, n) & from position \code{start} (from 1), \code{n} characters \\
+tan(x) & the tangent of \code{x} degrees \\
 trim(s) & without spaces at either end \\
 upper(s) & in capitals \\
 year(s) & the year of a \code{YYYY-MM-DD} date \\

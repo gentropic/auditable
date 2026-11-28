@@ -11,7 +11,8 @@ the same way. What differs is how the rows are reached, and so what costs what.
 \section{Excel workbooks}\label{sec:xlsx}
 
 Open an \file{.xlsx} or \file{.xlsm} and every sheet with data in it opens in a tab of its own, named
-by the workbook and the sheet: \file{assays.xlsx › AU}. The first sheet is read at once; each of the
+by the workbook and the sheet: \file{assays.xlsx › AU} (a workbook with only one sheet of data is named
+just \file{assays.xlsx}). The first sheet is read at once; each of the
 others is read the first time you look at its tab. Empty sheets get no tab (\cref{ch:views}).
 
 The columns arrive typed as Excel typed them. A column is a number because the workbook stores numbers
@@ -80,7 +81,7 @@ $9\times10^{15}$); otherwise the whole column reads as text, so no digit is roun
 text & text \\
 booleans & the text \code{true} or \code{false} \\
 dates and timestamps & ISO text: \code{2026-03-14}, or \code{2026-03-14T08:30:00Z} with a time \\
-raw bytes & their hexadecimal text \\
+raw bytes & their hexadecimal text, \code{0x} and the first 32 bytes, with \code{…} if there are more \\
 nested columns (struct, list, map) & left out; the popover's facts name them under \ui{left out
 (nested)} \\
 \bottomrule
@@ -89,8 +90,8 @@ nested columns (struct, list, map) & left out; the popover's facts name them und
 
 \subsection{Compression}
 
-lamina reads Parquet compressed with Snappy, gzip or Zstandard, or not compressed. It refuses LZ4 and
-Brotli by name, before reading any data: \code{compressed with LZ4 — lamina reads Snappy, gzip, zstd or
+lamina reads Parquet compressed with Snappy, gzip or Zstandard, or not compressed. It refuses any other
+codec (LZ4, Brotli, LZO) by name, before reading any data: \code{compressed with LZ4 — lamina reads Snappy, gzip, zstd or
 uncompressed Parquet}. Their decoders would mean shipping WebAssembly, which lamina doesn't
 (\cref{sec:no-wasm}). Most writers default to Snappy; in pandas, \code{df.to\_parquet(path)} writes
 Snappy unless told otherwise.
@@ -132,15 +133,18 @@ depends on the compression, because some decompressors can only start at the beg
 through the file, and the chosen entry is read as a stream (below), at any size \\
 \file{.gz} & up to 32~MB: decompressed in memory. Larger: read as a stream, at any size \\
 \file{.tar} & up to 32~MB, in memory; a \file{.tar.gz}, \file{.tar.zst} and so on, up to 32~MB,
-decompress first, then list their entries \\
+decompress first, then list their entries. A \file{.tar.gz} over 32~MB is read as a stream instead,
+and a tar isn't recognised inside a stream: it opens as a \ui{binary file} \\
 \file{.zst}, \file{.bz2}, \file{.xz} & up to 32~MB, in memory; larger ones are refused (\code{archive
 too large}), since the browser has no streaming decoder for them \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-An archive with one entry opens it; one with several lists them, with their sizes, and you pick. The
-table is named by the archive and the entry: \file{survey.zip › collars.csv}.
+An archive with one entry opens it; one with several lists them, with their sizes, and you pick (the
+status line says \ui{choose a file from the archive}, and the view you had stays as it was until the
+chosen entry opens in a tab of its own). The table is named by the archive and the entry: \file{survey.zip › collars.csv}, or for a compressed tar
+\file{survey.tar.gz › survey.tar › collars.csv}.
 
 \subsection{Reading a compressed stream}\label{sec:tape}
 
