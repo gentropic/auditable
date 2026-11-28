@@ -112,6 +112,51 @@ int table_quick(gfx *g, int *y0, int *y1)
     return n;
 }
 
+/* the rows region: its first and last pixel rows, and its right edge (whole 8-pixel groups, short of the panel) */
+static void region(const layout *L, int *y0, int *y1, int *x1)
+{
+    *y0 = L->top + 4 + L->lh;
+    *y1 = *y0 + rows_shown(L) * L->lh - 1;
+    *x1 = ((L->px - 12) & ~7) - 1 + 8;                  /* through the group holding the separator */
+}
+/* scrolled further (4): the rows region alone, redrawn into g; returned, to send just that */
+void table_area(gfx *g, int *x0, int *y0, int *x1, int *y1)
+{
+    layout L = lay_of(g);
+    int i, rs = rows_shown(&L);
+    region(&L, y0, y1, x1);
+    *x0 = 0;
+    g_fill(g, 0, *y0, L.px - 13, *y1, C_BG);
+    for (i = 0; i < rs && top + i < nrows; i++) draw_row(g, &L, top + i);
+    g_line(g, L.px - 12, *y0, L.px - 12, *y1, C_GRID);
+    draw_foot(g, &L);
+    if (foot_y(&L) + 9 > *y1) *y1 = foot_y(&L) + 9;
+}
+/* scrolled by one row (3): the region of g moved by a row (dy, pixels: < 0 up), the row that came into view drawn,
+   the highlight's old and new rows and the counter redrawn. Returns the bands to send after the screen moves */
+int table_scroll(gfx *g, int *ry0, int *ry1, int *rx1, int *dy, int *y0, int *y1)
+{
+    layout L = lay_of(g);
+    int y, n = 0, rs = rows_shown(&L);
+    long r, k[3];
+    int i;
+    region(&L, ry0, ry1, rx1);
+    *dy = top > was_top ? -L.lh : L.lh;
+    if (*dy < 0) for (y = *ry0; y <= *ry1 + *dy; y++) memcpy(g->px + (long)y * g->w, g->px + (long)(y - *dy) * g->w, (size_t)(*rx1 + 1));
+    else for (y = *ry1; y >= *ry0 + *dy; y--) memcpy(g->px + (long)y * g->w, g->px + (long)(y - *dy) * g->w, (size_t)(*rx1 + 1));
+    k[0] = *dy < 0 ? top + rs - 1 : top;                 /* the row now in view */
+    k[1] = was_cur; k[2] = cur;
+    for (i = 0; i < 3; i++) {
+        r = k[i];
+        if (r < top || r >= top + rs || (i && r == k[0]) || (i == 2 && r == k[1])) continue;
+        draw_row(g, &L, r);
+        y0[n] = L.top + 4 + (int)(r - top + 1) * L.lh; y1[n] = y0[n] + L.lh - 1; n++;
+    }
+    draw_foot(g, &L);
+    y0[n] = foot_y(&L); y1[n] = y0[n] + 9; n++;
+    return n;
+}
+
 static void begin_edit(int fresh, int c)
 {
     row *w = &rows[cur];
@@ -153,11 +198,11 @@ int table_key(gfx *g, int c)
     used = table_key_(g, c);
     if (!used) return 0;
     if (touched || nrows == 0) return 1;
-    {   layout L = lay_of(g);                            /* scrolled: everything moved */
+    {   layout L = lay_of(g);                            /* scrolled: by one row (3), or further (4) */
         int rs = rows_shown(&L);
         if (cur < top) top = cur;
         if (cur >= top + rs) top = cur - rs + 1;
-        return top == was_top ? 2 : 1;
+        return top == was_top ? 2 : (top - was_top == 1 || was_top - top == 1) && (cur - was_cur == 1 || was_cur - cur == 1) ? 3 : 4;
     }
 }
 static int table_key_(gfx *g, int c)

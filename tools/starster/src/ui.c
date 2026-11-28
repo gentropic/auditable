@@ -34,6 +34,43 @@ static int TALL(const gfx *g) { return g->w >= 640; }
 
 void ui_restore(gfx *g, const gfx *base) { memcpy(g->px, base->px, (size_t)g->w * g->h); }
 
+/* DAMAGE: what the menus and boxes have drawn over, since ui_begin(). Each key in a menu or a dialog heals only
+   that (copies it back from the frame underneath), draws, and sends only that; leaving heals it all -- so a menu
+   is a few thousand pixels a key, not the screen */
+#define NDMG 8                                           /* rectangles, kept apart unless they overlap: the bar, */
+static int nd = 0, dr[NDMG][4];                          /* a pull-down, the status line stay three small pieces */
+void ui_damage(int x0, int y0, int x1, int y1)
+{
+    int k;
+    for (k = 0; k < nd; k++)
+        if (x0 <= dr[k][2] && x1 >= dr[k][0] && y0 <= dr[k][3] && y1 >= dr[k][1]) {
+            if (x0 < dr[k][0]) dr[k][0] = x0;
+            if (y0 < dr[k][1]) dr[k][1] = y0;
+            if (x1 > dr[k][2]) dr[k][2] = x1;
+            if (y1 > dr[k][3]) dr[k][3] = y1;
+            return;
+        }
+    if (nd == NDMG) { k = nd - 1; if (x0 < dr[k][0]) dr[k][0] = x0; if (y0 < dr[k][1]) dr[k][1] = y0; if (x1 > dr[k][2]) dr[k][2] = x1; if (y1 > dr[k][3]) dr[k][3] = y1; return; }
+    dr[nd][0] = x0; dr[nd][1] = y0; dr[nd][2] = x1; dr[nd][3] = y1; nd++;
+}
+void ui_begin(void) { nd = 0; }
+void ui_heal(gfx *g, const gfx *base)
+{
+    int k, y, x0, x1, y0, y1;
+    for (k = 0; k < nd; k++) {
+        x0 = dr[k][0] < 0 ? 0 : dr[k][0]; x1 = dr[k][2] >= g->w ? g->w - 1 : dr[k][2];
+        y0 = dr[k][1] < 0 ? 0 : dr[k][1]; y1 = dr[k][3] >= g->h ? g->h - 1 : dr[k][3];
+        for (y = y0; y <= y1; y++) memcpy(g->px + (long)y * g->w + x0, base->px + (long)y * g->w + x0, (size_t)(x1 - x0 + 1));
+    }
+}
+void ui_flush(gfx *g)
+{
+    int k;
+    if (!vga_direct()) { if (nd) vga_show(g); return; }
+    for (k = 0; k < nd; k++) vga_show_rect(g, dr[k][0], dr[k][1], dr[k][2], dr[k][3]);
+}
+void ui_end(gfx *g, const gfx *base) { ui_heal(g, base); ui_flush(g); ui_begin(); }
+
 static int hot_of(const char *s) { const char *t = strchr(s, '~'); return t && t[1] ? (t[1] >= 'A' && t[1] <= 'Z' ? t[1] + 32 : t[1]) : 0; }
 static int len_of(const char *s) { return (int)strlen(s) - (strchr(s, '~') ? 1 : 0); }
 /* a label with its ~hot letter in another colour; the x after it */
@@ -59,6 +96,7 @@ static int top_x(int k) { int x = 8, i; for (i = 0; i < k; i++) x += 8 * (len_of
 void ui_menubar(gfx *g, int open)
 {
     int k, x, h = CH(g);
+    ui_damage(0, 0, g->w - 1, h - 1);
     g_fill(g, 0, 0, g->w - 1, h - 1, C_GRID);
     for (k = 0; k < NMENU; k++) {
         x = top_x(k);
@@ -71,6 +109,7 @@ void ui_menubar(gfx *g, int open)
 void ui_box(gfx *g, int x, int y, int w, int h, const char *title)
 {
     int t = TALL(g);
+    ui_damage(x, y, x + w + 7, y + h + (t ? 7 : 3));
     g_fill(g, x + 8, y + (t ? 8 : 4), x + w + 7, y + h + (t ? 7 : 3), C_DIM);      /* the shadow */
     g_fill(g, x, y, x + w - 1, y + h - 1, C_GRID);
     g_rect(g, x + 3, y + 3, x + w - 4, y + h - 4, C_INK);
@@ -107,21 +146,36 @@ static int width_of(const mi *m)
     return 8 * (w + 4);
 }
 /* a pull-down: its box at (x, y), item `sel` highlighted */
+/* one item of a pull-down, its row's background first: so moving the highlight is two rows repainted */
+static void draw_item(gfx *g, const mi *m, int k, int x, int y, int w, int sel)
+{
+    int h = CH(g), yy = y + 6 + k * h, on;
+    if (m[k].label[0] == '-') { g_line(g, x + 3, yy + h / 2, x + w - 4, yy + h / 2, C_INK); return; }
+    on = m[k].cmd && ui_checked(m[k].cmd);
+    g_fill(g, x + 6, yy, x + w - 7, yy + h - 1, k == sel ? C_BAR : C_GRID);
+    if (on) { if (m[k].radio) dot(g, x + 10, yy, k == sel ? C_BARTXT : C_INK); else check(g, x + 9, yy, k == sel ? C_BARTXT : C_INK); }
+    label(g, x + 24, yy, m[k].label, k == sel ? C_BARTXT : C_INK, k == sel ? C_KEY : C_POLE);
+    if (m[k].key && *m[k].key) g_text(g, x + w - 16 - 8 * (int)strlen(m[k].key) - (m[k].sub ? 16 : 0), yy, m[k].key, k == sel ? C_BARTXT : C_DIM, TALL(g));
+    if (m[k].sub) arrow(g, x + w - 16, yy, k == sel ? C_BARTXT : C_INK);
+}
 static void drop(gfx *g, const mi *m, int x, int y, int sel)
 {
-    int k, h = CH(g), w = width_of(m), nk = items(m), yy, on;
+    int k, h = CH(g), w = width_of(m), nk = items(m);
     ui_box(g, x, y, w, nk * h + 12, 0);
-    for (k = 0; k < nk; k++) {
-        yy = y + 6 + k * h;
-        if (m[k].label[0] == '-') { g_line(g, x + 3, yy + h / 2, x + w - 4, yy + h / 2, C_INK); continue; }
-        on = m[k].cmd && ui_checked(m[k].cmd);
-        if (k == sel) g_fill(g, x + 6, yy, x + w - 7, yy + h - 1, C_BAR);
-        if (on) { if (m[k].radio) dot(g, x + 10, yy, k == sel ? C_BARTXT : C_INK); else check(g, x + 9, yy, k == sel ? C_BARTXT : C_INK); }
-        label(g, x + 24, yy, m[k].label, k == sel ? C_BARTXT : C_INK, k == sel ? C_KEY : C_POLE);
-        if (m[k].key && *m[k].key) g_text(g, x + w - 16 - 8 * (int)strlen(m[k].key) - (m[k].sub ? 16 : 0), yy, m[k].key, k == sel ? C_BARTXT : C_DIM, TALL(g));
-        if (m[k].sub) arrow(g, x + w - 16, yy, k == sel ? C_BARTXT : C_INK);
-    }
+    for (k = 0; k < nk; k++) draw_item(g, m, k, x, y, w, sel);
 }
+/* a pull-down's rectangle, its shadow included */
+static void drop_rect(const gfx *g, const mi *m, int x, int y, int *r)
+{
+    r[0] = x; r[1] = y; r[2] = x + width_of(m) + 7; r[3] = y + items(m) * CH(g) + 12 + (TALL(g) ? 7 : 3);
+}
+static void heal_rect(gfx *g, const gfx *base, const int *r)
+{
+    int y, x0 = r[0] < 0 ? 0 : r[0], x1 = r[2] >= g->w ? g->w - 1 : r[2];
+    for (y = r[1] < 0 ? 0 : r[1]; y <= r[3] && y < g->h; y++) memcpy(g->px + (long)y * g->w + x0, base->px + (long)y * g->w + x0, (size_t)(x1 - x0 + 1));
+}
+static void send_rect(gfx *g, const int *r) { vga_show_rect(g, r[0], r[1], r[2], r[3]); }
+static void send_item(gfx *g, int x, int y, int w, int k) { int h = CH(g); vga_show_rect(g, x + 6, y + 6 + k * h, x + w - 7, y + 6 + k * h + h - 1); }
 static int step(const mi *m, int k, int d)
 {
     int nk = items(m), i;
@@ -129,21 +183,55 @@ static int step(const mi *m, int k, int d)
     return k;
 }
 
-int ui_menu(gfx *g, const gfx *base, int start)
+static int ui_menu_(gfx *g, const gfx *base, int start)
 {
     int m = start < 0 ? 0 : start, sel = 0, sub = -1, ssel = 0, c, k, h = CH(g), x, y, sx, sy, letter;
-    const mi *cur;
+    int pm = -1, psel = -1, psub = -1, pssel = -1, px = 0, py = 0, psx = 0, psy = 0, r[4], bar[4];
+    const mi *cur, *pcur = 0;
+    bar[0] = 0; bar[1] = 0; bar[2] = g->w - 1; bar[3] = h - 1;
     for (;;) {
         cur = menus[m];
         x = top_x(m) - 8; y = h;
-        ui_restore(g, base);
-        ui_menubar(g, m);
-        drop(g, cur, x, y, sel);
         sx = x + width_of(cur) - 8; sy = y + sel * h;
-        if (sub >= 0) drop(g, cur[sel].sub, sx, sy, ssel);
-        ui_status(g, "Arrows Choose  Enter Pick  Esc Back  (a red letter picks it too)");
-        vga_show(g);
+        if (!vga_direct()) {                             /* Mode X: a quarter of the pixels -- just repaint */
+            ui_heal(g, base);
+            ui_menubar(g, m);
+            drop(g, cur, x, y, sel);
+            if (sub >= 0) drop(g, cur[sel].sub, sx, sy, ssel);
+            ui_status(g, "Arrows Choose  Enter Pick  Esc Back  (a red letter picks it too)");
+            ui_flush(g);
+        } else if (m != pm) {                            /* another menu: the bar, the old pull-downs off, this one on */
+            if (pm >= 0) {
+                drop_rect(g, pcur, px, py, r); heal_rect(g, base, r); send_rect(g, r);
+                if (psub >= 0) { drop_rect(g, pcur[psel].sub, psx, psy, r); heal_rect(g, base, r); send_rect(g, r); }
+            }
+            ui_menubar(g, m); send_rect(g, bar);
+            drop(g, cur, x, y, sel); drop_rect(g, cur, x, y, r); send_rect(g, r);
+            if (sub >= 0) { drop(g, cur[sel].sub, sx, sy, ssel); drop_rect(g, cur[sel].sub, sx, sy, r); send_rect(g, r); }
+            if (pm < 0) { ui_status(g, "Arrows Choose  Enter Pick  Esc Back  (a red letter picks it too)"); vga_show_rows(g, g->h - h, g->h - 1); }
+        } else {                                         /* the same menu: only what moved */
+            if (psub >= 0 && (sub < 0 || psel != sel)) { /* a submenu closed: off, and its pull-down's edge back */
+                drop_rect(g, cur[psel].sub, psx, psy, r); heal_rect(g, base, r);
+                drop(g, cur, x, y, sel);
+                drop_rect(g, cur, x, y, r); send_rect(g, r);
+                drop_rect(g, cur[psel].sub, psx, psy, r); send_rect(g, r);
+                psub = -1; psel = sel;
+            }
+            if (sel != psel) {
+                draw_item(g, cur, psel, x, y, width_of(cur), sel); send_item(g, x, y, width_of(cur), psel);
+                draw_item(g, cur, sel, x, y, width_of(cur), sel); send_item(g, x, y, width_of(cur), sel);
+            }
+            if (sub >= 0 && psub < 0) { drop(g, cur[sel].sub, sx, sy, ssel); drop_rect(g, cur[sel].sub, sx, sy, r); send_rect(g, r); }
+            else if (sub >= 0 && ssel != pssel) {
+                const mi *sm = cur[sel].sub;
+                draw_item(g, sm, pssel, sx, sy, width_of(sm), ssel); send_item(g, sx, sy, width_of(sm), pssel);
+                draw_item(g, sm, ssel, sx, sy, width_of(sm), ssel); send_item(g, sx, sy, width_of(sm), ssel);
+            }
+        }
+        pm = m; psel = sel; psub = sub; pssel = ssel; pcur = cur; px = x; py = y; psx = sx; psy = sy;
+        if (klog) { fprintf(klog, "shown %ld\n", vga_ticks()); fflush(klog); }
         c = vga_key();
+        if (klog) fprintf(klog, "key %d %ld\n", c, vga_ticks());
         letter = c >= 'A' && c <= 'Z' ? c + 32 : c;
         if (c == K_ESC || c == K_F10) { if (sub >= 0) { sub = -1; continue; } return 0; }
         if (alt_letter(c) && ui_menu_of(alt_letter(c)) >= 0) { m = ui_menu_of(alt_letter(c)); sel = 0; sub = -1; continue; }
@@ -172,6 +260,14 @@ int ui_menu(gfx *g, const gfx *base, int start)
             }
     }
 }
+int ui_menu(gfx *g, const gfx *base, int start)
+{
+    int r;
+    ui_begin();
+    r = ui_menu_(g, base, start);
+    ui_end(g, base);
+    return r;
+}
 
 /* the status line: words naming keys in red */
 void ui_status(gfx *g, const char *s)
@@ -180,6 +276,7 @@ void ui_status(gfx *g, const char *s)
         "Del", "Esc", "Space", "Arrows", "Ctrl-S", "PgUp", "PgDn", "Backspace", 0 };
     int h = CH(g), x = 4, y = g->h - h, i, k, red;
     char w[40];
+    ui_damage(0, y, g->w - 1, g->h - 1);
     g_fill(g, 0, y, g->w - 1, g->h - 1, C_GRID);
     while (*s) {
         if (*s == ' ') { x += 8; s++; continue; }
@@ -212,7 +309,7 @@ static void text_at(gfx *g, int x, int y, const char *t, int first, int count, i
     }
 }
 
-int ui_ask(gfx *g, const gfx *base, const char *title, const char *text, const char *buttons)
+static int ui_ask_(gfx *g, const gfx *base, const char *title, const char *text, const char *buttons)
 {
     char b[4][16];
     int nb = 0, i, sel = 0, c, w, h = CH(g), nl, bw = 0, x, y, bx, letter;
@@ -223,7 +320,7 @@ int ui_ask(gfx *g, const gfx *base, const char *title, const char *text, const c
     w = 8 * (w + 6); if (w < bw + 32) w = bw + 32; if (w > g->w - 16) w = g->w - 16;
     x = (g->w - w) / 2; y = (g->h - (nl + 4) * h) / 2;
     for (;;) {
-        ui_restore(g, base);
+        ui_heal(g, base);
         ui_box(g, x, y, w, (nl + 4) * h, title);
         text_at(g, x + 24, y + h, text, 0, nl, C_INK);
         bx = x + (w - bw) / 2;
@@ -233,7 +330,7 @@ int ui_ask(gfx *g, const gfx *base, const char *title, const char *text, const c
             g_text(g, bx + 16, y + (nl + 2) * h - 2, b[i], i == sel ? C_BARTXT : C_INK, TALL(g));
             bx += bwi + 8;
         }
-        vga_show(g);
+        ui_flush(g);
         c = vga_key();
         letter = c >= 'A' && c <= 'Z' ? c + 32 : c;
         if (c == K_ESC) return 0;
@@ -243,13 +340,21 @@ int ui_ask(gfx *g, const gfx *base, const char *title, const char *text, const c
         else for (i = 0; i < nb; i++) if ((b[i][0] | 32) == letter) return letter;
     }
 }
+int ui_ask(gfx *g, const gfx *base, const char *title, const char *text, const char *buttons)
+{
+    int r;
+    ui_begin();
+    r = ui_ask_(g, base, title, text, buttons);
+    ui_end(g, base);
+    return r;
+}
 
-int ui_input(gfx *g, const gfx *base, const char *title, const char *prompt, char *buf, int max)
+static int ui_input_(gfx *g, const gfx *base, const char *title, const char *prompt, char *buf, int max)
 {
     int h = CH(g), w = g->w >= 640 ? 480 : 300, x = (g->w - w) / 2, y = (g->h - 5 * h) / 2, c, len, fx, fw, shown;
     for (;;) {
         len = (int)strlen(buf);
-        ui_restore(g, base);
+        ui_heal(g, base);
         ui_box(g, x, y, w, 5 * h, title);
         g_text(g, x + 16, y + h, prompt, C_INK, TALL(g));
         fx = x + 16; fw = w - 32;
@@ -258,7 +363,7 @@ int ui_input(gfx *g, const gfx *base, const char *title, const char *prompt, cha
         g_text(g, fx + 4, y + 2 * h + 4, len > shown ? buf + len - shown : buf, C_INK, TALL(g));
         g_fill(g, fx + 4 + 8 * (len > shown ? shown : len), y + 3 * h + 1, fx + 11 + 8 * (len > shown ? shown : len), y + 3 * h + 2, C_INK);
         ui_status(g, "Enter OK  Esc Cancel  Backspace Erase");
-        vga_show(g);
+        ui_flush(g);
         c = vga_key();
         if (c == K_ENTER) return len > 0;
         if (c == K_ESC) return 0;
@@ -266,8 +371,16 @@ int ui_input(gfx *g, const gfx *base, const char *title, const char *prompt, cha
         else if (c >= 32 && c < 127 && len < max - 1) { buf[len] = (char)c; buf[len + 1] = 0; }
     }
 }
+int ui_input(gfx *g, const gfx *base, const char *title, const char *prompt, char *buf, int max)
+{
+    int r;
+    ui_begin();
+    r = ui_input_(g, base, title, prompt, buf, max);
+    ui_end(g, base);
+    return r;
+}
 
-void ui_textbox(gfx *g, const gfx *base, const char *title, const char *text)
+static void ui_textbox_(gfx *g, const gfx *base, const char *title, const char *text)
 {
     int h = CH(g), nl, wid, rows, top = 0, w, x, y, c;
     nl = lines_of(text, &wid);
@@ -275,11 +388,11 @@ void ui_textbox(gfx *g, const gfx *base, const char *title, const char *text)
     w = 8 * (wid + 6); if (w > g->w - 16) w = g->w - 16;
     x = (g->w - w) / 2; y = (g->h - (rows + 3) * h) / 2;
     for (;;) {
-        ui_restore(g, base);
+        ui_heal(g, base);
         ui_box(g, x, y, w, (rows + 3) * h, title);
         text_at(g, x + 24, y + h, text, top, rows, C_INK);
         ui_status(g, nl > rows ? "Arrows Scroll  PgUp PgDn  Esc Close" : "Esc Close");
-        vga_show(g);
+        ui_flush(g);
         c = vga_key();
         if (c == K_UP && top > 0) top--;
         else if (c == K_DOWN && top + rows < nl) top++;
@@ -287,6 +400,12 @@ void ui_textbox(gfx *g, const gfx *base, const char *title, const char *text)
         else if (c == K_PGDN) { top += rows; if (top + rows > nl) top = nl - rows; }
         else if (c == K_ESC || c == K_ENTER || c == ' ') return;
     }
+}
+void ui_textbox(gfx *g, const gfx *base, const char *title, const char *text)
+{
+    ui_begin();
+    ui_textbox_(g, base, title, text);
+    ui_end(g, base);
 }
 
 void ui_progress(gfx *g, const char *title, int done, int total)

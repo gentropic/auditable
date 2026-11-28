@@ -28,6 +28,11 @@ void ui_textbox(gfx *g, const gfx *base, const char *title, const char *text);
 void ui_progress(gfx *g, const char *title, int done, int total);
 void ui_splash(gfx *g, const gfx *base);
 void ui_restore(gfx *g, const gfx *base);
+void ui_damage(int x0, int y0, int x1, int y1);       /* this was drawn over */
+void ui_begin(void);                                   /* damage: from nothing */
+void ui_heal(gfx *g, const gfx *base);                 /* the damage, back from the frame underneath */
+void ui_flush(gfx *g);                                 /* the damage, to the screen */
+void ui_end(gfx *g, const gfx *base);                  /* healed, sent, forgotten */
 int  ui_checked(int cmd);                              /* in app: is this item on (a toggle, or the chosen one of a group) */
 
 /* the file browser (BROWSE.C): a file, picked or typed. save: a new name is fine, and an old one is asked about */

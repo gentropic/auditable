@@ -105,6 +105,7 @@ static void status_rows(void)
     vga_show_rows(&scr, L.bottom, scr.h - 1);
 }
 
+FILE *klog = 0;                                          /* STARLOG: the developers' timing log */
 int ui_checked(int cmd)
 {
     switch (cmd) {
@@ -212,6 +213,7 @@ static void export_pcx(void)
 }
 
 /* a command, from a menu or a key; 1 to quit */
+static int light = 0;                                     /* the last command drew only boxes, and they healed */
 static int run(int cmd)
 {
     char p[80], text[1200];
@@ -220,12 +222,12 @@ static int run(int cmd)
     case CMD_OPEN:
         if (!keep_changes()) break;
         strcpy(p, fname[0] ? fname : lastdir);
-        if (browse(&scr, &base, "Open a file", p, 0)) { data_load(p, -1, msg); table_reset(); cur_on = 0; auto_circles(); }
+        if (browse(&scr, &base, "Open a file", p, 0)) { data_load(p, -1, msg); table_reset(); cur_on = 0; auto_circles(); } else light = 1;
         break;
     case CMD_SAVE: save(); break;
     case CMD_SAVEAS: save_as(); break;
     case CMD_NEW: if (keep_changes()) { data_new(); view_table = 1; table_reset(); cur_on = 0; strcpy(msg, "a new, empty data set: Ins adds a row"); } break;
-    case CMD_PCX: export_pcx(); break;
+    case CMD_PCX: export_pcx(); light = 1; break;
     case CMD_EXIT: return keep_changes();
     case CMD_TABLE: view_table = !view_table; break;
     case CMD_INSROW: view_table = 1; table_key(&scr, K_INS); break;
@@ -249,9 +251,9 @@ static int run(int cmd)
         data_refresh();
         if (akind != (cmd == CMD_OFLINES)) sprintf(msg, "there are no %s", cmd == CMD_OFLINES ? "lines" : "planes");
         break;
-    case CMD_REPORT: report(text); ui_textbox(&scr, &base, "Report", text); break;
-    case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); break;
-    case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); break;
+    case CMD_REPORT: report(text); ui_textbox(&scr, &base, "Report", text); light = 1; break;
+    case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
+    case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;
     }
     return 0;
 }
@@ -259,7 +261,6 @@ static int run(int cmd)
 int main(int argc, char **argv)
 {
     int i, want = -1, batch = 0, c, quit = 0, redraw = 1, nologo = 0, cmd, show, quick;
-    FILE *klog = 0;
     const char *file = 0, *pcx = 0;
     char text[1200];
     scr.px = base.px = 0;
@@ -360,7 +361,7 @@ int main(int argc, char **argv)
         else if (c == K_CTRL('S')) cmd = CMD_SAVE;
         else if (c == K_TAB && !view_table) cmd = CMD_TABLE;
         else if (view_table) {
-            int t = table_key(&scr, c), y0[4], y1[4], k, nb;
+            int t = table_key(&scr, c), y0[6], y1[6], k, nb, ry0, ry1, rx0, rx1, dy;
             if (t == 2) {                                /* only rows changed: redraw them in the base, send only them */
                 nb = table_quick(&base, y0, y1);
                 for (k = 0; k < nb; k++) {
@@ -369,6 +370,20 @@ int main(int argc, char **argv)
                 }
                 if (!vga_direct()) show = 1;
                 redraw = 0;
+            } else if (t == 3 && vga_direct()) {         /* a row's scroll: the screen moves itself (latch copies) */
+                nb = table_scroll(&base, &ry0, &ry1, &rx1, &dy, y0, y1);
+                vga_scroll_rect(0, ry0, rx1, ry1, dy);      /* (scr's copy of the region goes stale: all that sends from scr
+                                                               copies its own bands from the base first) */
+                for (k = 0; k < nb; k++) {
+                    memcpy(scr.px + (long)y0[k] * scr.w, base.px + (long)y0[k] * scr.w, (size_t)(y1[k] - y0[k] + 1) * scr.w);
+                    vga_show_rect(&scr, 0, y0[k], rx1, y1[k]);
+                }
+                redraw = 0;
+            } else if (t == 3 || t == 4) {               /* further: the rows region alone */
+                table_area(&base, &rx0, &ry0, &rx1, &ry1);
+                for (k = ry0; k <= ry1; k++) memcpy(scr.px + (long)k * scr.w, base.px + (long)k * scr.w, (size_t)scr.w);
+                if (vga_direct()) vga_show_rect(&scr, rx0, ry0, rx1, ry1); else show = 1;
+                redraw = 0;
             } else if (!t && (c == K_TAB || c == K_ESC)) view_table = 0;
             else if (!t) redraw = 0;
         }
@@ -376,7 +391,12 @@ int main(int argc, char **argv)
         else if (c == K_ESC && cur_on) { cur_on = 0; redraw = 0; show = 1; }
         else if (c == K_INS) cmd = CMD_INSROW;
         else { redraw = 0; show = 1; }
+        if ((c == K_F10 || (alt_letter(c) && alt_letter(c) != 'x')) && cmd == CMD_NONE) light = 1;   /* a menu left: it healed itself */
         if (cmd != CMD_NONE) quit = run(cmd);
+        if (light) {                                     /* nothing under the boxes changed: the cursor and the status line back */
+            light = 0; redraw = 0; show = 0;
+            if (vga_direct()) { cursor_xor(1); status_rows(); } else show = 1;
+        }
         if (!redraw && !quick) show = show || cmd != CMD_NONE || c == K_F10;
     }
     cfg_write();

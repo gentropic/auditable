@@ -83,7 +83,7 @@ static void find_drives(void)
 }
 static int exists(const char *path) { struct find_t f; return _dos_findfirst(path, _A_NORMAL | _A_RDONLY | _A_ARCH, &f) == 0; }
 
-int browse(gfx *g, const gfx *base, const char *title, char *path, int save)
+static int browse_(gfx *g, const gfx *base, const char *title, char *path, int save)
 {
     char dir[80], filt[40] = "*.DAT;*.CSV;*.TXT", name[80], info[90], *p;
     int h = g->w >= 640 ? 16 : 9, t = g->w >= 640, w, x, y, rows, top = 0, sel = 0, dsel = 0, focus = save ? 0 : 1;
@@ -106,7 +106,7 @@ int browse(gfx *g, const gfx *base, const char *title, char *path, int save)
         if (sel >= nent) sel = nent ? nent - 1 : 0;
         if (sel < top) top = sel;
         if (sel >= top + rows) top = sel - rows + 1;
-        ui_restore(g, base);
+        ui_heal(g, base);
         ui_box(g, x, y, w, (rows + 7) * h, title);
         /* the name line */
         g_text(g, x + 16, y + h, "Name", focus == 0 ? C_POLE : C_INK, t);
@@ -144,7 +144,7 @@ int browse(gfx *g, const gfx *base, const char *title, char *path, int save)
         g_text(g, x + 16, y + (rows + 4) * h + 4, info, C_DIM, t);
         g_text(g, x + 16, y + (rows + 5) * h + 4, save ? "Type a name, or pick one" : "Enter opens  Backspace up  Tab moves", C_INK, 0);
         ui_status(g, "Arrows Choose  Enter Open  Tab Name/List/Drives  Backspace Up  Esc Cancel");
-        vga_show(g);
+        ui_flush(g);
         c = vga_key();
         letter = c >= 'a' && c <= 'z' ? c - 32 : c;
         if (c == K_ESC) return 0;
@@ -197,6 +197,15 @@ int browse(gfx *g, const gfx *base, const char *title, char *path, int save)
             for (i = 1; i <= nent; i++) if (upper(ent[(sel + i) % nent].name[0]) == letter) { sel = (sel + i) % nent; break; }
         }
     }
+}
+
+int browse(gfx *g, const gfx *base, const char *title, char *path, int save)
+{
+    int r;
+    ui_begin();
+    r = browse_(g, base, title, path, save);
+    ui_end(g, base);                                     /* the screen under the box, back */
+    return r;
 }
 
 #else  /* the native build has no screen: there is nothing to browse */

@@ -119,70 +119,87 @@ void vga_show(const gfx *g)
         outpw(CRTC, 0x0D | ((page & 0xFF) << 8));
         page = page ? 0 : PAGE_X;
     } else if (mode == VM_12) {
-        /* planar: bit p of each colour goes to plane p. Two ways, by how much changed since the last show:
-           a little (a moved cursor, a menu): only the 8-pixel groups that differ, each written to its four
-           planes; a lot: everything packed into four plane images first, then sent with one plane switch each
-           (switching planes is a port write, and port writes are what is slow) */
-        static unsigned char *planes = 0;                 /* 4 x 38 400 */
-        unsigned char pb[4];
+        /* what changed since the last show, as one rectangle (8-pixel groups compared as two longs), and only
+           that sent -- a moved cursor or a closed menu is a small one */
         const u32 *now, *was;
-        long changed = 0;
+        int bx0 = 80, bx1 = -1, by0 = 480, by1 = -1;
         if (!shown) { shown = (unsigned char *)malloc(640L * 480); full = 1; }
-        if (!planes) planes = (unsigned char *)malloc(4L * 38400);
-        if (!full && shown)
-            for (i = 0; i < 38400U; i++) {
-                now = (const u32 *)(g->px + i * 8); was = (const u32 *)(shown + i * 8);
-                if ((now[0] != was[0] || now[1] != was[1]) && ++changed > 1500) break;   /* enough: it's a full repaint */
-            }
-        xor_c = -1;
-        outpw(GC, 0x0001); outpw(GC, 0x0003); outpw(GC, 0x0005); outpw(GC, 0xFF08);
+        if (full || !shown) { vga_show_rect(g, 0, 0, 639, 479); return; }
         for (y = 0; y < 480; y++) {
-            src = g->px + y * 640;
-            for (x = 0; x < 80; x++) {
-                if (!full && shown && changed <= 1500) {
-                    now = (const u32 *)(src + x * 8); was = (const u32 *)(shown + y * 640 + x * 8);
-                    if (now[0] == was[0] && now[1] == was[1]) continue;
+            now = (const u32 *)(g->px + y * 640); was = (const u32 *)(shown + y * 640);
+            for (x = 0; x < 80; x++, now += 2, was += 2)
+                if (now[0] != was[0] || now[1] != was[1]) {
+                    if ((int)x < bx0) bx0 = (int)x;
+                    if ((int)x > bx1) bx1 = (int)x;
+                    if ((int)y < by0) by0 = (int)y;
+                    by1 = (int)y;
                 }
-                {   u32 a = pack8(src + x * 8);
-                    pb[0] = (unsigned char)a; pb[1] = (unsigned char)(a >> 8); pb[2] = (unsigned char)(a >> 16); pb[3] = (unsigned char)(a >> 24); }
-                if (planes && (full || changed > 1500)) {
-                    i = y * 80 + x;
-                    planes[i] = pb[0]; planes[38400U + i] = pb[1]; planes[76800U + i] = pb[2]; planes[115200U + i] = pb[3];
-                } else {
-                    dst = VRAM + y * 80 + x;
-                    for (p = 0; p < 4; p++) { outpw(SEQ, 0x02 | ((1 << p) << 8)); *dst = pb[p]; }
-                    if (shown) memcpy(shown + y * 640 + x * 8, src + x * 8, 8);    /* what the screen holds now */
-                }
-            }
         }
-        if (planes && (full || changed > 1500))
-            for (p = 0; p < 4; p++) { outpw(SEQ, 0x02 | ((1 << p) << 8)); memcpy(VRAM, planes + p * 38400U, 38400U); }
-        if (shown && (full || changed > 1500)) memcpy(shown, g->px, 640L * 480);
-        full = 0;
+        if (bx1 >= 0) vga_show_rect(g, bx0 * 8, by0, bx1 * 8 + 7, by1);
     }
 }
 
-/* only these rows, plane by plane (four port writes): the status line under a moving cursor */
-void vga_show_rows(const gfx *g, int y0, int y1)
+/* a rectangle of the framebuffer to the screen: packed into four plane images, then each sent with one plane
+   switch (port writes are what is slow). x rounded out to whole 8-pixel groups */
+void vga_show_rect(const gfx *g, int x0, int y0, int x1, int y1)
 {
-    static unsigned char *rp = 0;                        /* the rows' plane bytes: 4 x up to 480 x 80 */
-    unsigned p, y, x, n;
+    static unsigned char *rp = 0;                        /* the rectangle's plane bytes: 4 x up to 38 400 */
+    unsigned p, y, x, n, nb, nr, i;
     u32 a;
+    unsigned char *q0, *q1, *q2, *q3;
     if (mode != VM_12) { vga_show(g); return; }
+    if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
+    if (x1 > 639) x1 = 639;
     if (y1 > 479) y1 = 479;
+    if (x1 < x0 || y1 < y0) return;
     if (!rp && !(rp = (unsigned char *)malloc(4L * 38400))) return;
-    n = (unsigned)(y1 - y0 + 1) * 80;
-    for (y = (unsigned)y0; y <= (unsigned)y1; y++)
-        for (x = 0; x < 80; x++) {
-            unsigned i = (y - y0) * 80 + x;
-            a = pack8(g->px + y * 640 + x * 8);
-            rp[i] = (unsigned char)a; rp[n + i] = (unsigned char)(a >> 8); rp[2 * n + i] = (unsigned char)(a >> 16); rp[3 * n + i] = (unsigned char)(a >> 24);
+    if (!shown && !(shown = (unsigned char *)malloc(640L * 480))) return;
+    x0 >>= 3; x1 >>= 3;
+    nb = (unsigned)(x1 - x0 + 1); nr = (unsigned)(y1 - y0 + 1); n = nb * nr;
+    q0 = rp; q1 = rp + n; q2 = rp + 2 * n; q3 = rp + 3 * n;
+    for (y = 0, i = 0; y < nr; y++) {
+        const unsigned char *src = g->px + (y0 + y) * 640L + x0 * 8;
+        for (x = 0; x < nb; x++, i++, src += 8) {
+            a = pack8(src);
+            q0[i] = (unsigned char)a; q1[i] = (unsigned char)(a >> 8); q2[i] = (unsigned char)(a >> 16); q3[i] = (unsigned char)(a >> 24);
         }
+    }
     xor_c = -1;
     outpw(GC, 0x0001); outpw(GC, 0x0003); outpw(GC, 0x0005); outpw(GC, 0xFF08);
-    for (p = 0; p < 4; p++) { outpw(SEQ, 0x02 | ((1 << p) << 8)); memcpy(VRAM + y0 * 80, rp + p * n, n); }
-    if (shown) memcpy(shown + y0 * 640L, g->px + y0 * 640L, (size_t)(y1 - y0 + 1) * 640);
+    for (p = 0; p < 4; p++) {
+        unsigned char *from = rp + p * n;
+        outpw(SEQ, 0x02 | ((1 << p) << 8));
+        if (nb == 80) memcpy(VRAM + y0 * 80, from, n);
+        else for (y = 0; y < nr; y++) memcpy(VRAM + (y0 + y) * 80 + x0, from + y * nb, nb);
+    }
+    for (y = 0; y < nr; y++) memcpy(shown + (y0 + y) * 640L + x0 * 8, g->px + (y0 + y) * 640L + x0 * 8, nb * 8);
+    full = 0;
+}
+void vga_show_rows(const gfx *g, int y0, int y1) { vga_show_rect(g, 0, y0, 639, y1); }
+
+/* move a rectangle of the screen up (dy < 0) or down by dy rows, video memory to video memory: in write mode 1
+   a read loads all four planes' bytes into the latches and a write stores them, so one byte copied is eight
+   pixels moved -- how a 1993 program scrolled a list. The record of what is shown moves with it */
+void vga_scroll_rect(int x0, int y0, int x1, int y1, int dy)
+{
+    int nb, y, step = dy < 0 ? 1 : -1, first = dy < 0 ? y0 : y1, last = dy < 0 ? y1 + dy : y0 + dy;
+    unsigned x;
+    volatile unsigned char *v;
+    unsigned char t;
+    if (mode != VM_12 || !dy) return;
+    x0 >>= 3; x1 >>= 3; nb = x1 - x0 + 1;
+    xor_c = -1;
+    outpw(SEQ, 0x0F02);                                  /* all planes */
+    outpw(GC, 0x0105);                                   /* write mode 1: the latches */
+    for (y = first; step > 0 ? y <= last : y >= last; y += step) {          /* row y gets row y - dy */
+        v = VRAM + (y - dy) * 80 + x0;
+        for (x = 0; x < (unsigned)nb; x++) { t = v[x]; (void)t; VRAM[y * 80 + x0 + x] = 0; }
+    }
+    outpw(GC, 0x0005);                                   /* write mode 0 again */
+    if (shown)
+        for (y = first; step > 0 ? y <= last : y >= last; y += step)
+            memmove(shown + y * 640L + x0 * 8, shown + (y - dy) * 640L + x0 * 8, (size_t)nb * 8);
 }
 
 int vga_direct(void) { return mode == VM_12; }
@@ -244,6 +261,8 @@ void vga_palette(const unsigned char *pal, int n) { (void)pal; (void)n; }
 void vga_show(const gfx *g) { (void)g; }
 int vga_key(void) { return K_ESC; }
 void vga_show_rows(const gfx *g, int y0, int y1) { (void)g; (void)y0; (void)y1; }
+void vga_show_rect(const gfx *g, int x0, int y0, int x1, int y1) { (void)g; (void)x0; (void)y0; (void)x1; (void)y1; }
+void vga_scroll_rect(int x0, int y0, int x1, int y1, int dy) { (void)x0; (void)y0; (void)x1; (void)y1; (void)dy; }
 int vga_direct(void) { return 0; }
 void vga_xor_line(int x0, int y0, int x1, int y1, int c, int on, int off) { (void)x0; (void)y0; (void)x1; (void)y1; (void)c; (void)on; (void)off; }
 void vga_xor_end(void) { }

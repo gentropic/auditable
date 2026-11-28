@@ -55,6 +55,7 @@ void analyse(void);
 /* ---- what is shown ---- */
 extern int vmode, proj, show_data, show_gc, contour, show_stats, view_table;
 extern char msg[120];
+extern FILE *klog;                       /* STARLOG=<file>: BIOS ticks around each key, for timing */
 
 /* ---- colours: the same indices, two palettes -- paper for 12h, a dark preview for Mode X ---- */
 enum { C_BG, C_INK, C_GRID, C_POLE, C_LINE, C_GC, C_AXIS, C_BAR, C_BARTXT, C_KEY, C_C1, C_C2, C_C3, C_C4, C_DIM, C_HI };
@@ -84,8 +85,10 @@ void draw_cursor(gfx *g);                /* the arrow-key cursor, over a copy of
 void cursor_xor(int on);                 /* 12h: the cursor XORed onto the screen itself (1), or off it (0) */
 int  cursor_xored(void);
 void table_draw(gfx *g, const layout *L);
-int  table_key(gfx *g, int c);           /* 0: not a table key; 1: used, redraw; 2: used, only rows changed (table_quick) */
+int  table_key(gfx *g, int c);           /* 0: not a table key; 1: redraw; 2: only rows changed (table_quick); 3: scrolled a row (table_scroll); 4: scrolled more (table_area) */
 int  table_quick(gfx *g, int *y0, int *y1);   /* those rows, redrawn into g; their bands */
+void table_area(gfx *g, int *x0, int *y0, int *x1, int *y1);   /* 4: the rows region, redrawn */
+int  table_scroll(gfx *g, int *ry0, int *ry1, int *rx1, int *dy, int *y0, int *y1);   /* 3: moved a row */
 void table_reset(void);
 
 /* the cursor */
