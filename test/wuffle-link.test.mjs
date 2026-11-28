@@ -143,6 +143,7 @@ describe('the link', () => {
     const phone = await openLink(p, { role: 'phone', join: net.join });
     await tick();
     phone.setMode('rotate'); assert.deepEqual(asked.mode, ['rotate']);
+    assert.equal(phone.anchor, 'absolute', 'anchored is the default');
     assert.equal(phone.command('recentre'), true); assert.equal(phone.command('reset'), true);
     assert.equal(phone.command('rm -rf'), false); assert.equal(desk.command('reset'), false, 'the desk asks nothing of the phone');
     assert.deepEqual(asked.cmd, ['recentre', 'reset']);

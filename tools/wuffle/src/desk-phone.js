@@ -4,7 +4,9 @@
 //   cursor  the phone's plane — or line, as its plane/line toggle says — is a live mark on the active net;
 //           the phone's measure button records it here, through the console's own `add` (so it is shown as
 //           typed, undoable, and replayable), into "phone planes" / "phone lines"
-//   rotate  tilting the phone turns the active net, from wherever it stood (re-centre takes a new hold)
+//   rotate  tilting the phone turns the active net. ANCHORED (the default): the phone flat, screen up, its top
+//           north IS the unrotated net — the screen is the net seen from above. Or FROM WHERE IT IS: the net
+//           turns as the phone has since the hold began (re-centre takes a new hold)
 // Nothing networks until a pairing starts; the posture badge says so while one is open.
 
 import { Dialog } from '../../../ext/dialog/index.js';
@@ -21,6 +23,9 @@ const PREF = 'wuffle.pair';                    // localStorage: { strategy, rela
 const DEPLOYED = 'https://gentropic.org/wuffle/';
 const loadPref = () => { try { const o = JSON.parse(localStorage.getItem(PREF) || 'null'); return o && STRATEGIES.includes(o.strategy) ? o : { strategy: 'relay', relays: null }; } catch { return { strategy: 'relay', relays: null }; } };
 const savePref = (o) => { try { localStorage.setItem(PREF, JSON.stringify(o)); } catch { /* not kept: fine */ } };
+const ANCHOR = 'wuffle.pair.anchor';          // localStorage: 'absolute' (default) | 'relative'
+const loadAnchor = () => { try { return localStorage.getItem(ANCHOR) === 'relative' ? 'relative' : 'absolute'; } catch { return 'absolute'; } };
+const ANCHOR_SAYS = { absolute: 'flat, screen up, top north is the net unturned', relative: 'the net turns from where it is' };
 
 /** the page the phone opens: this one when it is served over https (or locally, for development), else the
  *  deployed wuffle — a desk opened from a file, or a saved page, can't be reached by a phone */
@@ -30,7 +35,7 @@ export function phonePage(loc = location) {
 }
 
 export function createPhone({ project: p, layout, consoleView, bar, onStatus = () => {} }) {
-  let link = null, pairing = null, mode = 'cursor', ori = null, dialog = null, dialogStatus = null;
+  let link = null, pairing = null, mode = 'cursor', anchor = loadAnchor(), ori = null, dialog = null, dialogStatus = null;
   let hold = null;                              // rotate: { id, R0, M0 } — the phone and the net when the hold began
   let writing = false;                          // the net turned by US (so a turn from elsewhere can drop the hold)
   const hooked = new WeakSet();
@@ -51,7 +56,7 @@ export function createPhone({ project: p, layout, consoleView, bar, onStatus = (
     const on = link.connected;
     chip.textContent = on ? `phone · ${mode}` : 'phone · waiting…';
     chip.classList.toggle('on', on);
-    chip.title = on ? (mode === 'cursor' ? 'the phone’s reading is the cursor on the active net; its measure button records here' : 'the phone turns the active net') + ' — click for options'
+    chip.title = on ? (mode === 'cursor' ? 'the phone’s reading is the cursor on the active net; its measure button records here' : `the phone turns the active net (${ANCHOR_SAYS[anchor]})`) + ' — click for options'
       : 'waiting for a phone to open the pairing link — click for the QR code again, or to stop';
     if (posture) {
       posture.textContent = '● paired'; posture.classList.add('paired');
@@ -106,10 +111,12 @@ export function createPhone({ project: p, layout, consoleView, bar, onStatus = (
     if (e.type === 'diagram-changed' && hold && e.id === hold.id && !writing) hold = null;
   });
 
-  // ── rotate: M = R · R0ᵀ · M0 — the net turns as the phone has turned since the hold began
+  // ── rotate. Anchored: M = R — the phone's frame IS the net's (flat, screen up, top north = unturned).
+  // From where it is: M = R · R0ᵀ · M0 — the net turns as the phone has turned since the hold began.
   function turn(view) {
     if (!ori) return;
     const g = p.diagram(view.id); if (!g || g.kind !== 'net') return;
+    if (anchor === 'absolute') { writing = true; try { p.setDiagramProps(view.id, { matrix: [...ori.R], rotation: null }); } finally { writing = false; } return; }
     if (!hold || hold.id !== view.id) hold = { id: view.id, R0: ori.R, M0: g.props.matrix ? [...g.props.matrix] : mat3.identity() };
     const M = mat3.orthonormalize(mat3.multiply(mat3.multiply(ori.R, mat3.transpose(hold.R0)), hold.M0));
     writing = true; try { p.setDiagramProps(view.id, { matrix: M, rotation: null }); } finally { writing = false; }
@@ -123,13 +130,13 @@ export function createPhone({ project: p, layout, consoleView, bar, onStatus = (
     paint(); chip.hidden = false; chip.textContent = 'phone · connecting…';
     try {
       const mine = pairing;
-      const l = await openLink(pairing, { role: 'desk', mode,
+      const l = await openLink(pairing, { role: 'desk', mode, anchor,
         onPeer: () => { ori = null; hold = null; paint(); tell('a phone is paired'); status(`phone paired — ${mode === 'cursor' ? 'its reading is the cursor; its measure button records here' : 'it turns the active net'}`); setTimeout(() => { if (link && link.connected) dialog?.close(true); }, 900); },
         onLeave: () => { ori = null; hold = null; paint(); later(); tell('the phone left — waiting for it to come back'); status('the phone left the pairing (asleep, or closed) — it can come back on the same link'); },
         onOri: (o) => { ori = o; later(); },
         onRec: (r) => record(r),
         // the phone asks: a mode (this answers with its own, so both agree), re-centre, reset
-        onMode: (m) => { if (m !== mode) setMode(m); else link?.setMode(m); },
+        onMode: (m, a) => { if (m !== mode || a !== anchor) setMode(m, a); else link?.setMode(mode, anchor); },
         onCmd: (c) => { if (c === 'recentre') recentre(); else if (c === 'reset') resetNet(); } });
       if (pairing !== mine) { l.close(); return; }      // stopped (or restarted) while connecting
       link = l; paint();
@@ -146,16 +153,17 @@ export function createPhone({ project: p, layout, consoleView, bar, onStatus = (
     const out = await consoleView.run(line);
     status(out.ok ? `phone → ${(out.text || '').split('\n')[0]}` : `the phone’s measurement didn’t go in: ${out.text}`);
   }
-  function setMode(m) {
+  function setMode(m, a = anchor) {
     if (m !== 'cursor' && m !== 'rotate') return;
     mode = m; hold = null;
-    if (link) link.setMode(m);
+    if (a === 'absolute' || a === 'relative') { anchor = a; try { localStorage.setItem(ANCHOR, a); } catch { /* not kept */ } }
+    if (link) link.setMode(m, anchor);
     paint(); later();
     for (const v of layout.views.values()) if (v.net) drawCursor(v);
-    status(m === 'cursor' ? 'phone: the cursor — its measure button records here' : 'phone: turns the active net (re-centre from the chip when your arm tires)');
+    status(m === 'cursor' ? 'phone: the cursor — its measure button records here' : anchor === 'absolute' ? 'phone: turns the active net — flat, screen up, top north is the net unturned' : 'phone: turns the active net from where it is (re-centre from the chip when your arm tires)');
   }
   const tell = (s) => { if (dialogStatus) dialogStatus.textContent = s; };
-  function recentre() { hold = null; later(); status('re-centred: the net holds here, the phone starts again from its pose now'); }
+  function recentre() { if (anchor !== 'relative') return; hold = null; later(); status('re-centred: the net holds here, the phone starts again from its pose now'); }
   function resetNet() { if (!p.activeDiagram) return; p.setDiagramProps(p.activeDiagram, { matrix: null, rotation: null }); hold = null; status('the net is back north-up'); }
 
   // ── the dialog: the QR code, the link, how to signal
@@ -214,13 +222,16 @@ export function createPhone({ project: p, layout, consoleView, bar, onStatus = (
       { label: 'The cursor', action: 'cursor', checked: mode === 'cursor', group: 'pm', title: 'the phone’s reading is a mark on the active net; its measure button records here' },
       { label: 'Turn the net', action: 'rotate', checked: mode === 'rotate', group: 'pm', title: 'tilting the phone turns the active net' },
       '---',
-      { label: 'Re-centre (hold the net here)', action: 'recentre', disabled: mode !== 'rotate' || !link?.connected, title: 'the phone’s pose now is the new start — the net stays where it is' },
-      { label: 'Reset the net’s rotation', action: 'reset', disabled: !p.activeDiagram },
+      { label: 'Turning, anchored: flat, screen up, top north', action: 'a:absolute', checked: anchor === 'absolute', group: 'pa', title: 'the phone lying flat, screen up, its top to the north is the net unturned — the screen is the net seen from above' },
+      { label: 'Turning, from where the net is', action: 'a:relative', checked: anchor === 'relative', group: 'pa', title: 'the net turns as the phone turns, from wherever both were — re-centre takes a new start' },
+      { label: 'Re-centre (hold the net here)', action: 'recentre', disabled: mode !== 'rotate' || anchor !== 'relative' || !link?.connected, title: 'the phone’s pose now is the new start — the net stays where it is' },
+      { label: 'Reset the net’s rotation', action: 'reset', disabled: !p.activeDiagram || (mode === 'rotate' && anchor === 'absolute' && !!link?.connected), title: 'north up, the centre straight down' },
       '---',
       { label: 'Show the pairing code…', action: 'show' },
       { label: 'Stop pairing', action: 'stop', danger: true },
     ], { x: r.left, y: r.bottom + 2 });
     if (a === 'cursor' || a === 'rotate') setMode(a);
+    else if (a === 'a:absolute' || a === 'a:relative') setMode(mode, a.slice(2));
     else if (a === 'recentre') recentre();
     else if (a === 'reset') resetNet();
     else if (a === 'show') show();
@@ -228,6 +239,6 @@ export function createPhone({ project: p, layout, consoleView, bar, onStatus = (
   }
 
   return { show, start, stop, setMode,
-    get mode() { return mode; }, get connected() { return !!link?.connected; }, get pairing() { return pairing; }, get reading() { return ori; },
+    get mode() { return mode; }, get anchor() { return anchor; }, get connected() { return !!link?.connected; }, get pairing() { return pairing; }, get reading() { return ori; },
     get url() { return pairing ? pairingUrl(phonePage(), pairing) : null; } };
 }

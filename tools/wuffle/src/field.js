@@ -517,18 +517,22 @@ function sendFrame(R, m) {
   link.sendOri(R, { mode: m, north: northNow(), acc: accuracy == null ? null : accuracy });
 }
 const DOES = { cursor: 'your reading is the cursor on its net', rotate: 'tilting the phone turns its net' };
+const does = () => (link.mode === 'rotate' ? (link.anchor === 'absolute' ? 'tilting the phone turns its net — flat, screen up, top north is the net unturned' : 'tilting the phone turns its net, from where it is') : DOES[link.mode]);
 function linkChip() {
   const c = $('link'); if (!link) { c.hidden = true; $('linkmenu').hidden = true; return; }
   c.hidden = false;
   c.textContent = link.connected ? `desk · ${link.mode}` : 'desk · looking…';
   c.classList.toggle('on', link.connected);
-  c.title = link.connected ? `paired with a desk: ${DOES[link.mode]}. Tap for the choices.` : 'waiting for the desk that showed the QR code. Tap for the choices.';
+  c.title = link.connected ? `paired with a desk: ${does()}. Tap for the choices.` : 'waiting for the desk that showed the QR code. Tap for the choices.';
   // the panel the chip opens: the desk's own choices, from here
   for (const btn of $('linkmenu').querySelectorAll('button')) {
     const d = btn.dataset.do;
-    btn.classList.toggle('on', d === link.mode);
-    btn.disabled = d !== 'unpair' && (!link.connected || (d === 'recentre' && link.mode !== 'rotate'));
+    btn.classList.toggle('on', d === link.mode || d === link.anchor);
+    btn.disabled = d !== 'unpair' && (!link.connected
+      || (d === 'recentre' && (link.mode !== 'rotate' || link.anchor !== 'relative'))
+      || (d === 'reset' && link.mode === 'rotate' && link.anchor === 'absolute'));
   }
+  $('linkmenu').querySelector('.linkrow').hidden = link.mode !== 'rotate';
 }
 async function startLink() {
   let p = parsePairing(location.hash);
@@ -540,9 +544,9 @@ async function startLink() {
   $('link').hidden = false; $('link').textContent = 'desk · connecting…';
   try {
     link = await openLink(p, { role: 'phone',
-      onPeer: () => { linkChip(); msg(`paired with the desk — ${DOES[link.mode]}; measure sends the reading there too`); },
+      onPeer: () => { linkChip(); msg(`paired with the desk — ${does()}; measure sends the reading there too`); },
       onLeave: () => { linkChip(); msg('the desk closed the pairing (or went to sleep) — this page waits for it', true); },
-      onMode: () => { linkChip(); if (link.connected) msg(`desk: ${DOES[link.mode]}`); } });
+      onMode: () => { linkChip(); if (link.connected) msg(`desk: ${does()}`); } });
     linkChip();
     if (!browserCompass && !shell.present) msg('paired page open — enable or wait for the compass; the desk sees the reading as soon as there is one');
   } catch (e) { $('link').textContent = 'desk · ' + (e.message || e); }
@@ -555,7 +559,8 @@ $('linkmenu').onclick = (e) => {
     try { sessionStorage.removeItem('wuffle.pair'); } catch { /* fine */ }
     linkChip(); msg('unpaired from the desk'); return;
   }
-  if (d === 'cursor' || d === 'rotate') { link.setMode(d); msg(`desk: ${DOES[d]}`); }
+  if (d === 'cursor' || d === 'rotate') { link.setMode(d); msg(`desk: ${does()}`); }
+  else if (d === 'absolute' || d === 'relative') { link.setMode(link.mode, d); msg(`desk: ${does()}`); }
   else if (link.command(d)) msg(d === 'recentre' ? 'the desk’s net holds here — turn the phone from this pose' : 'the desk’s net is back north-up');
   linkChip(); $('linkmenu').hidden = true;
 };

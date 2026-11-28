@@ -119,28 +119,41 @@ chk(`release records the held reading (${log2.d1}/${log2.d2}, held ${Math.round(
   log2.d1 === Math.round(before.d1) % 360 && log2.d2 === Math.round(before.d2) && await phone.page.evaluate(() => window.__wuffle.log.length === 2));
 chk('… and on the desk', await desk.page.evaluate((v) => { const d = window.__wuffleDesk.project.datasets.find((x) => x.name === 'phone planes'); return d.rows.length === 2 && Object.values(d.rows[1]).includes(v); }, log2.d1));
 
-// rotate: the net turns as the phone has turned since the hold began
+// rotate, ANCHORED (the default): the phone flat, screen up, top north IS the unturned net; M = R
+chk('the desk turns anchored by default', await desk.page.evaluate(() => { try { localStorage.removeItem('wuffle.pair.anchor'); } catch {} return window.__wuffleDesk.phone.anchor === 'absolute'; }));
 await desk.page.evaluate(() => window.__wuffleDesk.phone.setMode('rotate'));
-chk('the phone hears the desk’s mode', await until(phone.page, () => document.getElementById('link').textContent === 'desk · rotate', null, 5000));
+chk('the phone hears the desk’s mode', await until(phone.page, () => document.getElementById('link').textContent === 'desk · rotate' && window.__wuffle.link.anchor === 'absolute', null, 5000));
 chk('the cursor goes in rotate mode', await desk.page.evaluate(() => !document.querySelector('.wphone-g')));
-await tilt(0, 0, 0);                                         // the hold: the phone flat, pointing north
-await desk.page.waitForTimeout(300);
-const M0 = await desk.page.evaluate(() => { const p = window.__wuffleDesk.project; return p.diagram(p.activeDiagram).props.matrix; });
-await tilt(0, 40, 0);                                         // tip its top up 40°
-await desk.page.waitForTimeout(300);
-const M1 = await desk.page.evaluate(() => { const p = window.__wuffleDesk.project; return p.diagram(p.activeDiagram).props.matrix; });
-const want = mat3.multiply(mat3.multiply(compass.deviceOrientationMatrix(0, 40, 0), mat3.transpose(compass.deviceOrientationMatrix(0, 0, 0))), M0 || mat3.identity());
-chk(`the net turned 40° with the phone (M = R·R₀ᵀ·M₀, max |Δ| ${M1 ? Math.max(...M1.map((x, i) => Math.abs(x - want[i]))).toExponential(1) : '—'})`,
-  !!M1 && M1.every((x, i) => Math.abs(x - want[i]) < 2e-3));
+const netM = () => desk.page.evaluate(() => { const p = window.__wuffleDesk.project; return p.diagram(p.activeDiagram).props.matrix; });
+const dev = (M, W) => (M ? Math.max(...M.map((x, i) => Math.abs(x - W[i]))) : Infinity);
+await tilt(0, 0, 0); await desk.page.waitForTimeout(300);
+let M = await netM();
+chk(`flat, screen up, top north = the net unturned (max |Δ| from I ${dev(M, mat3.identity()).toExponential(1)})`, dev(M, mat3.identity()) < 2e-3);
+await tilt(0, 40, 0); await desk.page.waitForTimeout(300);
+M = await netM();
+chk(`top tipped up 40°: the net is the phone’s frame (M = R, max |Δ| ${dev(M, compass.deviceOrientationMatrix(0, 40, 0)).toExponential(1)})`, dev(M, compass.deviceOrientationMatrix(0, 40, 0)) < 2e-3);
 // from the phone: its chip opens the desk's choices (it used to unpair)
 await phone.page.tap('#link');
 chk('the phone’s chip opens a panel, and stays paired', await phone.page.evaluate(() => !document.getElementById('linkmenu').hidden && window.__wuffle.link.connected));
-chk('the panel shows the mode on, re-centre on in rotate', await phone.page.evaluate(() => {
-  const b = (d) => document.querySelector(`#linkmenu [data-do="${d}"]`); return b('rotate').classList.contains('on') && !b('recentre').disabled; }));
+chk('anchored: the panel shows rotate + anchored on; re-centre and reset off (the phone IS the net)', await phone.page.evaluate(() => {
+  const b = (d) => document.querySelector(`#linkmenu [data-do="${d}"]`);
+  return b('rotate').classList.contains('on') && b('absolute').classList.contains('on') && b('recentre').disabled && b('reset').disabled; }));
+// FROM WHERE IT IS, chosen on the phone: the net stays put, then turns as the phone has since
+await phone.page.tap('#linkmenu [data-do="relative"]');
+chk('the phone switches the desk to turning from where it is', await until(desk.page, () => window.__wuffleDesk.phone.anchor === 'relative', null, 5000));
+const Mhold = await netM();
+await tilt(0, 40, 0); await desk.page.waitForTimeout(300);
+chk('… the net stays where it was (no jump)', dev(await netM(), Mhold) < 2e-3);
+await tilt(90, 40, 0); await desk.page.waitForTimeout(300);
+const wantRel = mat3.multiply(mat3.multiply(compass.deviceOrientationMatrix(90, 40, 0), mat3.transpose(compass.deviceOrientationMatrix(0, 40, 0))), Mhold);
+chk(`… then turns as the phone has (M = R·R₀ᵀ·M₀, max |Δ| ${dev(await netM(), wantRel).toExponential(1)})`, dev(await netM(), wantRel) < 2e-3);
+await phone.page.tap('#link');
+chk('relative: re-centre and reset are on', await phone.page.evaluate(() => { const b = (d) => document.querySelector(`#linkmenu [data-do="${d}"]`); return !b('recentre').disabled && !b('reset').disabled; }));
 await phone.page.tap('#linkmenu [data-do="reset"]');
 chk('“reset the net” from the phone puts the desk’s net north-up', await until(desk.page, () => { const p = window.__wuffleDesk.project; return !p.diagram(p.activeDiagram).props.matrix; }, null, 5000));
 await tilt(0, 40, 0); await desk.page.waitForTimeout(300);
 chk('… and the phone’s pose then is the start: no jump', await desk.page.evaluate(() => { const p = window.__wuffleDesk.project, M = p.diagram(p.activeDiagram).props.matrix; return !M || Math.abs(M[0] - 1) + Math.abs(M[4] - 1) + Math.abs(M[8] - 1) < 1e-3; }));
+await desk.page.evaluate(() => window.__wuffleDesk.phone.setMode('rotate', 'absolute'));
 await phone.page.tap('#link'); await phone.page.tap('#linkmenu [data-do="cursor"]');
 chk('the phone switches the desk to the cursor', await until(desk.page, () => window.__wuffleDesk.phone.mode === 'cursor', null, 5000)
   && await phone.page.evaluate(() => document.getElementById('link').textContent === 'desk · cursor' && document.getElementById('linkmenu').hidden));
