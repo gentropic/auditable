@@ -4,7 +4,9 @@
  * address with an ordinary pointer.
  */
 #include <string.h>
+#include <stdlib.h>
 #include "vga.h"
+#include "fixmath.h"
 
 #ifdef __WATCOMC__
 #include <conio.h>
@@ -18,6 +20,8 @@
 #define PAGE_X   19200U                  /* 320 x 240 / 4 planes */
 
 static int mode = VM_TEXT;
+static unsigned char *shown = 0;          /* 12h: what is on the screen now (only what changes is sent) */
+static int full = 1;                      /* the next show sends everything */
 static unsigned page = 0;                /* Mode X: the page being drawn (not shown) */
 
 static void bios_mode(int m) { union REGS r; r.w.ax = (unsigned short)m; int386(0x10, &r, &r); }
@@ -29,6 +33,7 @@ int vga_mode(int m)
     };
     union REGS r;
     unsigned i;
+    full = 1;                                      /* a new mode: the screen holds nothing of ours */
     if (m == VM_TEXT) { bios_mode(0x03); mode = m; return 1; }
     if (m == VM_12) {
         bios_mode(0x12);
@@ -76,20 +81,34 @@ void vga_show(const gfx *g)
         outpw(CRTC, 0x0C | (page & 0xFF00));
         outpw(CRTC, 0x0D | ((page & 0xFF) << 8));
         page = page ? 0 : PAGE_X;
-    } else if (mode == VM_12) {                    /* planar: bit p of each colour into plane p */
+    } else if (mode == VM_12) {
+        /* planar: bit p of each colour goes to plane p. Repacking all 307 200 pixels is half a second on a 386,
+           so only the 8-pixel groups that differ from what is on the screen are sent (a moved cursor: a few dozen) */
+        unsigned char pb[4];
+        const u32 *now, *was;
+        if (!shown) { shown = (unsigned char *)malloc(640L * 480); full = 1; }
         outpw(GC, 0x0001); outpw(GC, 0x0003); outpw(GC, 0x0005); outpw(GC, 0xFF08);
-        for (p = 0; p < 4; p++) {
-            outpw(SEQ, 0x02 | ((1 << p) << 8));
-            dst = VRAM;
-            for (y = 0; y < 480; y++) {
-                src = g->px + y * 640;
-                for (x = 0; x < 80; x++) {
-                    b = 0;
-                    for (k = 0; k < 8; k++) if (src[x * 8 + k] & (1 << p)) b |= 0x80 >> k;
-                    *dst++ = (unsigned char)b;
+        for (y = 0; y < 480; y++) {
+            src = g->px + y * 640;
+            for (x = 0; x < 80; x++) {
+                if (shown && !full) {
+                    now = (const u32 *)(src + x * 8); was = (const u32 *)(shown + y * 640 + x * 8);
+                    if (now[0] == was[0] && now[1] == was[1]) continue;
                 }
+                pb[0] = pb[1] = pb[2] = pb[3] = 0;
+                for (k = 0; k < 8; k++) {
+                    b = src[x * 8 + k];
+                    if (b & 1) pb[0] |= 0x80 >> k;
+                    if (b & 2) pb[1] |= 0x80 >> k;
+                    if (b & 4) pb[2] |= 0x80 >> k;
+                    if (b & 8) pb[3] |= 0x80 >> k;
+                }
+                dst = VRAM + y * 80 + x;
+                for (p = 0; p < 4; p++) { outpw(SEQ, 0x02 | ((1 << p) << 8)); *dst = pb[p]; }
             }
         }
+        if (shown) memcpy(shown, g->px, 640L * 480);
+        full = 0;
     }
 }
 

@@ -57,7 +57,7 @@ static void list(const char *dir, const char *filt)
     sprintf(pat, "%s*.*", dir);
     if (_dos_findfirst(pat, _A_NORMAL | _A_SUBDIR | _A_RDONLY | _A_ARCH, &f) == 0) {
         do {
-            if (!strcmp(f.name, ".")) continue;
+            if (!strcmp(f.name, ".") || (!strcmp(f.name, "..") && strlen(dir) <= 3)) continue;   /* (DOSBox reports .. at a root) */
             if (nent >= MAXE) break;
             if (f.attrib & _A_SUBDIR) { strcpy(ent[nent].name, f.name); ent[nent].dir = 1; ent[nent].size = 0; nent++; }
             else if (wanted(f.name, filt)) { strcpy(ent[nent].name, f.name); ent[nent].dir = 0; ent[nent].size = (long)f.size; nent++; }
@@ -92,6 +92,10 @@ int browse(gfx *g, const gfx *base, const char *title, char *path, int save)
     if (path[0] && (p = strrchr(path, '\\')) != 0) { k = (int)(p - path) + 1; memcpy(dir, path, (size_t)k); dir[k] = 0; strcpy(name, p + 1); }
     else { if (!getcwd(dir, sizeof dir - 2)) strcpy(dir, "C:\\"); if (dir[strlen(dir) - 1] != '\\') strcat(dir, "\\"); strcpy(name, path); }
     if (!save) name[0] = 0;
+    /* DOSBox keeps a copy of each directory, and doesn't see files put on its drives from outside (the page's
+       "insert a file", a mounted folder). Its shell's RESCAN refreshes them; on a real DOS machine there is no
+       RESCAN, and the complaint goes to NUL */
+    system("RESCAN > NUL");
     find_drives();
     for (i = 0; drives[i]; i++) if (drives[i] == upper(dir[0])) dsel = i;
     list(dir, filt);
