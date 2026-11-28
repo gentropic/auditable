@@ -33,8 +33,9 @@ if (emu) {
   const dir = path.join(out, 'emulators');
   fs.mkdirSync(dir, { recursive: true });
   for (const f of ['emulators.js', 'wdosbox.js', 'wdosbox.wasm', 'wlibzip.js', 'wlibzip.wasm']) fs.copyFileSync(path.join(emu, f), path.join(dir, f));
+  fs.copyFileSync(path.join(emu, '..', 'LICENSE'), path.join(dir, 'LICENSE'));                 // GPL-2.0: the text travels with it
   const pkg = JSON.parse(fs.readFileSync(path.join(emu, '..', 'package.json'), 'utf8'));
-  fs.writeFileSync(path.join(dir, 'README.md'), `# emulators ${pkg.version}\n\njs-dos's emulators package (DOSBox compiled to WebAssembly), vendored as published on npm — five files of its dist/, unmodified.\nGPL-2.0 — (c) Alexander Guryanov and contributors; DOSBox (c) the DOSBox Team. Source: https://github.com/js-dos/emulators\n`);
+  fs.writeFileSync(path.join(dir, 'README.md'), `# emulators ${pkg.version}\n\njs-dos's emulators package (DOSBox compiled to WebAssembly), vendored as published on npm — five files of its dist/, unmodified, and its LICENSE.\nGPL-2.0 — (c) Alexander Guryanov and contributors; DOSBox (c) the DOSBox Team. Source: https://github.com/js-dos/emulators\n`);
 }
 const size = (p) => (fs.statSync(p).size / 1024).toFixed(1) + ' KB';
 console.log(`1993 → ${out}: index.html, dos/STARSTER.EXE (${size(exe)}), FIELD94.DAT, README.TXT${emu ? ', emulators/' : ''}`);
