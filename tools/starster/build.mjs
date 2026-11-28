@@ -64,7 +64,7 @@ const core = ['src/fixmath.c', 'src/stereo.c'].map(compile);
 const harness = link('HARNESS.EXE', [...core, compile('test/harness.c')]);
 const built = [harness];
 if (fs.existsSync(path.join(here, 'src/starster.c'))) {
-  const app = ['src/vga.c', 'src/starster.c'].filter((f) => fs.existsSync(path.join(here, f))).map(compile);
+  const app = ['src/gfx.c', 'src/font8x8.c', 'src/vga.c', 'src/starster.c'].map(compile);
   built.push(link('STARSTER.EXE', [...core, ...app]));
 }
 for (const f of built) console.log(`built ${path.relative(here, f)} (${(fs.statSync(f).size / 1024).toFixed(1)} KB) — no x87, no float runtime`);

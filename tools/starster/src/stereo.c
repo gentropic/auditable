@@ -322,33 +322,38 @@ s32 st_kamb_sigma(long count, long n)
 s32 st_percent_cos(s32 pct) { return ONE - divsh(pct, 100L << 16, 30); }
 
 /* counts in a cone round each node of a g x g grid over the net -- bearing's
-   densityGrid nodes, and its mask (off past max(1.02, (1 + 1.5 step)^2)) */
-void st_counts(const dvec *d, long n, int proj, int g, s32 cosc, long *counts)
+   densityGrid nodes, and its mask (off past max(1.02, (1 + 1.5 step)^2)).
+   One row at a time (a season of 100 000 takes a while on a 386: the caller
+   can show progress). */
+void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long *row)
 {
     s32 step = divsh(2, g - 1, 30), x, y, h, lim, limh, dot;
     dvec node;
-    int i, j;
+    int i;
     long m, c;
     lim = ONE + step + step / 2;
     limh = mulsh(lim, lim, 31);                                    /* (1 + 1.5 step)^2 / 2 */
     if (limh < ONE / 2 + ONE / 100) limh = ONE / 2 + ONE / 100;    /* 1.02 / 2 */
-    for (j = 0; j < g; j++) {
-        y = ONE - j * step;
-        for (i = 0; i < g; i++) {
-            x = -ONE + i * step;
-            counts[j * g + i] = -1;
-            if (sabs(x) > (9L << 27) || sabs(y) > (9L << 27)) continue;
-            h = mulsh(x, x, 31) + mulsh(y, y, 31);
-            if (h > limh) continue;
-            if (!st_inverse(x, y, proj, &node)) continue;
-            c = 0;
-            for (m = 0; m < n; m++) {
-                dot = st_dot(&node, &d[m]);
-                if (sabs(dot) >= cosc) c++;
-            }
-            counts[j * g + i] = c;
+    y = ONE - j * step;
+    for (i = 0; i < g; i++) {
+        x = -ONE + i * step;
+        row[i] = -1;
+        if (sabs(x) > (9L << 27) || sabs(y) > (9L << 27)) continue;
+        h = mulsh(x, x, 31) + mulsh(y, y, 31);
+        if (h > limh) continue;
+        if (!st_inverse(x, y, proj, &node)) continue;
+        c = 0;
+        for (m = 0; m < n; m++) {
+            dot = st_dot(&node, &d[m]);
+            if (sabs(dot) >= cosc) c++;
         }
+        row[i] = c;
     }
+}
+void st_counts(const dvec *d, long n, int proj, int g, s32 cosc, long *counts)
+{
+    int j;
+    for (j = 0; j < g; j++) st_counts_row(d, n, proj, g, cosc, j, counts + (long)j * g);
 }
 
 int st_parse_deg(const char *s, s32 *out)

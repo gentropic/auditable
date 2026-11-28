@@ -54,6 +54,7 @@ void st_mean(const dvec *d, long n, dvec *mean, s32 *rbar);    /* the vector mea
 s32  st_kamb_cos(long n);                                      /* cos of the Kamb cone, 3 sigma */
 s32  st_percent_cos(s32 pct);                                  /* cos of the cone of pct% (Q16.16) of the sphere */
 void st_counts(const dvec *d, long n, int proj, int g, s32 cosc, long *counts);
+void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long *row);
 s32  st_kamb_sigma(long count, long n);                        /* (count - E) / sd, Q16.16 */
 
 /* "045.5" -> Q16.16 degrees; returns the characters read (0: no number) */
