@@ -3,6 +3,7 @@
  * linear 0xA0000, which a zero-based flat extender (DOS/32A, DOS/4GW) lets us
  * address with an ordinary pointer.
  */
+#include <string.h>
 #include "vga.h"
 
 #ifdef __WATCOMC__
@@ -99,6 +100,8 @@ int vga_key(void)
     return c;
 }
 int vga_keyready(void) { return kbhit(); }
+int vga_shift(void) { return (*(volatile unsigned char *)0x417L & 3) != 0; }
+long vga_ticks(void) { return *(volatile unsigned long *)0x46CL; }
 
 #else  /* the native build: no screen; STARSTER runs batch */
 
@@ -107,5 +110,19 @@ void vga_palette(const unsigned char *pal, int n) { (void)pal; (void)n; }
 void vga_show(const gfx *g) { (void)g; }
 int vga_key(void) { return K_ESC; }
 int vga_keyready(void) { return 0; }
+int vga_shift(void) { return 0; }
+long vga_ticks(void) { return 0; }
 
 #endif
+
+/* Alt + a letter comes as 0 and the key's scan code: the QWERTY rows */
+int alt_letter(int c)
+{
+    static const char *rows[3] = { "qwertyuiop", "asdfghjkl", "zxcvbnm" };
+    static const int first[3] = { 16, 30, 44 };
+    int r;
+    if (c < 256) return 0;
+    c -= 256;
+    for (r = 0; r < 3; r++) if (c >= first[r] && c < first[r] + (int)strlen(rows[r])) return rows[r][c - first[r]];
+    return 0;
+}

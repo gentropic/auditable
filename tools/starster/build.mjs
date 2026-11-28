@@ -64,7 +64,17 @@ const core = ['src/fixmath.c', 'src/stereo.c'].map(compile);
 const harness = link('HARNESS.EXE', [...core, compile('test/harness.c')]);
 const built = [harness];
 if (fs.existsSync(path.join(here, 'src/starster.c'))) {
-  const app = ['src/gfx.c', 'src/font8x8.c', 'src/vga.c', 'src/starster.c'].map(compile);
+  const app = ['src/gfx.c', 'src/font8x8.c', 'src/vga.c', 'src/data.c', 'src/view.c', 'src/ui.c', 'src/browse.c', 'src/table.c', 'src/starster.c'].map(compile);
   built.push(link('STARSTER.EXE', [...core, ...app]));
+}
+// MORE.COM: DOSBox's shell has no pager. A 16-bit .COM (tiny model) -- a pager needs no extender
+{
+  const obj = path.join(out, 'more.obj'), com = path.join(out, 'MORE.COM');
+  // wcl: the tiny model is the small one linked as a .COM with its own startup, which the driver arranges
+  run('wcl', ['-q', '-bt=com', '-mt', '-0', '-os', '-za', '-wx', '-we', `-fo=${obj}`, `-fe=${com}`, `-fm=${com.replace(/\.COM$/, '.map')}`, path.join(here, 'src/more.c')]);
+  const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));
+  if (hit) throw new Error(`more.c: an x87 instruction — ${hit.trim()}`);
+  if (floatRuntime(com.replace(/\.COM$/, '.map'))) throw new Error('MORE.COM: the floating-point runtime was linked');
+  built.push(com);
 }
 for (const f of built) console.log(`built ${path.relative(here, f)} (${(fs.statSync(f).size / 1024).toFixed(1)} KB) — no x87, no float runtime`);

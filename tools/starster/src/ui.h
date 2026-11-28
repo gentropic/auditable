@@ -1,0 +1,36 @@
+/*
+ * UI.H -- StarStereo's menus and dialogs, in the manner of the day: a menu
+ * bar with pull-downs and submenus (F10 or Alt + its letter), grey boxes with
+ * double frames and shadows, a status line naming the keys. Everything draws
+ * into a framebuffer over a copy of the screen underneath (`base`).
+ */
+#ifndef UI_H
+#define UI_H
+
+#include "gfx.h"
+
+enum {
+    CMD_NONE, CMD_OPEN, CMD_SAVE, CMD_SAVEAS, CMD_NEW, CMD_PCX, CMD_EXIT,
+    CMD_TABLE, CMD_INSROW, CMD_DELROW, CMD_CURMODE, CMD_CURADD,
+    CMD_POINTS, CMD_CIRCLES, CMD_STATS, CMD_SCR12, CMD_SCRX,
+    CMD_SCHMIDT, CMD_WULFF, CMD_COFF, CMD_CKAMB, CMD_CPCT,
+    CMD_OFPLANES, CMD_OFLINES, CMD_REPORT, CMD_KEYS, CMD_ABOUT
+};
+
+void ui_menubar(gfx *g, int open);                     /* the bar, with menu `open` highlighted (-1 none) */
+int  ui_menu(gfx *g, const gfx *base, int start);     /* runs the menus from menu `start`; the command chosen, or 0 */
+int  ui_menu_of(int letter);                           /* the menu Alt + this letter opens, or -1 */
+void ui_status(gfx *g, const char *s);                 /* the bottom line; key names in red */
+void ui_box(gfx *g, int x, int y, int w, int h, const char *title);   /* in pixels */
+int  ui_ask(gfx *g, const gfx *base, const char *title, const char *text, const char *buttons);  /* "Yes|No|Cancel": the button's first letter, lower case; 0 on Esc */
+int  ui_input(gfx *g, const gfx *base, const char *title, const char *prompt, char *buf, int max);
+void ui_textbox(gfx *g, const gfx *base, const char *title, const char *text);
+void ui_progress(gfx *g, const char *title, int done, int total);
+void ui_splash(gfx *g, const gfx *base);
+void ui_restore(gfx *g, const gfx *base);
+int  ui_checked(int cmd);                              /* in app: is this item on (a toggle, or the chosen one of a group) */
+
+/* the file browser (BROWSE.C): a file, picked or typed. save: a new name is fine, and an old one is asked about */
+int  browse(gfx *g, const gfx *base, const char *title, char *path, int save);
+
+#endif

@@ -21,6 +21,7 @@ void vga_palette(const unsigned char *pal, int n);      /* n colours, RGB 0-255 
 void vga_show(const gfx *g);                            /* the framebuffer to the screen */
 int  vga_key(void);                                     /* waits: ASCII, or 256 + scan code */
 int  vga_keyready(void);
+long vga_ticks(void);                                   /* 18.2 a second (the BIOS clock) */
 
 #define K_F1   (256 + 59)
 #define K_F2   (256 + 60)
@@ -35,5 +36,22 @@ int  vga_keyready(void);
 #define K_ESC  27
 #define K_ENTER 13
 #define K_BKSP 8
+#define K_TAB  9
+#define K_STAB (256 + 15)
+#define K_UP   (256 + 72)
+#define K_DOWN (256 + 80)
+#define K_LEFT (256 + 75)
+#define K_RIGHT (256 + 77)
+#define K_PGUP (256 + 73)
+#define K_PGDN (256 + 81)
+#define K_HOME (256 + 71)
+#define K_END  (256 + 79)
+#define K_INS  (256 + 82)
+#define K_DEL  (256 + 83)
+#define K_CHOME (256 + 119)
+#define K_CEND (256 + 117)
+#define K_CTRL(c) ((c) - 'A' + 1)
+int  vga_shift(void);                                   /* a Shift key is down (the BIOS's own flags) */
+int  alt_letter(int c);                                 /* Alt + a letter: the letter (lower case), else 0 */
 
 #endif
