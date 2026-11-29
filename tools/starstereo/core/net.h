@@ -39,6 +39,7 @@ struct canvas {
 };
 
 void net_draw(canvas *c);                /* everything on the net, the counts computed first if stale */
+s32  net_threshold(int method, int k);   /* contour level k (0..3), counts in Q16 */
 void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int lcol, int stats);   /* the active dataset, as asked */
 /* the panel beside the net: the file, the counts, the projection, the statistics, the contour key. hint: a last
    line when there is no data (null: none) */

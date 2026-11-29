@@ -10,7 +10,7 @@
  *
  *   open FILE   add 045/30 120/60 l 200/40   list   del N   save FILE
  *   net schmidt|wulff   poles on|off   circles on|off|auto   contour kamb|1%|off
- *   stats on|off   screen cga|herc|ega|mcga|vga   eps|pdf|dxf|hpgl FILE
+ *   stats on|off   screen cga|herc|ega|mcga|vga|text   eps|pdf|dxf|hpgl FILE   print
  *   run SCRIPT   dir   help   quit
  *
  * The same engine as STARSTER.EXE and STAR93.EXE, compiled for 16-bit real
@@ -44,10 +44,11 @@ static void bottom(const char *cmd)
 {
     char t[90];
     video_fill(0, scr.h - 19, scr.w - 1, scr.h - 1, C_BG);
-    video_fill(0, scr.h - 20, scr.w - 1, scr.h - 20, C_INK);
+    if (scr.mode != V_TEXT) video_fill(0, scr.h - 20, scr.w - 1, scr.h - 20, C_INK);
     video_text(4, scr.h - 18, msg[0] ? msg : HINT, msg[0] ? C_POLE : C_DIM);
     sprintf(t, "Command: %s_", cmd);
     video_text(4, scr.h - 9, t, C_INK);
+    video_flush();
 }
 static void draw(const char *cmd)
 {
@@ -61,8 +62,23 @@ static void draw(const char *cmd)
     c.cx = rx + 16; c.cy = 14 + ry; c.r = rx; c.ry = ry;
     if (n && contour && cdirty) { strcpy(msg, "counting..."); bottom(cmd); }
     net_draw(&c);
-    net_panel(&c, 2 * rx + 40, 10, base(), "type: open FILE");
-    {   char t[60]; sprintf(t, "%s  %s", PRODUCT, scr.name); video_text(scr.w - 8 * (int)strlen(t) - 4, scr.h - 30, t, C_DIM); }
+    if (scr.mode == V_TEXT && n && contour) {             /* text mode: the density as shades, cell by cell (the nearest node) */
+        int r, col, i, j, lv;
+        long dx, dy, cnt;
+        s32 thr[4];
+        for (lv = 0; lv < 4; lv++) thr[lv] = net_threshold(contour, lv);
+        for (r = 0; r < 25; r++) for (col = 0; col < 80; col++) {
+            dx = (long)(col * 8 + 4) - c.cx; dy = (long)(r * 16 + 8) - c.cy;
+            if (dx * dx * ry * ry + dy * dy * rx * rx > (long)rx * rx * ry * ry) continue;
+            i = (int)(((dx + rx) * (G - 1) + rx) / (2L * rx));
+            j = (int)(((dy + ry) * (G - 1) + ry) / (2L * ry));
+            if (i < 0 || j < 0 || i >= G || j >= G || (cnt = counts[j * G + i]) < 0) continue;
+            for (lv = 0; lv < 4 && (s32)(cnt << 16) >= thr[lv]; lv++) ;
+            video_shade(r, col, lv);
+        }
+    }
+    net_panel(&c, 2 * rx + 40, scr.mode == V_TEXT ? 0 : 10, base(), "type: open FILE");   /* (text: on the character rows) */
+    {   char t[60]; sprintf(t, "%s  %s", PRODUCT, scr.name); video_text(scr.w - 8 * (int)strlen(t) - 4, scr.h - 21 - c.lh, t, C_DIM); }
     if (!strcmp(msg, "counting...")) msg[0] = 0;
     bottom(cmd);
 }
@@ -137,7 +153,7 @@ static void help(void)
     printf("  net schmidt|wulff          equal-area or equal-angle\n");
     printf("  poles on|off  circles on|off|auto  stats on|off   what is drawn\n");
     printf("  contour kamb|1%%|off        contours (counting takes a while on an 8086)\n");
-    printf("  screen cga|herc|ega|mcga|vga   another mode, if the card has it\n");
+    printf("  screen cga|herc|ega|mcga|vga|text   another mode (text: any PC at all)\n");
     printf("  eps|pdf|dxf|hpgl FILE      the figure for a journal, a CAD drawing, a plotter\n");
     printf("  print [FILE]               on the dot-matrix printer (LPT1, Epson codes), or into FILE\n");
     printf("  run SCRIPT                 these commands from a file, one a line\n");
@@ -235,8 +251,8 @@ static int command(char *line)
         cdirty = 1; return 1;
     }
     if (is(w, "screen")) {
-        int m = !a ? -1 : is(a, "cga") ? V_CGA : is(a, "herc") ? V_HERC : is(a, "ega") ? V_EGA : is(a, "mcga") ? V_MCGA : is(a, "vga") ? V_VGA : -1;
-        if (m < 0) { strcpy(msg, "screen cga | herc | ega | mcga | vga"); return 0; }
+        int m = !a ? -1 : is(a, "cga") ? V_CGA : is(a, "herc") ? V_HERC : is(a, "ega") ? V_EGA : is(a, "mcga") ? V_MCGA : is(a, "vga") ? V_VGA : is(a, "text") ? V_TEXT : -1;
+        if (m < 0) { strcpy(msg, "screen cga | herc | ega | mcga | vga | text"); return 0; }
         if (screen_on) video_close();
         if (!video_open(m)) { video_open(want_mode); strcpy(msg, "this card can't"); return 1; }
         want_mode = m; return 1;
@@ -316,14 +332,14 @@ int main(int argc, char **argv)
             else if (!strcmp(a, "kamb")) contour = 1;
             else if (!strcmp(a, "pct")) contour = 2;
             else if (!strcmp(a, "cga")) want_mode = V_CGA; else if (!strcmp(a, "herc")) want_mode = V_HERC;
-            else if (!strcmp(a, "ega")) want_mode = V_EGA; else if (!strcmp(a, "mcga")) want_mode = V_MCGA; else if (!strcmp(a, "vga")) want_mode = V_VGA;
+            else if (!strcmp(a, "ega")) want_mode = V_EGA; else if (!strcmp(a, "mcga")) want_mode = V_MCGA; else if (!strcmp(a, "vga")) want_mode = V_VGA; else if (!strcmp(a, "text")) want_mode = V_TEXT;
             else if ((!strcmp(a, "eps") || !strcmp(a, "pdf") || !strcmp(a, "dxf") || !strcmp(a, "hpgl") || !strcmp(a, "print") || !strcmp(a, "run")) && i + 1 < argc) {
                 batch = batch || strcmp(a, "run");
                 sprintf(line, "%s %s", a, argv[++i]);
                 if (batch) { command(line); if (msg[0]) printf("%s\n", msg); }
                 else strcpy(last, line);
             }
-            else if (!strcmp(a, "?")) { printf("%s\nSTAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA] [/WULFF] [/KAMB|/PCT] [/RUN script] [/EPS|/PDF|/DXF|/HPGL|/PRINT out /BATCH]\n", PRODUCT); return 0; }
+            else if (!strcmp(a, "?")) { printf("%s\nSTAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA|/TEXT] [/WULFF] [/KAMB|/PCT] [/RUN script] [/EPS|/PDF|/DXF|/HPGL|/PRINT out /BATCH]\n", PRODUCT); return 0; }
         } else {
             if (!data_load(argv[i], -1, msg)) { printf("%s\n", msg); return 1; }
             auto_circles();
@@ -336,7 +352,6 @@ int main(int argc, char **argv)
         return 0;
     }
     if (want_mode < 0) want_mode = video_detect();
-    if (want_mode == V_TEXT) { printf("%s needs a graphics card (CGA or better). help: STAR19 /?\n", PRODUCT); report(); return 1; }
     if (!video_open(want_mode)) { printf("no graphics\n"); return 1; }
     screen_on = 1;
     if (last[0]) { strcpy(line, last); command(line); }

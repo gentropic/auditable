@@ -128,6 +128,13 @@ static void level(canvas *c, s32 thr, int col)
     }
 }
 
+/* contour level k (0..3) for a method, in counts Q16: Kamb 2 4 6 8 sigma ((L+3) sd), or 1 2 4 8 per cent */
+s32 net_threshold(int method, int k)
+{
+    if (method == 1) return (s32)((2 * k + 2 + 3) * (long)divsh((s32)(3 * n), (s32)(n + 9), 16));
+    return divsh((s32)((1L << k) * n), 100, 16);
+}
+
 /* the active dataset on the net, as asked: contours (by method: the counts must be current), great circles in gcol,
    poles in pcol and lines in lcol, the eigenvectors. In this order -- the DOS pictures depend on it */
 void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int lcol, int stats)
@@ -138,12 +145,7 @@ void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int
     if (n && method) {
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         if (c->clip) c->clip(c, c->cx, c->cy, c->r);     /* the rim's nodes reach a little past it (no clip: cut as geometry) */
-        for (k = 0; k < 4; k++) {
-            s32 thr;
-            if (method == 1) thr = (s32)((2 * k + 2 + 3) * (long)divsh((s32)(3 * n), (s32)(n + 9), 16));   /* (L+3) sd */
-            else thr = divsh((s32)((1L << k) * n), 100, 16);                                                  /* 1 2 4 8 % */
-            level(c, thr, lc[k]);
-        }
+        for (k = 0; k < 4; k++) level(c, net_threshold(method, k), lc[k]);
         if (c->clip) c->clip(c, 0, 0, 0);
     }
     if (gc)

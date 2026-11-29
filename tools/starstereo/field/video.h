@@ -32,5 +32,7 @@ const char *video_name(int mode);
 /* the printer: scr set to the page (V_PRN), and the drawing goes into one band of 8 rows at a time --
    buf[x], bit 7 the top row (an Epson 9-pin's top pin) */
 void video_band(int y0, unsigned char *buf);
+void video_shade(int row, int col, int level);   /* text mode: a cell's density shade, 0..4 */
+void video_flush(void);          /* text mode: the cells onto the screen (the others draw directly) */
 
 #endif
