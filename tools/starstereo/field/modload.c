@@ -1,0 +1,123 @@
+/*
+ * MODLOAD.C -- loading STAR19's modules (MODAPI.H): find the directory at the
+ * end of our own file, read the module's EXE image into memory DOS gives us,
+ * apply its relocations as DOS's own loader would (each listed word gets the
+ * load segment added), and far-call its entry with the table of services.
+ *
+ * Read with DOS's own calls (open, seek, read into a far buffer): they work the
+ * same on an IBM PC, a PC-98 and an Olivetti.
+ */
+#include <stdio.h>
+#include <string.h>
+#include <dos.h>
+#include "modapi.h"
+#include "modload.h"
+
+#define MAXMOD 8
+static char self[80];
+static struct { char name[9]; unsigned seg; mod_entry entry; } loaded[MAXMOD];
+static int nloaded;
+
+void mod_init(const char *argv0)
+{
+    static const char *const names[] = { "STAR19.EXE", "STAR93.EXE", 0 };
+    int i, h;
+    self[0] = 0;
+    if (argv0 && argv0[0] && strlen(argv0) < sizeof self) strcpy(self, argv0);   /* (DOS 2 gives no argv[0]) */
+    else for (i = 0; names[i]; i++)
+        if (!_dos_open(names[i], 0, &h)) { _dos_close(h); strcpy(self, names[i]); break; }
+}
+
+/* a DOS file handle: seek (whence 0 start, 2 end), read into far memory */
+static long seek(int h, long at, int whence)
+{
+    union REGS r;
+    r.h.ah = 0x42; r.h.al = (unsigned char)whence; r.w.bx = (unsigned)h;
+    r.w.cx = (unsigned)((unsigned long)at >> 16); r.w.dx = (unsigned)(at & 0xFFFF);
+    intdos(&r, &r);
+    return r.w.cflag ? -1L : ((long)r.w.dx << 16) | r.w.ax;
+}
+static int readfar(int h, unsigned seg, unsigned long len)   /* len bytes to seg:0, in pieces under 64 KB */
+{
+    unsigned got, piece;
+    while (len) {
+        piece = len > 0x8000UL ? 0x8000U : (unsigned)len;
+        if (_dos_read(h, MK_FP(seg, 0), piece, &got) || got != piece) return 0;
+        seg += piece >> 4;
+        len -= piece;
+    }
+    return 1;
+}
+
+static void __far __loadds svc_puts(const char __far *s)
+{
+    char line[100];
+    int k = 0;
+    while (*s && k < (int)sizeof line - 1) line[k++] = *s++;
+    line[k] = 0;
+    fputs(line, stdout);
+}
+static int __far __loadds svc_key(void) { union REGS r; r.h.ah = 8; intdos(&r, &r); return r.h.al; }
+
+static mod_svc svc;
+
+static int load(const char *name)                     /* its index in loaded[], or a MOD_ error */
+{
+    unsigned seg, got, rel[2];
+    int h;
+    unsigned char foot[8], dir[16], hdr[28];
+    long end, at = -1L;
+    unsigned long image, total;
+    int i, n, cnt;
+    unsigned crlc, minalloc, cparhdr;
+    if (nloaded >= MAXMOD) return MOD_NOMEM;
+    if (!self[0] || _dos_open(self, 0, &h)) return MOD_NOFILE;
+    if ((end = seek(h, -8L, 2)) < 0 || _dos_read(h, foot, 8, &got) || got != 8 || memcmp(foot, "S19M", 4)) { _dos_close(h); return MOD_NONE; }
+    end += 8;
+    cnt = foot[4] | foot[5] << 8;
+    for (i = 0; i < cnt && at < 0; i++) {                 /* the directory, just before the footer: 16 bytes an entry */
+        if (seek(h, end - 8 - 16L * (cnt - i), 0) < 0 || _dos_read(h, dir, 16, &got) || got != 16) break;
+        for (n = 0; n < 8 && dir[n] && dir[n] == (unsigned char)(name[n] >= 'a' && name[n] <= 'z' ? name[n] - 32 : name[n]); n++) ;
+        if ((n == 8 || (!dir[n] && !name[n])))
+            at = end - ((long)dir[8] | (long)dir[9] << 8 | (long)dir[10] << 16 | (long)dir[11] << 24);
+    }
+    if (at < 0 || seek(h, at, 0) < 0 || _dos_read(h, hdr, 28, &got) || got != 28 || hdr[0] != 'M' || hdr[1] != 'Z') { _dos_close(h); return MOD_NONE; }
+    total = (unsigned long)(hdr[4] | hdr[5] << 8) * 512UL - ((hdr[2] | hdr[3] << 8) ? 512UL - (hdr[2] | hdr[3] << 8) : 0UL);
+    crlc = hdr[6] | hdr[7] << 8; cparhdr = hdr[8] | hdr[9] << 8; minalloc = hdr[10] | hdr[11] << 8;
+    image = total - cparhdr * 16UL;
+    if (_dos_allocmem((unsigned)((image + 15) >> 4) + minalloc, &seg)) { _dos_close(h); return MOD_NOMEM; }
+    if (seek(h, at + cparhdr * 16L, 0) < 0 || !readfar(h, seg, image)) { _dos_freemem(seg); _dos_close(h); return MOD_NOFILE; }
+    {   unsigned __far *z = (unsigned __far *)MK_FP(seg, (unsigned)image);   /* (the uninitialised data: zeroed) */
+        unsigned long k;
+        for (k = image; k < image + minalloc * 16UL && k < 0xFFF0UL; k += 2) *z++ = 0;
+    }
+    if (seek(h, at + (long)(hdr[0x18] | hdr[0x19] << 8), 0) < 0) { _dos_freemem(seg); _dos_close(h); return MOD_NOFILE; }
+    for (i = 0; i < (int)crlc; i++) {                     /* the relocations: segment words, each + the load segment */
+        if (_dos_read(h, rel, 4, &got) || got != 4) { _dos_freemem(seg); _dos_close(h); return MOD_NOFILE; }
+        *(unsigned __far *)MK_FP(seg + rel[1], rel[0]) += seg;
+    }
+    _dos_close(h);
+    n = nloaded++;
+    for (i = 0; i < 8 && name[i]; i++) loaded[n].name[i] = name[i];
+    loaded[n].name[i] = 0;
+    loaded[n].seg = seg;
+    loaded[n].entry = (mod_entry)MK_FP(seg + (hdr[0x16] | hdr[0x17] << 8), hdr[0x14] | hdr[0x15] << 8);
+    return n;
+}
+
+int mod_call(const char *name, int op, void __far *arg)
+{
+    int i;
+    svc.version = MOD_VERSION; svc.puts = svc_puts; svc.key = svc_key;
+    svc.product = "StarStereo 1.9 - Field Edition";
+    for (i = 0; i < nloaded; i++) if (!strcmp(loaded[i].name, name)) break;
+    if (i == nloaded && (i = load(name)) < 0) return i;
+    return loaded[i].entry((const mod_svc __far *)&svc, op, arg);
+}
+
+const char *mod_why(int r)
+{
+    return r == MOD_NOFILE ? "can't read the program's own file (is its disk in the drive?)"
+         : r == MOD_NONE ? "that part isn't in this copy of the program"
+         : r == MOD_NOMEM ? "not enough memory for that part" : "";
+}

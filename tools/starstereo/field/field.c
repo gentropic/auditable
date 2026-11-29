@@ -24,6 +24,7 @@
 #include "video.h"
 #include "export.h"
 #include "cmdline.h"
+#include "modload.h"
 
 #define PRODUCT "StarStereo 1.9 - Field Edition"
 static char msg[120], last[80];
@@ -153,23 +154,11 @@ static void list(void)
     }
     wait_key();
 }
-static void help(void)
+static void help(void)                                   /* (a module: MOD_HELP.C) */
 {
+    int r;
     text_screen();
-    printf("\n  %s\n  (c) 1989-1991 Geoscientific Chaos Union.\n\n", PRODUCT);
-    printf("  open FILE                  read measurements (DAT, CSV, TXT: dip direction/dip, trend/plunge)\n");
-    printf("  add 045/30 120/60 l 200/40 type them in: planes; after 'l', lines; 'p' back to planes\n");
-    printf("  list   del N   save FILE   the data: list it, delete row N, save it (wuffle's field-log columns)\n");
-    printf("  net schmidt|wulff          equal-area or equal-angle\n");
-    printf("  poles on|off  circles on|off|auto  stats on|off   what is drawn\n");
-    printf("  contour kamb|1%%|off        contours (counting takes a while on an 8086)\n");
-    printf("  screen cga|herc|ega|mcga|vga|text   another mode (text: any PC at all)\n");
-    printf("  eps|pdf|dxf|hpgl FILE      the figure for a journal, a CAD drawing, a plotter\n");
-    printf("  print [FILE]               on the dot-matrix printer (LPT1, Epson codes), or into FILE\n");
-    printf("  com [1|2]                  measurements down a cable (9600 8N1), a line each; Ctrl+Z or Esc ends\n");
-    printf("  run SCRIPT                 these commands from a file, one a line\n");
-    printf("  dir   help   quit          any beginning of a command will do; up-arrow repeats\n\n");
-    printf("  On a 386, STARSTER.EXE is the full DOS program; under Windows, STAR93.EXE.\n");
+    if ((r = mod_call("HELP", 0, 0)) < 0) printf("\n  %s\n\n  help: %s\n", PRODUCT, mod_why(r));
     wait_key();
 }
 static void dir(void)
@@ -318,6 +307,7 @@ int main(int argc, char **argv)
     char line[80];
     int i, k, batch = 0, c;
     as_stub = inside_star93(argv[0]);
+    mod_init(argv[0]);
     data_new();
     for (i = 1; i < argc; i++) {
         char *a = argv[i];

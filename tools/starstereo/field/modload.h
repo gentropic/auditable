@@ -1,0 +1,13 @@
+/* MODLOAD.H -- the core's side of the modules (see MODAPI.H, MODLOAD.C) */
+#ifndef MODLOAD_H
+#define MODLOAD_H
+
+/* where the program's own file is: argv[0] (DOS 3 on), else STAR19.EXE or STAR93.EXE in the current directory */
+void mod_init(const char *argv0);
+/* the module `name` (loaded the first time, kept while memory lasts) asked to do op with arg. Its result (>= 0), or:
+   MOD_NOFILE the program's file can't be found or read, MOD_NONE no such module in it, MOD_NOMEM not enough memory */
+int  mod_call(const char *name, int op, void __far *arg);
+enum { MOD_NOFILE = -1, MOD_NONE = -2, MOD_NOMEM = -3 };
+const char *mod_why(int r);                              /* a message for one of those */
+
+#endif

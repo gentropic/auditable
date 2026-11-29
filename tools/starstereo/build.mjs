@@ -67,10 +67,13 @@ function graftDos(exe, dosExe) {
   if (0x40 + 4 * nrel > lfanew) throw new Error(`graft: ${nrel} relocations don't fit before the PE header at ${lfanew}`);
   const at = Math.ceil(pe.length / 16) * 16;
   const total = at + (dosEnd - hdr);
+  const tail = dos.subarray(dosEnd);                                      // STAR19's modules + their directory: past the
+                                                                          // load image, so DOS (and Windows) never load it
   if (at / 16 > 0xFFFF) throw new Error('graft: the PE is past 1 MB, beyond a DOS header size');
-  const out = Buffer.alloc(total);
+  const out = Buffer.alloc(total + tail.length);
   pe.copy(out, 0);
   dos.copy(out, at, hdr, dosEnd);
+  tail.copy(out, total);
   out.fill(0, 2, lfanew > 0x3C ? 0x3C : lfanew);                           // the old stub's header ...
   out.fill(0, 0x40, lfanew);                                              // ... and its code
   out.writeUInt16LE(total % 512, 2); out.writeUInt16LE(Math.ceil(total / 512), 4);
@@ -107,18 +110,27 @@ const built = [harness];
   if (floatRuntime(com.replace(/\.COM$/, '.map'))) throw new Error('MORE.COM: the floating-point runtime was linked');
   built.push(com);
 }
+// RUNIN.COM: a small machine made on a big one (test/runin.c) -- RUNIN 85 STAR19 leaves 85 KB free, then runs it
+{
+  const obj = path.join(out, 'runin.obj'), com = path.join(out, 'RUNIN.COM');
+  run('wcl', ['-q', '-bt=com', '-mt', '-0', '-os', '-wx', '-we', `-fo=${obj}`, `-fe=${com}`, `-fm=${com.replace(/\.COM$/, '.map')}`, path.join(here, 'test/runin.c')]);
+  built.push(com);
+}
 for (const f of built) console.log(`built ${path.relative(here, f)} (${(fs.statSync(f).size / 1024).toFixed(1)} KB) — no x87, no float runtime`);
 
 // ---- StarStereo 1.9, the Field Edition: STAR19.EXE, 16-bit real mode (8086 instructions, DOS 2+, CGA up), the
 // same engine. It is also STAR93.EXE's DOS part (its stub): run STAR93.EXE where there is no Windows and 1.9 answers.
-// Gates: no x87 in any object, no floating-point runtime, and under 64 KB -- Windows 3.x won't load a program whose
-// DOS part is bigger (its Windows header past 64 KB: "Unexpected DOS error 21", found on the WfW 3.11 box).
+// Gates: no x87 in any object, no floating-point runtime, and the RESIDENT core (what DOS loads) under 64 KB: one
+// small-model segment, near calls, a handful of relocations -- the graft keeps them in the 16 slots between the DOS
+// header and the PE header. (The old reason, "Windows 3.x won't load a program whose DOS part is past 64 KB", was the
+// stub's; with the graft the PE header is at 0x80 whatever the size.) The rest of 1.9 is MODULES (field/modapi.h):
+// little DOS programs appended after the core, with a directory at the end of the file, loaded when they're used.
 let dosStub = null;
 {
   const fout = path.join(here, 'build', 'field');
   fs.mkdirSync(fout, { recursive: true });
   const F16 = ['-q', '-bt=dos', '-ms', '-0', '-za', '-DFIELD_EDITION', '-wx', '-we', '-ox', `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'field')}`, `-i=${path.join(here, 'dos')}`];
-  const objs = ['field/field.c', 'field/video.c', 'field/nodoc.c', 'core/cmdline.c', 'core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/export.c', 'dos/font8x8.c'].map((src) => {
+  const objs = ['field/field.c', 'field/video.c', 'field/nodoc.c', 'field/modload.c', 'core/cmdline.c', 'core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/export.c', 'dos/font8x8.c'].map((src) => {
     const obj = path.join(fout, path.basename(src, '.c') + '.obj');
     run('wcc', [...F16, `-fo=${obj}`, path.join(here, src)]);
     const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));
@@ -131,8 +143,35 @@ let dosStub = null;
   const bad = floatRuntime(map);
   if (bad) throw new Error(`STAR19.EXE: the floating-point runtime was linked — ${bad}`);
   const size = fs.statSync(dosStub).size;
-  if (size >= 65536) throw new Error(`STAR19.EXE is ${size} bytes: over 64 KB, Windows 3.x would refuse STAR93.EXE`);
-  console.log(`built ${path.relative(here, dosStub)} (${(size / 1024).toFixed(1)} KB of 64) — 8086, no x87, no float runtime`);
+  if (size >= 65536) throw new Error(`STAR19.EXE's core is ${size} bytes: over 64 KB, past one small-model segment`);
+  // the modules: compact model (near code, far data), SS not DS, no stack checks, no C library -- see field/modapi.h
+  const MODS = [['HELP', 'field/mod_help.c']];
+  const M16 = ['-q', '-bt=dos', '-mc', '-zu', '-s', '-0', '-wx', '-we', '-ox', '-zl', `-i=${path.join(here, 'field')}`];
+  const mods = MODS.map(([name, src]) => {
+    const obj = path.join(fout, path.basename(src, '.c') + '.obj'), exe = path.join(fout, name + '.MOD');
+    run('wcc', [...M16, `-fo=${obj}`, path.join(here, src)]);
+    const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));
+    if (hit) throw new Error(`${src} (module): an x87 instruction — ${hit.trim()}`);
+    run('wlink', ['op', 'q', 'format', 'dos', 'name', exe, 'op', 'nodefaultlibs', 'op', 'start=mod_main_', 'op', `map=${path.join(fout, name.toLowerCase() + '.map')}`, 'file', obj]);
+    return [name, fs.readFileSync(exe)];
+  });
+  {   // appended: the modules, then their directory (name, distance back from the END of the file, length), "S19M" + count
+    const core = fs.readFileSync(dosStub), dirLen = 16 * mods.length + 8;
+    let tailLen = mods.reduce((a, [, b]) => a + b.length, 0) + dirLen;
+    const parts = [core], dir = Buffer.alloc(dirLen);
+    let back = tailLen;
+    mods.forEach(([name, b], i) => {
+      parts.push(b);
+      dir.write(name.padEnd(8, '\0').slice(0, 8), 16 * i, 'latin1');
+      dir.writeUInt32LE(back, 16 * i + 8); dir.writeUInt32LE(b.length, 16 * i + 12);
+      back -= b.length;
+    });
+    dir.write('S19M', 16 * mods.length, 'latin1'); dir.writeUInt16LE(mods.length, 16 * mods.length + 4);
+    parts.push(dir);
+    fs.writeFileSync(dosStub, Buffer.concat(parts));
+  }
+  const whole = fs.statSync(dosStub).size;
+  console.log(`built ${path.relative(here, dosStub)} (core ${(size / 1024).toFixed(1)} KB of 64, + modules ${mods.map(([n, b]) => `${n} ${(b.length / 1024).toFixed(1)}`).join(', ')} KB = ${(whole / 1024).toFixed(1)} KB) — 8086, no x87, no float runtime`);
 }
 
 // ---- StarStereo 93 for Windows: STAR93.EXE, one 32-bit program for Windows 3.1 + Win32s and every Windows after.
