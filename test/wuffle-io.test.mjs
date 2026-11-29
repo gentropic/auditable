@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseDelimited, sniffRoles, readTable, orientations } from '../tools/wuffle/src/io.js';
+import { parseDelimited, sniffRoles, readTable, orientations, splitRecord } from '../tools/wuffle/src/io.js';
 import { Project } from '../tools/wuffle/src/model.js';
 
 const near = (a, b, t = 1e-9) => Math.abs(a - b) < t;
@@ -137,5 +137,16 @@ describe('delimiters, from the review', () => {
   it('one odd line in a four-line file: the delimiter still found, the odd line counted as skipped', () => {
     const t = parseDelimited('dd,dip\n10,20\nhello\n30,40\n');
     assert.equal(t.delimiter, ','); assert.equal(t.rows.length, 2); assert.equal(t.skipped, 1);
+  });
+});
+
+describe('splitRecord (the field page reads logs with it)', () => {
+  it('keeps a quoted comma and a doubled quote inside their fields', () => {
+    // a log as StarStereo 93 saves it: the field-log columns, then the dataset's own, quoted where needed
+    const f = splitRecord('plane,45,30,a,"wet, mossy","say ""hi""",2026-11-28T10:00:00Z,-30.0346', ',');
+    assert.deepEqual(f, ['plane', '45', '30', 'a', 'wet, mossy', 'say "hi"', '2026-11-28T10:00:00Z', '-30.0346']);
+  });
+  it('leaves an unquoted line as a plain split', () => {
+    assert.deepEqual(splitRecord('line,200,40,,', ','), ['line', '200', '40', '', '']);
   });
 });

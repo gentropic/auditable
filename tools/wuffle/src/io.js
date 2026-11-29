@@ -16,8 +16,9 @@ const NUM_COMMA = /^[-+]?\d+,\d+$/;
 const ATTITUDE_SHAPE = /^\s*[NSEW]?\s*\d+(\.\d+)?\s*[NSEW]?\s*[/\\,; →>]+\s*\d+(\.\d+)?\s*[NSEW]{0,2}\s*$/i;
 const ATTITUDE = { test: (s) => ATTITUDE_SHAPE.test(s) && /[/\\→>]|[NSEW]/i.test(s) };
 
-/** split one record on a delimiter, honouring "quoted, fields" with "" escapes */
-function splitRecord(line, delim) {
+/** split one record on a delimiter, honouring "quoted, fields" with "" escapes (exported: the field page's
+ * log intake reads with it too, so a quoted comma -- StarStereo writes them -- doesn't shift its columns) */
+export function splitRecord(line, delim) {
   if (delim === 'ws') return line.trim().split(/\s+/);
   if (delim === 'line') return [line.trim()];
   const out = []; let f = '', q = false;

@@ -7,6 +7,7 @@ import { shell } from '@gcu/leadacid';
 import { declination as wmmDeclination } from '@gcu/wmm';
 import { loadKept, keep, settled } from './field-store.js';
 import { parsePairing, openLink, trueNorthMatrix } from './link.js';
+import { splitRecord } from './io.js';
 
 const $ = id => document.getElementById(id);
 let mode = 'plane';          // 'plane' | 'line'
@@ -333,14 +334,14 @@ document.addEventListener('visibilitychange', () => {
 function loadCsv(text, name) {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   if (!lines.length) throw new Error('empty');
-  const head = lines[0].toLowerCase().split(',');
+  const head = splitRecord(lines[0].toLowerCase(), ',');   // quoted fields kept whole (a "wet, mossy" note)
   const col = (k) => head.findIndex((h) => h.trim() === k);
   const iType = col('type'), iD1 = col('dip_dir_or_trend'), iD2 = col('dip_or_plunge'), iS = col('strike'), iTs = col('timestamp');
   const iLat = col('lat'), iLon = col('lon'), iAcc = col('acc_m');
   if (iType < 0 || iD1 < 0 || iD2 < 0) throw new Error('not a wuffle log (needs type, dip_dir_or_trend, dip_or_plunge)');
   let n = 0;
   for (const line of lines.slice(1)) {
-    const f = line.split(',');
+    const f = splitRecord(line, ',');
     const m = f[iType].trim() === 'line' ? 'line' : 'plane';
     const d1 = +f[iD1], d2 = +f[iD2];
     if (!Number.isFinite(d1) || !Number.isFinite(d2)) continue;
