@@ -177,9 +177,64 @@ void net_draw(canvas *c)
 {
     if (!nlayers && n && contour && cdirty) data_count(contour, proj, 0, 0);
     graticule(c);
-    if (nlayers) { doc_draw_layers(c); return; }
-    net_data(c, contour, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
+    if (nlayers) doc_draw_layers(c);
+    else net_data(c, contour, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
+#ifndef FIELD_EDITION
+    {
+        int i, x, y, u = c->u;
+        dvec pts[73];
+        for (i = 0; i < novl; i++) {
+            const overlay *o = &ovl[i];
+            if (o->kind == OV_PLANE) { st_gcircle(&o->d, pts, MAXGC); path(c, pts, MAXGC, o->col, o->dash); }
+            else if (o->kind == OV_SMALL) { st_scircle(&o->d, o->half, pts, 73); path(c, pts, 73, o->col, o->dash); }
+            else {
+                dvec w = o->d;
+                st_lower(&w);
+                net_dot(c, &w, &x, &y);
+                c->rect(c, x - 3 * u, y - 3 * u, x + 3 * u, y + 3 * u, o->col);
+                c->line(c, x - 4 * u, y, x + 4 * u, y, o->col); c->line(c, x, y - 4 * u, x, y + 4 * u, o->col);
+                if (o->label[0]) c->text(c, x + 5 * u, y - 9 * u, o->label, o->col, 0);
+            }
+        }
+    }
+#endif
 }
+
+#ifndef FIELD_EDITION
+overlay ovl[MAXOV];
+int novl;
+void ov_clear(void) { novl = 0; }
+int ov_add(int kind, const dvec *d, s32 half, int col, int dash, const char *label)
+{
+    overlay *o;
+    if (novl >= MAXOV) return 0;
+    o = &ovl[novl++];
+    o->kind = (char)kind; o->col = (char)col; o->dash = (char)dash; o->d = *d; o->half = half;
+    strncpy(o->label, label ? label : "", sizeof o->label - 1); o->label[sizeof o->label - 1] = 0;
+    return 1;
+}
+long ov_blind(s32 azi, s32 plunge, s32 alpha)
+{
+    dvec h, a;
+    long i, k = 0;
+    s32 lim;
+    st_line(deg_norm(azi), plunge, &h);
+    a = h; a.e = -a.e; a.n = -a.n; a.u = -a.u;
+    ov_add(OV_PLANE, &h, 0, C_DIM, 1, "");
+    ov_add(OV_SMALL, &h, FIX(90) - alpha, C_DIM, 0, "");
+    ov_add(OV_SMALL, &a, FIX(90) - alpha, C_DIM, 0, "");
+    ov_add(OV_LINE, &h, 0, C_DIM, 0, "hole");
+    cordic_rot(FIX(90) - alpha, &lim, &azi);             /* |pole . h| below cos(90 - alpha): inside */
+    for (i = 0; i < nrows; i++) {
+        s32 d;
+        if (rows[i].kind || !data_valid(&rows[i])) continue;
+        d = st_dot(&rows[i].d, &h);
+        if (d < 0) d = -d;
+        if (d < lim) k++;
+    }
+    return k;
+}
+#endif
 
 /* ---- the panel and the figure (both editions' Windows / export side; the DOS screen keeps its own panel) ---- */
 static const char *shape_name(void) { return E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "uniform"; }

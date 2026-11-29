@@ -10,6 +10,7 @@
 #include "doc.h"
 #include "ssd.h"
 #include "ocdata.h"
+#include "geom.h"
 
 static int fails = 0;
 /* a direction read as a plane (pole) or a line, near enough (tol in hundredths of a degree) to want */
@@ -344,6 +345,69 @@ int main(int argc, char **argv)
         check(oc_to_layer(&sp, "straight", m) == 4 && plane_is(&rows[0].d, 2500, 7003, 5), "a straight hole typed once: every row with alpha/beta");
         doc_clear();
         sv_clear();
+    }
+
+    /* geometry, rotations, folds -- answers worked by hand */
+    {
+        dvec a, b, c, l, p, q;
+        s32 r, off, half;
+        long pts[3][3] = { { 50000000L, 750000000L, 100000L }, { 50010000L, 750000000L, 100000L }, { 50000000L, 750010000L, 100000L - 5774L } };
+        geo_fold F;
+        dvec poles[6];
+        static const int th[6] = { -50, -45, -40, 40, 45, 50 };
+        int k;
+        st_line(0, 0, &a); st_line(FIX(90), 0, &b);
+        check(dabs(geo_angle(&a, &b, 0), FIX(90)) < 20, "geometry: the angle between 000/00 and 090/00 is 90");
+        st_pole(0, FIX(45), &p); st_pole(FIX(90), FIX(45), &q);
+        check(geo_intersect(&p, &q, &l) && line_is(&l, 4500, 3526, 3), "geometry: planes 000/45 and 090/45 meet in 045/35.3");
+        st_line(FIX(90), FIX(30), &b);
+        check(geo_plane2(&a, &b, &p) && plane_is(&p, 9000, 3000, 3), "geometry: the plane through 000/00 and 090/30 is 090/30");
+        st_pole(FIX(90), FIX(30), &p);
+        check(geo_apparent(&p, FIX(45), &l) && line_is(&l, 4500, 2221, 3), "geometry: 090/30 in a section trending 045 dips 22.2 (tan 30 cos 45)");
+        geo_rake_line(FIX(90), FIX(30), FIX(90), &l);
+        check(line_is(&l, 9000, 3000, 3), "geometry: rake 90 is the dip line");
+        geo_rake_line(FIX(90), FIX(30), 0, &l);
+        check(line_is(&l, 0, 0, 3) || line_is(&l, 18000, 0, 3), "geometry: rake 0 is the strike (000, right-hand rule)");
+        geo_rake_line(FIX(90), FIX(30), FIX(30), &l);
+        r = geo_line_rake(FIX(90), FIX(30), &l, &off);
+        check(dabs(r, FIX(30)) < 40 && off < 40, "geometry: rake 30 and back, in the plane");
+        check(geo_three(pts, &p) && plane_is(&p, 0, 3000, 3), "geometry: three points in cm at UTM size, 57.74 m down in 100 m north -> 000/30");
+        st_line(0, FIX(60), &a); st_line(FIX(120), FIX(60), &b); st_line(FIX(240), FIX(60), &c);
+        check(geo_cone3(&a, &b, &c, &l, &half) && l.u < -FRAC_ONE + (FRAC_ONE >> 12) && dabs(half, FIX(30)) < 20, "geometry: the cone through three lines plunging 60 is vertical, 30 wide");
+        st_line(0, 0, &a); st_line(0, FIX(90), &b);
+        geo_rotate(&a, &b, FIX(90), &l);
+        check((line_is(&l, 9000, 0, 3) || line_is(&l, 27000, 0, 3)) && l.e > 0, "rotation: North about the downward vertical, 90 right-handed -> East");
+        st_line(FIX(90), FIX(30), &a); st_pole(FIX(90), FIX(30), &p);
+        geo_untilt(&a, FIX(90), FIX(30), &l); geo_untilt(&p, FIX(90), FIX(30), &q);
+        check(line_is(&l, 9000, 0, 3) && (q.u < -FRAC_ONE + (FRAC_ONE >> 12) || q.u > FRAC_ONE - (FRAC_ONE >> 12)), "rotation: untilting 090/30 lays its dip line flat and its pole vertical");
+        st_line(FIX(90), FIX(20), &a); st_line(0, 0, &b);
+        geo_level(&a, &a, &l); geo_level(&b, &a, &q);
+        check((line_is(&l, 9000, 0, 3) || line_is(&l, 27000, 0, 3)) && (line_is(&q, 0, 0, 3) || line_is(&q, 18000, 0, 3)), "rotation: levelling an axis 090/20 -> 090/00, its square line stays");
+        /* a fold: poles round the axis 090/20, limbs 45 either side of the bisector 270/70 */
+        st_line(FIX(90), FIX(20), &a); st_line(FIX(270), FIX(70), &b); st_cross(&a, &b, &c); st_unit(&c);
+        for (k = 0; k < 6; k++) {
+            s32 co, si;
+            cordic_rot(FIX(th[k]), &co, &si);
+            poles[k].e = mulsh(co, b.e, 30) + mulsh(si, c.e, 30); poles[k].n = mulsh(co, b.n, 30) + mulsh(si, c.n, 30); poles[k].u = mulsh(co, b.u, 30) + mulsh(si, c.u, 30);
+            st_unit(&poles[k]); st_lower(&poles[k]);
+        }
+        check(geo_fold_of(poles, 6, &F) && line_is(&F.axis, 9000, 2000, 5) && F.spread < FIX(1), "fold: the axis 090/20, the poles on their girdle");
+        check(F.nlimb[0] == 3 && F.nlimb[1] == 3 && dabs(F.interlimb, FIX(90)) < FIX(1), "fold: two limbs of three, interlimb 90");
+        check(!strcmp(F.tightness, "open") && !strcmp(F.attitude, "upright plunging") && (plane_is(&F.axial, 0, 9000, 20) || plane_is(&F.axial, 18000, 9000, 20)), "fold: open, upright plunging, axial plane vertical E-W (Fleuty)");
+    }
+
+    /* a vertical hole's blind zone at alpha 15: planes steeper than 75 */
+    {
+        long r;
+        data_new();
+        r = data_insert(-1, 0); data_set(r, 0, FIX(80));
+        r = data_insert(r, 0); data_set(r, FIX(90), FIX(30));
+        r = data_insert(r, 0); data_set(r, FIX(200), FIX(76));
+        data_refresh();
+        ov_clear();
+        check(ov_blind(0, FIX(90), FIX(15)) == 2 && novl == 4, "blind zone: a vertical hole misses the planes steeper than 75 (2 of 3), drawn as 4 overlays");
+        ov_clear();
+        data_new();
     }
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");

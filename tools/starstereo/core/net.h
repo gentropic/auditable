@@ -39,7 +39,20 @@ struct canvas {
     void (*clip)(canvas *c, int cx, int cy, int r);   /* draw only inside this circle (r 0: anywhere); null: the engine cuts at the rim itself */
 };
 
-void net_draw(canvas *c);                /* everything on the net, the counts computed first if stale */
+void net_draw(canvas *c);
+
+/* overlays: constructions drawn over the data -- a geometry tool's answer, a fold's axis and axial plane, a hole's blind
+   zone (not in the 1.9 build) */
+enum { OV_PLANE, OV_SMALL, OV_LINE };
+#define MAXOV 24
+typedef struct { char kind, col, dash; dvec d; s32 half; char label[16]; } overlay;   /* plane: d its pole; small: about d */
+extern overlay ovl[MAXOV];
+extern int novl;
+void ov_clear(void);
+int  ov_add(int kind, const dvec *d, s32 half, int col, int dash, const char *label);   /* 0: full */
+/* a hole's blind zone: the planes it meets at alpha below `alpha` -- their poles within `alpha` of the great circle
+   square to the hole -- drawn (that circle dashed, the band's two edges); the active dataset's poles inside, counted */
+long ov_blind(s32 azi, s32 plunge, s32 alpha);                /* everything on the net, the counts computed first if stale */
 s32  net_threshold(int method, int k);   /* contour level k (0..3), counts in Q16 */
 void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int lcol, int stats);   /* the active dataset, as asked */
 /* the panel beside the net: the file, the counts, the projection, the statistics, the contour key. hint: a last
