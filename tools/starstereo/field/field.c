@@ -34,7 +34,7 @@ static const char *base(void)
 {
     const char *b = strrchr(fname, '\\');
     if (!b) b = strrchr(fname, ':');
-    return fname[0] ? (b ? b + 1 : fname) : "(no data)";
+    return fname[0] ? (b ? b + 1 : fname) : nplanes + nlines ? "(untitled)" : "(no data)";
 }
 static void auto_circles(void) { if (show_gc < 0 || show_gc == 2) show_gc = nplanes && nplanes <= 60 ? 2 : -1; }
 
@@ -156,6 +156,7 @@ static void help(void)
     printf("  screen cga|herc|ega|mcga|vga|text   another mode (text: any PC at all)\n");
     printf("  eps|pdf|dxf|hpgl FILE      the figure for a journal, a CAD drawing, a plotter\n");
     printf("  print [FILE]               on the dot-matrix printer (LPT1, Epson codes), or into FILE\n");
+    printf("  com [1|2]                  measurements down a cable (9600 8N1), a line each; Ctrl+Z or Esc ends\n");
     printf("  run SCRIPT                 these commands from a file, one a line\n");
     printf("  dir   help   quit          any beginning of a command will do; up-arrow repeats\n\n");
     printf("  On a 386, STARSTER.EXE is the full DOS program; under Windows, STAR93.EXE.\n");
@@ -208,6 +209,44 @@ static int onoff(const char *w, int *v, int autov)
     return 1;
 }
 static void run_file(const char *path);
+static int command(char *line);
+
+/* ---- measurements down a cable from a field computer (an HP-48, a Psion, a laptop): COM1 or COM2 at 9600 8N1,
+   one measurement a line as `add` takes them. An 8250 keeps one character, so nothing slow may happen while they
+   arrive: the lines are kept as they come, and only read when the sender is done (Ctrl+Z) or you are (Esc) */
+static char rx[6000];
+static void com_receive(int port)
+{
+    union REGS r;
+    unsigned len = 0, i, from;
+    int k = 0, lines = 0;
+    char cmd[90];
+    r.h.ah = 0; r.h.al = 0xE3; r.w.dx = (unsigned)(port - 1); int86(0x14, &r, &r);   /* 9600, no parity, 1 stop, 8 bits */
+    sprintf(msg, "receiving on COM%d, 9600 8N1 -- Esc or Ctrl+Z ends", port);
+    bottom("");
+    for (;;) {
+        if (kbhit()) { int c = getch(); if (c == 0) getch(); else if (c == 27) break; }
+        r.h.ah = 3; r.w.dx = (unsigned)(port - 1); int86(0x14, &r, &r);
+        if (!(r.h.ah & 1)) continue;                       /* no character waiting */
+        r.h.ah = 2; r.w.dx = (unsigned)(port - 1); int86(0x14, &r, &r);
+        if (r.h.ah & 0x80) continue;                       /* (a time-out, or a line error) */
+        if (r.h.al == 26) break;
+        if (len < sizeof rx - 1) rx[len++] = (char)r.h.al;
+        else break;
+    }
+    rx[len] = 0;
+    for (i = from = 0; i <= len; i++) {                    /* now the lines, at leisure */
+        if (i < len && rx[i] != '\r' && rx[i] != '\n') continue;
+        rx[i] = 0;
+        if (i > from && rx[from] != ';' && rx[from] != '#') {
+            sprintf(cmd, "add %.80s", rx + from);
+            if (command(cmd) > 0) lines++;
+        }
+        from = i + 1;
+    }
+    k = (int)(nplanes + nlines);
+    sprintf(msg, "%d lines received%s: %d measurements now", lines, len >= sizeof rx - 1 ? " (the buffer filled)" : "", k);
+}
 
 /* one command; 1: the picture changed */
 static int command(char *line)
@@ -263,6 +302,7 @@ static int command(char *line)
         net_export(a, f, base(), msg);
         return 0;
     }
+    if (is(w, "com")) { com_receive(a && a[0] == '2' ? 2 : 1); return 1; }
     if (is(w, "print")) { print_net(a); return 0; }
     if (is(w, "run")) { if (a) run_file(a); else strcpy(msg, "run SCRIPT"); return 1; }
     if (is(w, "dir")) { dir(); back(); return 1; }
