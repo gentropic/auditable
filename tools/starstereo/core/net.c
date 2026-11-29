@@ -187,6 +187,26 @@ void net_draw(canvas *c)
             const overlay *o = &ovl[i];
             if (o->kind == OV_PLANE) { st_gcircle(&o->d, pts, MAXGC); path(c, pts, MAXGC, o->col, o->dash); }
             else if (o->kind == OV_SMALL) { st_scircle(&o->d, o->half, pts, 73); path(c, pts, 73, o->col, o->dash); }
+            else if (o->kind == OV_ELLIPSE) {
+                int k, s;
+                dvec ax3;
+                s32 ca, sa, cb, sb, ta, tb, cc, ss;
+                st_cross(&o->d, &o->d2, &ax3);
+                cordic_rot(o->half, &ca, &sa); cordic_rot(o->half2, &cb, &sb);
+                ta = divsh(sa, ca, 30); tb = divsh(sb, cb, 30);   /* tangents of the semi-angles, Q2.30 (below 60 deg) */
+                for (s = 0; s < 2; s++) {                         /* the cone, and its antipode: what crosses the
+                                                                     primitive comes back on the far side */
+                    for (k = 0; k < 73; k++) {
+                        cordic_rot((s32)(((360L << 16) / 72) * k), &cc, &ss);
+                        pts[k].e = o->d.e + mulsh(mulsh(ta, cc, 30), o->d2.e, 30) + mulsh(mulsh(tb, ss, 30), ax3.e, 30);
+                        pts[k].n = o->d.n + mulsh(mulsh(ta, cc, 30), o->d2.n, 30) + mulsh(mulsh(tb, ss, 30), ax3.n, 30);
+                        pts[k].u = o->d.u + mulsh(mulsh(ta, cc, 30), o->d2.u, 30) + mulsh(mulsh(tb, ss, 30), ax3.u, 30);
+                        if (s) { pts[k].e = -pts[k].e; pts[k].n = -pts[k].n; pts[k].u = -pts[k].u; }
+                        st_unit(&pts[k]);
+                    }
+                    path(c, pts, 73, o->col, o->dash);
+                }
+            }
             else {
                 dvec w = o->d;
                 st_lower(&w);
@@ -211,6 +231,15 @@ int ov_add(int kind, const dvec *d, s32 half, int col, int dash, const char *lab
     o = &ovl[novl++];
     o->kind = (char)kind; o->col = (char)col; o->dash = (char)dash; o->d = *d; o->half = half;
     strncpy(o->label, label ? label : "", sizeof o->label - 1); o->label[sizeof o->label - 1] = 0;
+    return 1;
+}
+int ov_ellipse(const dvec *d, const dvec *d2, s32 a, s32 b, int col, int dash)
+{
+    overlay *o;
+    if (novl >= MAXOV) return 0;
+    o = &ovl[novl++];
+    o->kind = OV_ELLIPSE; o->col = (char)col; o->dash = (char)dash; o->d = *d; o->d2 = *d2; o->label[0] = 0;
+    o->half = a > FIX(60) ? FIX(60) : a; o->half2 = b > FIX(60) ? FIX(60) : b;   /* (a cone wider than 60: drawn at 60) */
     return 1;
 }
 long ov_blind(s32 azi, s32 plunge, s32 alpha)

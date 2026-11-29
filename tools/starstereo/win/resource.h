@@ -180,6 +180,8 @@
 #define IDC_CMPA      352
 #define IDC_CMPB      353
 #define IDM_SPACING   1171
+#define IDM_KENT      1172
+#define IDM_BINGHAM   1173
 #define IDD_SPACING   360
 #define IDC_SPSET     361
 #define IDC_SPPOS     362

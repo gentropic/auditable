@@ -62,4 +62,20 @@ typedef struct {
 } st_compare;
 int  stat_compare(const dvec *a, long na, const dvec *b, long nb, st_compare *r);
 
+/* Kent's (1982) FB5 by moments: g1 the mean (folded to S1), g2 g3 the major and minor axes (the scatter square to g1);
+   kappa = 1/(2 - 2r1 - r2) + 1/(2 - 2r1 + r2), beta half their difference (Q16.16); the 95% confidence cone for the
+   mean, an ellipse of semi-angles e2 (along g2) and e3: asin(sqrt(5.991 g'Sg / n) / r1) (degrees Q16.16).
+   0: fewer than 5, or no single mode (2 - 2r1 - r2 not above 0) */
+typedef struct { dvec g1, g2, g3; s32 kappa, beta, e2, e3; } st_kent;
+int  stat_kent(const dvec *d, long n, st_kent *k);
+
+/* Bingham's distribution, by maximum likelihood: exp(k2 (x.e2)^2 + k3 (x.e3)^2) about the tensor's eigenvectors (k1 = 0
+   for e1; k3 <= k2 <= 0, Q16.16), solving E[(x.ei)^2] = Si with the expectations integrated over the sphere. The 95%
+   confidence cones for the axes (Bingham 1974): about ei, in the direction of ej, sqrt(5.991 / (2n (ki - kj)(Si - Sj)))
+   radians -- c[i][j], degrees Q16.16 (90: unbounded). 0: fewer than 5 */
+typedef struct { st_eigen E; s32 k[3]; s32 c[3][3]; int iters; } st_bingham;
+int  stat_bingham(const dvec *d, long n, st_bingham *b);
+/* the expectations of (x.e2)^2 and (x.e3)^2 under (0, k2, k3), Q2.30 (the integral the estimator solves) */
+void stat_bingham_moments(s32 k2, s32 k3, s32 *t2, s32 *t3);
+
 #endif

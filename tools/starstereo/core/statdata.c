@@ -51,9 +51,27 @@ void stat_report_more(char *out, const char *nl)
     }
     if (n <= 1000 && !dw) {                              /* (200 resamples of n: quick at a thousand, slow past it on a 386) */
         fval(a, stat_bootstrap(dv, n, 200, &F.mean));
-        sprintf(out, " bootstrap 95%% cone %s (200 resamples)%s", a, nl);
+        out += sprintf(out, " bootstrap 95%% cone %s (200 resamples)%s", a, nl);
     }
-    if (E.shape == ST_GIRDLE) strcat(out, " (a girdle: Fisher's numbers describe it poorly)"), strcat(out, nl);
+    if (!dw) {                                           /* Kent and Bingham: unweighted, as the tests */
+        st_kent K;
+        st_bingham B;
+        if (stat_kent(dv, n, &K)) {
+            fdec(a, K.kappa, 16, 1); fdec(b, K.beta, 16, 1); fdec(c, divsh(K.beta, K.kappa, 16), 16, 2);
+            out += sprintf(out, "%sKent (FB5; Kent 1982, moments)%s kappa %s  beta %s  (oval %s; 0.5 the most)%s", nl, nl, a, b, c, nl);
+            fatt(a, &K.g2, 0); fdec(b, K.e2, 16, 1); fdec(c, K.e3, 16, 1);
+            out += sprintf(out, " major axis %s; the mean's 95%% cone %s x %s%s", a, b, c, nl);
+        }
+        if (stat_bingham(dv, n, &B)) {
+            char f[16], g[16];
+            fdec(a, B.k[1], 16, 1); fdec(b, B.k[2], 16, 1);
+            out += sprintf(out, "%sBingham (maximum likelihood)%s k 0, %s, %s (for S1, S2, S3)%s", nl, nl, a, b, nl);
+            fdec(a, B.c[0][1], 16, 1); fdec(b, B.c[0][2], 16, 1); fdec(f, B.c[2][0], 16, 1); fdec(g, B.c[2][1], 16, 1);
+            out += sprintf(out, " 95%% cones: S1 %s x %s, S3 %s x %s (degrees)%s", B.c[0][1] >= FIX(90) ? "-" : a, B.c[0][2] >= FIX(90) ? "-" : b,
+                           B.c[2][0] >= FIX(90) ? "-" : f, B.c[2][1] >= FIX(90) ? "-" : g, nl);
+        }
+    }
+    if (E.shape == ST_GIRDLE) strcat(out, " (a girdle: Fisher's numbers describe it poorly; Bingham's S3 cone is its axis)"), strcat(out, nl);
 }
 
 long stat_terzaghi_column(const dvec *line, s32 wmax, char *msg)
@@ -335,4 +353,41 @@ int stat_set_spacing(const char *setcol, const char *poscol, const dvec *line, c
     sprintf(out, "%snormal = apparent x cos(delta): delta between the set's mean pole and the line%s", nl, nl);
     free(pos);
     return made > 0;
+}
+
+/* ---- Kent's and Bingham's cones, drawn ---- */
+int stat_kent_overlays(char *msg)
+{
+    st_kent K;
+    char a[16], b[16], c[16];
+    if (n < 5 || !stat_kent(dv, n, &K)) { strcpy(msg, "Kent's distribution needs five measurements or more, and one mode"); return 0; }
+    ov_add(OV_LINE, &K.g1, 0, C_AXIS, 0, "Kent");
+    ov_ellipse(&K.g1, &K.g2, K.e2, K.e3, C_AXIS, 0);
+    fatt(a, &K.g1, 0); fdec(b, K.e2, 16, 1); fdec(c, K.e3, 16, 1);
+    sprintf(msg, "Kent's mean %s: its 95%% cone %s x %s", a, b, c);
+    return 1;
+}
+int stat_bingham_overlays(char *msg)
+{
+    st_bingham B;
+    char a[16], b[16], c[16], d[16];
+    if (n < 5 || !stat_bingham(dv, n, &B)) { strcpy(msg, "Bingham's distribution needs five measurements or more"); return 0; }
+    ov_add(OV_LINE, &B.E.vec[0], 0, C_AXIS, 0, "S1");
+    ov_add(OV_LINE, &B.E.vec[2], 0, C_AXIS, 0, "S3");
+    ov_ellipse(&B.E.vec[0], &B.E.vec[1], B.c[0][1], B.c[0][2], C_AXIS, 0);
+    ov_ellipse(&B.E.vec[2], &B.E.vec[0], B.c[2][0], B.c[2][1], C_AXIS, 1);
+    fdec(a, B.c[0][1], 16, 1); fdec(b, B.c[0][2], 16, 1); fdec(c, B.c[2][0], 16, 1); fdec(d, B.c[2][1], 16, 1);
+    sprintf(msg, "Bingham's 95%% cones: S1 %s x %s (solid), S3 %s x %s (dashed)", a, b, c, d);
+    return 1;
+}
+int stat_axis_cone(const dvec *poles, long k, char *s)
+{
+    st_bingham B;
+    char a[16], b[16];
+    s[0] = 0;
+    if (k < 5 || !stat_bingham(poles, k, &B)) return 0;
+    ov_ellipse(&B.E.vec[2], &B.E.vec[0], B.c[2][0], B.c[2][1], C_AXIS, 0);
+    fdec(a, B.c[2][0], 16, 1); fdec(b, B.c[2][1], 16, 1);
+    sprintf(s, "%s x %s", B.c[2][0] >= FIX(90) ? "-" : a, B.c[2][1] >= FIX(90) ? "-" : b);
+    return 1;
 }

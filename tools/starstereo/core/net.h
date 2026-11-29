@@ -43,13 +43,16 @@ void net_draw(canvas *c);
 
 /* overlays: constructions drawn over the data -- a geometry tool's answer, a fold's axis and axial plane, a hole's blind
    zone (not in the 1.9 build) */
-enum { OV_PLANE, OV_SMALL, OV_LINE };
+enum { OV_PLANE, OV_SMALL, OV_LINE, OV_ELLIPSE };
 #define MAXOV 24
-typedef struct { char kind, col, dash; dvec d; s32 half; char label[16]; } overlay;   /* plane: d its pole; small: about d */
+/* plane: d its pole; small: about d, half its half-angle; ellipse: about d, half along the axis d2, half2 square to
+   it (an elliptical cone: Kent's, Bingham's) */
+typedef struct { char kind, col, dash; dvec d; s32 half; char label[16]; dvec d2; s32 half2; } overlay;
 extern overlay ovl[MAXOV];
 extern int novl;
 void ov_clear(void);
 int  ov_add(int kind, const dvec *d, s32 half, int col, int dash, const char *label);   /* 0: full */
+int  ov_ellipse(const dvec *d, const dvec *d2, s32 a, s32 b, int col, int dash);        /* drawn on both sides: axial */
 /* a hole's blind zone: the planes it meets at alpha below `alpha` -- their poles within `alpha` of the great circle
    square to the hole -- drawn (that circle dashed, the band's two edges); the active dataset's poles inside, counted */
 long ov_blind(s32 azi, s32 plunge, s32 alpha);                /* everything on the net, the counts computed first if stale */

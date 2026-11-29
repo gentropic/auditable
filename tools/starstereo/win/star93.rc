@@ -61,6 +61,8 @@ BEGIN
         MENUITEM "&1% counting",                    IDM_PCT
         MENUITEM SEPARATOR
         MENUITEM "&Fisher cone (a95, bootstrap)",   IDM_CONE
+        MENUITEM "K&ent cone (an ellipse)",         IDM_KENT
+        MENUITEM "&Bingham cones (S1, S3)",         IDM_BINGHAM
         MENUITEM "&Clear the constructions",        IDM_CLEAROV
     END
     POPUP "&Layer"

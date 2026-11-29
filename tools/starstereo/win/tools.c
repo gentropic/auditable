@@ -92,7 +92,7 @@ void tools_fold(void)
     dvec *p;
     long i, k = 0, sel = 0;
     geo_fold F;
-    char t[600], a[16], b[16], c[16], s1[12], s2[12];
+    char t[800], a[16], b[16], c[16], s1[12], s2[12], cone[40];
     for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (rows[i].flags & ROW_SEL)) sel++;
     if (!(p = (dvec *)malloc((size_t)(nrows ? nrows : 1) * sizeof *p))) return;
     for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (!sel || (rows[i].flags & ROW_SEL))) p[k++] = rows[i].d;
@@ -110,6 +110,7 @@ void tools_fold(void)
         return;
     }
     if (!geo_fold_of(p, k, &F)) { free(p); app_status("a fold needs three planes or more (the selection's, when there is one)"); return; }
+    stat_axis_cone(p, k, cone);                                  /* (Bingham's, about the poles' S3: drawn) */
     free(p);
     fold_axis = F.axis; have_fold = 1;
     ov_add(OV_PLANE, &F.axis, 0, C_AXIS, 1, "");                 /* the pi girdle */
@@ -125,7 +126,9 @@ void tools_fold(void)
                F.spread < FIX(5) ? ", cylindrical" : F.spread < FIX(10) ? ", near cylindrical" : ", not cylindrical",
                F.nlimb[0], F.nlimb[1], b, c, s2, F.tightness);
     fatt(a, &F.axial, 1);
-    sprintf(t + strlen(t), "Axial plane:\t%s -- %s\r\n\r\n(Fleuty 1964's names. The interlimb angle takes the poles to lie between the limbs.)", a, F.attitude);
+    sprintf(t + strlen(t), "Axial plane:\t%s -- %s\r\n", a, F.attitude);
+    if (cone[0]) sprintf(t + strlen(t), "The axis's 95%% cone:\t%s degrees (Bingham)\r\n", cone);
+    strcat(t, "\r\n(Fleuty 1964's names. The interlimb angle takes the poles to lie between the limbs.)");
     app_refresh();
     MessageBox(frame, t, "Fold", MB_OK | MB_ICONINFORMATION);
 }
@@ -269,6 +272,8 @@ void tools_weights(void)
     if (DialogBox(hinst, MAKEINTRESOURCE(IDD_WEIGHTS), frame, (DLGPROC)WeightsDlg)) app_status(wmsg);
 }
 void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
+void tools_kent(void) { char t[120]; stat_kent_overlays(t); app_status(t); }
+void tools_bingham(void) { char t[120]; stat_bingham_overlays(t); app_status(t); }
 
 void tools_clear(void) { ov_clear(); have_fold = 0; app_status("the constructions wiped"); }
 

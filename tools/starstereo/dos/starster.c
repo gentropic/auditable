@@ -338,7 +338,7 @@ static void fold_command(void)
     dvec *p;
     long i, k = 0, sel = 0;
     geo_fold F;
-    char t[600], a[16], b[16], c[16], s1[12], s2[12];
+    char t[800], a[16], b[16], c[16], s1[12], s2[12], cone[40];
     for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (rows[i].flags & ROW_SEL)) sel++;
     if (!(p = (dvec *)malloc((size_t)(nrows ? nrows : 1) * sizeof *p))) { say("no memory"); return; }
     for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (!sel || (rows[i].flags & ROW_SEL))) p[k++] = rows[i].d;
@@ -355,6 +355,7 @@ static void fold_command(void)
         return;
     }
     if (!geo_fold_of(p, k, &F)) { free(p); say("a fold needs three planes or more (the selected ones, when some are)"); return; }
+    stat_axis_cone(p, k, cone);                          /* (Bingham's, about the poles' S3: drawn) */
     free(p);
     fold_axis = F.axis; have_fold = 1;
     ov_add(OV_PLANE, &F.axis, 0, C_AXIS, 1, "");
@@ -370,7 +371,9 @@ static void fold_command(void)
                F.spread < FIX(5) ? ", cylindrical" : F.spread < FIX(10) ? ", near cylindrical" : ", not cylindrical",
                F.nlimb[0], F.nlimb[1], b, c, s2, F.tightness);
     fatt(a, &F.axial, 1);
-    sprintf(t + strlen(t), "Axial plane              %s, %s\n\n(Fleuty's names. The interlimb angle takes\nthe poles to lie between the limbs.)", a, F.attitude);
+    sprintf(t + strlen(t), "Axial plane              %s, %s\n", a, F.attitude);
+    if (cone[0]) sprintf(t + strlen(t), "The axis's 95%% cone     %s deg (Bingham)\n", cone);
+    strcat(t, "\n(Fleuty's names. The interlimb angle takes\nthe poles to lie between the limbs.)");
     show_text("Fold", t);
 }
 
@@ -489,7 +492,7 @@ static const char CMDHELP[] =
     "poles|circles|stats on|off (circles: auto)   what is drawn\n"
     "of planes|lines                              which the statistics are of\n"
     "select all|none|invert|EXPR  (dip > 60)      rows\n"
-    "report   sets [auto | em N | kmeans N]   cone\n"
+    "report   sets [auto | em N | kmeans N]   cone   kent   bingham\n"
     "compare COLUMN A B                           two groups: same mean? spread?\n"
     "spacing SETCOL DISTCOL LINE                  set spacing on a scanline\n"
     "fold   weights terzaghi LINE [CAP] | COLUMN | none\n"
@@ -627,6 +630,8 @@ static int command(char *line)
         return 0;
     }
     if (cl_is(w, "cone")) { stat_cone_overlays(text); say(text); return 0; }
+    if (cl_is(w, "kent")) { stat_kent_overlays(text); say(text); return 0; }
+    if (cl_is(w, "bingham")) { stat_bingham_overlays(text); say(text); return 0; }
     if (cl_is(w, "fold")) { fold_command(); return 0; }
     if (cl_is(w, "report")) { report(text); show_text("Report", text); return 0; }
     if (cl_is(w, "rotate")) {
@@ -763,6 +768,7 @@ const char *ui_command_of(int cmd)
     case CMD_ROTATE: return "rotate axis|untilt|level|north ...";
     case CMD_CLEAROV: return "clear";        case CMD_WEIGHTS: return "weights terzaghi 90->000 10";
     case CMD_CONE: return "cone";            case CMD_SETS: return "sets auto | em N | kmeans N";
+    case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
     case CMD_G4: return "truedip 20->045 30->120"; case CMD_G5: return "apparent 090/40 045";
@@ -841,6 +847,8 @@ static int run(int cmd)
     case CMD_CLEAROV: ov_clear(); have_fold = 0; say("the constructions wiped"); break;
     case CMD_WEIGHTS: weights_command(); break;
     case CMD_CONE: { char t[120]; stat_cone_overlays(t); say(t); break; }
+    case CMD_KENT: { char t[120]; stat_kent_overlays(t); say(t); break; }
+    case CMD_BINGHAM: { char t[120]; stat_bingham_overlays(t); say(t); break; }
     case CMD_SETS: sets_command(); break;
     case CMD_G0: case CMD_G1: case CMD_G2: case CMD_G3: case CMD_G4: case CMD_G5: case CMD_G6: case CMD_G7: case CMD_G8: case CMD_G9:
         geo_command(cmd - CMD_G0); break;

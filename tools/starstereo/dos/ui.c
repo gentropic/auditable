@@ -26,7 +26,8 @@ static const mi m_view[] = {
     { "~Points", "F4", CMD_POINTS, 0, 0 }, { "~Great circles", "F5", CMD_CIRCLES, 0, 0 }, { "~Statistics", "F7", CMD_STATS, 0, 0 },
     { "-", 0, 0, 0, 0 }, { "S~creen", "F9", 0, m_screen, 0 }, { "Command ~line", ":", CMD_CMDLINE, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_plot[] = { { "~Net", "F3", 0, m_net, 0 }, { "~Contours", "F6", 0, m_cont, 0 }, { "-", 0, 0, 0, 0 },
-    { "~Fisher cone", "", CMD_CONE, 0, 0 }, { "Clear the cons~tructions", "", CMD_CLEAROV, 0, 0 }, { 0, 0, 0, 0, 0 } };
+    { "~Fisher cone", "", CMD_CONE, 0, 0 }, { "~Kent cone", "", CMD_KENT, 0, 0 }, { "~Bingham cones", "", CMD_BINGHAM, 0, 0 },
+    { "Clear the cons~tructions", "", CMD_CLEAROV, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_geo[] = {
     { "Angle of two ~lines", "", CMD_G0, 0, 0 }, { "Angle of two ~planes", "", CMD_G1, 0, 0 },
     { "Two planes ~meet in", "", CMD_G2, 0, 0 }, { "Plane ~through two lines", "", CMD_G3, 0, 0 },

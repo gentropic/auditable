@@ -307,6 +307,145 @@ int stat_compare(const dvec *a, long na, const dvec *b, long nb, st_compare *r)
     return 1;
 }
 
+/* ---- Kent ---- */
+static s32 quad(const s32 T[6], const dvec *a)   /* a'Ta, Q2.30 */
+{
+    s32 x = a->e, y = a->n, z = a->u;
+    return m30(m30(x, x), T[0]) + m30(m30(y, y), T[3]) + m30(m30(z, z), T[5])
+         + 2 * (m30(m30(x, y), T[1]) + m30(m30(x, z), T[2]) + m30(m30(y, z), T[4]));
+}
+static s32 bil(const s32 T[6], const dvec *a, const dvec *b)   /* a'Tb, Q2.30 */
+{
+    return m30(a->e, m30(T[0], b->e) + m30(T[1], b->n) + m30(T[2], b->u))
+         + m30(a->n, m30(T[1], b->e) + m30(T[3], b->n) + m30(T[4], b->u))
+         + m30(a->u, m30(T[2], b->e) + m30(T[4], b->n) + m30(T[5], b->u));
+}
+static void square_to(const dvec *a, dvec *u, dvec *v)   /* two directions square to a and each other */
+{
+    dvec z;
+    z.e = 0; z.n = 0; z.u = FRAC_ONE;
+    if (st_dot(a, &z) > FRAC_ONE / 2 || st_dot(a, &z) < -FRAC_ONE / 2) { z.e = FRAC_ONE; z.u = 0; }
+    st_cross(a, &z, u); st_unit(u);
+    st_cross(a, u, v); st_unit(v);
+}
+/* the 95% half-angle from sqrt(q), q Q2.30: asin, or 90 when q reaches 1 */
+static s32 asin_of_sqrt(s32 q)
+{
+    s32 s;
+    if (q >= FRAC_ONE || q < 0) return FIX(90);
+    s = frac_sqrt(q);
+    return cordic_atan2(s, frac_sqrt(FRAC_ONE - m30(s, s)));
+}
+int stat_kent(const dvec *d, long n, st_kent *k)
+{
+    s32 T[6], buu, buv, bvv, r1, r2, psi, cs, sn, d1, d2, q;
+    st_eigen E;
+    dvec m, u, v;
+    long cnt;
+    if (n < 5) return 0;
+    st_tensor(d, n, T);
+    if (!st_eigen3(T, &E) || !wsum(d, n, 0, &E.vec[0], &m, &cnt)) return 0;
+    r1 = frac_sqrt(m30(m.e, m.e) + m30(m.n, m.n) + m30(m.u, m.u));
+    k->g1 = m; st_unit(&k->g1);
+    square_to(&k->g1, &u, &v);
+    buu = quad(T, &u); bvv = quad(T, &v); buv = bil(T, &u, &v);
+    psi = cordic_atan2(2 * buv, buu - bvv) / 2;           /* the major axis, from u */
+    cordic_rot(psi, &cs, &sn);
+    k->g2.e = m30(cs, u.e) + m30(sn, v.e); k->g2.n = m30(cs, u.n) + m30(sn, v.n); k->g2.u = m30(cs, u.u) + m30(sn, v.u);
+    st_unit(&k->g2);
+    st_cross(&k->g1, &k->g2, &k->g3); st_unit(&k->g3);
+    r2 = quad(T, &k->g2) - quad(T, &k->g3);               /* the two eigenvalues' difference, square to g1 */
+    d1 = 2 * (FRAC_ONE - r1) - r2; d2 = 2 * (FRAC_ONE - r1) + r2;
+    if (d1 <= 0 || d2 <= 0) return 0;
+    k->kappa = divsh(FIX(1), d1, 30) + divsh(FIX(1), d2, 30);
+    k->beta = (divsh(FIX(1), d1, 30) - divsh(FIX(1), d2, 30)) / 2;
+    /* the cone: asin(sqrt(5.991 s / n) / r1), s the scatter along each axis */
+    q = divsh(mulsh(quad(T, &k->g2) / (s32)n, 392631L /* 5.991 */, 16), m30(r1, r1), 30);
+    k->e2 = asin_of_sqrt(q);
+    q = divsh(mulsh(quad(T, &k->g3) / (s32)n, 392631L, 16), m30(r1, r1), 30);
+    k->e3 = asin_of_sqrt(q);
+    st_lower(&k->g1);
+    return 1;
+}
+
+/* ---- Bingham ---- */
+/* E[(x.e2)^2], E[(x.e3)^2] and the fourth moments, under exp(k2 x2^2 + k3 x3^2), by the midpoint rule in coordinates
+   that follow the concentrations: a, the latitude from the e1-e2 great circle (x3 = sin a), and p, the longitude about
+   e3 (x2 = cos a sin p); area cos a. Each runs to where the density has fallen to e^-14 along its own axis -- a only
+   as far as k3 allows, p as far as k2 -- so a girdle's narrow band and a cluster's both get their 64 x 48 steps. An
+   eighth of the sphere, the rest by symmetry */
+static s32 reach(s32 k)                                /* the angle where k sin^2 = -14, or 90 */
+{
+    return k < -FIX(14) ? asin_of_sqrt(divsh(FIX(14), -k, 30)) : FIX(90);
+}
+static void bmom(s32 k2, s32 k3, s32 *t2, s32 *t3, s32 *q2, s32 *q3)
+{
+    acc64 Z, A2, A3, B2, B3;
+    s32 amax = reach(k3), pmax = reach(k2), al, ca, sa, c2a, ps, cp, sp, x2, x3, arg, w, f;
+    int i, j;
+    const int NA = 64, NP = 48;
+    acc_zero(&Z); acc_zero(&A2); acc_zero(&A3); acc_zero(&B2); acc_zero(&B3);
+    for (i = 0; i < NA; i++) {
+        al = (s32)((amax / NA) * i + amax / (2 * NA));
+        cordic_rot(al, &ca, &sa);
+        c2a = m30(ca, ca); x3 = m30(sa, sa);
+        for (j = 0; j < NP; j++) {
+            ps = (s32)((pmax / NP) * j + pmax / (2 * NP));
+            cordic_rot(ps, &cp, &sp);
+            x2 = m30(c2a, m30(sp, sp));
+            arg = mulsh(mulsh(k2, x2, 30) + mulsh(k3, x3, 30), 94548L /* log2 e */, 16);   /* <= 0, base 2 */
+            f = arg <= -FIX(17) ? 0 : fix_exp2(arg);   /* Q16.16 */
+            w = m30(f << 14, ca);                         /* the density times the area, Q2.30 (the cells all alike: they cancel) */
+            acc_add(&Z, w);
+            acc_add(&A2, m30(w, x2)); acc_add(&A3, m30(w, x3));
+            acc_add(&B2, m30(m30(w, x2), x2)); acc_add(&B3, m30(m30(w, x3), x3));
+        }
+    }
+    {   s32 z = acc_div(&Z, NA * NP);
+        *t2 = divsh(acc_div(&A2, NA * NP), z, 30); *t3 = divsh(acc_div(&A3, NA * NP), z, 30);
+        if (q2) { *q2 = divsh(acc_div(&B2, NA * NP), z, 30); *q3 = divsh(acc_div(&B3, NA * NP), z, 30); }
+    }
+}
+void stat_bingham_moments(s32 k2, s32 k3, s32 *t2, s32 *t3) { bmom(k2, k3, t2, t3, 0, 0); }
+
+int stat_bingham(const dvec *d, long n, st_bingham *b)
+{
+    s32 T[6], tau[3], k2, k3, e2, e3, f2, f3, v2, v3, step;
+    int it, i, j;
+    if (n < 5) return 0;
+    st_tensor(d, n, T);
+    if (!st_eigen3(T, &b->E)) return 0;
+    for (i = 0; i < 3; i++) tau[i] = b->E.val[i];
+    /* a start: the tangent normal's -1/(2 tau), held within (-4000, -0.05) */
+    k2 = tau[1] > FRAC_ONE / 3 - (1L << 20) ? -FIX(1) / 20 : -divsh(FIX(1), 2 * tau[1] > 0 ? 2 * tau[1] : 1, 30);
+    k3 = tau[2] > FRAC_ONE / 3 - (1L << 20) ? -FIX(1) / 20 : -divsh(FIX(1), 2 * tau[2] > 0 ? 2 * tau[2] : 1, 30);
+    for (it = 0; it < 80; it++) {                        /* Newton, each axis by its own derivative (Var of x^2) */
+        int done;
+        bmom(k2, k3, &e2, &e3, &f2, &f3);
+        v2 = f2 - m30(e2, e2); v3 = f3 - m30(e3, e3);
+        done = (e2 - tau[1] < 2048 && tau[1] - e2 < 2048) && (e3 - tau[2] < 2048 && tau[2] - e3 < 2048);   /* (2e-6) */
+        if (done) break;
+        if (v2 > 0) { step = divsh(e2 - tau[1], v2, 16); if (step > -k2 / 2 + FIX(2)) step = -k2 / 2 + FIX(2); if (step < -FIX(500)) step = -FIX(500); k2 -= step; }
+        if (v3 > 0) { step = divsh(e3 - tau[2], v3, 16); if (step > -k3 / 2 + FIX(2)) step = -k3 / 2 + FIX(2); if (step < -FIX(500)) step = -FIX(500); k3 -= step; }
+        if (k2 > 0) k2 = 0;
+        if (k3 > 0) k3 = 0;
+        if (k2 < -FIX(4000)) k2 = -FIX(4000);
+        if (k3 < -FIX(4000)) k3 = -FIX(4000);
+    }
+    b->iters = it;
+    b->k[0] = 0; b->k[1] = k2; b->k[2] = k3;
+    for (i = 0; i < 3; i++) for (j = 0; j < 3; j++) {
+        s32 dk = b->k[i] - b->k[j], dt = tau[i] - tau[j], prod, q;
+        b->c[i][j] = 0;
+        if (i == j) continue;
+        prod = mulsh(dk, dt, 30);                         /* (ki - kj)(Si - Sj), Q16.16 */
+        if (prod <= 0) { b->c[i][j] = FIX(90); continue; }
+        q = divsh((s32)(392631L /* 5.991 */ / (2 * n)), prod, 30);   /* the angle squared, radians, Q2.30 (saturates: 90) */
+        b->c[i][j] = asin_of_sqrt(q);
+    }
+    return 1;
+}
+
 s32 stat_terzaghi(const dvec *pole, const dvec *line, s32 wmax)
 {
     s32 c = st_dot(pole, line), w;

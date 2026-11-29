@@ -72,6 +72,8 @@ fs.writeFileSync(path.join(work, 'SCAN.CSV'), 'dipdir,dip,set,distance\r\n' +
 o = run('SCAN.CSV', 'spacing set distance 0->090\nspacing set distance');
 check('spacing on a scanline: 2.00 normal for both sets, 4.00 apparent for the slanted one', /\n 1 .*2\.00\s+2\.00/.test(o) && /\n 2 .*4\.00\s+2\.00/.test(o), o);
 check('spacing without its line: explained', /spacing SETCOL DISTCOL LINE/.test(o), o);
+o = run('JOINTS.CSV', 'kent\nbingham\nfold');
+check("kent and bingham draw their cones; fold gives its axis's cone", /Kent's mean .*95% cone/.test(o) && /Bingham's 95% cones: S1/.test(o) && /axis's 95% cone .* deg \(Bingham\)/.test(o), o);
 o = run('JOINTS.CSV', 'sets kmeans 3\nsets em 9\nsets frob');
 check('sets kmeans 3; sets em 9 refused; sets frob explained', /3 sets by k-means/.test(o) && /N from 1 to 6/.test(o) && /sets auto \| sets em N/.test(o), o);
 

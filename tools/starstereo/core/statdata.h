@@ -12,6 +12,12 @@ long stat_terzaghi_column(const dvec *line, s32 wmax, char *msg);
 int  stat_weight_by(const char *colname, char *msg);   /* a number column weights the statistics ("" or 0: none) */
 /* the Fisher mean, its a95 cone and (n <= 1000, unweighted) the bootstrap's, drawn as constructions; 0: too few */
 int  stat_cone_overlays(char *msg);
+/* Kent's elliptical 95% cone about the mean, drawn (with the mean, "Kent"); 0: no single mode, or too few */
+int  stat_kent_overlays(char *msg);
+/* Bingham's 95% cones about the tensor's S1 and S3 axes, drawn; 0: too few */
+int  stat_bingham_overlays(char *msg);
+/* a fold axis's 95% cone: Bingham's about the poles' S3, drawn; s gets its half-angles ("3.1 x 1.4"). 0: too few */
+int  stat_axis_cone(const dvec *poles, long k, char *s);
 
 /* joint sets (core/sets.c) over the analysed set: method 0 EM (k 0: BIC chooses 1 .. 6), 1 k-means (k sets). Each
    row's set goes in the column "set" (1 the largest, 0 in none; empty: not analysed), the sets' means are drawn as
