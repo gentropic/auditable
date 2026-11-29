@@ -260,14 +260,16 @@ static int run_file(const char *path)                    /* -1: the script said 
 {
     FILE *f = fopen(path, "r");
     char line[128];
-    int r = 0;
+    int r = 0, strict = cl_strict;
     if (!f) { sprintf(msg, "can't open %s", path); return 0; }
+    cl_strict = 0;                                     /* (until its `gcs 1`, if it has one) */
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         if (line[0] == ';' || line[0] == '#') continue;
         if ((r = command(line)) < 0) break;
     }
     fclose(f);
+    cl_strict = strict;
     return r < 0 ? -1 : 0;
 }
 

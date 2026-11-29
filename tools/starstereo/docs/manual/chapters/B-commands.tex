@@ -19,6 +19,9 @@ on the status line.
     back the last sixteen, to be changed and run again.
   \item[The same words everywhere] A command the two editions share means the same in both, so a script written for
     the Field Edition runs in STARSTER unchanged.
+  \item[Quotes] \typed{"Road Cut 3.csv"} is one word, kept exactly as typed---spaces, capitals and all. Commands
+    themselves may be typed in any case.
+  \item[Remarks] \typed{\#} begins a remark, to the end of the line: \typed{add 045/30 \# the hanging wall}.
 \end{description}
 
 \margin{The menus teach it}{In STARSTER, the status line under an open menu shows the highlighted item as a
@@ -87,8 +90,8 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 
 \section{Scripts, and the night shift}
 
-A script is a text file of commands, one a line; a line beginning with \typed{;} is a remark. Run one with
-\typed{run} from the command line, or name it when you start the program:
+A script is a text file of commands, one a line, with remarks after \typed{\#}. Run one with \typed{run} from the
+command line, or name it when you start the program:
 
 \begin{center}\small\typed{STARSTER ROADCUT.CSV /RUN NIGHT.SCR /BATCH}\end{center}
 
@@ -99,7 +102,8 @@ work through a whole season's data:
 \begin{center}\small
 \begin{minipage}{0.7\linewidth}
 \begin{verbatim}
-; NIGHT.SCR -- the road cut, by itself
+gcs 1
+# NIGHT.SCR -- the road cut, by itself
 sets auto
 report
 contour kamb
@@ -109,6 +113,12 @@ eps UNTILTED.EPS
 \end{verbatim}
 \end{minipage}
 \end{center}
+
+The first line, \typed{gcs 1}, says which version of the language the script is written in, and asks for its
+commands in full: in a script that has it, \typed{s} is not \typed{save} but an error. Abbreviations are for the
+keyboard. A script meant to be kept should spell its words out, so that a command added to a later StarStereo can
+never change what one of them meant. (Older scripts, without the line, may still abbreviate; a line starting with
+\typed{;} is a remark in them too.)
 
 The Field Edition takes the same switches: \typed{STAR19 /BATCH /RUN NIGHT.SCR} (\typed{/BATCH} first).
 

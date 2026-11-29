@@ -12,28 +12,48 @@
 #include "net.h"
 #include "export.h"
 
-int cl_is(const char *w, const char *name) { size_t k = strlen(w); return k && k <= strlen(name) && !strncmp(w, name, k); }
+int cl_strict = 0;
+
+static int low(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+int cl_is(const char *w, const char *name)
+{
+    size_t k = strlen(w), i;
+    if (!k || k > strlen(name) || (cl_strict && k != strlen(name))) return 0;
+    for (i = 0; i < k; i++) if (low((unsigned char)w[i]) != name[i]) return 0;
+    return 1;
+}
 
 char *cl_word(char **p)
 {
-    char *s = *p, *w;
-    while (*s == ' ') s++;
-    if (!*s) { *p = s; return 0; }
+    char *s = *p, *w, *o;
+    while (*s == ' ' || *s == '\t') s++;
+    if (!*s || *s == '#') { *p = s + strlen(s); return 0; }
+    if (*s == '"') {                                     /* quoted: to the closing quote, "" a quote inside */
+        w = o = ++s;
+        while (*s && !(*s == '"' && s[1] != '"')) { if (*s == '"') s++; *o++ = *s++; }
+        if (*s) s++;
+        *o = 0;
+        if (*s == ' ' || *s == '\t') s++;
+        *p = s;
+        return w;
+    }
     w = s;
-    while (*s && *s != ' ') { if (*s >= 'A' && *s <= 'Z' && w[0] != '"') *s = (char)(*s + 32); s++; }
-    if (*s) *s++ = 0;
+    while (*s && *s != ' ' && *s != '\t' && *s != '#') s++;
+    if (*s == '#') *s = 0;                               /* (a comment straight after a word) */
+    else if (*s) *s++ = 0;
     *p = s;
     return w;
 }
 char *cl_rest(char **p)
 {
     char *s = *p, *e;
-    while (*s == ' ') s++;
-    if (!*s) return 0;
-    for (e = s + strlen(s); e > s && e[-1] == ' '; e--) ;
+    int q = 0;
+    while (*s == ' ' || *s == '\t') s++;
+    for (e = s; *e && (q || *e != '#'); e++) if (*e == '"') q = !q;   /* to a # outside quotes */
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t')) e--;
     *e = 0;
     *p = e;
-    return s;
+    return *s ? s : 0;
 }
 
 void cl_auto_circles(void) { if (show_gc < 0 || show_gc == 2) show_gc = nplanes && nplanes <= 60 ? 2 : -1; }
@@ -77,12 +97,17 @@ static int add_one(const char *t, int kind)
 
 int cl_common(const char *w, char **p, char *msg)
 {
-    static const char *const V[] = { "add", "del", "save", "net", "poles", "circles", "stats", "contour", "eps", "pdf", "dxf", "hpgl", 0 };
+    static const char *const V[] = { "add", "del", "save", "net", "poles", "circles", "stats", "contour", "eps", "pdf", "dxf", "hpgl", "gcs", 0 };
     char *a;
     int k;
     for (k = 0; V[k] && !cl_is(w, V[k]); k++) ;
     if (!V[k]) return CL_NO;                             /* (the line untouched: the edition reads it) */
     a = cl_word(p);
+    if (cl_is(w, "gcs")) {                               /* the version line: whole verbs from here on */
+        if (!a || strcmp(a, "1")) { sprintf(msg, "this program speaks GCS 1, not \"%.10s\"", a ? a : ""); return CL_DONE; }
+        cl_strict = 1;
+        return CL_DONE;
+    }
     if (cl_is(w, "add")) {
         int kind = 0, k = 0;
         while (a) { if (cl_is(a, "l")) kind = 1; else if (cl_is(a, "p")) kind = 0; else k += add_one(a, kind); a = cl_word(p); }

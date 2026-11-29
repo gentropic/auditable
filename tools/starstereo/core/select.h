@@ -8,10 +8,7 @@
  *     not (dipdir >= 90 and dipdir < 180)
  *     [depth m] <= 12.5 and date >= 2026-11-01
  *
- * Fields: type (plane / line), dipdir (dd, trend, azimuth), dip (plunge), label,
- * and the dataset's own columns by name ([brackets] for names with spaces).
- * Comparisons = != < <= > >=; and, or, not, ( ). An empty cell matches only
- * `= ""`. Text compares without regard to case.
+ * The grammar is EXPR.H's (the expression is compiled there, once).
  *
  * Each choice replaces the selection, adds to it, or takes from it. The
  * selection is how a dataset is looked at, not its data: it isn't undone.

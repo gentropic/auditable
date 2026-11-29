@@ -509,8 +509,10 @@ static const char CMDHELP[] =
     "\n"
     "Any beginning of a command will do (s is save, se select). Up and\n"
     "Down bring back the last ones; Enter alone repeats the last.\n"
-    "Scripts: these, a line each (; begins a remark). STARSTER file\n"
-    "/RUN script /BATCH runs one with no screen at all.";
+    "# begins a remark; \"quoted names\" keep spaces and case.\n"
+    "Scripts: these, a line each. A first line gcs 1 asks for\n"
+    "whole commands (no abbreviations). STARSTER file /RUN script\n"
+    "/BATCH runs one with no screen at all.";
 
 static int command(char *line);
 static int run_script(const char *path)          /* -1: the script said quit */
@@ -518,10 +520,11 @@ static int run_script(const char *path)          /* -1: the script said quit */
     static int depth = 0;
     FILE *f;
     char l[160];
-    int r = 0;
+    int r = 0, strict = cl_strict;
     if (depth >= 4) { say("scripts run scripts four deep at most"); return 0; }
     if (!(f = fopen(path, "r"))) { sprintf(msg, "can't open %.60s", path); return 0; }
     depth++;
+    cl_strict = 0;                                     /* (until its `gcs 1`, if it has one) */
     while (fgets(l, sizeof l, f)) {
         l[strcspn(l, "\r\n")] = 0;
         if (!l[0] || l[0] == ';' || l[0] == '#') continue;
@@ -531,6 +534,7 @@ static int run_script(const char *path)          /* -1: the script said quit */
     }
     depth--;
     fclose(f);
+    cl_strict = strict;
     return r < 0 ? -1 : 0;
 }
 
@@ -725,7 +729,12 @@ static int command(char *line)
         if (!in_batch && !screen(vmode)) return -1;
         return 0;
     }
-    if (cl_is(w, "run")) { if (!(a = cl_word(&p))) { say("run SCRIPT"); return 0; } return run_script(a); }
+    if (cl_is(w, "run")) {
+        if (!(a = cl_word(&p))) { say("run SCRIPT"); return 0; }
+        k = run_script(a);
+        if (in_batch) msg[0] = 0;                        /* (its lines have said their piece already) */
+        return k;
+    }
     if (cl_is(w, "help") || !strcmp(w, "?")) { show_text("Commands", CMDHELP); return 0; }
     if (cl_is(w, "quit") || cl_is(w, "exit")) return in_batch || keep_changes() ? -1 : 0;
     sprintf(msg, "%.20s? -- help lists the commands", w);

@@ -1,8 +1,12 @@
-/* STATDATA.H -- the statistics over the active dataset: the report's added part, Terzaghi weights as a column */
+/* STATDATA.H -- the statistics over the active dataset: the report's added part, Terzaghi weights as a column.
+   The rule here (GCS's functions will be these): what is computed comes back as a value -- a struct (st_fisher,
+   set_fit, st_compare, st_kent, st_bingham, st_spacing ...) -- and the words are made from it separately. A command
+   prints the words; the same thing called as a function returns the value. */
 #ifndef STATDATA_H
 #define STATDATA_H
 
 #include "stats.h"
+#include "data.h"
 
 /* the statistics past the tensor, for the report (lines ended by nl: "\n" or "\r\n"); out holds 900 */
 void stat_report_more(char *out, const char *nl);
@@ -28,7 +32,11 @@ int  stat_split_by(const char *colname, char *msg);
 /* the analysed rows whose column holds value a, against those holding b: the same mean direction? the same
    spread? (stats.c stat_compare). The account in out (holds 900); 0: refused (out says why) */
 int  stat_compare_groups(const char *colname, const char *a, const char *b, char *out, const char *nl);
-/* set spacing along a scanline or a hole (Priest & Hudson 1976): the planes of each value of setcol (0 and empty
+/* set spacing, computed: one st_spacing a set (in order), Q16.16 in the distance column's units (per_unit: per unit
+   length); ok 0 when the set has fewer than 3 planes with a distance. The sets, or 0 (err says why) */
+typedef struct { char set[CNAME]; long n; int ok; dvec pole; s32 delta, apparent, normal, median, per_unit; } st_spacing;
+int  stat_spacing(const char *setcol, const char *poscol, const dvec *line, st_spacing *out, int max, char *err);
+/* ... and in words. Set spacing along a scanline or a hole (Priest & Hudson 1976): the planes of each value of setcol (0 and empty
    left out) ordered by poscol, a number column of distances along the line; the apparent spacings, and the normal
    ones (times |cos| of the angle between the set's mean pole and the line). The account in out (holds 1200);
    0 refused */

@@ -111,6 +111,22 @@ o = run('JOINTS.CSV', fs.readFileSync(path.join(work, 'T.SCR'), 'latin1').replac
 check('pcx, eps, save: the files are there', ['OUT.PCX', 'OUT.EPS', 'SAVED.CSV'].every((f) => fs.existsSync(path.join(work, f)) && fs.statSync(path.join(work, f)).size > 100), o);
 check('an unknown command: says so', /frobnicate\? -- help lists the commands/.test(o), o);
 check('quit ends the script (no report after it)', !/orientation tensor/.test(o), o);
+// the words: quotes, comments, the version line
+fs.copyFileSync(path.join(work, 'JOINTS.CSV'), path.join(work, 'Road Cut 3.csv'));
+o = run(null, `
+  open "Road Cut 3.csv"      # a name with spaces and capitals
+  add 045/30 # the rest is a remark: 120/60
+  list`);
+check('"quoted names" keep spaces and case', /Road Cut 3\.csv: 196 planes/.test(o), o);
+check('# ends the line: one plane added, not two', /1 added/.test(o), o);
+fs.writeFileSync(path.join(work, 'STRICT.SCR'), 'gcs 1\r\nnet wulff\r\nn schmidt\r\n');
+o = run(null, `
+  run STRICT.SCR
+  n wulff
+  gcs 2`);
+check('gcs 1: whole verbs only ("n" is refused there)', /n\? -- help lists the commands/.test(o), o);
+check('... and only there: the script that ran it may still abbreviate', (o.match(/\? -- help/g) || []).length === 1, o);
+check('gcs 2: refused, saying which it speaks', /speaks GCS 1, not "2"/.test(o), o);
 o = run(null, 'help');
 check('help: the command list', /run SCRIPT/.test(o) && /any beginning of a command/i.test(o), o);
 
