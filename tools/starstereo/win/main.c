@@ -983,9 +983,17 @@ static void do_export(void)
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     if (!GetSaveFileName(&of)) return;
     if (of.nFilterIndex < 1 || of.nFilterIndex > 4) of.nFilterIndex = 1;
-    {   /* a name typed without the right extension gets it (a 3.1 dialog doesn't change it with the file type) */
-        char *dot = strrchr(p, '.'), *slash = strrchr(p, '\\');
+    {   /* the name says the format when it can: B.PDF typed with the list still on EPS is a PDF (it was an EPS named
+           .pdf). A name without an extension gets the list's (a 3.1 dialog doesn't change it with the file type) */
+        char *dot = strrchr(p, '.'), *slash = strrchr(p, '\\'), e[8];
+        int k;
         if (!dot || (slash && dot < slash)) { strcat(p, "."); strcat(p, ext[of.nFilterIndex - 1]); }
+        else if (strlen(dot + 1) < sizeof e) {
+            for (k = 0; dot[1 + k]; k++) e[k] = (char)(dot[1 + k] >= 'A' && dot[1 + k] <= 'Z' ? dot[1 + k] + 32 : dot[1 + k]);
+            e[k] = 0;
+            for (k = 0; k < 4; k++) if (!strcmp(e, ext[k])) of.nFilterIndex = (DWORD)(k + 1);
+            /* (no .ps or .hpgl: a newer dialog adds the list's extension to a name whose own isn't on the list) */
+        }
     }
     net_export(p, (int)of.nFilterIndex, base_name(), msg);   /* EXP_EPS 1, EXP_PDF 2, EXP_DXF 3, EXP_HPGL 4 */
     set_status(msg);
