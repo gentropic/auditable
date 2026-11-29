@@ -5,7 +5,7 @@
 //        letters 65..90, 340 a key that does nothing), a screenshot after each; `keep` names the ones wanted
 // grey: how the print copy is made (grey.py) -- 'ink' sets every coloured mark near-black over the light net;
 //       'hues' gives each colour its own grey, for pictures whose colours tell things apart
-const ID = { CORE: 1160, SETS: 1168, SPLIT: 1169 };
+const ID = { CORE: 1160, FOLD: 1161, REPORT: 1052, SETS: 1168, SPLIT: 1169, COMPARE: 1170, SPACING: 1171, BINGHAM: 1173 };
 const ANALYSIS = [299, 263, 263];                        // F10, then left twice: Analysis
 
 export const SCENES = [
@@ -19,6 +19,20 @@ export const SCENES = [
     ['_split', `p:${ID.SPLIT}`],
     ['star93-sets-split', 'k:{ENTER}'] ],
     grey: { 'star93-sets-split': 'hues' } },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['_report', `p:${ID.REPORT}`],
+    ['star93-report', '0'],                                       // (photographed again: the first can catch it unpainted)
+    ['_close', 'k:{ENTER}'] ] },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [                  // (a picture between keys: each a moment's pause)
+    ['_sets', `p:${ID.SETS}`], ['_rep', 'k:{ENTER}'], ['_w1', '0'], ['_net', 'k:{ENTER}'], ['_w2', '0'],
+    ['_compare', `p:${ID.COMPARE}`], ['_ok', 'k:{ENTER}'], ['_w3', '0'],
+    ['star93-compare', '0'] ] },
+  { edition: 'win', file: 'FOLD.CSV', steps: [
+    ['_fold', `p:${ID.FOLD}`], ['_ok', 'k:{ENTER}'],
+    ['star93-fold-cones', String(ID.BINGHAM)] ] },
+  { edition: 'win', file: 'SCAN.CSV', steps: [
+    ['_spacing', `p:${ID.SPACING}`], ['_ok', 'k:{ENTER}'],
+    ['star93-spacing', '0'] ] },
   { edition: 'dos', cmd: 'STARSTER CORELOG.CSV', keys: ['wait:4000', ...ANALYSIS, 67 /* C: Oriented core */, 66 /* Bottom */, 80 /* Planes */],
     keep: { 6: 'starster-core-prompt' } },
   { edition: 'dos', cmd: 'STARSTER JOINTS.CSV', keys: ['wait:4000', ...ANALYSIS, 83 /* S: Find sets */, 65 /* Auto */, 'wait:15000', 340],

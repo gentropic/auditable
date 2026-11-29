@@ -32,10 +32,47 @@ function joints() {
   return ['dipdir,dip', ...all.map(([a, b]) => `${a.toFixed(0).padStart(3, '0')},${b.toFixed(0)}`)];
 }
 
+// a sound generator for the newer samples (mulberry32)
+function mulberry(seed) {
+  return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const plane = (v) => { const [a, b] = toPlane(v); return `${a.toFixed(0).padStart(3, '0')},${b.toFixed(0)}`; };
+
+// a fold: 80 bedding planes whose poles lie in a girdle about the axis 30 -> 090 (an open, upright fold)
+function fold() {
+  const r = mulberry(5), g = () => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r());
+  const ax = [Math.cos(30 * R), 0, -Math.sin(30 * R)], e1 = [0, 1, 0];
+  const e2 = [ax[1] * e1[2] - ax[2] * e1[1], ax[2] * e1[0] - ax[0] * e1[2], ax[0] * e1[1] - ax[1] * e1[0]];
+  const out = ['dipdir,dip'];
+  for (let i = 0; i < 80; i++) {
+    const t = (r() - 0.5) * 2.2, c = g() * 6 * R;
+    let v = [0, 1, 2].map((k) => Math.cos(t) * e1[k] + Math.sin(t) * e2[k] + c * ax[k]);
+    const l = Math.hypot(...v); v = v.map((x) => x / l);
+    out.push(plane(v));
+  }
+  return out;
+}
+
+// a scanline along 090 (horizontal), 30 m: set 1 square to it (poles near 090, about 1.5 m apart), set 2 at about 50
+// degrees to it (poles near 140, about 2 m apart square to themselves, so further apart along the line)
+function scan() {
+  const r = mulberry(17), out = ['dipdir,dip,set,distance'], rows = [];
+  for (const [set, dd, dip, normal] of [[1, 270, 85, 1.5], [2, 320, 88, 2.0]]) {
+    const along = normal / Math.abs(Math.cos(((dd + 180) % 360 - 90) * R));
+    for (let x = along * r(); x < 30; x += along * (0.6 + 0.8 * r())) {             /* (about evenly: an illustration) */
+      const p = pole(dd + (r() - 0.5) * 10, Math.min(90, dip + (r() - 0.5) * 8));
+      rows.push([x, `${plane(p)},${set},${x.toFixed(2)}`]);
+    }
+  }
+  return [...out, ...rows.sort((a, b) => a[0] - b[0]).map((q) => q[1])];
+}
+
 export function writeData(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const put = (name, lines) => fs.writeFileSync(path.join(dir, name), lines.join('\r\n') + '\r\n');
   put('JOINTS.CSV', joints());
+  put('FOLD.CSV', fold());
+  put('SCAN.CSV', scan());
   put('CORE.CSV', ['hole,depth,alpha,beta,gamma,hole azimuth,hole dip,notes', 'DH1,10,60,320,,225,-45,a', 'DH1,50,45,220,20,225,-45,b', 'DH2,5,45,0,,0,-90,c']);
   put('CORELOG.CSV', ['hole,depth,alpha,beta,gamma,notes', 'DH1,10,60,320,,a', 'DH1,50,45,220,20,b', 'DH2,5,45,0,,c', 'DH1,60,,100,,no alpha']);
   put('SURVEY.CSV', ['Hole,Depth,Azimuth,Dip', 'DH1,0,225,-45', 'DH1,100,225,-45', 'DH2,0,0,-90']);

@@ -1,12 +1,97 @@
-% Chapter 9 -- Statistics (phase 4). Written so far: Finding Sets. Still to write: the orientation tensor and the
-% report, shape and uniformity, Fisher and the cones, weights (Terzaghi).
-% Shots: star93-sets-dialog, star93-sets-report, star93-sets-net, star93-sets-split, starster-sets-report
+% Chapter 9 -- Statistics (phase 4), written whole. Shots: star93-report, star93-fold-cones, star93-sets-dialog,
+% star93-sets-report, star93-sets-net, star93-sets-split, starster-sets-report, star93-compare, star93-spacing
 \chapter{Statistics}
 
 \textbf{A net of two hundred poles is a picture; the statistics are what you can write in a report.} This chapter
 covers what StarStereo~93 measures in a dataset: the orientation tensor and its eigenvectors, the shape of the
-distribution, Fisher's mean and its cone of confidence, weights for what a scanline or a hole under-samples---and,
-when the rock is jointed, which joints belong together.
+distribution, Fisher's mean and its cones of confidence, whether the sample is Fisher's at all, Kent's and Bingham's
+distributions for the ones that are not, weights for what a scanline or a hole under-samples---and, when the rock is
+jointed, which joints belong together, whether two groups differ, and how far apart a set's joints are.
+
+\section{The report}
+
+\cmd{Report} on the \cmd{Analysis} menu puts everything StarStereo knows about the active layer in one window, in a
+type where the columns line up. Figure~9-1 is the road cut of the next sections, all 195 joints at once; read down
+it a block at a time.
+
+\margin{The same every time}{The bootstrap draws its resamples from a fixed starting point: run it again, on any
+machine, and the cone is the same to the last decimal.}
+\screen{star93-report}{0.9\linewidth}{The report's first page, for 195 joints. Scroll for the rest: Fisher, Kent and
+Bingham.}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Orientation tensor] \(S_1 \ge S_2 \ge S_3\), the eigenvalues, summing to one, and their axes. Woodcock's
+    \(K = \ln(S_1/S_2)/\ln(S_2/S_3)\) says whether the poles gather in a cluster (\(K>1\)) or spread along a girdle
+    (\(K<1\)); for a girdle the axis of \(S_3\)---the girdle's pole---is printed as \emph{beta}.
+  \item[Shape] Vollmer's (1990) \(P\), \(G\) and \(R\): how much point, girdle and random there is, summing to one;
+    \(B=P+G\). Woodcock's \(C=\ln(S_1/S_3)\), the strength of the fabric. Lisle's (1985) intensity \(I\), from 0 for
+    no preferred direction to 5 for all one direction.
+  \item[Uniformity] Bingham's test: could the directions be scattered evenly over the sphere? Read against the
+    chi-square table at 5\% and 1\%.
+  \item[Fisher] The mean, folded onto the side of \(S_1\) (a pole and its opposite are one plane); \(\bar R\);
+    \(\kappa=(N-2)/(N-R)\); \(\alpha_{95}\), the half-angle of the cone that holds the true mean at 95\%
+    confidence; \(\theta_{63}\), the cone that holds 63\% of the sample. Below a thousand measurements the cone is
+    worked out a second way, by resampling the data two hundred times---a \emph{bootstrap}---which does not
+    assume Fisher's distribution at all.
+\end{description}
+
+\subsection{Is it Fisher?}
+
+\(\alpha_{95}\) means what it says only if the sample is Fisher's. StarStereo checks, the two ways Fisher, Lewis \&
+Embleton (1987) recommend: the spread out from the mean should fall off as Fisher's does (\(M_e\), on the
+colatitudes), and it should be the same in every direction round the mean (\(M_u\), on the longitudes). Each is
+read at 5\% and 1\%, and the report says which failed, and so what is wrong: \emph{the spread isn't Fisher's}, or
+\emph{not round about the mean}.
+
+The road cut fails both, at 1\%---rightly: it is three sets, not one. Run the report on each set's own layer
+(Section~9.4) and sets 2 and 3 pass; set~1 just fails the colatitudes (\(M_e\) 1.15, where 1.094 is 5\%). A set
+sorted out of a mixture has had its edges trimmed by the sorting, and is seldom quite Fisher's: the test is right to
+say so.
+
+\subsection{Kent and Bingham}
+
+When a cluster is not round, two more distributions describe it.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Kent] Kent's (1982) five-parameter distribution is Fisher's made oval: besides the mean and \(\kappa\), a
+    major axis and \(\beta\), how oval (\(\beta/\kappa\) runs from 0, round, to 0.5). Its 95\% cone about the mean
+    is an ellipse, long along the major axis.
+  \item[Bingham] Bingham's distribution fits clusters and girdles alike, by its three axes and two
+    concentrations, \(k_2\) and \(k_3\) (0 for even, more negative for tighter). StarStereo finds them by maximum
+    likelihood. Each axis has its 95\% cone, an ellipse; for a girdle the cone about \(S_3\) is the confidence in
+    the girdle's pole.
+\end{description}
+
+\section{Cones on the net}
+
+The cones are drawn as well as printed, from the \cmd{Plot} menu: \cmd{Fisher Cone} (\(\alpha_{95}\) solid, the
+bootstrap's dashed), \cmd{Kent Cone}, and \cmd{Bingham Cones} (\(S_1\)'s solid, \(S_3\)'s dashed). A cone that
+crosses the edge of the net comes back on the far side, as an axis does. \cmd{Clear the Constructions} wipes them.
+
+\screen{star93-fold-cones}{0.9\linewidth}{A fold: 80 bedding poles in a girdle. \cmd{Fold} has drawn the
+\(\pi\)-girdle, the axial plane and the axis with its 95\% cone; \cmd{Bingham Cones} has added \(S_1\)'s cone, long
+and thin along the girdle.}
+
+\margin{A fold's axis}{\cmd{Fold} on the \cmd{Analysis} menu now gives its axis's 95\% cone too---Bingham's, about
+the poles' \(S_3\).}
+
+\section{Weights}
+
+A scanline or a borehole meets a joint set square to it at every joint, and one nearly parallel to it hardly at
+all. Terzaghi (1965) gives each joint the weight \(1/|\cos\delta|\), \(\delta\) the angle between its pole and
+the line, so the under-sampled set counts for what it is; the weights are capped (Yow 1987) so that one grazing
+joint cannot outweigh the rest.
+
+\begin{procedure}{To weight a scanline's joints}
+  \item Choose \cmd{Weights} from the \cmd{Analysis} menu.
+  \item Type the scanline or hole as a line---\typed{0->090} for a horizontal line trending east---and the cap.
+  \item Choose \cmd{Make Terzaghi Weights}. A column \typed{terzaghi} is made, and the statistics use it.
+\end{procedure}
+
+Any column of numbers can weight the statistics instead---the length of each joint's trace, say---or none:
+choose it in the same dialog. The contours are weighted too, so that the total weight is still the number of
+measurements and the Kamb contours keep their meaning. Sets are found, and the fit tests run, on the joints
+unweighted.
 
 \section{Finding sets}
 
@@ -40,11 +125,9 @@ The account opens with the BIC for each number of sets. The lowest wins, and is 
 means that number of sets could not be fitted---one of them emptied out. A table follows with a row for each set,
 the largest first:
 
-\screen{star93-sets-report}{0.9\linewidth}{Three sets in 195 joints from a road cut. BIC falls from one set to three
+\screen{star93-sets-report}{0.9\linewidth}{Three sets in the 195 joints of the road cut. BIC falls from one set to three
 and rises again after: three it is. Thirteen joints belong to no set.}
 
-\margin{Each row knows}{The sets are written into a column called \typed{set} in the table, 1 for the largest
-and 0 for the background. Select on it, sort by it, save it: it is a column like any other.}
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
   \item[n] The joints in the set: those it explains better than any other set, and better than the background.
   \item[plane, pole] The set's mean plane, as dip direction and dip, and its pole as trend and plunge.
@@ -55,6 +138,8 @@ and 0 for the background. Select on it, sort by it, save it: it is a column like
   \item[share] The fraction of all the joints the set accounts for.
 \end{description}
 
+\margin{Each row knows}{The sets are written into a column called \typed{set} in the table, 1 for the largest
+and 0 for the background. Select on it, sort by it, save it: it is a column like any other.}
 Last comes the background: the share of the joints left to it, and how many of them it explains best. They are
 put in set~0.
 
@@ -94,3 +179,35 @@ The sets go into the \typed{set} column and are drawn on the net when the box is
 
 \margin{Patience}{Six fits, each of them iterated, and five starts for each: on a 386 this takes a while, and the
 status line says so while it works.}
+
+\section{Two groups compared}
+
+Are the joints at one station the same set as at the next? StarStereo compares two groups of rows---told apart by
+any column, a set, a station, a rock type---and asks two questions of them (Fisher, Lewis \& Embleton 1987): have
+they the same mean direction, and the same spread?
+
+\begin{procedure}{To compare two groups}
+  \item Choose \cmd{Compare Two Groups} from the \cmd{Analysis} menu.
+  \item Choose the column, and type the two values: \typed{1} and \typed{2}, or \typed{A} and \typed{B}.
+  \item Choose \cmd{OK}.
+\end{procedure}
+
+\screen{star93-compare}{0.9\linewidth}{Set 1 against set 2 of the road cut: 77 degrees apart, and their means are
+different at 1\%; their spreads, \(\kappa\) 40 and 31, can't be told apart.}
+
+Both tests are approximations, good for clusters (\(\kappa\) of 3 or more). Tried on samples drawn from one
+population, \emph{same mean?} wrongly says ``different at 5\%'' a little more often than one time in twenty---about
+6\%.
+
+\section{Set spacing}
+
+Along a scanline, the distance between neighbouring joints of a set is its \emph{apparent} spacing. Square to the
+set it is shorter, by \(\cos\delta\) (Priest \& Hudson 1976). StarStereo works out both for every set, given a
+column of the sets and one of each joint's distance along the line.
+
+\screen{star93-spacing}{0.9\linewidth}{A 30-metre scanline along 090. Set 1 is nearly square to the line and its
+spacing barely changes; set 2's poles are 50 degrees off it, and 2.68 m apparent is 1.71 m true.}
+
+\margin{Per unit}{The last column is the set's frequency: joints per metre (or per whatever the distances are in),
+square to the set.}
+

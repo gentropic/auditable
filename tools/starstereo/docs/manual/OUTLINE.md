@@ -15,7 +15,7 @@ and verified, in the same stretch of work.
 | 6 | Choosing Rows | pick, lasso, cone, band, expressions; selection into a layer | not written |
 | 7 | Oriented Core | alpha/beta/gamma, core logs, the hole's direction, surveys | **written** (shots: 3) |
 | 8 | Geometry and Rotations | the calculator, rotate/untilt/level/declination, folds and the hinge surface, blind zone | not written |
-| 9 | Statistics | the tensor and report, shape, uniformity, Fisher and the cones, weights (Terzaghi), **finding sets** | **sets written**; the rest to write |
+| 9 | Statistics | the report (tensor, shape, Lisle, uniformity, Fisher, is-it-Fisher, Kent, Bingham), cones on the net, weights, sets, two groups compared, set spacing | **written** (shots: 9) |
 | 10 | Faults | (phase 5) | — |
 | 11 | Rock, Roses and Reports | (phase 6) kinematic analysis drawn whole (§22), roses, uncertainty | — |
 | 12 | Figures and Printing | EPS, PDF, DXF, HP-GL, the printers, the Epson | not written |
