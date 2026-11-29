@@ -189,6 +189,56 @@ s32 stat_bingham_test(const st_eigen *E, long n, int *level)
     return st;
 }
 
+static int cmp_s32(const void *a, const void *b) { s32 x = *(const s32 *)a, y = *(const s32 *)b; return x < y ? -1 : x > y; }
+
+/* sqrt n + a + b / sqrt n, Q16.16 (a, b Q16.16) */
+static s32 stephens(long n, s32 a, s32 b)
+{
+    s32 r = (s32)isqrt32((u32)(n > 65535L ? 65535L : n) << 16) << 8;   /* sqrt n, Q16.16 (to 1/256) */
+    return r + a + divsh(b, r, 16);
+}
+int stat_fisher_fit(const dvec *d, long n, const dvec *mean, st_fisherfit *r)
+{
+    s32 *x, *u, xbar, F, D = 0, Dp = 0, Dm = 0, t, lo, hi;
+    dvec a, b, v;
+    acc64 S;
+    long i;
+    if (n < 5 || !(x = (s32 *)malloc((size_t)n * 2 * sizeof *x))) return 0;
+    u = x + n;
+    /* a frame about the mean: a, b square to it and to each other */
+    v.e = 0; v.n = 0; v.u = FRAC_ONE;
+    if (st_dot(mean, &v) > FRAC_ONE / 2 || st_dot(mean, &v) < -FRAC_ONE / 2) { v.e = FRAC_ONE; v.u = 0; }
+    st_cross(mean, &v, &a); st_unit(&a);
+    st_cross(mean, &a, &b); st_unit(&b);
+    acc_zero(&S);
+    for (i = 0; i < n; i++) {
+        s32 c = st_dot(&d[i], mean), sgn = c < 0 ? -1 : 1;
+        if (c < 0) c = -c;
+        x[i] = (FRAC_ONE - c) >> 14;                     /* 1 - cos, Q16.16 */
+        acc_add(&S, x[i]);
+        t = cordic_atan2(sgn * st_dot(&d[i], &b), sgn * st_dot(&d[i], &a));   /* the longitude, (-180, 180] */
+        u[i] = divsh(t + FIX(180), FIX(360), 16);        /* [0, 1], Q16.16 */
+    }
+    xbar = acc_div(&S, (s32)n);
+    qsort(x, (size_t)n, sizeof *x, cmp_s32);
+    qsort(u, (size_t)n, sizeof *u, cmp_s32);
+    for (i = 0; i < n; i++) {
+        lo = divsh((s32)i, (s32)n, 16); hi = divsh((s32)(i + 1), (s32)n, 16);   /* (i)/n, (i+1)/n */
+        t = xbar > 0 ? mulsh(divsh(x[i], xbar, 16), 94548L /* log2 e */, 16) : FIX(17);   /* e^-(x/xbar) = 2^-t */
+        F = FIX(1) - (t >= FIX(17) ? 0 : fix_exp2(-t));  /* (fix_exp2 shifts by 32 or more below 2^-17) */
+        if (hi - F > D) D = hi - F;
+        if (F - lo > D) D = F - lo;
+        if (hi - u[i] > Dp) Dp = hi - u[i];
+        if (u[i] - lo > Dm) Dm = u[i] - lo;
+    }
+    free(x);
+    r->me = mulsh(D - (s32)(13107L / n) /* 0.2/n */, stephens(n, 17039L /* 0.26 */, FIX(1) / 2), 16);
+    r->mu = mulsh(Dp + Dm, stephens(n, -37159L /* -0.567 */, 106365L /* 1.623 */), 16);   /* (FLE: the mean estimated makes the longitudes evener than uniform; Stephens's fully specified form never rejects) */
+    r->lme = r->me >= 85721L /* 1.308 */ ? 1 : r->me >= 71696L /* 1.094 */ ? 5 : 0;
+    r->lmu = r->mu >= 88277L /* 1.347 */ ? 1 : r->mu >= 79102L /* 1.207 */ ? 5 : 0;
+    return 1;
+}
+
 s32 stat_terzaghi(const dvec *pole, const dvec *line, s32 wmax)
 {
     s32 c = st_dot(pole, line), w;

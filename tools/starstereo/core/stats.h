@@ -35,4 +35,13 @@ s32  stat_bingham_test(const st_eigen *E, long n, int *level);
    by cos(delta); weight 1/|cos delta|, capped (Yow 1987) at wmax. The weight of one pole */
 s32  stat_terzaghi(const dvec *pole, const dvec *line, s32 wmax);
 
+/* is it Fisher? (Fisher, Lewis & Embleton 1987, 5.3.2) About the mean (directions folded to it): the colatitudes'
+   1 - cos should be exponential, the longitudes uniform. me: Stephens's modified Kolmogorov statistic for an
+   exponential with its mean estimated, (D - 0.2/n)(sqrt n + 0.26 + 0.5/sqrt n), 5% at 1.094, 1% at 1.308 (Stephens
+   1974); mu: Kuiper's V about the ESTIMATED mean, V(sqrt n - 0.567 + 1.623/sqrt n), 5% at 1.207, 1% at 1.347 (FLE).
+   Both checked by Monte Carlo in test/fittest.mjs. Each Q16.16, with its level: 1 or 5 (rejected at 1% or 5%), 0
+   (not rejected). 0: fewer than 5 */
+typedef struct { s32 me, mu; int lme, lmu; } st_fisherfit;
+int  stat_fisher_fit(const dvec *d, long n, const dvec *mean, st_fisherfit *r);
+
 #endif

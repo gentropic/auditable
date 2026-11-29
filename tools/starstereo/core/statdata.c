@@ -38,6 +38,17 @@ void stat_report_more(char *out, const char *nl)
     out += sprintf(out, "%sFisher (folded to S1)%s mean %s %s  R %s  kappa %s%s", nl, nl, akind ? "line" : "pole", a, b, c, nl);
     fval(a, F.a95); fval(b, F.t63);
     out += sprintf(out, " a95 %s  t63 %s%s", F.a95 >= FIX(180) ? "-" : a, F.t63 >= FIX(180) ? "-" : b, nl);
+    if (!dw && n >= 10) {                                /* is it Fisher? (unweighted: the tests are for a plain sample) */
+        st_fisherfit fit;
+        if (stat_fisher_fit(dv, n, &F.mean, &fit)) {
+            fdec(a, fit.me, 16, 2); fdec(b, fit.mu, 16, 2);
+            out += sprintf(out, " is it Fisher? colatitudes Me %s, longitudes Mu %s:%s  %s%s", a, b, nl,
+                           !fit.lme && !fit.lmu ? "not rejected at 5%"
+                           : fit.lme && fit.lmu ? (fit.lme == 1 && fit.lmu == 1 ? "rejected at 1%, both" : "rejected at 5%, both")
+                           : fit.lme ? (fit.lme == 1 ? "rejected at 1% (the spread isn't Fisher's)" : "rejected at 5% (the spread isn't Fisher's)")
+                           : (fit.lmu == 1 ? "rejected at 1% (not round about the mean)" : "rejected at 5% (not round about the mean)"), nl);
+        }
+    }
     if (n <= 1000 && !dw) {                              /* (200 resamples of n: quick at a thousand, slow past it on a 386) */
         fval(a, stat_bootstrap(dv, n, 200, &F.mean));
         sprintf(out, " bootstrap 95%% cone %s (200 resamples)%s", a, nl);
