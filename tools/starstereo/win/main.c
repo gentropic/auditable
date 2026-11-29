@@ -29,6 +29,7 @@
 #include "ssd.h"
 #include "ocdata.h"
 #include "report.h"
+#include "result.h"
 #include "tools.h"
 #include "statdata.h"
 #include "fault.h"
@@ -1151,7 +1152,7 @@ static void do_saverep(void)
 {
     OPENFILENAME of;
     char p[260] = "REPORT.RTF", msg[300], *dot;
-    if (!report_count()) { set_status("Nothing computed yet: run an analysis first"); return; }
+    if (!res_accounts()) { set_status("Nothing computed yet: run an analysis first"); return; }
     memset(&of, 0, sizeof of);
     of.lStructSize = sizeof of; of.hwndOwner = frame;
     of.lpstrFilter = "Rich Text, for Word (*.rtf)\0*.rtf\0Text (*.txt)\0*.txt\0";
@@ -1425,7 +1426,7 @@ static void command(int id)
     case IDM_UNC: tools_uncertainty(); break;
     case IDM_HIST: tools_rose(1); break;
     case IDM_TEND: tools_tendency(); break;
-    case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr) show_chart = CH_OFF; if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;
+    case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr) res_hide_charts(); if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;
     case IDM_SETS: tools_sets(); break;
     case IDM_SPLIT: tools_split(); break;
     case IDM_COMPARE: tools_compare(); break;
@@ -1478,7 +1479,8 @@ static void menu_state(void)
     check(IDM_SCHMIDT, proj == ST_EQUAL_AREA); check(IDM_WULFF, proj == ST_EQUAL_ANGLE);
     check(IDM_COFF, !cur() || cur()->contour == 0); check(IDM_KAMB, cur() && cur()->contour == 1); check(IDM_PCT, cur() && cur()->contour == 2);
     check(IDM_MOHR, show_mohr);
-    check(IDM_ROSE, !show_mohr && show_chart == CH_ROSE && rose_have); check(IDM_HIST, !show_mohr && show_chart == CH_HIST && rose_have);
+    check(IDM_ROSE, !show_mohr && res_chart() >= 0 && results[res_chart()].kind == RK_ROSE);
+    check(IDM_HIST, !show_mohr && res_chart() >= 0 && results[res_chart()].kind == RK_HIST);
     check(IDM_DIHEDRA, cur() && cur()->contour == 3); check(IDM_SLIP, cur() && (cur()->faults & 1)); check(IDM_PTAXES, cur() && (cur()->faults & 2));
     check(IDM_OFPLANES, akind == 0); check(IDM_OFLINES, akind == 1);
     {   /* Undo and Redo say what they would do */

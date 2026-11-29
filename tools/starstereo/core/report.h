@@ -14,9 +14,7 @@
 
 #define MAXREP 24
 
-void report_add(const char *title, const char *text);    /* the latest account of this title (its text copied) */
-void report_clear(void);
-int  report_count(void);
+/* (the accounts themselves are the results: RESULT.H, report_add there) */
 unsigned long report_fingerprint(void);                  /* the active dataset's (CRC-32) */
 /* the report into path: rtf 1 RTF, 0 text; who: "StarStereo 93 for Windows 1.0" and the like. 1 written; 0 (msg why) */
 int  report_write(const char *path, int rtf, const char *who, char *msg);

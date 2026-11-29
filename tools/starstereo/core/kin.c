@@ -4,13 +4,6 @@
 #include <string.h>
 #include "kin.h"
 
-kin_result kin_last;
-int kin_have = 0;
-int kin_show = KM_OFF;
-int kin_ds = -1;
-dvec kin_x[KIN_MAXX];
-char kin_xz[KIN_MAXX];
-int kin_nx = 0;
 
 #define ONE30 (1L << 30)
 
@@ -98,8 +91,9 @@ int kin_analyse(const kin_spec *s, kin_result *r, char *err)
         sprintf(err, "%ld planes make %ld pairs -- more than %ld: use the set means, or a selection", m, m * (m - 1) / 2, KIN_MAXPAIRS);
         return 0;
     }
-    if (!(idx = (long *)malloc((size_t)m * sizeof *idx)) || !(flag = (char *)calloc((size_t)m, 1))) {
-        free(idx); strcpy(err, "out of memory"); return 0;
+    if (!(idx = (long *)malloc((size_t)m * sizeof *idx)) || !(flag = (char *)calloc((size_t)m, 1)) ||
+        !(r->x = (dvec *)malloc(KIN_MAXX * sizeof *r->x)) || !(r->xz = (char *)malloc(KIN_MAXX))) {
+        free(idx); free(flag); kin_free(r); strcpy(err, "out of memory"); return 0;
     }
     for (i = m = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i])) idx[m++] = i;
     r->planes = m;
@@ -108,7 +102,7 @@ int kin_analyse(const kin_spec *s, kin_result *r, char *err)
         if (kin_zone(r, KM_PLANAR, p)) { r->planar++; flag[i] |= 1; }
         if (kin_zone(r, KM_TOPPLE, p)) { r->topple++; flag[i] |= 2; }
     }
-    kin_nx = 0;
+    r->nx = 0;
     for (i = 0; i < m; i++) for (j = i + 1; j < m; j++) {
         dvec x;
         s32 len;
@@ -122,9 +116,9 @@ int kin_analyse(const kin_spec *s, kin_result *r, char *err)
         if (!k) continue;
         if (k == 1) { r->wedge1++; flag[i] |= 4; flag[j] |= 4; }
         else { r->wedge2++; flag[i] |= 8; flag[j] |= 8; }
-        if (kin_nx < KIN_MAXX) { kin_x[kin_nx] = x; kin_xz[kin_nx] = (char)k; kin_nx++; }
+        if (r->nx < KIN_MAXX) { r->x[r->nx] = x; r->xz[r->nx] = (char)k; r->nx++; }
     }
-    if ((c = kin_column()) < 0) { strcpy(err, "no room for a column \"kinematic\""); free(idx); free(flag); return 0; }
+    if ((c = kin_column()) < 0) { strcpy(err, "no room for a column \"kinematic\""); free(idx); free(flag); kin_free(r); return 0; }
     for (i = 0; i < nrows; i++) cell_clear(&rows[i], c);
     for (i = 0; i < m; i++) if (flag[i]) {
         char t[40];
@@ -137,7 +131,7 @@ int kin_analyse(const kin_spec *s, kin_result *r, char *err)
         cell_put(&rows[idx[i]], c, t);
     }
     changed = 1;
-    kin_last = *r; kin_have = 1;
     free(idx); free(flag);
     return 1;
 }
+void kin_free(kin_result *r) { free(r->x); free(r->xz); r->x = 0; r->xz = 0; r->nx = 0; }

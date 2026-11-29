@@ -5,10 +5,8 @@
 #include <time.h>
 #include "report.h"
 #include "net.h"
-
-typedef struct { char title[40]; char *text; unsigned long fp; long rows; char data[64]; } rep_entry;
-static rep_entry rep[MAXREP];
-static int nrep = 0;
+#include "doc.h"
+#include "result.h"
 
 /* CRC-32 (the zip polynomial), by a small table built once */
 static unsigned long crc_tab[256];
@@ -38,34 +36,7 @@ unsigned long report_fingerprint(void)
     return c ^ 0xFFFFFFFFUL;
 }
 
-static int same_title(const char *a, const char *b)
-{
-    for (; *a && *b; a++, b++) { char x = *a >= 'A' && *a <= 'Z' ? (char)(*a + 32) : *a, y = *b >= 'A' && *b <= 'Z' ? (char)(*b + 32) : *b; if (x != y) return 0; }
-    return *a == *b;
-}
 static const char *base_of(const char *p) { const char *s = strrchr(p, '\\'); return s ? s + 1 : p; }
-void report_add(const char *title, const char *text)
-{
-    int i;
-    char t[40];
-    char *copy;
-    strncpy(t, title, sizeof t - 1); t[sizeof t - 1] = 0;
-    if (!strncmp(t, "Report", 6)) strcpy(t, "Statistics");   /* (STAR93's "Report - StarStereo 93", STARSTER's "Report") */
-    if (!(copy = (char *)malloc(strlen(text) + 1))) return;
-    strcpy(copy, text);
-    for (i = 0; i < nrep && !same_title(rep[i].title, t); i++) ;
-    if (i == nrep) {
-        if (nrep == MAXREP) { free(copy); return; }
-        nrep++;
-        strcpy(rep[i].title, t);
-    } else free(rep[i].text);
-    rep[i].text = copy;
-    rep[i].fp = report_fingerprint(); rep[i].rows = nrows;
-    strncpy(rep[i].data, fname[0] ? base_of(fname) : "(untitled)", sizeof rep[i].data - 1); rep[i].data[sizeof rep[i].data - 1] = 0;
-}
-void report_clear(void) { int i; for (i = 0; i < nrep; i++) free(rep[i].text); nrep = 0; }
-int report_count(void) { return nrep; }
-
 /* the methods each account rests on, by its title */
 typedef struct { const char *title; const char *refs[6]; } method;
 static const method METHODS[] = {
@@ -144,7 +115,8 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
     unsigned long fp = report_fingerprint();
     time_t now = time(0);
     struct tm *tm = localtime(&now);
-    if (!nrep) { strcpy(msg, "nothing computed yet: run an analysis first"); return 0; }
+    for (i = 0; i < nres && !results[i].text; i++) ;
+    if (i == nres) { strcpy(msg, "nothing computed yet: run an analysis first"); return 0; }
     if (!(w.f = fopen(path, "wb"))) { sprintf(msg, "can't write %s", path); return 0; }
     w.rtf = rtf;
     if (rtf) w_raw(&w, "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fmodern Courier New;}{\\f1\\fswiss Arial;}}\\f0\\fs18\n");
@@ -157,17 +129,21 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
     sprintf(t, "%s net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge\n", proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)");
     w_text(&w, t);
     w_par(&w);
-    for (i = 0; i < nrep; i++) {
-        w_head(&w, rep[i].title);
-        if (rep[i].fp != fp || rep[i].rows != nrows) {
-            sprintf(t, "[computed on other data: %s, %ld rows, fingerprint %08lX -- not the data above; run it again]\n", rep[i].data, rep[i].rows, rep[i].fp);
+    for (i = 0; i < nres; i++) {
+        const result *r = &results[i];
+        if (!r->text) continue;
+        w_head(&w, r->title);
+        if (res_stale(i)) {
+            sprintf(t, "[computed on other data: %ld rows, fingerprint %08lX -- not the data as it is now; run it again]\n", r->rows, r->fp);
             w_text(&w, t);
         }
-        w_text(&w, rep[i].text);
+        if (nlayers > 1 && r->ds >= 0 && r->ds < ndocs) { sprintf(t, "(of the dataset %s)\n", ds_name[r->ds]); w_text(&w, t); }
+        w_text(&w, r->text);
+        if (r->notes) { w_par(&w); w_text(&w, "Notes: "); w_text(&w, r->notes); w_text(&w, "\n"); }
         w_par(&w);
     }
     for (k = 0; k < NREFS; k++) used[k] = 0;             /* the methods' references, for the accounts given */
-    for (i = 0; i < nrep; i++) for (j = 0; j < NMETH; j++) if (same_title(rep[i].title, METHODS[j].title))
+    for (i = 0; i < nres; i++) if (results[i].text) for (j = 0; j < NMETH; j++) if (res_same_title(results[i].title, METHODS[j].title))
         for (k = 0; k < 6 && METHODS[j].refs[k]; k++) { int r; for (r = 0; r < NREFS; r++) if (!strcmp(REFS[r].key, METHODS[j].refs[k])) used[r] = 1; }
     for (k = 0; k < NREFS && !used[k]; k++) ;
     if (k < NREFS) {

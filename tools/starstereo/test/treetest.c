@@ -13,6 +13,7 @@
 #include "fault.h"
 #include "rose.h"
 #include "unc.h"
+#include "result.h"
 
 static int layer_named(const char *s) { int i; for (i = 0; i < nlayers; i++) if (!strcmp(ds_name[layers[i].ds], s)) return i; return -1; }
 static int group_named(const char *s) { int i; for (i = 0; i < ngroups; i++) if (!strcmp(groups[i].name, s)) return i; return -1; }
@@ -54,10 +55,13 @@ int main(void)
             if (!stat_kinematic(out, "\n", &s, show)) printf("kin: %s\n", out);
         }
         else if (!strcmp(a, "kinheld")) {                /* the analysis held: the slope, the mode drawn, the counts, its dataset */
-            if (!kin_have) { printf("kinheld none\n"); continue; }
+            int lk = res_latest(RK_KIN);
+            const kin_result *K;
+            if (lk < 0 || !results[lk].pay) { printf("kinheld none\n"); continue; }
+            K = (const kin_result *)results[lk].pay;
             printf("kinheld %.2f/%.2f %.2f %.2f show %d planes %ld planar %ld topple %ld pairs %ld wedge %ld %ld of %s changed %d\n",
-                   kin_last.s.dd / 65536.0, kin_last.s.dip / 65536.0, kin_last.s.phi / 65536.0, kin_last.s.lat / 65536.0, kin_show, kin_last.planes,
-                   kin_last.planar, kin_last.topple, kin_last.pairs, kin_last.wedge1, kin_last.wedge2, kin_ds >= 0 ? ds_name[kin_ds] : "-", changed);
+                   K->s.dd / 65536.0, K->s.dip / 65536.0, K->s.phi / 65536.0, K->s.lat / 65536.0, results[lk].mode, K->planes,
+                   K->planar, K->topple, K->pairs, K->wedge1, K->wedge2, results[lk].ds >= 0 ? ds_name[results[lk].ds] : "-", changed);
         }
         else if (!strcmp(a, "rose") || !strcmp(a, "hist")) {   /* rose WHAT WIDTH SMOOTH | hist WHAT WIDTH: a chart of the active dataset */
             static char out[1800];
@@ -68,10 +72,13 @@ int main(void)
             if (!stat_rose(out, "\n", &s, a[0] == 'h')) printf("rose: %s\n", out);
         }
         else if (!strcmp(a, "chart")) {                  /* the chart shown: what, of which dataset, its numbers */
-            if (!show_chart || !rose_have) { printf("chart none\n"); continue; }
-            printf("chart %d what %d width %.1f smooth %.1f n %ld mean %.3f rbar %.5f of %s\n", show_chart, rose_last.s.what, rose_last.s.width / 65536.0,
-                   rose_last.s.kernel / 65536.0, rose_last.n, (show_chart == CH_ROSE ? rose_last.mean : rose_last.hmean) / 65536.0, rose_last.rbar / 1073741824.0,
-                   rose_ds >= 0 ? ds_name[rose_ds] : "-");
+            int ch = res_chart();
+            const rose_result *Q;
+            if (ch < 0) { printf("chart none\n"); continue; }
+            Q = (const rose_result *)results[ch].pay;
+            printf("chart %d what %d width %.1f smooth %.1f n %ld mean %.3f rbar %.5f of %s\n", results[ch].kind == RK_ROSE ? 1 : 2, Q->s.what, Q->s.width / 65536.0,
+                   Q->s.kernel / 65536.0, Q->n, (results[ch].kind == RK_ROSE ? Q->mean : Q->hmean) / 65536.0, Q->rbar / 1073741824.0,
+                   results[ch].ds >= 0 ? ds_name[results[ch].ds] : "-");
         }
         else if (!strcmp(a, "unc")) {                    /* unc AZ DIP DRAWS CLOUDS: the readings' error, on the active dataset */
             static char out[1600];
@@ -82,9 +89,26 @@ int main(void)
             if (!stat_uncertainty(out, "\n", &s, cl)) printf("unc: %s\n", out);
         }
         else if (!strcmp(a, "uncheld")) {
-            if (!unc_have) { printf("uncheld none\n"); continue; }
-            printf("uncheld %.2f %.2f %d clouds %d n %ld cone %.4f %.4f of %s\n", unc_last.s.saz / 65536.0, unc_last.s.sdip / 65536.0, unc_last.s.draws, show_unc,
-                   unc_last.n, unc_last.c_mean / 65536.0, unc_last.c_e1 / 65536.0, unc_ds >= 0 ? ds_name[unc_ds] : "-");
+            int lu = res_latest(RK_UNC);
+            const unc_result *U;
+            if (lu < 0 || !results[lu].pay) { printf("uncheld none\n"); continue; }
+            U = (const unc_result *)results[lu].pay;
+            printf("uncheld %.2f %.2f %d clouds %d n %ld cone %.4f %.4f of %s\n", U->s.saz / 65536.0, U->s.sdip / 65536.0, U->s.draws, results[lu].shown ? results[lu].mode : 0,
+                   U->n, U->c_mean / 65536.0, U->c_e1 / 65536.0, results[lu].ds >= 0 ? ds_name[results[lu].ds] : "-");
+        }
+        else if (!strcmp(a, "rnote")) {                  /* rnote N TEXT: a result's notes */
+            int i = atoi(b) - 1;
+            const char *t = strstr(line, b) + strlen(b);
+            char nb[100];
+            while (*t == ' ') t++;
+            strncpy(nb, t, sizeof nb - 1); nb[sizeof nb - 1] = 0; nb[strcspn(nb, "\r\n")] = 0;
+            if (i >= 0 && i < nres) res_notes(i, nb);
+        }
+        else if (!strcmp(a, "reslist")) {                /* the results: a line each, then their count */
+            int i;
+            printf("reslist\n");
+            for (i = 0; i < nres; i++) printf("res %s of %s notes %s\n", results[i].name, results[i].ds >= 0 && results[i].ds < ndocs ? ds_name[results[i].ds] : "-", results[i].notes ? results[i].notes : "-");
+            printf("count %d\n", nres);
         }
         else if (!strcmp(a, "activate")) { int L = layer_named(b); if (L >= 0) doc_select(layers[L].ds); }
         else if (!strcmp(a, "held")) {                   /* the stress held: s1 s3 as trend/plunge, phi, the magnitudes, the contours */

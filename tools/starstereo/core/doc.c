@@ -4,6 +4,7 @@
  */
 #include <stdlib.h>
 #include <string.h>
+#include "result.h"
 #include "doc.h"
 
 int ndocs = 0, active = -1, nlayers = 0, ngroups = 0;
@@ -139,6 +140,7 @@ void doc_remove(int li)
     data_state gone;
     if (li < 0 || li >= nlayers) return;
     d = layers[li].ds;
+    res_dataset_gone(d);                                 /* (its results go with it: RESULT.H) */
     if (d == active) { memset(&gone, 0, sizeof gone); data_take(&gone); gone.counts = ds[d].counts; data_free(&gone); ds[d].counts = 0; active = -1; }
     else data_free(&ds[d]);
     for (i = d; i + 1 < ndocs; i++) { ds[i] = ds[i + 1]; memcpy(ds_name[i], ds_name[i + 1], sizeof ds_name[i]); }
@@ -157,6 +159,7 @@ void doc_clear(void)
 {
     while (nlayers) doc_remove(nlayers - 1);
     ndocs = 0; active = -1; ngroups = 0;
+    res_clear();
     data_new();
 }
 
@@ -164,6 +167,7 @@ void doc_detach(void)
 {
     int i;
     for (i = nlayers - 1; i >= 0; i--) if (layers[i].ds != active) doc_remove(i);   /* (the others freed) */
+    res_detached(active);                                /* (its results stay: of the one dataset there is) */
     if (active >= 0) memset(&ds[active], 0, sizeof ds[active]);                      /* (its rows are the globals) */
     ndocs = 0; nlayers = 0; active = -1; ngroups = 0;
 }

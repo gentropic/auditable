@@ -17,6 +17,7 @@
 #include "resource.h"
 #include "tools.h"
 #include "report.h"
+#include "result.h"
 
 /* ---- what is typed ---- */
 static int typed_dir(HWND d, int id, int kind, dvec *v, int *k_out)   /* a plane (its pole) or a line */
@@ -318,7 +319,8 @@ void tools_uncertainty(void)
     app_status("Drawing the readings again, many times...");
     if (!stat_uncertainty(out, "\r\n", &uspec, uclouds)) { app_status(out); return; }
     {   char t[80];
-        sprintf(t, "%d draws of %ld readings: the answers' spread in the report", unc_last.draws, unc_last.n);
+        const unc_result *U = (const unc_result *)results[res_made].pay;
+        sprintf(t, "%d draws of %ld readings: the answers' spread in the report", U->draws, U->n);
         app_status(t); }                                 /* (the "drawing..." message replaced: it's done) */
     app_refresh();
     tools_text("Uncertainty", out);
@@ -394,7 +396,7 @@ static BOOL CALLBACK HistDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 void tools_rose(int hist)
 {
     static char out[1800];
-    if (!show_mohr && show_chart == (hist ? CH_HIST : CH_ROSE) && rose_have) { show_chart = CH_OFF; app_refresh(); return; }   /* (checked: the net back) */
+    if (!show_mohr && res_chart() >= 0 && results[res_chart()].kind == (hist ? RK_HIST : RK_ROSE)) { res_hide_charts(); app_refresh(); return; }   /* (checked: the net back) */
     rspec = rose_spec_of[0]; hspec = rose_spec_of[1];
     if (app_dialog(hist ? IDD_HIST : IDD_ROSE, hist ? (DLGPROC)HistDlg : (DLGPROC)RoseDlg) != 1) return;
     if (!stat_rose(out, "\r\n", hist ? &hspec : &rspec, hist)) { app_status(out); return; }

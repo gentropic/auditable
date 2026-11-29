@@ -9,6 +9,7 @@
 #include "select.h"
 #include "kin.h"
 #include "rose.h"
+#include "result.h"
 
 int vmode = VM_12, view_table = 0;
 char msg[120] = "";
@@ -120,12 +121,12 @@ static void panel(gfx *g, const layout *L)
             g_text(g, L->px + 20, ty, s, C_INK, L->tall); ty += L->lh;
         }
     }
-    if (show_chart && rose_have && !show_mohr && !view_table) {   /* the chart in the net's place: its numbers */
-        const rose_result *R = &rose_last;
+    if (res_chart() >= 0 && !show_mohr && !view_table) {   /* the chart in the net's place: its numbers */
+        const rose_result *R = (const rose_result *)results[res_chart()].pay;
         char a[16], b[16];
         ty += L->small ? 2 : 8;
         fdec(a, R->s.width, 16, 0);
-        if (show_chart == CH_ROSE) {
+        if (results[res_chart()].kind == RK_ROSE) {
             g_text(g, L->px, ty, R->s.what == RS_STRIKE ? "Rose: strike" : R->s.what == RS_DIPDIR ? "Rose: dip dir." : "Rose: trend", C_INK, L->tall); ty += L->lh;
             if (!L->small) { sprintf(s, "%s deg, %s", a, R->s.bidir ? "both ways" : "one way"); g_text(g, L->px, ty, s, C_DIM, 1); ty += L->lh; }
             fdec(a, R->mean, 16, 1); fdec(b, R->rbar, 30, 2);
@@ -138,8 +139,9 @@ static void panel(gfx *g, const layout *L)
             sprintf(s, "%s deg, mean %s", a, b); g_text(g, L->px, ty, s, C_DIM, L->tall); ty += L->lh;
         }
     }
-    if (kin_have && kin_show && !show_mohr && !view_table) {   /* the kinematic analysis drawn: its mode and its count */
-        const kin_result *K = &kin_last;
+    if (res_shown(RK_KIN, 0) >= 0 && !show_mohr && !view_table) {   /* the slope drawn: its mode and its count */
+        const kin_result *K = (const kin_result *)results[res_shown(RK_KIN, 0)].pay;
+        int kin_show = results[res_shown(RK_KIN, 0)].mode;
         long num = kin_show == KM_PLANAR ? K->planar : kin_show == KM_TOPPLE ? K->topple : K->wedge1;
         long of = kin_show == KM_WEDGE ? K->pairs : K->planes;
         char p1[16];

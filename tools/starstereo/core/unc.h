@@ -17,6 +17,7 @@
 #define UNC_H
 
 #include "data.h"
+#include "kin.h"
 
 #define UNC_MAXD 500                     /* the draws, at most */
 
@@ -40,13 +41,9 @@ typedef struct {
     s32  kin0[2], kin_lo[2], kin_hi[2];  /* planar, toppling: as measured, 2.5%, 97.5% (per cent, Q16.16) */
 } unc_result;
 
-extern unc_result unc_last;              /* the last run (unc_have) */
-extern int unc_have;
-extern int show_unc;                     /* draw on the net: 0 nothing, 1 the answers' clouds, 2 and each measurement's */
-extern int unc_ds;                       /* the document's dataset (DOC.H; -1: the one there is) */
-
-/* the active dataset's statistics drawn many times: 1 done; 0 refused (err says why) */
-int  unc_run(const unc_spec *s, unc_result *r, char *err);
+/* the active dataset's statistics drawn many times; kin: a slope analysis of this dataset, its percentages drawn too
+   (0: none). 1 done; 0 refused (err says why) */
+int  unc_run(const unc_spec *s, const kin_result *kin, unc_result *r, char *err);
 /* the error columns of the active dataset (by name; -1: none) */
 void unc_columns(int *caz, int *cdip);
 /* k perturbed copies of one row (its error, its columns, the spec's defaults), as lines/poles in out; a fixed seed per

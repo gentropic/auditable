@@ -14,6 +14,8 @@ int main(int argc, char **argv)
     char msg[200];
     unc_spec s;
     unc_result *r = (unc_result *)malloc(sizeof *r);
+    kin_result kr;
+    int have_kin = 0;
     if (argc > 2 && !strcmp(argv[1], "n")) {
         unsigned long st = 7;
         long k, K = atol(argv[2]);
@@ -25,14 +27,14 @@ int main(int argc, char **argv)
     if (!data_load(argv[1], -1, msg)) { printf("load failed: %s\n", msg); return 2; }
     if (argc > 6) {
         kin_spec k;
-        kin_result kr;
         double dd = 0, dip = 0;
         sscanf(argv[6], "%lf/%lf", &dd, &dip);
         k.dd = (s32)(dd * 65536); k.dip = (s32)(dip * 65536); k.phi = 30L << 16; k.lat = 20L << 16; k.nolim = 0;
         if (!kin_analyse(&k, &kr, msg)) { printf("kin refused: %s\n", msg); return 0; }
+        have_kin = 1;
     }
     s.saz = (s32)(atof(argv[2]) * 65536); s.sdip = (s32)(atof(argv[3]) * 65536); s.draws = atoi(argv[4]);
-    if (!unc_run(&s, r, msg)) { printf("refused: %s\n", msg); return 0; }
+    if (!unc_run(&s, have_kin ? &kr : 0, r, msg)) { printf("refused: %s\n", msg); return 0; }
     printf("%ld %d %d %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %d %.4f %.4f %.4f %.4f %.4f %.4f\n", r->n, r->draws, r->caz, r->cdip,
            D(r->c_mean), D(r->c_e1), D(r->c_e3), D(r->a95_0), D(r->a95_lo), D(r->a95_hi), D(r->k0), D(r->k_lo), D(r->k_hi), r->kin,
            D(r->kin0[0]), D(r->kin0[1]), D(r->kin_lo[0]), D(r->kin_lo[1]), D(r->kin_hi[0]), D(r->kin_hi[1]));

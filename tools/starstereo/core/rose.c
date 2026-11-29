@@ -7,10 +7,6 @@
 #include "fault.h"
 #include "geom.h"
 
-rose_result rose_last;
-int rose_have = 0;
-int show_chart = CH_OFF;
-int rose_ds = -1;
 rose_spec rose_spec_of[2] = { { RS_STRIKE, 1, 1, 0, 10L << 16, 0, 0 }, { HS_DIP, 0, 0, 0, 10L << 16, 0, 0 } };
 
 /* a row's weight for the chart (Q16.16): the statistics' weight column, as data.c reads it (an empty cell 1, none 0) */
@@ -129,7 +125,6 @@ int rose_compute(const rose_spec *s, int hist, rose_result *r, char *err)
         }
         for (d = 0; d < 360; d++) if (r->smooth[d] > r->stop) r->stop = r->smooth[d];
     }
-    rose_last = *r; rose_have = 1;
     rose_spec_of[hist ? 1 : 0] = *s;
     return 1;
 }

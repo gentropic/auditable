@@ -10,6 +10,8 @@
 #include "kin.h"
 #include "rose.h"
 #include "unc.h"
+#include "result.h"
+#include "statdata.h"
 
 char ssd_path[260] = "";
 
@@ -17,10 +19,21 @@ static const char *const CIRC[3] = { "auto", "off", "on" };          /* layer.ci
 static const char *const CONT[4] = { "off", "kamb", "1%", "dihedra" };
 static const char *const TEND[3] = { "off", "slip", "dilation" };   /* show_tend */
 static const char *const KSHOW[4] = { "off", "planar", "wedge", "toppling" };   /* kin_show */
-static const char *const CSHOW[3] = { "off", "rose", "histogram" };              /* show_chart */
 static const char *const RWHAT[3] = { "strike", "dip direction", "trend" };
 static const char *const HWHAT[3] = { "dip", "plunge", "rake" };
 static const char *const FILLS[3] = { "solid", "hatched", "outline" };
+static const char *const RKIND[5] = { "text", "kinematic", "rose", "histogram", "uncertainty" };   /* RK_ */
+/* a multi-line value: a key= line each (CR LF or LF in the text: one line each) */
+static void put_lines(FILE *f, const char *key, const char *t)
+{
+    while (*t) {
+        size_t k = strcspn(t, "\r\n");
+        fprintf(f, "%s=%.*s\n", key, (int)k, t);
+        t += k;
+        if (*t == '\r') t++;
+        if (*t == '\n') t++;
+    }
+}
 static void att2(char *s, const dvec *d) { s32 tr, pl; char a[16], b[16]; st_to_line(d, &tr, &pl); fdec(a, tr, 16, 2); fdec(b, pl, 16, 2); sprintf(s, "%s/%s", a, b); }
 
 int ssd_save(const char *path, char *msg)
@@ -39,32 +52,31 @@ int ssd_save(const char *path, char *msg)
         if (fault_mags) { fdec(a, fault_s1mag, 16, 3); fdec(b, fault_s3mag, 16, 3); fdec(c, fault_pf, 16, 3); fprintf(f, "s1 magnitude=%s\ns3 magnitude=%s\npore pressure=%s\n", a, b, c); }
         fprintf(f, "tendency=%s\nmohr=%d\n", TEND[show_tend], show_mohr);
     }
-    if (kin_have) {                                      /* the slope analysed (KIN.H): redone on opening, not stored */
-        char a[16], b[16], c[16], d[16];
-        int dsl = 0;
-        for (L = 0; L < nlayers; L++) if (layers[L].ds == kin_ds) dsl = L + 1;
-        fdec(a, kin_last.s.dd, 16, 2); fdec(b, kin_last.s.dip, 16, 2); fdec(c, kin_last.s.phi, 16, 2); fdec(d, kin_last.s.lat, 16, 2);
-        fprintf(f, "\n[kinematic]\nface=%s/%s\nfriction=%s\nlateral=%s\nno lateral limits=%d\nshown=%s\n", a, b, c, d, kin_last.s.nolim, KSHOW[kin_show]);
-        if (dsl) fprintf(f, "dataset=%d\n", dsl);
-    }
-    {   /* the chart (ROSE.H): the rose's and the histogram's settings, which is shown, of which dataset -- redone on opening */
-        const rose_spec *r = &rose_spec_of[0], *h = &rose_spec_of[1];
-        char a[16], b[16], c[16], d[16];
-        int dsl = 0;
-        for (L = 0; L < nlayers; L++) if (layers[L].ds == rose_ds) dsl = L + 1;
-        fdec(a, r->width, 16, 2); fdec(b, r->offset, 16, 2); fdec(c, r->kernel, 16, 2); fdec(d, h->width, 16, 2);
-        fprintf(f, "\n[chart]\nshown=%s\nrose=%s\nrose bins=%s\nrose from=%s\nboth ways=%d\nequal area=%d\nweighted=%d\nsmoothed=%s\nhistogram=%s\nhistogram bins=%s\n",
-                CSHOW[rose_have ? show_chart : 0], RWHAT[r->what], a, b, r->bidir, r->area, r->weighted, c, HWHAT[h->what], d);
-        fprintf(f, "rose fill=%s\nhistogram fill=%s\n", FILLS[r->fill], FILLS[h->fill]);
-        if (dsl) fprintf(f, "dataset=%d\n", dsl);
-    }
-    if (unc_have) {                                      /* the readings' error (UNC.H): redone on opening, the same seed */
-        char a[16], b[16];
-        int dsl = 0;
-        for (L = 0; L < nlayers; L++) if (layers[L].ds == unc_ds) dsl = L + 1;
-        fdec(a, unc_last.s.saz, 16, 2); fdec(b, unc_last.s.sdip, 16, 2);
-        fprintf(f, "\n[uncertainty]\nazimuth error=%s\ndip error=%s\ndraws=%d\nclouds=%d\n", a, b, unc_last.s.draws, show_unc);
-        if (dsl) fprintf(f, "dataset=%d\n", dsl);
+    {   /* the results (RESULT.H): the drawn ones by their settings -- computed again on opening -- the accounts as they
+           were given, each with the fingerprint it was computed on (so a document opened on changed data says so) */
+        int i, dsl;
+        for (i = 0; i < nres; i++) {
+            const result *r = &results[i];
+            char a[16], b[16], c[16], d[16];
+            dsl = 0;
+            for (L = 0; L < nlayers; L++) if (layers[L].ds == r->ds) dsl = L + 1;
+            fprintf(f, "\n[result %d]\nkind=%s\ntitle=%s\nname=%s\nshown=%d\nfingerprint=%08lX\nrows=%ld\n", i + 1, RKIND[r->kind], r->title, r->name, r->shown, r->fp, r->rows);
+            if (dsl) fprintf(f, "dataset=%d\n", dsl);
+            if (r->kind == RK_KIN) {
+                fdec(a, r->spec.kin.dd, 16, 2); fdec(b, r->spec.kin.dip, 16, 2); fdec(c, r->spec.kin.phi, 16, 2); fdec(d, r->spec.kin.lat, 16, 2);
+                fprintf(f, "face=%s/%s\nfriction=%s\nlateral=%s\nno lateral limits=%d\nmode=%s\n", a, b, c, d, r->spec.kin.nolim, KSHOW[r->mode]);
+            } else if (r->kind == RK_ROSE || r->kind == RK_HIST) {
+                const rose_spec *q = &r->spec.rose;
+                fdec(a, q->width, 16, 2); fdec(b, q->offset, 16, 2); fdec(c, q->kernel, 16, 2);
+                fprintf(f, "of=%s\nbins=%s\nfrom=%s\nboth ways=%d\nequal area=%d\nweighted=%d\nsmoothed=%s\nfill=%s\n", r->kind == RK_ROSE ? RWHAT[q->what] : HWHAT[q->what],
+                        a, b, q->bidir, q->area, q->weighted, c, FILLS[q->fill]);
+            } else if (r->kind == RK_UNC) {
+                fdec(a, r->spec.unc.saz, 16, 2); fdec(b, r->spec.unc.sdip, 16, 2);
+                fprintf(f, "azimuth error=%s\ndip error=%s\ndraws=%d\nclouds=%d\n", a, b, r->spec.unc.draws, r->mode);
+            }
+            if (r->notes) put_lines(f, "notes", r->notes);
+            if (r->kind == RK_TEXT && r->text) put_lines(f, "text", r->text);
+        }
     }
     for (L = 0; L < nlayers; L++) {
         const layer *y = &layers[L];
@@ -91,6 +103,16 @@ int ssd_save(const char *path, char *msg)
     return 1;
 }
 
+typedef struct { result r; int dsl, made; } saved;     /* a result as read, before it is done again */
+static void add_line(char **t, const char *v)            /* a multi-line value, a line at a time */
+{
+    size_t k = *t ? strlen(*t) : 0;
+    char *n = (char *)realloc(*t, k + strlen(v) + 3);
+    if (!n) return;
+    if (k) { n[k++] = '\r'; n[k++] = '\n'; }
+    strcpy(n + k, v);
+    *t = n;
+}
 /* "key=value": the value, if the line's key is this one (any case) */
 static const char *val(const char *line, const char *key)
 {
@@ -113,16 +135,10 @@ int ssd_load(const char *path, char *msg)
     char line[1024], name[32] = "", source[260] = "", t[120], hist[HIST] = "", wname[CNAME] = "";
     const char *v;
     int in_set = 0, conv = 0, of = -1, k, n = 0, sect = 0, g = -1, axes = 0;   /* sect: 0 [StarStereo], 1 a dataset, 2 a group,
-                                                                                    3 not known, 4 the stress */
+                                                                                    3 not known, 4 the stress, 8 a result */
     layer props;
-    kin_spec ks;                                         /* sect 5: the slope analysed (KIN.H) */
-    int kface = 0, kshow = KM_OFF, kdsl = 0;
-    rose_spec rs = rose_spec_of[0], hs = rose_spec_of[1];    /* sect 6: the chart (ROSE.H) */
-    unc_spec us;                                         /* sect 7: the readings' error (UNC.H) */
-    int uhave = 0, uclouds = 0, udsl = 0;
-    int cshow = CH_OFF, cdsl = 0;
-    ks.dd = 0; ks.dip = 0; ks.phi = 30L << 16; ks.lat = 20L << 16; ks.nolim = 0;
-    us.saz = 2L << 16; us.sdip = 3L << 16; us.draws = 300;
+    static saved sav[MAXRES];                            /* sect 8: the results (RESULT.H), kept aside till the datasets are in */
+    int nsav = 0;
     if (!f) { sprintf(msg, "can't open %s", path); return 0; }
     if (!fgets(line, sizeof line, f) || !strstr(line, "StarStereo")) { fclose(f); sprintf(msg, "%s isn't a StarStereo document", path); return 0; }
     doc_clear();
@@ -146,12 +162,10 @@ int ssd_load(const char *path, char *msg)
             }
         } else if (!strncmp(line, "[stress]", 8)) {
             in_set = 0; sect = 4;
-        } else if (!strncmp(line, "[kinematic]", 11)) {
-            in_set = 0; sect = 5;
-        } else if (!strncmp(line, "[chart]", 7)) {
-            in_set = 0; sect = 6;
-        } else if (!strncmp(line, "[uncertainty]", 13)) {
-            in_set = 0; sect = 7; uhave = 1;
+        } else if (!strncmp(line, "[result ", 8)) {         /* a result: kept aside, redone below */
+            in_set = 0; sect = 8;
+            if (nsav < MAXRES) { memset(&sav[nsav], 0, sizeof sav[nsav]); sav[nsav].r.ds = -1; sav[nsav].r.spec.kin.phi = 30L << 16; sav[nsav].r.spec.kin.lat = 20L << 16;
+                                 sav[nsav].r.spec.rose.width = 10L << 16; sav[nsav].r.spec.unc.draws = 300; nsav++; }
         } else if (line[0] == '[' && strncmp(line, "[data ", 6)) {   /* [StarStereo] -- or a section this program doesn't know
                                                                          (another's, wuffle's): its keys skipped, all of them */
             in_set = 0; sect = !strncmp(line, "[StarStereo]", 12) ? 0 : 3;
@@ -207,40 +221,36 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "pore pressure"))) { if (st_parse_deg(v, &tr)) fault_pf = tr; }
             else if ((v = val(line, "tendency"))) { if ((k = which(v, TEND, 3)) >= 0) show_tend = k; }
             else if ((v = val(line, "mohr"))) show_mohr = atoi(v) != 0;
-        } else if (sect == 5) {                           /* the slope: redone once the datasets are in */
+        } else if (sect == 8 && nsav) {                    /* a result's keys */
+            saved *q = &sav[nsav - 1];
             s32 x;
             char *sl;
-            if ((v = val(line, "face")) && (sl = strchr(v, '/')) != 0) {
-                *sl = 0;
-                if (st_parse_deg(v, &x)) ks.dd = x;
-                if (st_parse_deg(sl + 1, &x)) { ks.dip = x; kface = 1; }
-            } else if ((v = val(line, "friction"))) { if (st_parse_deg(v, &x)) ks.phi = x; }
-            else if ((v = val(line, "lateral"))) { if (st_parse_deg(v, &x)) ks.lat = x; }
-            else if ((v = val(line, "no lateral limits"))) ks.nolim = atoi(v) != 0;
-            else if ((v = val(line, "shown"))) { if ((k = which(v, KSHOW, 4)) >= 0) kshow = k; }
-            else if ((v = val(line, "dataset"))) kdsl = atoi(v);
-        } else if (sect == 7) {
-            s32 x;
-            if ((v = val(line, "azimuth error"))) { if (st_parse_deg(v, &x)) us.saz = x; }
-            else if ((v = val(line, "dip error"))) { if (st_parse_deg(v, &x)) us.sdip = x; }
-            else if ((v = val(line, "draws"))) us.draws = atoi(v);
-            else if ((v = val(line, "clouds"))) uclouds = atoi(v);
-            else if ((v = val(line, "dataset"))) udsl = atoi(v);
-        } else if (sect == 6) {                           /* the chart: redone once the datasets are in */
-            s32 x;
-            if ((v = val(line, "shown"))) { if ((k = which(v, CSHOW, 3)) >= 0) cshow = k; }
-            else if ((v = val(line, "rose bins"))) { if (st_parse_deg(v, &x)) rs.width = x; }
-            else if ((v = val(line, "rose from"))) { if (st_parse_deg(v, &x)) rs.offset = x; }
-            else if ((v = val(line, "rose"))) { if ((k = which(v, RWHAT, 3)) >= 0) rs.what = k; }
-            else if ((v = val(line, "both ways"))) rs.bidir = atoi(v) != 0;
-            else if ((v = val(line, "equal area"))) rs.area = atoi(v) != 0;
-            else if ((v = val(line, "weighted"))) rs.weighted = atoi(v) != 0;
-            else if ((v = val(line, "smoothed"))) { if (st_parse_deg(v, &x)) rs.kernel = x; }
-            else if ((v = val(line, "histogram bins"))) { if (st_parse_deg(v, &x)) hs.width = x; }
-            else if ((v = val(line, "histogram"))) { if ((k = which(v, HWHAT, 3)) >= 0) hs.what = k; }
-            else if ((v = val(line, "rose fill"))) { if ((k = which(v, FILLS, 3)) >= 0) rs.fill = k; }
-            else if ((v = val(line, "histogram fill"))) { if ((k = which(v, FILLS, 3)) >= 0) hs.fill = k; }
-            else if ((v = val(line, "dataset"))) cdsl = atoi(v);
+            if ((v = val(line, "kind"))) { if ((k = which(v, RKIND, 5)) >= 0) q->r.kind = k; }
+            else if ((v = val(line, "title"))) { strncpy(q->r.title, v, sizeof q->r.title - 1); }
+            else if ((v = val(line, "name"))) { strncpy(q->r.name, v, sizeof q->r.name - 1); }
+            else if ((v = val(line, "shown"))) q->r.shown = atoi(v) != 0;
+            else if ((v = val(line, "fingerprint"))) q->r.fp = strtoul(v, 0, 16);
+            else if ((v = val(line, "rows"))) q->r.rows = atol(v);
+            else if ((v = val(line, "dataset"))) q->dsl = atoi(v);
+            else if ((v = val(line, "face")) && (sl = strchr(v, '/')) != 0) { *sl = 0; if (st_parse_deg(v, &x)) q->r.spec.kin.dd = x; if (st_parse_deg(sl + 1, &x)) q->r.spec.kin.dip = x; }
+            else if ((v = val(line, "friction"))) { if (st_parse_deg(v, &x)) q->r.spec.kin.phi = x; }
+            else if ((v = val(line, "lateral"))) { if (st_parse_deg(v, &x)) q->r.spec.kin.lat = x; }
+            else if ((v = val(line, "no lateral limits"))) q->r.spec.kin.nolim = atoi(v) != 0;
+            else if ((v = val(line, "mode"))) { if ((k = which(v, KSHOW, 4)) >= 0) q->r.mode = k; }
+            else if ((v = val(line, "of"))) { if ((k = which(v, RWHAT, 3)) >= 0 || (k = which(v, HWHAT, 3)) >= 0) q->r.spec.rose.what = k; }
+            else if ((v = val(line, "bins"))) { if (st_parse_deg(v, &x)) q->r.spec.rose.width = x; }
+            else if ((v = val(line, "from"))) { if (st_parse_deg(v, &x)) q->r.spec.rose.offset = x; }
+            else if ((v = val(line, "both ways"))) q->r.spec.rose.bidir = atoi(v) != 0;
+            else if ((v = val(line, "equal area"))) q->r.spec.rose.area = atoi(v) != 0;
+            else if ((v = val(line, "weighted"))) q->r.spec.rose.weighted = atoi(v) != 0;
+            else if ((v = val(line, "smoothed"))) { if (st_parse_deg(v, &x)) q->r.spec.rose.kernel = x; }
+            else if ((v = val(line, "fill"))) { if ((k = which(v, FILLS, 3)) >= 0) q->r.spec.rose.fill = k; }
+            else if ((v = val(line, "azimuth error"))) { if (st_parse_deg(v, &x)) q->r.spec.unc.saz = x; }
+            else if ((v = val(line, "dip error"))) { if (st_parse_deg(v, &x)) q->r.spec.unc.sdip = x; }
+            else if ((v = val(line, "draws"))) q->r.spec.unc.draws = atoi(v);
+            else if ((v = val(line, "clouds"))) q->r.mode = atoi(v);
+            else if ((v = val(line, "notes"))) add_line(&q->r.notes, v);
+            else if ((v = val(line, "text"))) add_line(&q->r.text, v);
         } else if (sect == 0 && (v = val(line, "projection"))) { proj = lower_eq(v, "wulff") ? ST_EQUAL_ANGLE : ST_EQUAL_AREA; cdirty = 1; }
         line[0] = 0;
     }
@@ -250,36 +260,32 @@ int ssd_load(const char *path, char *msg)
     if (!fault_have) show_tend = show_mohr = 0;
     doc_tidy();                                          /* (groups: bad parents and loops to the top, empty ones gone; the
                                                             layers in the tree's order) */
-    rose_spec_of[0] = rs; rose_spec_of[1] = hs; rose_have = 0; show_chart = CH_OFF;
-    if (cshow && n) {                                    /* the chart, redone on its dataset */
-        rose_result rr;
-        char rerr[120];
-        int keep = active;
-        if (cdsl >= 1 && cdsl <= nlayers) doc_select(layers[cdsl - 1].ds);
-        if (rose_compute(cshow == CH_HIST ? &hs : &rs, cshow == CH_HIST, &rr, rerr)) { show_chart = cshow; rose_ds = active; }
-        doc_select(keep);
-    }
-    kin_have = 0; kin_show = KM_OFF;
-    if (kface && n) {                                    /* the slope analysis, redone on its dataset (it rewrites the column
-                                                            "kinematic" to what it held: nothing changes, nothing to save) */
-        kin_result kr;
-        char kerr[120];
-        int keep = active, ch;
-        if (kdsl >= 1 && kdsl <= nlayers) doc_select(layers[kdsl - 1].ds);
-        ch = changed;
-        if (kin_analyse(&ks, &kr, kerr)) { kin_ds = active; kin_show = kshow; }
+    {   /* the results, in their order: the drawn ones computed again on their dataset (a slope before the uncertainty
+           that reads it), the accounts as they were -- each with its notes, and shown as it was */
+        static char buf[2400];
+        int i, keep = active, ch = changed, made;
+        for (i = 0; i < nsav; i++) {
+            saved *q = &sav[i];
+            if (q->dsl >= 1 && q->dsl <= nlayers) doc_select(layers[q->dsl - 1].ds);
+            made = -1;
+            if (q->r.kind == RK_KIN && stat_kinematic(buf, "\r\n", &q->r.spec.kin, q->r.mode ? q->r.mode : KM_PLANAR)) made = res_made;
+            else if ((q->r.kind == RK_ROSE || q->r.kind == RK_HIST) && stat_rose(buf, "\r\n", &q->r.spec.rose, q->r.kind == RK_HIST)) made = res_made;
+            else if (q->r.kind == RK_UNC && stat_uncertainty(buf, "\r\n", &q->r.spec.unc, q->r.mode ? q->r.mode : 1)) made = res_made;
+            else if (q->r.kind == RK_TEXT && q->r.text && (made = res_new(RK_TEXT, q->r.title)) >= 0) {
+                res_text(made, q->r.text);
+                results[made].fp = q->r.fp; results[made].rows = q->r.rows;   /* (as it was computed: stale if the data differ) */
+            }
+            if (made >= 0) {
+                if (q->r.name[0]) strcpy(results[made].name, q->r.name);
+                res_notes(made, q->r.notes);
+                results[made].mode = q->r.mode;
+                q->made = made;
+            } else q->made = -1;
+            free(q->r.notes); free(q->r.text);
+        }
+        for (i = 0; i < nsav; i++) if (sav[i].made >= 0) results[sav[i].made].shown = sav[i].r.shown;   /* (after all: the redo showed each) */
+        if (nlayers && keep >= 0) doc_select(keep);
         changed = ch;
-        doc_select(keep);
-    }
-    unc_have = 0; show_unc = 0;
-    if (uhave && n) {                                    /* the readings' error, redone on its dataset (after the kinematic
-                                                            analysis: its percentages are drawn again too) */
-        static unc_result ur;
-        char uerr[120];
-        int keep = active;
-        if (udsl >= 1 && udsl <= nlayers) doc_select(layers[udsl - 1].ds);
-        if (unc_run(&us, &ur, uerr)) { unc_ds = active; show_unc = uclouds; }
-        doc_select(keep);
     }
     if (!n) { sprintf(msg, "%s holds no data", path); return 0; }
     strncpy(ssd_path, path, sizeof ssd_path - 1); ssd_path[sizeof ssd_path - 1] = 0;

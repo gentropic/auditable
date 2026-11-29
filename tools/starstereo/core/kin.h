@@ -48,23 +48,20 @@ typedef struct {
     s32 ae, an;                          /* the face's dip direction, horizontal (unit) */
     s32 sinphi, coslat;
     int topple_ok;                       /* face dip > phi */
+    dvec *x;                             /* the critical intersections kept, to draw (malloc'd: kin_free) */
+    char *xz;                            /* ... their zones: 1 primary, 2 secondary */
+    int  nx;
 } kin_result;
 
-extern kin_result kin_last;              /* the last analysis (kin_have) */
-extern int kin_have;
-extern int kin_show;                     /* KM_: the mode drawn on the net (KM_OFF: none) */
-extern int kin_ds;                       /* the document's dataset analysed (DOC.H; -1: the one there is) */
-extern dvec kin_x[KIN_MAXX];             /* the critical intersections (kin_xz: 1 primary, 2 secondary) */
-extern char kin_xz[KIN_MAXX];
-extern int kin_nx;
 
 void kin_setup(kin_result *k, const kin_spec *s);
 /* where a direction plots, for mode: 0 no zone, 1 the critical (primary) zone, 2 the secondary. d: a pole (planar
    sliding, flexural toppling) or a line (wedge sliding), lower hemisphere */
 int  kin_zone(const kin_result *k, int mode, const dvec *d);
-/* the active dataset analysed: the counts, the critical intersections kept, and a text column "kinematic" holding
-   each plane's modes ("planar", "toppling", "wedge" -- in a critical wedge -- "wedge2" -- only secondary ones).
-   kin_last set. 1 done; 0 refused (err says why) */
+/* the active dataset analysed: the counts, the critical intersections kept (r->x, up to KIN_MAXX), and a text column
+   "kinematic" holding each plane's modes ("planar", "toppling", "wedge" -- in a critical wedge -- "wedge2" -- only
+   secondary ones). 1 done (kin_free the result after); 0 refused (err says why) */
 int  kin_analyse(const kin_spec *s, kin_result *r, char *err);
+void kin_free(kin_result *r);
 
 #endif

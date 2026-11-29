@@ -6,10 +6,6 @@
 #include "stats.h"
 #include "kin.h"
 
-unc_result unc_last;
-int unc_have = 0;
-int show_unc = 0;
-int unc_ds = -1;
 
 /* mulberry32 (as FAULT.C's): small, and its draws don't line up */
 static unsigned long mb32(unsigned long *st)
@@ -95,7 +91,7 @@ static s32 axial(const dvec *a, const dvec *b) { s32 c = st_dot(a, b); return fr
 static int cmp_s32(const void *a, const void *b) { s32 x = *(const s32 *)a, y = *(const s32 *)b; return x < y ? -1 : x > y; }
 static s32 pct(s32 *v, int n, int p) { int i = (int)((long)p * (n - 1) / 1000); return v[i]; }   /* p in tenths of a per cent, sorted */
 
-int unc_run(const unc_spec *s, unc_result *r, char *err)
+int unc_run(const unc_spec *s, const kin_result *kin, unc_result *r, char *err)
 {
     dvec *d = 0;
     s32 *saz = 0, *sdip = 0, *ang = 0, *a95 = 0, *kk = 0, *kp = 0, *kt = 0, T[6];
@@ -112,7 +108,7 @@ int unc_run(const unc_spec *s, unc_result *r, char *err)
     for (i = 0; i < nrows; i++) if (data_valid(&rows[i]) && rows[i].kind == akind) m++;
     if (m < 3) { strcpy(err, "fewer than 3 measurements of the kind the statistics are of"); return 0; }
     r->n = m; r->draws = s->draws;
-    use_kin = kin_have && akind == 0 && kin_last.planes == m;   /* (the analysis held is of these planes) */
+    use_kin = kin && akind == 0 && kin->planes == m;      /* (the slope analysed is of these planes) */
     if (!(d = (dvec *)malloc((size_t)m * sizeof *d)) || !(idx = (long *)malloc((size_t)m * sizeof *idx)) ||
         !(saz = (s32 *)malloc((size_t)m * sizeof *saz)) || !(sdip = (s32 *)malloc((size_t)m * sizeof *sdip)) ||
         !(ang = (s32 *)malloc((size_t)s->draws * sizeof *ang)) || !(a95 = (s32 *)malloc((size_t)s->draws * sizeof *a95)) ||
@@ -129,13 +125,13 @@ int unc_run(const unc_spec *s, unc_result *r, char *err)
     r->e1_0 = E.vec[0]; r->e3_0 = E.vec[2]; r->k0 = st_woodcock(&E, &inf);
     r->girdle = !inf && r->k0 < FIX(1);
     stat_fisher(d, m, 0, &F); r->mean0 = F.mean; r->a95_0 = F.a95;
-    if (use_kin) { r->kin = 1; r->kin0[0] = divsh((s32)kin_last.planar * 100L, (s32)m, 16); r->kin0[1] = divsh((s32)kin_last.topple * 100L, (s32)m, 16); }
+    if (use_kin) { r->kin = 1; r->kin0[0] = divsh((s32)kin->planar * 100L, (s32)m, 16); r->kin0[1] = divsh((s32)kin->topple * 100L, (s32)m, 16); }
     /* the draws */
     for (b = 0; b < s->draws; b++) {
         long np = 0, nt = 0;
         for (i = 0; i < m; i++) {
             perturb(&rows[idx[i]], saz[i], sdip[i], &st, &d[i]);
-            if (use_kin) { if (kin_zone(&kin_last, KM_PLANAR, &d[i])) np++; if (kin_zone(&kin_last, KM_TOPPLE, &d[i])) nt++; }
+            if (use_kin) { if (kin_zone(kin, KM_PLANAR, &d[i])) np++; if (kin_zone(kin, KM_TOPPLE, &d[i])) nt++; }
         }
         st_tensor(d, m, T);
         if (!st_eigen3(T, &E)) { E.vec[0] = r->e1_0; E.vec[2] = r->e3_0; }
@@ -158,7 +154,6 @@ int unc_run(const unc_spec *s, unc_result *r, char *err)
         qsort(kp, (size_t)s->draws, sizeof *kp, cmp_s32); r->kin_lo[0] = pct(kp, s->draws, 25); r->kin_hi[0] = pct(kp, s->draws, 975);
         qsort(kt, (size_t)s->draws, sizeof *kt, cmp_s32); r->kin_lo[1] = pct(kt, s->draws, 25); r->kin_hi[1] = pct(kt, s->draws, 975);
     }
-    unc_last = *r; unc_have = 1;
     ok = 1;
 done:
     free(d); free(idx); free(saz); free(sdip); free(ang); free(a95); free(kk); free(kp); free(kt);

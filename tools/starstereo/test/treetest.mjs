@@ -198,8 +198,7 @@ o = run(`
   check('kinematic analysis held: saved, redone on opening on its own dataset (not the active one), the same counts', K.length === 3 && strip(K[0]) === strip(K[1]) && /show 2 planes 90 .* of K\.CSV/.test(K[1]), K.join('\n'));
   check('... the redoing changes nothing (the document not marked changed)', / changed 0$/.test(K[1] || ''), K[1]);
   check('... and a document without one clears it', K[2] === 'none', K[2]);
-  check('.SSD: the [kinematic] section', /\[kinematic\]\r?\nface=135(\.00)?\/60(\.00)?\r?\nfriction=30(\.00)?\r?\nlateral=20(\.00)?\r?\nno lateral limits=0\r?\nshown=wedge\r?\ndataset=1/.test(fs.readFileSync(path.join(work, 'T4.SSD'), 'latin1')),
-    (fs.readFileSync(path.join(work, 'T4.SSD'), 'latin1').match(/\[kinematic\][^[]*/) || ['(none)'])[0]);
+  { const t = fs.readFileSync(path.join(work, 'T4.SSD'), 'latin1'); check('.SSD: the slope as a [result N] -- its kind, dataset, settings, mode; its fingerprint', /\[result \d+\]\r?\nkind=kinematic\r?\ntitle=Kinematic analysis\r?\nname=Slope 135\/60\r?\nshown=1\r?\nfingerprint=[0-9A-F]{8}\r?\nrows=90\r?\ndataset=1\r?\nface=135(\.00)?\/60(\.00)?\r?\nfriction=30(\.00)?\r?\nlateral=20(\.00)?\r?\nno lateral limits=0\r?\nmode=wedge/.test(t), (t.match(/\[result[^[]*/g) || ['(none)']).join('')); }
 }
 
 // the chart (ROSE.H): a rose, then a histogram, saved in the .SSD's [chart] -- shown, its settings, its dataset -- and
@@ -225,8 +224,7 @@ o = run(`
   const C = [...o.matchAll(/^chart (.*)$/gm)].map((m) => m[1]);
   check('a rose saved and redone on opening, on its own dataset', C.length === 5 && C[0] === C[1] && /^1 what 1 width 15\.0 smooth 20\.0 n 90 .* of K\.CSV$/.test(C[0]), C.join('\n'));
   check('a histogram likewise; a document without a chart shows the net', /^2 what 0 width 10\.0/.test(C[2]) && C[3] === 'none' && C[4] === C[2], C.join('\n'));
-  check('.SSD: the [chart] section', /\[chart\]\r?\nshown=rose\r?\nrose=dip direction\r?\nrose bins=15(\.00)?\r?\nrose from=0(\.00)?\r?\nboth ways=1\r?\nequal area=1\r?\nweighted=0\r?\nsmoothed=20(\.00)?\r?\nhistogram=dip\r?\nhistogram bins=10(\.00)?\r?\nrose fill=solid\r?\nhistogram fill=solid/.test(fs.readFileSync(path.join(work, 'T5.SSD'), 'latin1')),
-    (fs.readFileSync(path.join(work, 'T5.SSD'), 'latin1').match(/\[chart\][^[]*/) || ['(none)'])[0]);
+  { const t = fs.readFileSync(path.join(work, 'T5.SSD'), 'latin1'); check('.SSD: the rose as a [result N] -- of, bins, the fill', /\[result \d+\]\r?\nkind=rose\r?\ntitle=Rose diagram\r?\nname=Rose: dip direction\r?\nshown=1\r?\n[\s\S]*?of=dip direction\r?\nbins=15(\.00)?\r?\nfrom=0(\.00)?\r?\nboth ways=1\r?\nequal area=1\r?\nweighted=0\r?\nsmoothed=20(\.00)?\r?\nfill=solid/.test(t), (t.match(/\[result[^[]*/g) || ['(none)']).join('')); }
 }
 
 // the readings' error (UNC.H): saved in [uncertainty], redone on opening on its dataset -- the same seed, the same cones
@@ -245,7 +243,33 @@ o = run(`
 {
   const U = [...o.matchAll(/^uncheld (.*)$/gm)].map((m) => m[1]);
   check('uncertainty saved and redone on opening, on its own dataset, the same answer', U.length === 3 && U[0] === U[1] && /^3\.00 2\.00 150 clouds 2 n 90 .* of K\.CSV$/.test(U[0]) && U[2] === 'none', U.join('\n'));
-  check('.SSD: the [uncertainty] section', /\[uncertainty\]\r?\nazimuth error=3(\.00)?\r?\ndip error=2(\.00)?\r?\ndraws=150\r?\nclouds=2\r?\ndataset=1/.test(fs.readFileSync(path.join(work, 'T7.SSD'), 'latin1')));
+  { const t = fs.readFileSync(path.join(work, 'T7.SSD'), 'latin1'); check('.SSD: the uncertainty as a [result N]', /\[result \d+\]\r?\nkind=uncertainty\r?\n[\s\S]*?azimuth error=3(\.00)?\r?\ndip error=2(\.00)?\r?\ndraws=150\r?\nclouds=2/.test(t), (t.match(/\[result[^[]*/g) || ['(none)']).join('')); }
+}
+
+// results follow their datasets: notes saved and read back; a layer removed takes its results with it, the others kept
+// (their dataset renumbered); a new document clears them
+o = run(`
+  csv K.CSV
+  csv F.CSV
+  activate K.CSV
+  kin 135/60 30 20 1
+  rnote 1 east wall
+  activate F.CSV
+  kin 200/70 30 20 2
+  reslist
+  save T8.SSD
+  load T8.SSD
+  reslist
+  remove K.CSV
+  reslist
+  load T1.SSD
+  reslist`);
+{
+  const L = o.split(/^reslist$/m).slice(1).map((x) => x.trim());
+  const R = [...o.matchAll(/^res (.*)$/gm)].map((m) => m[1]);
+  check('results saved and read back: two slopes on two datasets, the notes kept', R.length >= 4 && R[0] === R[2] && R[1] === R[3] && /Slope 135\/60 of K\.CSV notes east wall/.test(R[0]) && /Slope 200\/70 of F\.CSV/.test(R[1]), R.join('\n'));
+  check('a layer removed: its results go, the other\'s kept (on the right dataset)', R.length >= 5 && /Slope 200\/70 of F\.CSV/.test(R[4]) && !R.slice(4).some((r) => /K\.CSV/.test(r)), R.join('\n'));
+  check('another document: no results', /^count 0$/m.test(o), o.slice(-200));
 }
 
 console.log(fails ? `${fails} FAILED` : 'all passed');

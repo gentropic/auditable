@@ -29,6 +29,7 @@
 #include "cmdline.h"
 #include "ui.h"
 #include "report.h"
+#include "result.h"
 
 #define CFG "STARSTER.CFG"
 
@@ -124,8 +125,8 @@ int ui_checked(int cmd)
     case CMD_SLIP: return (show_faults & 1) != 0;
     case CMD_PTAX: return (show_faults & 2) != 0;
     case CMD_MOHR: return show_mohr;
-    case CMD_ROSE: return show_chart == CH_ROSE;
-    case CMD_HIST: return show_chart == CH_HIST;
+    case CMD_ROSE: return res_chart() >= 0 && results[res_chart()].kind == RK_ROSE;
+    case CMD_HIST: return res_chart() >= 0 && results[res_chart()].kind == RK_HIST;
     case CMD_OFPLANES: return akind == 0;
     case CMD_OFLINES: return akind == 1;
     }
@@ -594,7 +595,7 @@ static void rose_menu(int hist)
 {
     rose_spec s = hist ? hspec : rspec;
     int k;
-    if (show_chart == (hist ? CH_HIST : CH_ROSE)) { show_chart = CH_OFF; return; }   /* (checked: the net back) */
+    if (res_chart() >= 0 && results[res_chart()].kind == (hist ? RK_HIST : RK_ROSE)) { res_hide_charts(); return; }   /* (checked: the net back) */
     k = hist ? ui_ask(&scr, &base, "Histogram", "A histogram of ...", "Dip|Plunge|Rake") : ui_ask(&scr, &base, "Rose diagram", "A rose of ...", "Strike|Dip direction|Trend");
     if (!k) { light = 1; return; }
     if (hist) s.what = k == 'p' ? HS_PLUNGE : k == 'r' ? HS_RAKE : HS_DIP;
@@ -646,12 +647,12 @@ static int command(char *line)
     if (cl_is(w, "open")) {
         if (!(a = cl_word(&p))) { say("open FILE"); return 0; }
         if (!in_batch && !keep_changes()) return 0;
-        if (data_load(a, -1, msg)) { table_reset(); cur_on = 0; auto_circles(); }
+        if (data_load(a, -1, msg)) { res_clear(); table_reset(); cur_on = 0; auto_circles(); }   /* (another file: the results were the last one's) */
         return 0;
     }
     if (cl_is(w, "list")) { if (in_batch) list_rows(); else view_table = 1; return 0; }
     if ((r = cl_common(w, &p, msg)) != CL_NO) return 0;  /* add del save net poles circles stats contour eps pdf dxf hpgl */
-    if (cl_is(w, "new")) { if (in_batch || keep_changes()) { data_new(); table_reset(); cur_on = 0; say("a new, empty data set"); } return 0; }
+    if (cl_is(w, "new")) { if (in_batch || keep_changes()) { data_new(); res_clear(); table_reset(); cur_on = 0; say("a new, empty data set"); } return 0; }
     if (cl_is(w, "table")) { view_table = !view_table; return 0; }
     if (cl_is(w, "pcx")) { if (!(a = cl_word(&p))) say("pcx FILE"); else write_pcx(a); return 0; }
     if (cl_is(w, "of")) {
@@ -740,16 +741,40 @@ static int command(char *line)
         if (stat_tendency(text, "\n")) show_text("Tendency", text); else say(text);
         return 1;
     }
+    if (lower_eq(w, "results")) {                      /* (the whole word: "result" and its abbreviations are one result) results: every one, numbered -- its name, its dataset, shown, stale */
+        int i;
+        char *o = text;
+        if (!nres) { say("no results yet"); return 0; }
+        for (i = 0; i < nres; i++)
+            o += sprintf(o, "%2d  %-30s %s%s%s\n", i + 1, results[i].name, results[i].kind == RK_TEXT ? "" : results[i].shown ? "shown" : "hidden",
+                         res_stale(i) ? "  (stale: the data changed)" : "", results[i].notes ? "  [notes]" : "");
+        show_text("Results", text);
+        return 0;
+    }
+    if (cl_is(w, "result")) {                          /* result N show | hide | remove | notes TEXT */
+        int i;
+        a = cl_word(&p);
+        i = a ? atoi(a) - 1 : -1;
+        a = cl_word(&p);
+        if (i < 0 || i >= nres || !a) { say("result N show|hide|remove|notes TEXT (\"results\" numbers them)"); return 0; }
+        if (cl_is(a, "show")) { if (!results[i].pay) say("an account only: nothing to draw"); else res_show_only(i); }
+        else if (cl_is(a, "hide")) results[i].shown = 0;
+        else if (cl_is(a, "remove")) res_remove(i);
+        else if (cl_is(a, "notes")) { while (*p == ' ') p++; res_notes(i, p); }
+        else { say("result N show|hide|remove|notes TEXT"); return 0; }
+        return 1;
+    }
     if (cl_is(w, "kinematic")) {                       /* kinematic FACE [PHI [LAT]] [nolimits] [MODE] | kinematic MODE | off */
         kin_spec s = kspec;
-        int show = kin_show ? kin_show : KM_PLANAR, kd, m, nums = 0;
+        int lk = res_latest(RK_KIN), show = lk >= 0 && results[lk].mode ? results[lk].mode : KM_PLANAR, kd, m, nums = 0;
         s32 a1, a2, v;
         static const char *const use = "kinematic FACE [PHI [LAT]] [nolimits] [planar|wedge|toppling|off]";
         a = cl_word(&p);
         if (!a) { say(use); return 0; }
         if ((m = kin_mode(a)) >= 0) {                  /* the mode drawn, the analysis kept */
-            if (m && !kin_have) { say("no analysis yet: kinematic FACE first (kinematic 135/60)"); return 0; }
-            kin_show = m;
+            if (lk < 0) { say("no analysis yet: kinematic FACE first (kinematic 135/60)"); return 0; }
+            results[lk].mode = m;                      /* (the latest slope's mode: drawn, or not) */
+            if (m) res_show_only(lk); else results[lk].shown = 0;
             return 1;
         }
         if (!att_parse(a, data_conv, 0, &kd, &a1, &a2) || kd != 0) { say(use); return 0; }
@@ -768,7 +793,7 @@ static int command(char *line)
         s32 v;
         static const char *const uuse = "uncertainty AZ DIP [DRAWS] [clouds|all|none] -- or off";
         while ((a = cl_word(&p)) != 0) {
-            if (cl_is(a, "off")) { show_unc = 0; return 1; }
+            if (cl_is(a, "off")) { int lu = res_latest(RK_UNC); if (lu >= 0) results[lu].shown = 0; return 1; }
             if (cl_is(a, "clouds")) clouds = 1;
             else if (cl_is(a, "all")) clouds = 2;
             else if (cl_is(a, "none")) clouds = 0;
@@ -787,7 +812,7 @@ static int command(char *line)
         static const char *const ruse = "rose [strike|dipdir|trend] [W [OFF]] [both|one] [area|length] [weighted] [smooth H] [FILL]";
         static const char *const huse = "histogram [dip|plunge|rake] [W] [solid|hatched|outline] | off";
         while ((a = cl_word(&p)) != 0) {
-            if (cl_is(a, "off")) { if (show_chart == (hist ? CH_HIST : CH_ROSE)) show_chart = CH_OFF; return 1; }
+            if (cl_is(a, "off")) { if (res_chart() >= 0 && results[res_chart()].kind == (hist ? RK_HIST : RK_ROSE)) res_hide_charts(); return 1; }
             if (!hist && cl_is(a, "strike")) { s.what = RS_STRIKE; s.bidir = 1; }
             else if (!hist && cl_is(a, "dipdir")) { s.what = RS_DIPDIR; s.bidir = 0; }
             else if (!hist && cl_is(a, "trend")) { s.what = RS_TREND; s.bidir = 0; }
@@ -817,7 +842,7 @@ static int command(char *line)
     }
     if (cl_is(w, "mohr")) {                            /* mohr on | off: the stress held's Mohr diagram in the net's place */
         a = cl_word(&p);
-        if (a && cl_is(a, "on")) { show_mohr = 1; show_chart = CH_OFF; } else if (a && cl_is(a, "off")) show_mohr = 0; else { say("mohr on | off: the Mohr diagram of the stress held"); return 0; }
+        if (a && cl_is(a, "on")) { show_mohr = 1; res_hide_charts(); } else if (a && cl_is(a, "off")) show_mohr = 0; else { say("mohr on | off: the Mohr diagram of the stress held"); return 0; }
         if (show_mohr && !fault_have) say("no stress held: \"stress\" on a dataset of faults first");
         return 1;
     }
@@ -1009,11 +1034,12 @@ static int run(int cmd)
         strcpy(p, fname[0] ? fname : lastdir);           /* the file first; then, if the data has changed, the question */
         if (!browse(&scr, &base, "Open a file", p, 0)) { light = 1; break; }
         if (!keep_changes()) break;
-        data_load(p, -1, msg); table_reset(); cur_on = 0; auto_circles();
+        if (data_load(p, -1, msg)) res_clear();
+        table_reset(); cur_on = 0; auto_circles();
         break;
     case CMD_SAVE: save(); break;
     case CMD_SAVEAS: save_as(); break;
-    case CMD_NEW: if (keep_changes()) { data_new(); view_table = 1; table_reset(); cur_on = 0; strcpy(msg, "a new, empty data set: Ins adds a row"); } break;
+    case CMD_NEW: if (keep_changes()) { data_new(); res_clear(); view_table = 1; table_reset(); cur_on = 0; strcpy(msg, "a new, empty data set: Ins adds a row"); } break;
     case CMD_PCX: export_pcx(); light = 1; break;
     case CMD_EXIT: return keep_changes();
     case CMD_UNDO: case CMD_REDO: {
@@ -1059,7 +1085,7 @@ static int run(int cmd)
     case CMD_CDIH: contour = 3; cdirty = 1; break;
     case CMD_SLIP: show_faults ^= 1; break;
     case CMD_PTAX: show_faults ^= 2; break;
-    case CMD_MOHR: show_mohr = !show_mohr; if (show_mohr) show_chart = CH_OFF; if (show_mohr && !fault_have) say("no stress held: \"stress\" on a dataset of faults first"); break;
+    case CMD_MOHR: show_mohr = !show_mohr; if (show_mohr) res_hide_charts(); if (show_mohr && !fault_have) say("no stress held: \"stress\" on a dataset of faults first"); break;
     case CMD_OFPLANES: case CMD_OFLINES:
         akind = cmd == CMD_OFLINES;
         data_refresh();

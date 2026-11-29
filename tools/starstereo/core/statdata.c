@@ -15,6 +15,7 @@
 #include "kin.h"
 #include "rose.h"
 #include "unc.h"
+#include "result.h"
 
 void stat_report_more(char *out, const char *nl)
 {
@@ -578,29 +579,35 @@ int stat_phases(char *out, const char *nl, int want, int draw)
 static void pct(char *t, long num, long of) { fdec(t, of ? divsh((s32)num * 100L, (s32)of, 16) : 0, 16, 1); }
 int stat_kinematic(char *out, const char *nl, const kin_spec *s, int show)
 {
-    kin_result r;
-    char err[120], a[16], b[16], c[16], p[16];
+    kin_result *rp = (kin_result *)calloc(1, sizeof *rp);
+    char err[120], a[16], b[16], c[16], p[16], *o0 = out;
     dvec fp;
-    if (!kin_analyse(s, &r, err)) { sprintf(out, "No analysis: %s.", err); return 0; }
-    kin_ds = active;
-    kin_show = show;
+    int ri;
+    if (!rp) { strcpy(out, "No analysis: out of memory."); return 0; }
+    if (!kin_analyse(s, rp, err)) { sprintf(out, "No analysis: %s.", err); free(rp); return 0; }
+    if ((ri = res_for(RK_KIN, s, "Kinematic analysis")) < 0) { strcpy(out, "No analysis: too many results (remove some)."); kin_free(rp); free(rp); return 0; }
     st_pole(s->dd, s->dip, &fp); fatt(a, &fp, 1); fval(b, s->phi); fval(c, s->lat);
-    out += sprintf(out, "Kinematic analysis of %ld planes against a slope face%s", r.planes, nl);
+    out += sprintf(out, "Kinematic analysis of %ld planes against a slope face%s", rp->planes, nl);
     out += sprintf(out, "(Markland 1972; Hoek & Bray 1981; Goodman 1976)%s%s", nl, nl);
     out += sprintf(out, "  slope face %s, friction angle %s, lateral limits +/-%s%s%s", a, b, c, s->nolim ? " (planar: none)" : "", nl);
     out += sprintf(out, "%s", nl);
-    pct(p, r.planar, r.planes);
-    out += sprintf(out, "  planar sliding       %6ld of %6ld planes        %5s%%%s", r.planar, r.planes, p, nl);
-    pct(p, r.topple, r.planes);
-    if (r.topple_ok) out += sprintf(out, "  flexural toppling    %6ld of %6ld planes        %5s%%%s", r.topple, r.planes, p, nl);
+    pct(p, rp->planar, rp->planes);
+    out += sprintf(out, "  planar sliding       %6ld of %6ld planes        %5s%%%s", rp->planar, rp->planes, p, nl);
+    pct(p, rp->topple, rp->planes);
+    if (rp->topple_ok) out += sprintf(out, "  flexural toppling    %6ld of %6ld planes        %5s%%%s", rp->topple, rp->planes, p, nl);
     else out += sprintf(out, "  flexural toppling    none: the face is no steeper than phi%s", nl);
-    pct(p, r.wedge1, r.pairs);
-    out += sprintf(out, "  wedge sliding        %6ld of %6ld intersections %5s%%%s", r.wedge1, r.pairs, p, nl);
-    pct(p, r.wedge2, r.pairs);
-    out += sprintf(out, "    on one plane only  %6ld (the secondary zone)    %5s%%%s", r.wedge2, p, nl);
-    if (r.s.dip <= r.s.phi) out += sprintf(out, "%s  The face is no steeper than the friction angle: nothing can slide.%s", nl, nl);
+    pct(p, rp->wedge1, rp->pairs);
+    out += sprintf(out, "  wedge sliding        %6ld of %6ld intersections %5s%%%s", rp->wedge1, rp->pairs, p, nl);
+    pct(p, rp->wedge2, rp->pairs);
+    out += sprintf(out, "    on one plane only  %6ld (the secondary zone)    %5s%%%s", rp->wedge2, p, nl);
+    if (rp->s.dip <= rp->s.phi) out += sprintf(out, "%s  The face is no steeper than the friction angle: nothing can slide.%s", nl, nl);
     out += sprintf(out, "%sEach plane's modes are in the column \"kinematic\".%s", nl, nl);
     sprintf(out, "(Direct toppling is not analysed.)%s", nl);
+    results[ri].pay = rp; results[ri].mode = show;
+    sprintf(results[ri].name, "Slope %s", a);
+    res_text(ri, o0);
+    if (show) res_show_only(ri); else results[ri].shown = 0;
+    res_made = ri;
     return 1;
 }
 
@@ -609,42 +616,48 @@ int stat_rose(char *out, const char *nl, const rose_spec *s, int hist)
 {
     static const char *const RWHAT[3] = { "strike (planes, right-hand rule)", "dip direction (planes)", "trend (lines)" };
     static const char *const HWHAT[3] = { "dip (planes)", "plunge (lines)", "rake (the faults' slip)" };
-    rose_result r;
-    char err[120], a[16], b[16], c[16];
-    int k, wd;
-    if (!rose_compute(s, hist, &r, err)) { sprintf(out, "No %s: %s.", hist ? "histogram" : "rose", err); return 0; }
-    show_chart = hist ? CH_HIST : CH_ROSE;
+    rose_result *rp = (rose_result *)malloc(sizeof *rp);
+    char err[120], a[16], b[16], c[16], *o0 = out;
+    int k, wd, ri;
+    if (!rp) { strcpy(out, "No chart: out of memory."); return 0; }
+    if (!rose_compute(s, hist, rp, err)) { sprintf(out, "No %s: %s.", hist ? "histogram" : "rose", err); free(rp); return 0; }
+    if ((ri = res_for(hist ? RK_HIST : RK_ROSE, s, hist ? "Histogram" : "Rose diagram")) < 0) { strcpy(out, "No chart: too many results (remove some)."); free(rp); return 0; }
     show_mohr = 0;
-    rose_ds = active;
     wd = (int)(s->width >> 16);
     fdec(a, s->offset, 16, 0);
     if (!hist) {
-        out += sprintf(out, "Rose of the %s: %ld measured%s", RWHAT[s->what], r.n, nl);
+        out += sprintf(out, "Rose of the %s: %ld measured%s", RWHAT[s->what], rp->n, nl);
         out += sprintf(out, "%d deg bins from %s, %s; petals by %s%s%s", wd, a, s->bidir ? "both ways" : "one way",
                        s->area ? "area (the square root)" : "length", s->weighted && data_wcol >= 0 ? ", weighted" : "", nl);
-        fdec(a, r.mean, 16, 1); fdec(b, r.rbar, 30, 3);
+        fdec(a, rp->mean, 16, 1); fdec(b, rp->rbar, 30, 3);
         out += sprintf(out, "%s  mean %s%s, resultant R %s%s", nl, a, s->bidir ? " (an axis: doubled angles)" : "", b, nl);
-        fdec(a, r.z, 16, 2);
-        if (r.p < 66) strcpy(b, "< 0.001"); else fdec(b, r.p, 16, 4);
+        fdec(a, rp->z, 16, 2);
+        if (rp->p < 66) strcpy(b, "< 0.001"); else fdec(b, rp->p, 16, 4);
         out += sprintf(out, "  Rayleigh's test: Z %s, p %s%s    %s%s", a, b, nl,
-                       r.p < FIX(1) / 100 ? "not uniform at 1%: a preferred direction" : r.p < FIX(1) / 20 ? "not uniform at 5%" : "could be uniform", nl);
+                       rp->p < FIX(1) / 100 ? "not uniform at 1%: a preferred direction" : rp->p < FIX(1) / 20 ? "not uniform at 5%" : "could be uniform", nl);
         if (s->weighted && data_wcol >= 0) out += sprintf(out, "  (weighted: the test is approximate, made for counts)%s", nl);
         if (s->kernel > 0) { fdec(c, s->kernel, 16, 0); out += sprintf(out, "  the smoothed rose: within %s deg of each, 1 - (d/h)^2%s", c, nl); }
     } else {
-        out += sprintf(out, "Histogram of the %s: %ld measured%s", HWHAT[s->what], r.n, nl);
-        fdec(b, r.hmean, 16, 1);
+        out += sprintf(out, "Histogram of the %s: %ld measured%s", HWHAT[s->what], rp->n, nl);
+        fdec(b, rp->hmean, 16, 1);
         out += sprintf(out, "%d deg bins; the mean %s%s", wd, b, nl);
     }
     out += sprintf(out, "%s", nl);
-    for (k = 0; k < r.nb; k++) {                         /* the bins, four to a line */
+    for (k = 0; k < rp->nb; k++) {                         /* the bins, four to a line */
         int from = (int)((hist ? 0 : s->offset >> 16) + k * wd) % 360;
         int to;
-        fdec(c, r.bin[k], 16, s->weighted && data_wcol >= 0 ? 1 : 0);
+        fdec(c, rp->bin[k], 16, s->weighted && data_wcol >= 0 ? 1 : 0);
         to = hist ? from + wd : (from + wd) % 360 ? (from + wd) % 360 : 360;   /* (a rose's last bin may wrap: 355-5) */
         out += sprintf(out, "  %3d-%3d %6s", from, to, c);
-        if (k % 4 == 3 || k == r.nb - 1) out += sprintf(out, "%s", nl);
+        if (k % 4 == 3 || k == rp->nb - 1) out += sprintf(out, "%s", nl);
     }
     sprintf(out, "%sThe %s is in the net's place until it is turned off.%s", nl, hist ? "histogram" : "rose", nl);
+    results[ri].pay = rp;
+    sprintf(results[ri].name, "%s: %s", hist ? "Histogram" : "Rose", hist ? (s->what == HS_DIP ? "dip" : s->what == HS_PLUNGE ? "plunge" : "rake")
+            : (s->what == RS_STRIKE ? "strike" : s->what == RS_DIPDIR ? "dip direction" : "trend"));
+    res_text(ri, o0);
+    res_show_only(ri);
+    res_made = ri;
     return 1;
 }
 
@@ -652,40 +665,50 @@ int stat_rose(char *out, const char *nl, const rose_spec *s, int hist)
 static void halfw(char *t, s32 lo, s32 hi, int dec) { fdec(t, (hi - lo) / 2, 16, dec); }   /* +/- half the draws' 95% width */
 int stat_uncertainty(char *out, const char *nl, const unc_spec *s, int clouds)
 {
-    static unc_result r;                                 /* (big: the draws' clouds) */
-    char a[16], b[16], c[16], err[120];
-    if (!unc_run(s, &r, err)) { sprintf(out, "No uncertainty: %s.", err); return 0; }
-    unc_ds = active;
-    show_unc = clouds;
+    unc_result *rp = (unc_result *)malloc(sizeof *rp);   /* (big: the draws' clouds) */
+    char a[16], b[16], c[16], err[120], *o0 = out;
+    int ri, k;
+    const kin_result *kin = 0;
+    if (!rp) { strcpy(out, "No uncertainty: out of memory."); return 0; }
+    for (k = nres - 1; k >= 0 && !kin; k--)              /* the slope analysed on this dataset: its percentages drawn too */
+        if (results[k].kind == RK_KIN && results[k].pay && results[k].ds == (ndocs ? active : -1) && (results[k].shown || k == res_latest(RK_KIN))) kin = (const kin_result *)results[k].pay;
+    if (!unc_run(s, kin, rp, err)) { sprintf(out, "No uncertainty: %s.", err); free(rp); return 0; }
+    if ((ri = res_for(RK_UNC, s, "Uncertainty")) < 0) { strcpy(out, "No uncertainty: too many results (remove some)."); free(rp); return 0; }
     fdec(a, s->saz, 16, 1); fdec(b, s->sdip, 16, 1);
     out += sprintf(out, "Uncertainty from the readings' error, by Monte Carlo:%s", nl);
-    out += sprintf(out, "%ld %s, each moved at random %d times%s", r.n, akind ? "lines" : "planes", r.draws, nl);
+    out += sprintf(out, "%ld %s, each moved at random %d times%s", rp->n, akind ? "lines" : "planes", rp->draws, nl);
     out += sprintf(out, "errors (1 sigma): %s +/-%s, %s +/-%s%s", akind ? "trend" : "dip direction", a, akind ? "plunge" : "dip", b, nl);
-    if (r.caz >= 0 || r.cdip >= 0)
-        out += sprintf(out, "  -- or each row's own, from the column%s %s%s%s%s", r.caz >= 0 && r.cdip >= 0 ? "s" : "",
-                       r.caz >= 0 ? cols[r.caz].name : "", r.caz >= 0 && r.cdip >= 0 ? " and " : "", r.cdip >= 0 ? cols[r.cdip].name : "", nl);
+    if (rp->caz >= 0 || rp->cdip >= 0)
+        out += sprintf(out, "  -- or each row's own, from the column%s %s%s%s%s", rp->caz >= 0 && rp->cdip >= 0 ? "s" : "",
+                       rp->caz >= 0 ? cols[rp->caz].name : "", rp->caz >= 0 && rp->cdip >= 0 ? " and " : "", rp->cdip >= 0 ? cols[rp->cdip].name : "", nl);
     out += sprintf(out, "%s", nl);
-    fatt(a, &r.mean0, akind == 0); fdec(b, r.c_mean, 16, 1);
+    fatt(a, &rp->mean0, akind == 0); fdec(b, rp->c_mean, 16, 1);
     out += sprintf(out, "  Fisher mean      %-8s  95%% of the draws within %s deg of it%s", a, b, nl);
-    fatt(a, &r.e1_0, 0); fdec(b, r.c_e1, 16, 1);
+    fatt(a, &rp->e1_0, 0); fdec(b, rp->c_e1, 16, 1);
     out += sprintf(out, "  S1 axis          %-8s  within %s deg%s", a, b, nl);
-    if (r.girdle) { fatt(a, &r.e3_0, 0); fdec(b, r.c_e3, 16, 1); out += sprintf(out, "  S3 (the girdle's pole) %-8s  within %s deg%s", a, b, nl); }
-    fdec(a, r.a95_0, 16, 2); halfw(b, r.a95_lo, r.a95_hi, 2);
+    if (rp->girdle) { fatt(a, &rp->e3_0, 0); fdec(b, rp->c_e3, 16, 1); out += sprintf(out, "  S3 (the girdle's pole) %-8s  within %s deg%s", a, b, nl); }
+    fdec(a, rp->a95_0, 16, 2); halfw(b, rp->a95_lo, rp->a95_hi, 2);
     out += sprintf(out, "  alpha95          %-8s  moved +/-%s by the error%s", a, b, nl);
-    fdec(a, r.k0, 16, 2); halfw(b, r.k_lo, r.k_hi, 2);
+    fdec(a, rp->k0, 16, 2); halfw(b, rp->k_lo, rp->k_hi, 2);
     out += sprintf(out, "  K (Woodcock)     %-8s  moved +/-%s%s", a, b, nl);
-    if (r.kin) {
-        fdec(a, r.kin0[0], 16, 1); halfw(b, r.kin_lo[0], r.kin_hi[0], 1);
+    if (rp->kin) {
+        fdec(a, rp->kin0[0], 16, 1); halfw(b, rp->kin_lo[0], rp->kin_hi[0], 1);
         out += sprintf(out, "  planar sliding   %s%%%-*s moved +/-%s%s", a, (int)(7 - strlen(a)), "", b, nl);
-        fdec(a, r.kin0[1], 16, 1); halfw(b, r.kin_lo[1], r.kin_hi[1], 1);
+        fdec(a, rp->kin0[1], 16, 1); halfw(b, rp->kin_lo[1], rp->kin_hi[1], 1);
         out += sprintf(out, "  toppling         %s%%%-*s moved +/-%s%s", a, (int)(7 - strlen(a)), "", b, nl);
     }
-    fdec(c, r.a95_lo, 16, 2); fdec(a, r.a95_hi, 16, 2);
+    fdec(c, rp->a95_lo, 16, 2); fdec(a, rp->a95_hi, 16, 2);
     out += sprintf(out, "%sThe mean and the axes move about where they were measured. alpha95,%s", nl, nl);
     out += sprintf(out, "K and the percentages are spreads: error added to readings that carry%s", nl);
     out += sprintf(out, "it already widens them (the draws' alpha95: %s to %s), so read how%s", c, a, nl);
     out += sprintf(out, "far they move, not where the draws sit.%s", nl);
-    if (clouds) sprintf(out, "%sOn the net: the draws' means%s%s", nl, r.girdle ? " and S3 axes" : "", clouds == 2 ? ", and each reading's own cloud." : ".");
+    if (clouds) sprintf(out, "%sOn the net: the draws' means%s%s", nl, rp->girdle ? " and S3 axes" : "", clouds == 2 ? ", and each reading's own cloud." : ".");
+    results[ri].pay = rp; results[ri].mode = clouds;
+    fval(a, s->saz); fval(b, s->sdip);
+    sprintf(results[ri].name, "Uncertainty +/-%s, %s", a, b);
+    res_text(ri, o0);
+    if (clouds) res_show_only(ri); else results[ri].shown = 0;
+    res_made = ri;
     return 1;
 }
 

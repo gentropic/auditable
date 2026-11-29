@@ -19,7 +19,6 @@
 
 enum { RS_STRIKE, RS_DIPDIR, RS_TREND };                   /* a rose of ... */
 enum { HS_DIP, HS_PLUNGE, HS_RAKE };                       /* a histogram of ... */
-enum { CH_OFF, CH_ROSE, CH_HIST };                         /* the chart in the net's place (show_chart) */
 enum { RF_SOLID, RF_HATCHED, RF_OUTLINE };                  /* how petals and bars are filled: for colour, grey and black */
 
 typedef struct {
@@ -52,11 +51,7 @@ typedef struct {
     s32  hmean;                          /* the mean dip / plunge / rake (deg, Q16.16) */
 } rose_result;
 
-extern rose_result rose_last;            /* the last computed (rose_have) */
-extern int rose_have;
-extern int show_chart;                   /* CH_: the chart in the net's place */
-extern int rose_ds;                      /* the document's dataset charted (DOC.H; -1: the one there is) */
-extern rose_spec rose_spec_of[2];        /* the last rose's and the last histogram's settings (a dialog's defaults; saved) */
+extern rose_spec rose_spec_of[2];        /* the last rose's and the last histogram's settings (a dialog's defaults) */
 
 /* the active dataset's rose (what RS_) or histogram (HS_): 1 done; 0 refused (err says why) */
 int rose_compute(const rose_spec *s, int hist, rose_result *r, char *err);

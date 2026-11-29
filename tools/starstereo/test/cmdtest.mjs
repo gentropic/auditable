@@ -302,7 +302,7 @@ o = run('JOINTS.CSV', `
   check('report: the header -- the file, the program, the data and its fingerprint, the conventions', /^Report\r\n======\r\nJOINTS\.CSV\r\ncomputed by StarStereo 93, Professional DOS Engine/.test(t1) && /195 rows \(195 planes, 0 lines\), fingerprint [0-9A-F]{8}/.test(t1) && /equal-area \(Schmidt\) net, lower hemisphere/.test(t1), t1.slice(0, 600));
   check('report: the three accounts, each under its heading, none marked stale', /Statistics\r\n----------\r\n(StarStereo 93\r\nProfessional DOS Engine [\d.]+\r\n\r\n)?JOINTS\.CSV/.test(t1) && /Kinematic analysis\r\n-+\r\nKinematic analysis of 195 planes/.test(t1) && /Rose diagram\r\n-+\r\nRose of the strike/.test(t1) && !/computed on other data/.test(t1), t1);
   check('report: the references for those methods only', /Markland, J\.T\. 1972/.test(t1) && /Woodcock, N\.H\. 1977/.test(t1) && /Zar, J\.H\. 1999/.test(t1) && !/Michael, A\.J\./.test(t1) && !/Box, G\.E\.P\./.test(t1), (t1.match(/References[\s\S]*/) || [''])[0]);
-  check('report: after a row was added, the three accounts marked as computed on other data', (t2.match(/\[computed on other data: JOINTS\.CSV, 195 rows, fingerprint ([0-9A-F]{8})/g) || []).length === 3 && t2.includes(`fingerprint ${fp} -- not the data above`) && /196 rows/.test(t2), t2.slice(0, 1600));
+  check('report: after a row was added, the three accounts marked as computed on other data', (t2.match(/\[computed on other data: 195 rows, fingerprint ([0-9A-F]{8}) -- not the data as it is now/g) || []).length === 3 && t2.includes(`fingerprint ${fp} -- not the data`) && /196 rows/.test(t2), t2.slice(0, 1600));
   const opens = (r1.match(/(?<!\\)\{/g) || []).length, closes = (r1.match(/(?<!\\)\}/g) || []).length;
   check('report .RTF: an RTF document, its braces balanced, the same accounts', r1.startsWith('{\\rtf1\\ansi') && opens === closes && /\{\\b Kinematic analysis\}\\par/.test(r1) && /Markland/.test(r1), `${opens} { vs ${closes} }`);
 }
@@ -330,6 +330,36 @@ o = run('JOINTS.CSV', `
   check('histogram hatched and outline: no bar filled', fills(eps('HH.EPS')) === fills(eps('HO.EPS')) && eps('HH.EPS').length > eps('HO.EPS').length, `${fills(eps('HH.EPS'))} ${fills(eps('HO.EPS'))}`);
   check('"rose sparkly": refused, naming the forms', /rose \[strike\|dipdir\|trend\]/.test(o), o);
 }
+
+// results as things (RESULT.H): two slopes kept side by side, the newer drawn; "results" lists them; the same slope again
+// is the same result redone, not a third; notes on one go into the report under it; a result removed is gone
+o = run('JOINTS.CSV', `
+  kinematic 135/60
+  kinematic 200/70 wedge
+  kinematic 135/60
+  rose
+  results
+  result 1 notes the face of the east wall, measured 3 June
+  result 2 hide
+  result 3 remove
+  results
+  report save RES.TXT
+  result 9 show`);
+{
+  const lists = o.split(/(?=^ 1  )/m).filter((x) => /^ 1  /.test(x)).map((x) => x.split('\n').filter((l) => /^\s?\d+  /.test(l)));
+  const rep = fs.readFileSync(path.join(work, 'RES.TXT'), 'latin1');
+  check('results: two slopes and a rose -- the same slope again redone, not a third', lists.length >= 1 && lists[0].length === 3 && /Slope 135\/60\s+shown/.test(lists[0][0]) && /Slope 200\/70\s+hidden/.test(lists[0][1]) && /Rose: strike\s+shown/.test(lists[0][2]), lists.join('\n'));
+  check('result N notes / hide / remove: the notes marked, the rose gone', lists.length >= 2 && lists[1].length === 2 && /Slope 135\/60.*\[notes\]/.test(lists[1][0]) && /Slope 200\/70\s+hidden/.test(lists[1][1]), lists.join('\n'));
+  check('the report: the notes under their result', /Notes: the face of the east wall, measured 3 June/.test(rep) && (rep.match(/Kinematic analysis\r\n-+/g) || []).length === 2, rep.slice(0, 2000));
+  check('result 9: refused, saying the form', /result N show\|hide\|remove\|notes TEXT/.test(o), o);
+}
+
+// another file opened: the results were the last one's, and go
+o = run('JOINTS.CSV', `
+  kinematic 135/60
+  open FOLD.CSV
+  results`);
+check('open another file: the results go with the old one', /no results yet/.test(o), o.slice(-300));
 
 console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
 process.exit(fails ? 1 : 0);
