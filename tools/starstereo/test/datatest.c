@@ -8,6 +8,7 @@
 #include "entry.h"
 #include "select.h"
 #include "doc.h"
+#include "ssd.h"
 
 static int fails = 0;
 static void check(int ok, const char *what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
@@ -227,6 +228,48 @@ int main(int argc, char **argv)
         check(nrows == 3 && ncols == 5, "the first dataset untouched");
         doc_clear();
     }
+
+    /* ---- the document (ssd.c) ---- */
+    {   char doc[300];
+        sprintf(doc, "%s.ssd", out);
+        doc_clear();
+        check(doc_add(out, -1, m) && doc_add(in, -1, m) && nlayers == 2, "a document of two datasets");
+        layers[0].contour = 1; layers[0].stats = 1;
+        layers[1].pcol = C_L1 + 3; layers[1].gcol = layers[1].pcol; layers[1].circles = 1; layers[1].visible = 0;
+        doc_select(1); data_conv = 1;
+        proj = ST_EQUAL_ANGLE;
+        check(ssd_save(doc, m) && !changed, "saved as a document");
+        doc_clear(); proj = ST_EQUAL_AREA;
+        check(ssd_load(doc, m) && nlayers == 2 && ndocs == 2, "opened again: two datasets");
+        check(proj == ST_EQUAL_ANGLE, "... the projection");
+        check(layers[0].contour == 1 && layers[0].stats == 1 && layers[0].visible && layers[0].circles == -1, "... the first layer's settings");
+        check(layers[1].pcol == C_L1 + 3 && layers[1].gcol == layers[1].pcol && layers[1].circles == 1 && !layers[1].visible, "... the second's");
+        doc_select(layers[0].ds);
+        check(nrows == 3 && ncols == 5 && cell_is(0, col_named("notes"), "wet, mossy") && cell_is(2, col_named("depth"), "-0.25") && !data_conv, "... the first's rows and columns, its convention");
+        check(!strcmp(ds_name[layers[0].ds], "saved.csv") && strstr(fname, "saved.csv") != 0, "... its name and where it came from");
+        doc_select(layers[1].ds);
+        check(nrows == 1 && data_conv == 1 && col_named("lat") >= 0 && cols[col_named("lat")].type == CT_NUM, "... the second's, convention strike");
+        check(!ssd_load(out, m) && nlayers == 2, "a CSV isn't a document: refused, the document kept");
+        doc_clear();
+    }
+
+    /* ---- GeoEAS ---- */
+    f = fopen(in, "w");
+    fputs("Quarry wall, station 14\n3\nDip direction\nDip\nSet\n045 30 1\n120 60 2\n", f);
+    fclose(f);
+    check(data_load(in, -1, m) && nrows == 2 && rows[1].a1 == (120L << 16) && col_named("Set") >= 0 && cols[col_named("Set")].type == CT_NUM, "GeoEAS: title, variables, names, rows");
+    {   char names[MAXCOL][CNAME];
+        check(data_header(in, names, MAXCOL) == 3 && !strcmp(names[2], "Set"), "... and its names offered for mapping"); }
+    f = fopen(in, "w");
+    fputs("az,inclination,where\n100,20,here\n", f);
+    fclose(f);
+    check(data_load(in, -1, m) && nrows == 1 && rows[0].a1 == (100L << 16) && rows[0].a2 == (20L << 16), "more header names: az, inclination");
+    f = fopen(in, "w");
+    fputs("A,B,C,D\nx,135,30,y\n", f);
+    fclose(f);
+    {   int map[6] = { 1, 2, -1, 0, 1, 0 };            /* B is a strike (right-hand rule), C the dip, A the label */
+        check(data_load(in, -1, m) && nrows == 0 && skipped == 1, "columns it can't place: nothing read");
+        check(data_load_map(in, -1, map, m) && nrows == 1 && rows[0].a1 == (225L << 16) && !strcmp(rows[0].label, "x") && col_named("D") >= 0, "... read again with the columns chosen by hand"); }
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");
     return fails ? 1 : 0;

@@ -6,6 +6,7 @@
 #ifndef DATA_H
 #define DATA_H
 
+#include <stdio.h>
 #include "stereo.h"
 
 #define G         40                     /* the counting grid, as wuffle's */
@@ -40,11 +41,16 @@ extern int   akind;                      /* what the statistics are of: 0 planes
 extern dvec *dv;                         /* the analysed set, contiguous */
 extern long  n;                          /* its size */
 extern long  nplanes, nlines, skipped;
-extern char  fname[80];
+extern char  fname[260];
 extern int   changed;                    /* edited since it was read or saved */
+extern int   data_conv;                  /* how a plain pair is typed in: 0 dip direction/dip, 1 strike (right-hand rule)/dip */
 extern void *data_undo;                  /* the active dataset's undo history (edit.c), carried along by take/give */
 
 int  data_load(const char *path, int want, char *msg);
+int  data_load_map(const char *path, int want, const int *map, char *msg);   /* columns by hand: dd, dip, type, label, strike?, kind */
+int  data_read(FILE *f, int want, const int *map, char *stop, char *msg);  /* from an open file (stop: at a [section]) */
+long data_write(FILE *f);                                                   /* to one; the rows written */
+int  data_header(const char *path, char names[][CNAME], int max);         /* a file's column names (0: no header) */
 int  data_save(const char *path, char *msg);
 void data_new(void);
 long data_insert(long at, int kind);     /* an empty row after `at` (-1: at the top); its index */
@@ -83,8 +89,9 @@ typedef struct {
     row *rows; long nrows, cap, nplanes, nlines, skipped;
     int akind, changed;
     int ncols; coldef *cols;
+    int conv;
     void *undo;                           /* the dataset's undo history (edit.c's; data.c only carries it) */
-    char fname[80];
+    char fname[260];
     long *counts;                         /* G*G, or null: the contour counts as last computed, and for what */
     int cmethod, cproj, cvalid;
 } data_state;

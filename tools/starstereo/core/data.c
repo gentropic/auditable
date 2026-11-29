@@ -14,9 +14,10 @@ static long cap = 0;
 int   akind = 0;
 dvec *dv = 0;
 long  n = 0;
-char  fname[80] = "";
+char  fname[260] = "";
 int   changed = 0;
 int    ncols = 0;
+int    data_conv = 0;
 coldef *cols = 0;
 void *data_undo = 0;
 void (*data_undo_free)(void *) = 0;              /* set by edit.c, which owns the history's shape */
@@ -99,17 +100,17 @@ void data_take(data_state *s)
 {
     s->rows = rows; s->nrows = nrows; s->cap = cap; s->nplanes = nplanes; s->nlines = nlines; s->skipped = skipped;
     s->akind = akind; s->changed = changed;
-    s->ncols = ncols; s->cols = cols; s->undo = data_undo;
+    s->ncols = ncols; s->cols = cols; s->undo = data_undo; s->conv = data_conv;
     memcpy(s->fname, fname, sizeof s->fname);
     rows = 0; nrows = cap = nplanes = nlines = skipped = 0; changed = 0; fname[0] = 0;
-    ncols = 0; cols = 0; data_undo = 0;
+    ncols = 0; cols = 0; data_undo = 0; data_conv = 0;
     data_refresh();
 }
 void data_give(const data_state *s)
 {
     rows = s->rows; nrows = s->nrows; cap = s->cap; skipped = s->skipped;
     akind = s->akind; changed = s->changed;
-    ncols = s->ncols; cols = s->cols; data_undo = s->undo;
+    ncols = s->ncols; cols = s->cols; data_undo = s->undo; data_conv = s->conv;
     memcpy(fname, s->fname, sizeof fname);
     data_refresh();                                      /* (the analysed set, nplanes/nlines; dirty, cdirty set) */
     if (s->counts && s->cvalid) { memcpy(counts, s->counts, sizeof counts); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj; }
@@ -416,22 +417,60 @@ static void settle_type(int c)
 }
 
 #define MAXF 40
-int data_load(const char *path, int want, char *m)
+/* the next line of f: one put back first (GeoEAS needs to look ahead), or 0 at the end */
+static char back[1024];
+static int has_back;
+static char *next_line(FILE *f, char *line, int size)
 {
-    static const char *const DD[] = { "dip direction", "dipdir", "dip_dir", "dd", "dip dir", "dip_dir_or_trend", "azimuth", 0 };
-    static const char *const DIP[] = { "dip", "dip_or_plunge", 0 };
+    if (has_back) { has_back = 0; strcpy(line, back); return line; }
+    return fgets(line, size, f);
+}
+static int all_digits(const char *s)
+{
+    int k = 0;
+    while (*s == ' ' || *s == '\t') s++;
+    for (; *s >= '0' && *s <= '9'; s++) k++;
+    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
+    return k && !*s;
+}
+
+/* a dataset's rows from f (open), into the active dataset. map: the columns chosen by hand (dd, dip, type, label: -1 none;
+   then strike-not-dip-direction, and the kind when there is no type), or 0 to find them by the header. stop: in a
+   document, the line that starts the next [section] is put here and reading stops; 0: read to the end */
+int data_read(FILE *f, int want, const int *map, char *stop, char *m)
+{
+    static const char *const DD[] = { "dip direction", "dipdir", "dip_dir", "dd", "dip dir", "dip_dir_or_trend", "azimuth",
+                                      "dip azimuth", "dipazimuth", "dip_azimuth", "dip-direction", "dip_direction", "azi", "az", "ddir", 0 };
+    static const char *const DIP[] = { "dip", "dip_or_plunge", "inclination", 0 };
     static const char *const LB[] = { "label", "name", "id", "station", "note", "comment", 0 };
-    FILE *f = fopen(path, "r");
     char line[1024], *fld[MAXF];
     signed char xmap[MAXF];
-    int c1 = 0, c2 = 1, ct = -1, cl = -1, cs = -1, nf, k, hdr = 0, deflt = want < 0 ? -1 : want, rhr = 0, kd;
+    int c1 = 0, c2 = 1, ct = -1, cl = -1, cs = -1, nf, k, hdr = 0, deflt = want < 0 ? -1 : want, rhr = 0, kd, first = 1;
     long skip = 0;
     s32 x, y;
-    if (!f) { sprintf(m, "can't open %s", path); return 0; }
     rows_clear();
+    has_back = 0;
+    if (stop) stop[0] = 0;
     memset(xmap, -1, sizeof xmap);
-    while (fgets(line, sizeof line, f)) {
-        if (line[0] == '#') continue;
+    while (next_line(f, line, sizeof line)) {
+        if (stop && line[0] == '[') { strcpy(stop, line); break; }
+        if (line[0] == '#' || line[0] == ';') continue;
+        if (first) {                                     /* GeoEAS: a title, the number of variables, their names a line each */
+            char second[1024];
+            first = 0;
+            if (fgets(second, sizeof second, f)) {
+                if (all_digits(second) && atoi(second) >= 2 && atoi(second) <= MAXF) {
+                    int nv = atoi(second);
+                    line[0] = 0;
+                    for (k = 0; k < nv && fgets(second, sizeof second, f); k++) {
+                        second[strcspn(second, "\r\n")] = 0;
+                        if (k) strcat(line, ",");
+                        if (strlen(line) + strlen(second) < sizeof line - 2) strcat(line, second);
+                    }
+                    strcat(line, "\n");                  /* -- now a header like any other */
+                } else { strcpy(back, second); has_back = 1; }
+            }
+        }
         if (!hdr && has_letter(line) && !(line[0] >= '0' && line[0] <= '9')) {      /* a header: which columns */
             nf = split(line, fld, MAXF);
             for (k = 0; k < nf; k++) {
@@ -443,6 +482,7 @@ int data_load(const char *path, int want, char *m)
                 else if (lower_eq(fld[k], "plunge")) { c2 = k; if (deflt < 0) deflt = 1; }
                 else if (cl < 0 && is_any(fld[k], LB)) cl = k;
             }
+            if (map) { c1 = map[0]; c2 = map[1]; ct = map[2]; cl = map[3]; rhr = map[4]; deflt = map[5]; cs = -1; }   /* by hand */
             /* the rest: the dataset's own -- but not a strike beside a dip direction (wuffle's logs carry both): it is
                derived, and kept it would go stale the first time the dip direction is edited */
             for (k = 0; k < nf; k++)
@@ -450,6 +490,7 @@ int data_load(const char *path, int want, char *m)
             hdr = 1;
             continue;
         }
+        if (!hdr && map) { c1 = map[0]; c2 = map[1]; ct = map[2]; cl = map[3]; rhr = map[4]; deflt = map[5]; }
         hdr = 1;
         nf = split(line, fld, MAXF);
         if (!nf) continue;
@@ -458,7 +499,7 @@ int data_load(const char *path, int want, char *m)
         if (ct >= 0 && nf > ct) kd = (lower_eq(fld[ct], "line") || lower_eq(fld[ct], "l") || lower_eq(fld[ct], "lineation")) ? 1 : 0;
         if (!st_parse_deg(fld[c1], &x) || !st_parse_deg(fld[c2], &y) || y < 0 || y > (90L << 16)) { skip++; continue; }
         if (rhr && kd == 0) x += 90L << 16;
-        if (!grow(nrows + 1) || !cells_new(&rows[nrows])) { fclose(f); sprintf(m, "out of memory at %ld rows", nrows); return 0; }
+        if (!grow(nrows + 1) || !cells_new(&rows[nrows])) { sprintf(m, "out of memory at %ld rows", nrows); return 0; }
         rows[nrows].kind = (char)kd;
         rows[nrows].flags = 0;
         rows[nrows].label[0] = 0;
@@ -467,16 +508,55 @@ int data_load(const char *path, int want, char *m)
         data_set(nrows, x, y);
         nrows++;
     }
-    fclose(f);
     for (k = 0; k < ncols; k++) settle_type(k);
-    strncpy(fname, path, sizeof fname - 1); fname[sizeof fname - 1] = 0;
     skipped = skip; changed = 0;
     akind = 0;
     data_refresh();
     if (nplanes < nlines) { akind = 1; data_refresh(); }
-    sprintf(m, "%s: %ld plane%s, %ld line%s%s", path, nplanes, nplanes == 1 ? "" : "s", nlines, nlines == 1 ? "" : "s", skip ? " (rows skipped)" : "");
+    sprintf(m, "%ld plane%s, %ld line%s%s", nplanes, nplanes == 1 ? "" : "s", nlines, nlines == 1 ? "" : "s", skip ? " (rows skipped)" : "");
     return 1;
 }
+int data_load_map(const char *path, int want, const int *map, char *m)
+{
+    FILE *f = fopen(path, "r");
+    char t[120];
+    int ok;
+    if (!f) { sprintf(m, "can't open %s", path); return 0; }
+    ok = data_read(f, want, map, 0, t);
+    fclose(f);
+    if (!ok) { strcpy(m, t); return 0; }
+    strncpy(fname, path, sizeof fname - 1); fname[sizeof fname - 1] = 0;
+    sprintf(m, "%s: %s", path, t);
+    return 1;
+}
+int data_load(const char *path, int want, char *m) { return data_load_map(path, want, 0, m); }
+
+#ifndef FIELD_EDITION                                    /* (the 16-bit field edition has no mapping dialog) */
+/* a file's column names, as the mapping dialog offers them: its header's fields (GeoEAS: its variable names); 0 if
+   it has no header */
+int data_header(const char *path, char names[][CNAME], int max)
+{
+    FILE *f = fopen(path, "r");
+    char line[1024], second[1024], *fld[MAXF];
+    int nf = 0, k;
+    if (!f) return 0;
+    while (fgets(line, sizeof line, f) && (line[0] == '#' || line[0] == ';')) ;
+    if (fgets(second, sizeof second, f) && all_digits(second)) {          /* GeoEAS */
+        int nv = atoi(second);
+        for (k = 0; k < nv && k < max && fgets(second, sizeof second, f); k++) {
+            second[strcspn(second, "\r\n")] = 0;
+            strncpy(names[k], second, CNAME - 1); names[k][CNAME - 1] = 0;
+        }
+        fclose(f);
+        return k;
+    }
+    fclose(f);
+    if (!has_letter(line) || (line[0] >= '0' && line[0] <= '9')) return 0;
+    nf = split(line, fld, MAXF);
+    for (k = 0; k < nf && k < max; k++) { strncpy(names[k], fld[k], CNAME - 1); names[k][CNAME - 1] = 0; }
+    return k;
+}
+#endif
 
 /* ---- saving: wuffle's field-log columns, so a file edited here opens in wuffle; then the dataset's own ---- */
 static void put_field(FILE *f, const char *s)
@@ -487,13 +567,11 @@ static void put_field(FILE *f, const char *s)
     for (; *s; s++) { if (*s == '"') fputc('"', f); fputc(*s, f); }
     fputc('"', f);
 }
-int data_save(const char *path, char *m)
+long data_write(FILE *f)                                 /* the rows (with an attitude) written; how many */
 {
-    FILE *f = fopen(path, "w");
     long i, w = 0;
     int c;
     char v1[16], v2[16], t[256];
-    if (!f) { sprintf(m, "can't write %s", path); return 0; }
     fprintf(f, "type,dip_dir_or_trend,dip_or_plunge,label");
     for (c = 0; c < ncols; c++) put_field(f, cols[c].name);
     fputc('\n', f);
@@ -506,6 +584,14 @@ int data_save(const char *path, char *m)
         fputc('\n', f);
         w++;
     }
+    return w;
+}
+int data_save(const char *path, char *m)
+{
+    FILE *f = fopen(path, "w");
+    long w;
+    if (!f) { sprintf(m, "can't write %s", path); return 0; }
+    w = data_write(f);
     if (ferror(f)) { fclose(f); sprintf(m, "couldn't write %s", path); return 0; }
     fclose(f);
     strncpy(fname, path, sizeof fname - 1); fname[sizeof fname - 1] = 0;
