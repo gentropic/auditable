@@ -22,6 +22,7 @@ enum { RK_TEXT, RK_KIN, RK_ROSE, RK_HIST, RK_UNC };
 
 typedef struct {
     int  kind;                           /* RK_ */
+    int  uid;                            /* its own number, for as long as it lives (indices shift when one goes): a tab names it */
     int  ds;                             /* the document's dataset (DOC.H; -1: the one there is) */
     char title[40];                      /* the account's heading: "Kinematic analysis", "Statistics" ... */
     char name[40];                       /* the short label: "Slope 135/60", "Rose: strike" */
@@ -38,7 +39,9 @@ typedef struct {
 #define MAXRES 48
 extern result results[MAXRES];
 extern int nres;
-extern int res_made;                     /* the result the last stat_kinematic / stat_rose / stat_uncertainty made or redid */
+extern int res_made;
+/* told when a result's account changes (what 1) or a result goes (what 0) -- by its uid (STAR93: its tab) */
+extern void (*res_hook)(int what, int uid);                     /* the result the last stat_kinematic / stat_rose / stat_uncertainty made or redid */
 /* the result for these settings on the active dataset: the one there is (its payload freed, to be computed again),
    or a new one. -1: no room */
 int  res_for(int kind, const void *spec, const char *title);

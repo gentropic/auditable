@@ -559,7 +559,9 @@ static BOOL CALLBACK TextDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 }
 void tools_text(const char *title, const char *text)
 {
-    report_add(title, text);                             /* (everything shown, kept for File > Save report) */
+    int i;
+    report_add(title, text);                             /* (everything shown, kept: a result -- RESULT.H) */
+    for (i = nres - 1; i >= 0; i--) if (results[i].text && !strcmp(results[i].text, text)) { app_refresh(); text_open(i); return; }   /* (in its tab) */
     tx_title = title; tx_text = text;
     app_dialog(IDD_TEXT, (DLGPROC)TextDlg);
 }

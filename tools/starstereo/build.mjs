@@ -81,7 +81,11 @@ function graftDos(exe, dosExe) {
   for (const o of [0x0A, 0x0C, 0x0E, 0x10, 0x14, 0x16]) out.writeUInt16LE(u16(dos, o), o);   // memory, ss:sp, cs:ip
   out.writeUInt16LE(0x40, 0x18);                                          // relocations at 0x40: Windows' sign of a new-style EXE
   dos.copy(out, 0x40, relAt, relAt + 4 * nrel);
-  fs.writeFileSync(exe, out);
+  // (a file just linked is often still held a moment by a virus scanner: EBUSY. Tried again, briefly, before giving up)
+  for (let k = 0; ; k++) {
+    try { fs.writeFileSync(exe, out); break; }
+    catch (e) { if (e.code !== 'EBUSY' || k >= 40) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); }
+  }
 }
 
 // the gate checks itself: a program that does use a double must trip it
@@ -218,7 +222,7 @@ let dosStub = null;
     if (hit) throw new Error(`${src} (Windows): an x87 instruction — ${hit.trim()}`);
     return obj;
   };
-  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/result.c', 'core/rails.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false)];
+  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/result.c', 'core/rails.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false), wcompile('win/textab.c', false)];
   const { makeIcon } = await import('./win/icon.mjs');
   fs.writeFileSync(path.join(wout, 'star93.ico'), makeIcon());
   const res = path.join(wout, 'star93.res');

@@ -262,7 +262,8 @@ static void layer_props(void);
 
 /* the list is the layer tree (DOC.H groups), top first: a row a group or a layer, indented by its depth. cur_group:
    the group whose row is the selection (-1: a layer's -- the active one's) */
-static tree_row trow[MAXDS + MAXGRP];
+#define MAXROW (MAXDS + MAXGRP + MAXRES)
+static tree_row trow[MAXROW];                /* (isgroup: 0 a layer, 1 a group, 2 a result -- index: a result's) */
 static int ntrow, cur_group = -1;
 #define TREE_IN DPX(14)                  /* a level's indent */
 static void list_fill(void)
@@ -270,12 +271,26 @@ static void list_fill(void)
     int i, sel = -1, li = doc_layer_of(active);
     if (!list) return;
     if (cur_group >= ngroups) cur_group = -1;
-    ntrow = doc_tree(trow, MAXDS + MAXGRP);
+    {   /* the tree, with each layer's results under it (RESULT.H) -- and those of no dataset at the end */
+        tree_row t[MAXDS + MAXGRP];
+        int nt = doc_tree(t, MAXDS + MAXGRP), k, r;
+        ntrow = 0;
+        for (k = 0; k < nt && ntrow < MAXROW; k++) {
+            trow[ntrow++] = t[k];
+            if (t[k].isgroup) continue;
+            for (r = 0; r < nres && ntrow < MAXROW; r++) if (results[r].ds == layers[t[k].index].ds) {
+                trow[ntrow].isgroup = 2; trow[ntrow].index = r; trow[ntrow].depth = t[k].depth + 1; ntrow++;
+            }
+        }
+        for (r = 0; r < nres && ntrow < MAXROW; r++) if (results[r].ds < 0 || results[r].ds >= ndocs) {
+            trow[ntrow].isgroup = 2; trow[ntrow].index = r; trow[ntrow].depth = 0; ntrow++;
+        }
+    }
     SendMessage(list, WM_SETREDRAW, FALSE, 0);
     SendMessage(list, LB_RESETCONTENT, 0, 0);
     for (i = 0; i < ntrow; i++) {
         SendMessage(list, LB_ADDSTRING, 0, (LPARAM)(long)i);
-        if (cur_group >= 0 ? trow[i].isgroup && trow[i].index == cur_group : !trow[i].isgroup && trow[i].index == li) sel = i;
+        if (cur_group >= 0 ? trow[i].isgroup == 1 && trow[i].index == cur_group : !trow[i].isgroup && trow[i].index == li) sel = i;
     }
     SendMessage(list, LB_SETCURSEL, (WPARAM)sel, 0);
     SendMessage(list, WM_SETREDRAW, TRUE, 0);
@@ -319,6 +334,40 @@ static void group_row(const DRAWITEMSTRUCT *di, int g, int x0, int sel)
     SelectObject(dc, of); DeleteObject(f);
     if (di->itemState & ODS_FOCUS) DrawFocusRect(dc, &r);
 }
+/* a result's row: a check if it can be drawn on the net (shown or not), its name, "stale" when its data changed since,
+   an asterisk when it has notes */
+static void result_row(const DRAWITEMSTRUCT *di, int ri, int x0, int sel)
+{
+    RECT r = di->rcItem, b;
+    HDC dc = di->hDC;
+    HFONT f, of;
+    const result *R = &results[ri];
+    int cy = (r.top + r.bottom) / 2, stale = res_stale(ri);
+    if (R->pay) {
+        b.left = x0 + DPX(5); b.top = cy - DPX(5); b.right = b.left + DPX(10); b.bottom = b.top + DPX(10);
+        FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
+        FrameRect(dc, &b, (HBRUSH)GetStockObject(GRAY_BRUSH));
+        if (R->shown) {
+            HPEN pen = CreatePen(PS_SOLID, 0, RGB(0, 0, 0)), old = (HPEN)SelectObject(dc, pen);
+            MoveToEx(dc, b.left + 2, b.top + 2, NULL); LineTo(dc, b.right - 2, b.bottom - 2);
+            MoveToEx(dc, b.right - 3, b.top + 2, NULL); LineTo(dc, b.left + 1, b.bottom - 2);
+            SelectObject(dc, old); DeleteObject(pen);
+        }
+    }
+    f = CreateFont(-DPX(11), 0, 0, 0, FW_NORMAL, stale, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
+    of = (HFONT)SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : (R->pay && !R->shown) || stale ? COLOR_GRAYTEXT : COLOR_WINDOWTEXT));
+    b = r; b.left = x0 + DPX(20); b.right -= DPX(4);
+    if (stale) DrawText(dc, "stale", -1, &b, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    {   char t[56];
+        sprintf(t, "%s%s", R->name, R->notes ? " *" : "");
+        if (stale) b.right -= DPX(34);
+        DrawText(dc, t, -1, &b, DT_LEFT | DT_VCENTER | DT_SINGLELINE); }
+    SelectObject(dc, of); DeleteObject(f);
+    if (di->itemState & ODS_FOCUS) DrawFocusRect(dc, &r);
+}
+static void result_menu(HWND w, LPARAM lp, int ri);
 static void list_draw(const DRAWITEMSTRUCT *di)
 {
     const layer *L;
@@ -334,7 +383,8 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     x0 = r.left + trow[di->itemID].depth * TREE_IN;
     /* (a real brush: "COLOR_x + 1" passed as a brush works on 95 and NT, but on 3.1 only as a window class's) */
     br = CreateSolidBrush(GetSysColor(sel ? COLOR_HIGHLIGHT : COLOR_WINDOW)); FillRect(dc, &r, br); DeleteObject(br);
-    if (trow[di->itemID].isgroup) { group_row(di, trow[di->itemID].index, x0, sel); return; }
+    if (trow[di->itemID].isgroup == 1) { group_row(di, trow[di->itemID].index, x0, sel); return; }
+    if (trow[di->itemID].isgroup == 2) { result_row(di, trow[di->itemID].index, x0, sel); return; }
     L = &layers[trow[di->itemID].index];
     /* the checkbox: is it shown */
     b.left = x0 + DPX(5); b.top = cy - DPX(6); b.right = b.left + DPX(12); b.bottom = b.top + DPX(12);
@@ -375,7 +425,17 @@ static LRESULT CALLBACK ListProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         int i = top + (short)HIWORD(lp) / (h > 0 ? h : 1), x = (short)LOWORD(lp);
         if (i >= 0 && i < ntrow) {
             int x0 = trow[i].depth * TREE_IN;
-            if (trow[i].isgroup) {
+            if (trow[i].isgroup == 2) {                  /* a result: its check shows or hides it; its menu */
+                int ri = trow[i].index;
+                if (m == WM_LBUTTONDOWN && results[ri].pay && x >= x0 && x < x0 + DPX(18)) {
+                    if (results[ri].shown) results[ri].shown = 0;
+                    else if (results[ri].kind == RK_ROSE || results[ri].kind == RK_HIST) { res_show_only(ri); show_mohr = 0; }   /* (one chart in the net's place) */
+                    else { results[ri].shown = 1; if (results[ri].kind == RK_KIN && !results[ri].mode) results[ri].mode = KM_PLANAR; }
+                    refresh();
+                    return 0;
+                }
+                if (m == WM_RBUTTONDOWN) { result_menu(w, lp, ri); return 0; }
+            } else if (trow[i].isgroup) {
                 int g = trow[i].index;
                 if (m == WM_LBUTTONDOWN && x >= x0 && x < x0 + DPX(15)) { groups[g].open = !groups[g].open; list_fill(); return 0; }   /* +/- */
                 if (m == WM_LBUTTONDOWN && x >= x0 + DPX(15) && x < x0 + DPX(32)) { doc_group_show(g, doc_group_state(g) != 2); refresh(); return 0; }
@@ -494,6 +554,10 @@ static LRESULT CALLBACK TreeProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (LOWORD(wp) == IDC_LIST) {
             int sel = (int)SendMessage(list, LB_GETCURSEL, 0, 0);
             if (sel >= 0 && sel < ntrow && (HIWORD(wp) == LBN_SELCHANGE || HIWORD(wp) == LBN_DBLCLK)) {
+                if (trow[sel].isgroup == 2) {            /* a result: double-clicked, its account in its tab */
+                    if (HIWORD(wp) == LBN_DBLCLK) text_open(trow[sel].index);
+                    return 0;
+                }
                 if (trow[sel].isgroup) {                 /* a group: it's the selection; a double click opens or shuts it */
                     cur_group = trow[sel].index;
                     if (HIWORD(wp) == LBN_DBLCLK) groups[cur_group].open = !groups[cur_group].open;
@@ -1014,6 +1078,60 @@ static void layer_menu(HWND w, LPARAM lp)
     TrackPopupMenu(m, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, frame, NULL);   /* (the commands go to the frame) */
     DestroyMenu(m);
 }
+/* a result's row, right-clicked: its account, shown on the net or not, notes, gone */
+static int menu_res = -1;
+static void result_menu(HWND w, LPARAM lp, int ri)
+{
+    HMENU m = CreatePopupMenu();
+    POINT pt;
+    menu_res = ri;
+    AppendMenu(m, MF_STRING, IDM_RACCOUNT, "Show the &account");
+    if (results[ri].pay) AppendMenu(m, MF_STRING | (results[ri].shown ? MF_CHECKED : 0), IDM_RSHOW, "&Drawn on the net");
+    AppendMenu(m, MF_STRING, IDM_RNOTES, "&Notes...");
+    AppendMenu(m, MF_SEPARATOR, 0, 0);
+    AppendMenu(m, MF_STRING, IDM_RREMOVE, "&Remove");
+    pt.x = (short)LOWORD(lp); pt.y = (short)HIWORD(lp); ClientToScreen(w, &pt);
+    TrackPopupMenu(m, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, frame, NULL);   /* (its choice: WM_COMMAND to the frame) */
+    DestroyMenu(m);
+}
+static BOOL CALLBACK NotesDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        if (menu_res >= 0 && menu_res < nres) {
+            char t[100];
+            sprintf(t, "Notes: %s", results[menu_res].name);
+            SetWindowText(d, t);
+            SetDlgItemText(d, IDC_NOTES, results[menu_res].notes ? results[menu_res].notes : "");
+        }
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            static char t[2000];
+            GetDlgItemText(d, IDC_NOTES, t, sizeof t);
+            if (menu_res >= 0 && menu_res < nres) res_notes(menu_res, t);
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+    }
+    return FALSE;
+}
+static void result_command(int id)
+{
+    int ri = menu_res;
+    if (ri < 0 || ri >= nres) return;
+    if (id == IDM_RACCOUNT) text_open(ri);
+    else if (id == IDM_RSHOW) {
+        if (results[ri].shown) results[ri].shown = 0;
+        else if (results[ri].kind == RK_ROSE || results[ri].kind == RK_HIST) { res_show_only(ri); show_mohr = 0; }
+        else results[ri].shown = 1;
+        refresh();
+    } else if (id == IDM_RNOTES) { app_dialog(IDD_NOTES, (DLGPROC)NotesDlg); changed = 1; refresh(); }
+    else if (id == IDM_RREMOVE) { res_remove(ri); refresh(); }
+    menu_res = -1;
+}
 static void group_menu(HWND w, LPARAM lp)                /* a group's row, right-clicked */
 {
     HMENU m = CreatePopupMenu();
@@ -1469,6 +1587,7 @@ static void command(int id)
         break;
     }
     case IDM_CASCADE: work_reset(); break;               /* Window > Reset the layout */
+    case IDM_RACCOUNT: case IDM_RSHOW: case IDM_RNOTES: case IDM_RREMOVE: result_command(id); break;
     case IDM_LAYERS: make_panels(); work_show(TAB_TREE); break;
     case IDM_KEYS:
         MessageBox(frame,
@@ -1611,7 +1730,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
-        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() ||
+        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() ||
         !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL) || !table_register(icon)) return 1;
     STAGE(1, "the window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
@@ -1636,6 +1755,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     UpdateWindow(frame);
     STAGE(4, "the frame shown");
     data_new();
+    res_hook = text_news;                                /* (a result's account changed, or it went: its tab follows) */
     make_panels();
     work_reset();                                        /* the layers, the net, the table: where a document starts them */
     /* the command line: files to open, the first as the document, the rest as layers on it (quotes allowed) */

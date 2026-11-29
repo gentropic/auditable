@@ -9,6 +9,8 @@
 result results[MAXRES];
 int nres = 0;
 int res_made = -1;
+void (*res_hook)(int what, int uid) = 0;
+static int next_uid = 1;
 
 static char *dup(const char *s) { char *d; if (!s || !*s) return 0; d = (char *)malloc(strlen(s) + 1); if (d) strcpy(d, s); return d; }
 
@@ -46,13 +48,14 @@ int res_new(int kind, const char *title)
     r = &results[nres];
     memset(r, 0, sizeof *r);
     r->kind = kind;
+    r->uid = next_uid++;
     r->ds = ndocs ? active : -1;
     strncpy(r->title, title, sizeof r->title - 1);
     strncpy(r->name, title, sizeof r->name - 1);
     r->fp = report_fingerprint(); r->rows = nrows;
     return nres++;
 }
-void res_text(int i, const char *text) { free(results[i].text); results[i].text = dup(text); }
+void res_text(int i, const char *text) { free(results[i].text); results[i].text = dup(text); if (res_hook) res_hook(1, results[i].uid); }
 void res_notes(int i, const char *notes) { free(results[i].notes); results[i].notes = dup(notes); }
 void res_free_pay(int i)
 {
@@ -62,6 +65,7 @@ void res_free_pay(int i)
 void res_remove(int i)
 {
     if (i < 0 || i >= nres) return;
+    if (res_hook) res_hook(0, results[i].uid);
     res_free_pay(i); free(results[i].text); free(results[i].notes);
     memmove(&results[i], &results[i + 1], (size_t)(nres - i - 1) * sizeof results[0]);
     nres--;

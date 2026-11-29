@@ -734,6 +734,66 @@ long ov_blind(s32 azi, s32 plunge, s32 alpha)
 /* ---- the panel and the figure (both editions' Windows / export side; the DOS screen keeps its own panel) ---- */
 static const char *shape_name(void) { return E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "uniform"; }
 
+/* ---- the panel flowed in columns: a portrait figure puts it under the net, its blocks (the file, the statistics,
+   the contour key, a chart's numbers, each slope ...) side by side as the width allows. A dry run on a canvas that
+   draws nothing measures each block; then they are placed, columns balanced. A landscape figure: one column, as ever
+   (blk adds the gap it always did -- the pictures unchanged to the byte) ---- */
+#ifdef FIELD_EDITION
+#define blk(c, x, y, gap) (*(y) += (gap))
+static int pf_end;
+#else
+#define PF_MAX 24
+static int pf_mode = 0;                  /* 0 one column, 1 measuring, 2 placing */
+static int pf_n, pf_s[PF_MAX], pf_e[PF_MAX], pf_k, pf_end;
+static int pf_bx[PF_MAX], pf_by[PF_MAX];
+static void blk(canvas *c, int *x, int *y, int gap)
+{
+    (void)c;
+    if (pf_mode == 0) { *y += gap; return; }
+    if (pf_mode == 1) {                                  /* the block before ends here; this one starts after the gap */
+        if (pf_n > 0 && pf_n <= PF_MAX) pf_e[pf_n - 1] = *y;
+        *y += gap;
+        if (pf_n < PF_MAX) pf_s[pf_n] = *y;
+        pf_n++;
+        return;
+    }
+    pf_k++;                                              /* placing: this block where the plan puts it */
+    if (pf_k < pf_n && pf_k < PF_MAX) { *x = pf_bx[pf_k]; *y = pf_by[pf_k]; }
+}
+static void no_line(canvas *c, int x0, int y0, int x1, int y1, int col) { (void)c; (void)x0; (void)y0; (void)x1; (void)y1; (void)col; }
+static void no_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off) { (void)c; (void)x0; (void)y0; (void)x1; (void)y1; (void)col; (void)on; (void)off; }
+static void no_circle(canvas *c, int x, int y, int r, int col) { (void)c; (void)x; (void)y; (void)r; (void)col; }
+static void no_text(canvas *c, int x, int y, const char *s, int col, int tall) { (void)c; (void)x; (void)y; (void)s; (void)col; (void)tall; }
+/* the blocks measured: pf_n of them, their heights; the panel's widest line is not measured -- a column is pw wide */
+static void pf_measure(canvas *c, const char *name, const char *hint)
+{
+    canvas d = *c;
+    d.line = no_line; d.dline = no_dline; d.circle = no_circle; d.fill = no_line; d.rect = no_line; d.text = no_text; d.poly = 0; d.clip = 0;
+    pf_mode = 1; pf_n = 1; pf_s[0] = 0;
+    net_panel(&d, 0, 0, name, hint);
+    if (pf_n <= PF_MAX) pf_e[pf_n - 1] = pf_end;
+    if (pf_n > PF_MAX) pf_n = PF_MAX;
+    pf_mode = 0;
+}
+/* the blocks placed in ncol columns from (x, y), columns colw apart, balanced, gap between blocks in a column: the
+   height they take */
+static int pf_place(int x, int y, int ncol, int colw, int gap)
+{
+    int k, col = 0, cy = y, tot = 0, tall = 0, target, most = 0;
+    for (k = 0; k < pf_n; k++) { int h = pf_e[k] - pf_s[k]; tot += h + gap; if (h > tall) tall = h; }
+    target = (tot + ncol - 1) / ncol;
+    if (target < tall) target = tall;
+    for (k = 0; k < pf_n; k++) {
+        int h = pf_e[k] - pf_s[k];
+        if (cy > y && cy - y + h > target && col + 1 < ncol) { col++; cy = y; }
+        pf_bx[k] = x + col * colw; pf_by[k] = cy;
+        cy += h + gap;
+        if (cy - gap - y > most) most = cy - gap - y;
+    }
+    return most;
+}
+#endif
+
 void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
 {
     int lh = c->lh, u = c->u, k;
@@ -747,6 +807,7 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
     c->text(c, x, y, proj ? "equal-angle (Wulff)" : "equal-area (Schmidt)", C_DIM, 0); y += lh;
     c->text(c, x, y, "lower hemisphere", C_DIM, 0); y += lh + 8 * u;
     if (n > 1 && show_stats) {
+        blk(c, &x, &y, 0);
         analyse();
         c->text(c, x, y, akind ? "of the lines:" : "of the poles:", C_DIM, 0); y += lh;
         for (k = 0; k < 3; k++) {
@@ -762,7 +823,7 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
     }
     if (contour && n && !MOHR_ON) {                   /* (the contours' and tendency's keys: of the net, not the Mohr diagram) */
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
-        y += 8 * u;
+        blk(c, &x, &y, 8 * u);
         c->text(c, x, y, contour == 1 ? "Kamb, 3 sigma cone" : contour == 3 ? "Right dihedra" : "1% counting", C_INK, 0); y += lh;
         for (k = 0; k < 4; k++) {
             c->fill(c, x, y + lh / 2 - 2 * u, x + 16 * u, y + lh / 2 + u, lc[k]);
@@ -773,7 +834,7 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
 #ifndef FIELD_EDITION
     if (show_tend && fault_have && (show_tend == 2 || fault_mags) && !MOHR_ON) {   /* (the tendency's own block: it shares the colours) */
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
-        y += 8 * u;
+        blk(c, &x, &y, 8 * u);
         c->text(c, x, y, show_tend == 1 ? "Slip tendency (of its most)" : "Dilation tendency", C_INK, 0); y += lh;
         for (k = 0; k < 4; k++) {
             c->fill(c, x, y + lh / 2 - 2 * u, x + 16 * u, y + lh / 2 + u, lc[k]);
@@ -785,7 +846,7 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
         const rose_result *R = (const rose_result *)results[res_chart()].pay;
         int roses = results[res_chart()].kind == RK_ROSE;
         char a[16], b[16];
-        y += 8 * u;
+        blk(c, &x, &y, 8 * u);
         fdec(a, R->s.width, 16, 0);
         if (roses) {
             sprintf(s, "%s deg bins, %s%s", a, R->s.bidir ? "both ways" : "one way", R->s.area ? ", area" : "");
@@ -808,7 +869,7 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
         char a[16], b[16], p1[16];
         long num = mode == KM_PLANAR ? K->planar : mode == KM_TOPPLE ? K->topple : K->wedge1;
         long of = mode == KM_WEDGE ? K->pairs : K->planes;
-        y += 8 * u;
+        blk(c, &x, &y, 8 * u);
         c->text(c, x, y, mode == KM_PLANAR ? "Planar sliding" : mode == KM_WEDGE ? "Wedge sliding" : "Flexural toppling", C_INK, 0); y += lh;
         {   dvec fp; st_pole(K->s.dd, K->s.dip, &fp); fatt(a, &fp, 1); }
         fdec(b, K->s.phi, 16, 0);
@@ -828,12 +889,35 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
         }
     }
 #endif
-    if (!nrows && hint) { y += 8 * u; c->text(c, x, y, hint, C_DIM, 0); }
+    if (!nrows && hint) { y += 8 * u; c->text(c, x, y, hint, C_DIM, 0); y += lh; }
+    pf_end = y;
 }
 
 void net_figure(canvas *c, int x, int y, int w, int h, const char *name, const char *hint)
 {
     int u = c->u, pw = 230 * u, nw, r;
+#ifndef FIELD_EDITION
+    if (h > w + w / 8) {                                 /* portrait: the net across the top, the panel's blocks below */
+        int ncol, need, side, colw = 200 * u;            /* (a block's lines are narrower than the side panel's width) */
+        pf_measure(c, name, hint);
+        ncol = (w - 12 * u) / colw; if (ncol < 1) ncol = 1;
+        need = pf_place(x + 6 * u, 0, ncol, (w - 12 * u) / ncol, 8 * u);
+        side = h - need - 12 * u;                        /* (the room left for the net, a square) */
+        if (side > w) side = w;
+        if (side >= w * 3 / 5) {                         /* (too little left: the side layout after all) */
+            r = side / 2 - 30 * u;
+            if (r < 20 * u) r = 20 * u;
+            c->cx = x + w / 2; c->cy = y + side / 2 + 6 * u; c->r = r; c->ry = 0;
+            c->north_dy = c->lh + 6 * u;
+            net_draw(c);
+            pf_place(x + 6 * u, y + side + 6 * u, ncol, (w - 12 * u) / ncol, 8 * u);
+            pf_mode = 2; pf_k = 0;
+            net_panel(c, pf_bx[0], pf_by[0], name, hint);
+            pf_mode = 0;
+            return;
+        }
+    }
+#endif
     if (w < 2 * pw) pw = w / 3;
     nw = w - pw;
     r = (nw < h ? nw : h) / 2 - 30 * u;

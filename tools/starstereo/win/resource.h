@@ -206,6 +206,12 @@
 #define IDM_UNC       1192
 #define IDM_SAVEREP   1193
 #define IDM_LAYERS    1194
+#define IDM_RACCOUNT  1195
+#define IDM_RSHOW     1196
+#define IDM_RNOTES    1197
+#define IDM_RREMOVE   1198
+#define IDD_NOTES     450
+#define IDC_NOTES     451
 #define IDD_UNC       440
 #define IDC_UAZ       441
 #define IDC_UDIP      442

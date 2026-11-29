@@ -45,6 +45,11 @@ void work_forget(int tab);
 void work_layout(void);                  /* the panels moved where the layout says */
 void work_reset(void);                   /* the arrangement a document starts with */
 
+/* the accounts in tabs (textab.c) */
+int  text_register(void);
+void text_open(int ri);                  /* result ri's account in its tab, brought forward */
+void text_news(int what, int uid);       /* RESULT.H's res_hook */
+
 /* the table (table.c) */
 extern HWND tablewin;
 int  table_register(HICON icon);
