@@ -19,6 +19,9 @@ BEGIN
     END
     POPUP "&Edit"
     BEGIN
+        MENUITEM "&Undo\tCtrl+Z",                   IDM_UNDO
+        MENUITEM "&Redo\tCtrl+Y",                   IDM_REDO
+        MENUITEM SEPARATOR
         MENUITEM "&Copy the net\tCtrl+C",           IDM_COPY
     END
     POPUP "&View"
@@ -31,6 +34,7 @@ BEGIN
         MENUITEM "Status &bar",                     IDM_STATUSBAR
         MENUITEM SEPARATOR
         MENUITEM "The &net window",                 IDM_NET
+        MENUITEM "The t&able\tF9",                  IDM_TABLE
     END
     POPUP "&Plot"
     BEGIN
@@ -88,6 +92,9 @@ BEGIN
     "^P",   IDM_PRINT
     "^C",   IDM_COPY
     "^O",   IDM_OPEN
+    "^Z",   IDM_UNDO
+    "^Y",   IDM_REDO
+    VK_F9,  IDM_TABLE,   VIRTKEY
 END
 
 IDD_LAYER DIALOG 20, 20, 204, 150
@@ -111,6 +118,22 @@ BEGIN
     CONTROL         "&1% counting", IDC_C2, "Button", BS_AUTORADIOBUTTON, 110, 96, 80, 10
     DEFPUSHBUTTON   "OK", IDOK, 46, 126, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 106, 126, 50, 14
+END
+
+IDD_COLUMN DIALOG 20, 20, 196, 92
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Add a Column"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "&Name:", -1, 8, 10, 40, 8
+    EDITTEXT        IDC_CNAME, 52, 8, 136, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Type:", -1, 8, 28, 40, 8
+    COMBOBOX        IDC_CTYPE, 52, 26, 70, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Decimals:", -1, 8, 46, 40, 8
+    EDITTEXT        IDC_CDEC, 52, 44, 20, 12, WS_TABSTOP
+    LTEXT           "(numbers: 0 to 4)", -1, 78, 46, 80, 8
+    DEFPUSHBUTTON   "OK", IDOK, 44, 68, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 102, 68, 50, 14
 END
 
 STRINGTABLE

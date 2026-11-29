@@ -190,7 +190,7 @@ int net_export(const char *path, int fmt, const char *name, char *msg)
     v.f = fopen(path, "wb");
     if (!v.f) { sprintf(msg, "can't write %s", path); return 0; }
     c.ctx = &v; c.u = u; c.mini = 0; c.tall = 0; c.lh = v.th + 4 * u; c.cw = 8 * u;
-    c.line = x_line; c.dline = x_dline; c.circle = x_circle; c.fill = x_fill; c.rect = x_rect; c.text = x_text; c.clip = 0;
+    c.line = x_line; c.dline = x_dline; c.circle = x_circle; c.fill = x_fill; c.rect = x_rect; c.text = x_text; c.clip = 0; c.twidth = 0;
     switch (fmt) {
     case EXP_EPS:
         put(&v, "%%!PS-Adobe-3.0 EPSF-3.0\n%%%%BoundingBox: 0 0 %ld %ld\n%%%%Title: %s\n%%%%Creator: StarStereo 93\n%%%%EndComments\n",

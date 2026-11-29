@@ -52,3 +52,18 @@
 #define IDC_C0        208
 #define IDC_C1        209
 #define IDC_C2        210
+
+#define IDM_TABLE     1090
+#define IDM_UNDO      1091
+#define IDM_REDO      1092
+#define IDM_TINSERT   1100
+#define IDM_TDELETE   1101
+#define IDM_TSELECT   1102
+#define IDM_TADDCOL   1103
+#define IDM_TRENAME   1104
+#define IDM_TDELCOL   1105
+
+#define IDD_COLUMN    220
+#define IDC_CNAME     221
+#define IDC_CTYPE     222
+#define IDC_CDEC      223

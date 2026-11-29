@@ -18,16 +18,19 @@
 #include <stdio.h>
 #include <string.h>
 #include "doc.h"
+#include "edit.h"
 #include "export.h"
 #include "resource.h"
+#include "app.h"
 
 #define PRODUCT  "StarStereo 93"
 #define EDITION  "StarStereo 93 for Windows 1.0"
 #define BAR_H    28
 #define STATUS_H 22
 
-static HINSTANCE hinst;
-static HWND frame, mdi, bar, sbar, netwin, list;
+HINSTANCE hinst;
+HWND frame, mdi;
+static HWND bar, sbar, netwin, list;
 static HMENU menu;
 static char status_text[200], hover_text[120];
 static int show_bar = 1, show_status = 1;
@@ -110,6 +113,13 @@ static void g_text(canvas *c, int x, int y, const char *s, int col, int tall)
     SetBkMode(g->dc, TRANSPARENT);
     TextOut(g->dc, x, y, s, (int)strlen(s));
 }
+static int g_twidth(canvas *c, const char *s)       /* Arial is proportional: measured, not counted */
+{
+    gdi *g = (gdi *)c->ctx;
+    SIZE z;
+    SelectObject(g->dc, g->font);
+    return GetTextExtentPoint(g->dc, s, (int)strlen(s), &z) ? z.cx : c->cw * (int)strlen(s);
+}
 static void g_clip(canvas *c, int cx, int cy, int r)
 {
     gdi *g = (gdi *)c->ctx;
@@ -166,7 +176,7 @@ static void picture(HDC dc, const RECT *rc, int u, int clipping, canvas *out)
     {   RECT all = *rc; FillRect(dc, &all, g.brush[C_BG]); }
     if (cur()) { contour = cur()->contour; show_stats = cur()->stats; }   /* (the panel's key and statistics: the active layer's) */
     c.u = u; c.mini = 0; c.tall = 0; c.lh = g.th + 4 * u; c.cw = 8 * u;
-    c.line = g_line; c.dline = g_dline; c.circle = g_circle; c.fill = g_fill; c.rect = g_rect; c.text = g_text; c.clip = g_clip;
+    c.line = g_line; c.dline = g_dline; c.circle = g_circle; c.fill = g_fill; c.rect = g_rect; c.text = g_text; c.clip = g_clip; c.twidth = g_twidth;
     net_figure(&c, rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top, base_name(), "File > Open (F2)");
     if (out) *out = c;
     gdi_close(&g);
@@ -184,11 +194,17 @@ static void list_fill(void);
 static void refresh(void)
 {
     list_fill();
+    table_refresh();
     if (netwin) InvalidateRect(netwin, NULL, FALSE);
     if (bar) InvalidateRect(bar, NULL, FALSE);
     net_title();
 }
 static void set_status(const char *s) { strncpy(status_text, s, sizeof status_text - 1); if (sbar) InvalidateRect(sbar, NULL, FALSE); }
+/* app.h: what the table (table.c) needs from here */
+void app_refresh(void) { refresh(); }
+void app_status(const char *s) { set_status(s); }
+const char *app_dataset_name(void) { return base_name(); }
+const COLORREF *app_palette(HDC dc) { return pal_of(dc); }
 
 /* ---------------------------------------------------------------- the layer list (left of the net) */
 #define IDC_LIST 3001
@@ -752,6 +768,13 @@ static void command(int id)
     case IDM_TOOLBAR: show_bar = !show_bar; ShowWindow(bar, show_bar ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_STATUSBAR: show_status = !show_status; ShowWindow(sbar, show_status ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_NET: open_net(); break;
+    case IDM_TABLE: table_open(); break;
+    case IDM_UNDO: case IDM_REDO: {
+        char what[60], t[80];
+        if ((id == IDM_UNDO ? ed_undo(what) : ed_redo(what))) { sprintf(t, "%s: %s", id == IDM_UNDO ? "undone" : "redone", what); set_status(t); }
+        else set_status(id == IDM_UNDO ? "nothing to undo" : "nothing to redo");
+        break;
+    }
     case IDM_CASCADE: SendMessage(mdi, WM_MDICASCADE, 0, 0); break;
     case IDM_TILE: SendMessage(mdi, WM_MDITILE, MDITILE_VERTICAL, 0); break;
     case IDM_ARRANGE: SendMessage(mdi, WM_MDIICONARRANGE, 0, 0); break;
@@ -785,6 +808,13 @@ static void menu_state(void)
     check(IDM_SCHMIDT, proj == ST_EQUAL_AREA); check(IDM_WULFF, proj == ST_EQUAL_ANGLE);
     check(IDM_COFF, !cur() || cur()->contour == 0); check(IDM_KAMB, cur() && cur()->contour == 1); check(IDM_PCT, cur() && cur()->contour == 2);
     check(IDM_OFPLANES, akind == 0); check(IDM_OFLINES, akind == 1);
+    {   /* Undo and Redo say what they would do */
+        char t[80];
+        sprintf(t, ed_undo_name()[0] ? "&Undo %s\tCtrl+Z" : "&Undo\tCtrl+Z", ed_undo_name());
+        ModifyMenu(menu, IDM_UNDO, MF_BYCOMMAND | MF_STRING | (ed_undo_name()[0] ? 0 : MF_GRAYED), IDM_UNDO, t);
+        sprintf(t, ed_redo_name()[0] ? "&Redo %s\tCtrl+Y" : "&Redo\tCtrl+Y", ed_redo_name());
+        ModifyMenu(menu, IDM_REDO, MF_BYCOMMAND | MF_STRING | (ed_redo_name()[0] ? 0 : MF_GRAYED), IDM_REDO, t);
+    }
     EnableMenuItem(menu, IDM_OFPLANES, MF_BYCOMMAND | (nplanes > 1 ? MF_ENABLED : MF_GRAYED));
     EnableMenuItem(menu, IDM_OFLINES, MF_BYCOMMAND | (nlines > 1 ? MF_ENABLED : MF_GRAYED));
 }
@@ -859,7 +889,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
         !reg("StarStereoNet", NetProc, NULL, icon) ||
-        !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL)) return 1;
+        !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL) || !table_register(icon)) return 1;
     STAGE(1, "the window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
     acc = LoadAccelerators(inst, MAKEINTRESOURCE(IDR_ACCEL));
@@ -892,7 +922,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 #ifdef STAR_TRACE
         if (stop_at == 6 && mg.message == WM_PAINT) { static int np = 0; if (++np > 20) STAGE(6, "twenty paints"); }
 #endif
-        if (!TranslateMDISysAccel(mdi, &mg) && !TranslateAccelerator(frame, acc, &mg)) {
+        /* (a cell being edited keeps its keys: Ctrl+Z there undoes the typing, not the data) */
+        if (!TranslateMDISysAccel(mdi, &mg) && (GetFocus() == table_editor() && table_editor() || !TranslateAccelerator(frame, acc, &mg))) {
             TranslateMessage(&mg);
             DispatchMessage(&mg);
         }

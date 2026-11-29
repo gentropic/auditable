@@ -39,7 +39,7 @@ static void canvas_of(canvas *c, gfx *g, const layout *L)
     c->ctx = g; c->cx = L->cx; c->cy = L->cy; c->r = L->r; c->ry = 0; c->u = 1; c->mini = L->small; c->tall = L->tall;
     c->north_dy = L->tall ? 24 : 15;
     c->lh = L->lh; c->cw = 8;
-    c->line = cv_line; c->dline = cv_dline; c->circle = cv_circle; c->fill = cv_fill; c->rect = cv_rect; c->text = cv_text; c->clip = cv_clip;
+    c->line = cv_line; c->dline = cv_dline; c->circle = cv_circle; c->fill = cv_fill; c->rect = cv_rect; c->text = cv_text; c->clip = cv_clip; c->twidth = 0;
 }
 static void dot_at(const layout *L, const dvec *d, int *sx, int *sy)
 {

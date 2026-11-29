@@ -290,6 +290,6 @@ static void cv_text(canvas *c, int x, int y, const char *s, int col, int tall) {
 void video_canvas(canvas *c)
 {
     c->ctx = 0; c->u = 1; c->mini = 0; c->tall = 0; c->lh = scr.mode == V_TEXT ? 16 : 9; c->cw = 8; c->north_dy = scr.mode == V_TEXT ? 16 : 11; c->ry = 0;
-    c->line = cv_line; c->dline = cv_dline; c->circle = cv_circle; c->fill = cv_fill; c->rect = cv_rect; c->text = cv_text;
+    c->line = cv_line; c->dline = cv_dline; c->circle = cv_circle; c->fill = cv_fill; c->rect = cv_rect; c->text = cv_text; c->twidth = 0;
     c->clip = 0;                                          /* the engine cuts the contours at the rim itself */
 }

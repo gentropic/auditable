@@ -189,7 +189,7 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
     char s[120], t1[16], t2[16];
     static const char *nm[3] = { "S1", "S2", "S3" };
     c->text(c, x, y, name, C_INK, 0);
-    if (changed) c->text(c, x + c->cw * (int)strlen(name), y, "*", C_POLE, 0);
+    if (changed) c->text(c, x + (c->twidth ? c->twidth(c, name) : c->cw * (int)strlen(name)), y, "*", C_POLE, 0);
     y += lh;
     sprintf(s, "%ld plane%s, %ld line%s", nplanes, nplanes == 1 ? "" : "s", nlines, nlines == 1 ? "" : "s");
     c->text(c, x, y, s, C_INK, 0); y += lh;

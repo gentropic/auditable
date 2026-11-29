@@ -35,6 +35,7 @@ struct canvas {
     void (*fill)(canvas *c, int x0, int y0, int x1, int y1, int col);
     void (*rect)(canvas *c, int x0, int y0, int x1, int y1, int col);
     void (*text)(canvas *c, int x, int y, const char *s, int col, int tall);
+    int  (*twidth)(canvas *c, const char *s);   /* a text's width, for a proportional font; 0: cw a character */
     void (*clip)(canvas *c, int cx, int cy, int r);   /* draw only inside this circle (r 0: anywhere); null: the engine cuts at the rim itself */
 };
 
