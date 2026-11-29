@@ -11,12 +11,25 @@
  * Every coordinate is an integer in the format's own fine unit (0.1 pt, 0.01
  * mm, the plotter's 0.025 mm): no floating point here either. Contours are cut
  * at the rim by the engine (these canvases have no clip).
+ *
+ * One source, two builds. Linked into STARSTER and STAR93 (net_export, below,
+ * writing through stdio); and compiled with EXPORT_MODULE as one of
+ * StarStereo 1.9's modules (field/modapi.h), where there is no C library: so
+ * the numbers are formatted here (fmt, not sprintf) and the file is reached
+ * through two hooks (out, tell) -- the same bytes either way. And the PDF is
+ * written straight through, its content stream's length an object of its own
+ * after it (PDF 1.0 allows that), so nothing is held in memory.
  */
 #include <stdarg.h>
+#ifdef EXPORT_MODULE
+#include "net.h"
+#include "export.h"
+#include "modapi.h"
+#else
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include "export.h"
+#endif
 
 /* the paper palette (as the screens'), by role */
 static const unsigned char RGB[NCOL][3] = {
@@ -31,34 +44,71 @@ static const int ACI[NCOL] = { 7, 7, 8, 1, 5, 3, 6, 5, 7, 2, 4, 150, 30, 1, 8, 5
 /* HP-GL: a pen per role (1 black, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 orange, 8 grey) */
 static const int PEN[NCOL] = { 1, 1, 8, 2, 4, 3, 6, 4, 1, 7, 5, 4, 7, 2, 8, 4, 2, 4, 3, 6, 7, 5, 8, 1 };
 
-typedef struct {
-    FILE *f;
+typedef struct vx vx;
+struct vx {
     int fmt;
     long H;                          /* the figure's height: the formats count y upwards */
     int col, th;                     /* the colour now set; the text's height */
-    char *buf; long len, cap;        /* PDF: the page's content stream, before its length is known */
-} vx;
+    long len;                        /* PDF: the content stream's length, as it goes */
+    int instream;
+    long off[7];                     /* PDF: where each object starts */
+    void (*out)(vx *v, const char *s, unsigned n);   /* the file: written to ... */
+    long (*tell)(vx *v);                              /* ... and where it is */
+    void *f;
+};
 
-static void put(vx *v, const char *fmt, ...)
+/* ---- numbers as text, without the C library: %d %ld %u %s %c %%, a width, 0 to pad with zeros ---- */
+static char *num(char *o, long x, int width, int zero)
 {
-    char t[300];
-    va_list ap;
-    long k;
-    va_start(ap, fmt);
-    vsprintf(t, fmt, ap);
-    va_end(ap);
-    if (v->fmt != EXP_PDF) { fputs(t, v->f); return; }
-    k = (long)strlen(t);
-    if (v->len + k + 1 > v->cap) {
-        char *b = (char *)realloc(v->buf, (size_t)(v->cap = (v->cap + k + 1) * 2));
-        if (!b) return;
-        v->buf = b;
+    char d[12];
+    int k = 0, neg = x < 0;
+    unsigned long u = neg ? 0UL - (unsigned long)x : (unsigned long)x;
+    do { d[k++] = (char)('0' + (int)(u % 10)); u /= 10; } while (u);
+    if (neg) width--;
+    if (neg && zero) *o++ = '-';
+    for (; width > k; width--) *o++ = zero ? '0' : ' ';
+    if (neg && !zero) *o++ = '-';
+    while (k) *o++ = d[--k];
+    return o;
+}
+static unsigned fmt(char *out, const char *f, va_list ap)
+{
+    char *o = out;
+    const char *s;
+    int width, zero, lng;
+    for (; *f; f++) {
+        if (*f != '%') { *o++ = *f; continue; }
+        f++;
+        zero = *f == '0'; width = 0; lng = 0;
+        while (*f >= '0' && *f <= '9') width = width * 10 + (*f++ - '0');
+        if (*f == 'l') { lng = 1; f++; }
+        switch (*f) {
+        case 'd': o = num(o, lng ? va_arg(ap, long) : (long)va_arg(ap, int), width, zero); break;
+        case 'u': o = num(o, lng ? (long)va_arg(ap, unsigned long) : (long)va_arg(ap, unsigned), width, zero); break;
+        case 's': for (s = va_arg(ap, const char *); *s; s++) *o++ = *s; break;
+        case 'c': *o++ = (char)va_arg(ap, int); break;
+        case '%': *o++ = '%'; break;
+        default: *o++ = *f; break;
+        }
     }
-    memcpy(v->buf + v->len, t, (size_t)k + 1); v->len += k;
+    *o = 0;
+    return (unsigned)(o - out);
+}
+static void put(vx *v, const char *f, ...)
+{
+    static char t[300];                  /* (static, not on the stack: it is the core's, and shallow on an 8086) */
+    unsigned n;
+    va_list ap;
+    va_start(ap, f);
+    n = fmt(t, f, ap);
+    va_end(ap);
+    v->out(v, t, n);
+    if (v->instream) v->len += n;
 }
 /* "1.000" from 0..255, "12.34" from 1234 hundredths (signed): numbers as text without floating point */
-static void unit3(char *s, int c) { long m = (long)c * 1000 / 255; sprintf(s, "%ld.%03ld", m / 1000, m % 1000); }
-static void cent(char *s, long x) { sprintf(s, "%s%ld.%02ld", x < 0 ? "-" : "", (x < 0 ? -x : x) / 100, (x < 0 ? -x : x) % 100); }
+static void sput(char *s, const char *f, ...) { va_list ap; va_start(ap, f); fmt(s, f, ap); va_end(ap); }
+static void unit3(char *s, int c) { long m = (long)c * 1000 / 255; sput(s, "%ld.%03ld", m / 1000, m % 1000); }
+static void cent(char *s, long x) { sput(s, "%s%ld.%02ld", x < 0 ? "-" : "", (x < 0 ? -x : x) / 100, (x < 0 ? -x : x) % 100); }
 static void colour(vx *v, int col)
 {
     char r[8], g[8], b[8];
@@ -73,15 +123,17 @@ static void colour(vx *v, int col)
 /* a string for PostScript / PDF: ( ) \ escaped; else as it is */
 static void str(vx *v, const char *s)
 {
-    char t[200], *o = t;
+    static char t[200];
+    char *o = t;
     for (; *s && o < t + sizeof t - 3; s++) { if (*s == '(' || *s == ')' || *s == '\\') *o++ = '\\'; *o++ = *s; }
     *o = 0;
     put(v, "(%s)", t);
 }
+static u32 isq(u32 x) { u32 r = 0, b = 1UL << 30; while (b > x) b >>= 2; while (b) { if (x >= r + b) { x -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }
 
-static void x_line(canvas *c, int x0, int y0, int x1, int y1, int col)
+/* ---- the drawing, in the format's own words ---- */
+static void w_line(vx *v, int x0, int y0, int x1, int y1, int col)
 {
-    vx *v = (vx *)c->ctx;
     long Y0 = v->H - y0, Y1 = v->H - y1;
     char a[16], b[16], d[16], e[16];
     colour(v, col);
@@ -95,18 +147,17 @@ static void x_line(canvas *c, int x0, int y0, int x1, int y1, int col)
         break;
     }
 }
-static void x_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off)
+static void w_dline(vx *v, int x0, int y0, int x1, int y1, int col, int on, int off)
 {
-    long dx = x1 - x0, dy = y1 - y0, len = (long)isqrt32((u32)(dx * dx + dy * dy)), t, t1;
-    if (len == 0 || on + off <= 0) { x_line(c, x0, y0, x1, y1, col); return; }
+    long dx = x1 - x0, dy = y1 - y0, len = (long)isq((u32)(dx * dx + dy * dy)), t, t1;
+    if (len == 0 || on + off <= 0) { w_line(v, x0, y0, x1, y1, col); return; }
     for (t = 0; t < len; t += on + off) {
         t1 = t + on; if (t1 > len) t1 = len;
-        x_line(c, (int)(x0 + dx * t / len), (int)(y0 + dy * t / len), (int)(x0 + dx * t1 / len), (int)(y0 + dy * t1 / len), col);
+        w_line(v, (int)(x0 + dx * t / len), (int)(y0 + dy * t / len), (int)(x0 + dx * t1 / len), (int)(y0 + dy * t1 / len), col);
     }
 }
-static void x_circle(canvas *c, int x, int y, int r, int col)
+static void w_circle(vx *v, int x, int y, int r, int col)
 {
-    vx *v = (vx *)c->ctx;
     long Y = v->H - y, k = (long)r * 5523 / 10000;         /* PDF: four Bezier quarters, kappa 0.5523 */
     char a[16], b[16], d[16];
     colour(v, col);
@@ -125,9 +176,8 @@ static void x_circle(canvas *c, int x, int y, int r, int col)
         break;
     }
 }
-static void x_fill(canvas *c, int x0, int y0, int x1, int y1, int col)
+static void w_fill(vx *v, int x0, int y0, int x1, int y1, int col)
 {
-    vx *v = (vx *)c->ctx;
     long Y0 = v->H - y1 - 1, Y1 = v->H - y0, w = x1 - x0 + 1, h = Y1 - Y0;
     char a[16], b[16], d[16], e[16];
     colour(v, col);
@@ -147,17 +197,15 @@ static void x_fill(canvas *c, int x0, int y0, int x1, int y1, int col)
         break;
     }
 }
-static void x_rect(canvas *c, int x0, int y0, int x1, int y1, int col)
+static void w_rect(vx *v, int x0, int y0, int x1, int y1, int col)
 {
-    x_line(c, x0, y0, x1, y0, col); x_line(c, x1, y0, x1, y1, col);
-    x_line(c, x1, y1, x0, y1, col); x_line(c, x0, y1, x0, y0, col);
+    w_line(v, x0, y0, x1, y0, col); w_line(v, x1, y0, x1, y1, col);
+    w_line(v, x1, y1, x0, y1, col); w_line(v, x0, y1, x0, y0, col);
 }
-static void x_text(canvas *c, int x, int y, const char *s, int col, int tall)
+static void w_text(vx *v, int x, int y, const char *s, int col)
 {
-    vx *v = (vx *)c->ctx;
     long base = v->H - (y + v->th * 8 / 10);            /* the canvas gives the top; these want the baseline */
     char a[16], b[16], d[16];
-    (void)tall;
     colour(v, col);
     switch (v->fmt) {
     case EXP_EPS: put(v, "%d %ld moveto ", x, base); str(v, s); put(v, " show\n"); break;
@@ -170,77 +218,147 @@ static void x_text(canvas *c, int x, int y, const char *s, int col, int tall)
     }
 }
 
+/* ---- a figure: the format's head, the drawing (draw), its tail. 0: no such format ---- */
+static int size_of(int fmt, long *W, long *H, int *u)
+{
+    switch (fmt) {
+    case EXP_EPS: case EXP_PDF: *W = 5600; *H = 3920; *u = 6; return 1;   /* 560 x 392 pt, in 0.1 pt */
+    case EXP_DXF: *W = 20000; *H = 14000; *u = 20; return 1;              /* 200 x 140 mm, in 0.01 mm */
+    case EXP_HPGL: *W = 8000; *H = 5600; *u = 8; return 1;                /* 200 x 140 mm, in 0.025 mm */
+    }
+    return 0;
+}
+static void head(vx *v, long W, long H, int u, const char *name)
+{
+    char t1[16], t2[16];
+    int k;
+    switch (v->fmt) {
+    case EXP_EPS:
+        put(v, "%%!PS-Adobe-3.0 EPSF-3.0\n%%%%BoundingBox: 0 0 %ld %ld\n%%%%Title: %s\n%%%%Creator: StarStereo 93\n%%%%EndComments\n",
+            W / 10, H / 10, name);
+        put(v, "gsave 0.1 0.1 scale 1 setlinecap 1 setlinejoin %d setlinewidth\n", u * 6 / 10 > 0 ? u * 6 / 10 : 1);
+        put(v, "/L { moveto lineto stroke } bind def\n/Helvetica findfont %d scalefont setfont\n", v->th);
+        break;
+    case EXP_PDF:                                        /* catalogue, pages, the page; then the stream, as drawn */
+        put(v, "%%PDF-1.0\n");
+        v->off[1] = v->tell(v); put(v, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        v->off[2] = v->tell(v); put(v, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        v->off[3] = v->tell(v);
+        put(v, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %ld %ld] /Contents 4 0 R\n"
+               "   /Resources << /Font << /F1 5 0 R >> /ProcSet [/PDF /Text] >> >>\nendobj\n", W / 10, H / 10);
+        v->off[4] = v->tell(v); put(v, "4 0 obj\n<< /Length 6 0 R >>\nstream\n");
+        v->instream = 1; v->len = 0;
+        put(v, "0.1 0 0 0.1 0 0 cm 1 J 1 j %d w\n", u * 6 / 10 > 0 ? u * 6 / 10 : 1);
+        break;
+    case EXP_DXF:
+        put(v, "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n");
+        put(v, "0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n0\nENDTAB\n");
+        put(v, "0\nTABLE\n2\nLAYER\n70\n%d\n", NCOL + 1);
+        for (k = 0; k < NCOL; k++) put(v, "0\nLAYER\n2\n%s\n70\n0\n62\n%d\n6\nCONTINUOUS\n", LAYER[k], ACI[k]);
+        put(v, "0\nLAYER\n2\nLABELS\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
+        break;
+    case EXP_HPGL:
+        cent(t1, (long)v->th * 25 / 100 * 6 / 10); cent(t2, (long)v->th * 25 / 100);
+        put(v, "IN;SP1;SI%s,%s;\n", t1, t2);             /* (SI: the characters' width, height in cm) */
+        break;
+    }
+}
+static void tail(vx *v)
+{
+    long xref;
+    int k;
+    switch (v->fmt) {
+    case EXP_EPS: put(v, "grestore\nshowpage\n%%%%EOF\n"); break;
+    case EXP_DXF: put(v, "0\nENDSEC\n0\nEOF\n"); break;
+    case EXP_HPGL: put(v, "PU;SP0;\n"); break;
+    case EXP_PDF:                                        /* the stream closed; its length, the font, the offsets */
+        v->instream = 0;
+        put(v, "\nendstream\nendobj\n");
+        v->off[5] = v->tell(v); put(v, "5 0 obj\n<< /Type /Font /Subtype /Type1 /Name /F1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n");
+        v->off[6] = v->tell(v); put(v, "6 0 obj\n%ld\nendobj\n", v->len);
+        xref = v->tell(v);
+        put(v, "xref\n0 7\n0000000000 65535 f \n");
+        for (k = 1; k <= 6; k++) put(v, "%010ld 00000 n \n", v->off[k]);
+        put(v, "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", xref);
+        break;
+    }
+}
+
+#ifndef EXPORT_MODULE
+/* ---- STARSTER and STAR93: a canvas over the writer, and the file through stdio ---- */
+static void x_line(canvas *c, int x0, int y0, int x1, int y1, int col) { w_line((vx *)c->ctx, x0, y0, x1, y1, col); }
+static void x_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off) { w_dline((vx *)c->ctx, x0, y0, x1, y1, col, on, off); }
+static void x_circle(canvas *c, int x, int y, int r, int col) { w_circle((vx *)c->ctx, x, y, r, col); }
+static void x_fill(canvas *c, int x0, int y0, int x1, int y1, int col) { w_fill((vx *)c->ctx, x0, y0, x1, y1, col); }
+static void x_rect(canvas *c, int x0, int y0, int x1, int y1, int col) { w_rect((vx *)c->ctx, x0, y0, x1, y1, col); }
+static void x_text(canvas *c, int x, int y, const char *s, int col, int tall) { (void)tall; w_text((vx *)c->ctx, x, y, s, col); }
+static void f_out(vx *v, const char *s, unsigned n) { fwrite(s, 1, n, (FILE *)v->f); }
+static long f_tell(vx *v) { return ftell((FILE *)v->f); }
+
 int net_export(const char *path, int fmt, const char *name, char *msg)
 {
     vx v;
     canvas c;
-    long W, H, off[6], xref;
+    long W, H;
     int u, k;
-    char t1[16], t2[16];
     memset(&v, 0, sizeof v);
-    v.fmt = fmt; v.col = -1;
-    /* the figure's size in the format's unit, and one screen pixel's worth (u) */
-    switch (fmt) {
-    case EXP_EPS: case EXP_PDF: W = 5600; H = 3920; u = 6; break;          /* 560 x 392 pt, in 0.1 pt */
-    case EXP_DXF: W = 20000; H = 14000; u = 20; break;                       /* 200 x 140 mm, in 0.01 mm */
-    case EXP_HPGL: W = 8000; H = 5600; u = 8; break;                         /* 200 x 140 mm, in 0.025 mm */
-    default: strcpy(msg, "no such format"); return 0;
-    }
+    v.fmt = fmt; v.col = -1; v.out = f_out; v.tell = f_tell;
+    if (!size_of(fmt, &W, &H, &u)) { strcpy(msg, "no such format"); return 0; }
     v.H = H; v.th = 14 * u;
-    v.f = fopen(path, "wb");
-    if (!v.f) { sprintf(msg, "can't write %s", path); return 0; }
-    c.ctx = &v; c.u = u; c.mini = 0; c.tall = 0; c.lh = v.th + 4 * u; c.cw = 8 * u;
-    c.line = x_line; c.dline = x_dline; c.circle = x_circle; c.fill = x_fill; c.rect = x_rect; c.text = x_text; c.clip = 0; c.twidth = 0;
-    switch (fmt) {
-    case EXP_EPS:
-        put(&v, "%%!PS-Adobe-3.0 EPSF-3.0\n%%%%BoundingBox: 0 0 %ld %ld\n%%%%Title: %s\n%%%%Creator: StarStereo 93\n%%%%EndComments\n",
-            W / 10, H / 10, name);
-        put(&v, "gsave 0.1 0.1 scale 1 setlinecap 1 setlinejoin %d setlinewidth\n", u * 6 / 10 > 0 ? u * 6 / 10 : 1);
-        put(&v, "/L { moveto lineto stroke } bind def\n/Helvetica findfont %d scalefont setfont\n", v.th);
-        break;
-    case EXP_PDF:
-        put(&v, "0.1 0 0 0.1 0 0 cm 1 J 1 j %d w\n", u * 6 / 10 > 0 ? u * 6 / 10 : 1);
-        break;
-    case EXP_DXF:
-        put(&v, "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n");
-        put(&v, "0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n0\nENDTAB\n");
-        put(&v, "0\nTABLE\n2\nLAYER\n70\n%d\n", NCOL + 1);
-        for (k = 0; k < NCOL; k++) put(&v, "0\nLAYER\n2\n%s\n70\n0\n62\n%d\n6\nCONTINUOUS\n", LAYER[k], ACI[k]);
-        put(&v, "0\nLAYER\n2\nLABELS\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
-        break;
-    case EXP_HPGL:
-        cent(t1, (long)v.th * 25 / 100 * 6 / 10); cent(t2, (long)v.th * 25 / 100);
-        put(&v, "IN;SP1;SI%s,%s;\n", t1, t2);           /* (SI: the characters' width, height in cm) */
-        break;
-    }
+    if (!(v.f = fopen(path, "wb"))) { sprintf(msg, "can't write %s", path); return 0; }
+    memset(&c, 0, sizeof c);
+    c.ctx = &v; c.u = u; c.lh = v.th + 4 * u; c.cw = 8 * u;
+    c.line = x_line; c.dline = x_dline; c.circle = x_circle; c.fill = x_fill; c.rect = x_rect; c.text = x_text;
+    head(&v, W, H, u, name);
     net_figure(&c, 0, 0, (int)W, (int)H, name, 0);
-    switch (fmt) {
-    case EXP_EPS: put(&v, "grestore\nshowpage\n%%%%EOF\n"); break;
-    case EXP_DXF: put(&v, "0\nENDSEC\n0\nEOF\n"); break;
-    case EXP_HPGL: put(&v, "PU;SP0;\n"); break;
-    case EXP_PDF:                                       /* the page, then the objects around it, and their offsets */
-        fputs("%PDF-1.0\n", v.f);
-        off[1] = ftell(v.f); fputs("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n", v.f);
-        off[2] = ftell(v.f); fputs("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n", v.f);
-        off[3] = ftell(v.f);
-        fprintf(v.f, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %ld %ld] /Contents 4 0 R\n"
-                     "   /Resources << /Font << /F1 5 0 R >> /ProcSet [/PDF /Text] >> >>\nendobj\n", W / 10, H / 10);
-        off[4] = ftell(v.f);
-        fprintf(v.f, "4 0 obj\n<< /Length %ld >>\nstream\n", v.len);
-        fwrite(v.buf, 1, (size_t)v.len, v.f);
-        fputs("\nendstream\nendobj\n", v.f);
-        off[5] = ftell(v.f);
-        fputs("5 0 obj\n<< /Type /Font /Subtype /Type1 /Name /F1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n", v.f);
-        xref = ftell(v.f);
-        fputs("xref\n0 6\n0000000000 65535 f \n", v.f);
-        for (k = 1; k <= 5; k++) fprintf(v.f, "%010ld 00000 n \n", off[k]);
-        fprintf(v.f, "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", xref);
-        free(v.buf);
-        break;
-    }
-    k = !ferror(v.f);
-    fclose(v.f);
+    tail(&v);
+    k = !ferror((FILE *)v.f);
+    fclose((FILE *)v.f);
     if (!k) { sprintf(msg, "couldn't write %s", path); return 0; }
     sprintf(msg, "the net is in %s", path);
     return 1;
 }
+
+#else
+/* ---- StarStereo 1.9's module: the core draws (the figure service), through a bridge canvas that calls these far
+   functions (the sink); the file through the core's services ---- */
+static vx X;
+static const mod_svc __far *S;
+static void m_out(vx *v, const char *s, unsigned n) { (void)v; S_WRITE(S, s, n); }
+static long m_tell(vx *v) { (void)v; return S_TELL(S); }
+void __far __loadds k_line(int x0, int y0, int x1, int y1, int col) { w_line(&X, x0, y0, x1, y1, col); }
+void __far __loadds k_dline(int x0, int y0, int x1, int y1, int col, int on, int off) { w_dline(&X, x0, y0, x1, y1, col, on, off); }
+void __far __loadds k_circle(int x, int y, int r, int col) { w_circle(&X, x, y, r, col); }
+void __far __loadds k_fill(int x0, int y0, int x1, int y1, int col) { w_fill(&X, x0, y0, x1, y1, col); }
+void __far __loadds k_rect(int x0, int y0, int x1, int y1, int col) { w_rect(&X, x0, y0, x1, y1, col); }
+void __far __loadds k_text(int x, int y, const char __far *s, int col)
+{
+    static char t[200];
+    int k = 0;
+    while (*s && k < (int)sizeof t - 1) t[k++] = *s++;
+    t[k] = 0;
+    w_text(&X, x, y, t, col);
+}
+
+/* op: the format; arg: a mod_export. 0 written; 1 can't open, 2 a write failed, 3 no such format */
+int __far __loadds mod_main(const mod_svc __far *svc, int op, void __far *arg)
+{
+    mod_export __far *e = (mod_export __far *)arg;
+    mod_sink sink;
+    long W, H;
+    int u, k;
+    char name[64];
+    S = svc;
+    if (svc->version != MOD_VERSION) return -1;
+    if (!size_of(op, &W, &H, &u)) return 3;
+    for (k = 0; e->name[k] && k < (int)sizeof name - 1; k++) name[k] = e->name[k];
+    name[k] = 0;
+    X.fmt = op; X.col = -1; X.out = m_out; X.tell = m_tell; X.H = H; X.th = 14 * u; X.len = 0; X.instream = 0;
+    if (!S_OPEN(svc, e->path)) return 1;
+    sink.line = k_line; sink.dline = k_dline; sink.circle = k_circle; sink.fill = k_fill; sink.rect = k_rect; sink.text = k_text;
+    head(&X, W, H, u, name);
+    S_FIGURE(svc, &sink, W, H, u, X.th, e->name);
+    tail(&X);
+    return S_CLOSE(svc) ? 0 : 2;
+}
+#endif

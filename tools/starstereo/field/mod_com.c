@@ -46,7 +46,7 @@ int __far __loadds mod_main(const mod_svc __far *svc, int port, void __far *arg)
             cmd[0] = 'a'; cmd[1] = 'd'; cmd[2] = 'd'; cmd[3] = ' ';
             for (k = 0; k < 80 && rx[from + k]; k++) cmd[4 + k] = rx[from + k];
             cmd[4 + k] = 0;
-            if (svc->command(cmd) > 0) lines++;
+            if (S_COMMAND(svc, cmd) > 0) lines++;
         }
         from = i + 1;
     }

@@ -187,7 +187,7 @@ static void com_receive(int port)
     if (video_machine() != M_IBM) { strcpy(msg, "com: an IBM PC's serial ports only"); return; }
     sprintf(msg, "receiving on COM%d, 9600 8N1 -- Esc or Ctrl+Z ends", port);
     bottom("");
-    if ((lines = mod_call("COM", port, (void __far *)&full)) < 0) { sprintf(msg, "com: %s", mod_why(lines)); return; }
+    if ((lines = mod_call("COM", port, MOD_DATA(&full))) < 0) { sprintf(msg, "com: %s", mod_why(lines)); return; }
     sprintf(msg, "%d lines received%s: %ld measurements now", lines, full ? " (the buffer filled)" : "", nplanes + nlines);
 }
 

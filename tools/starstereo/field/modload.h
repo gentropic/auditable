@@ -11,4 +11,14 @@ enum { MOD_NOFILE = -1, MOD_NONE = -2, MOD_NOMEM = -3 };
 const char *mod_why(int r);                              /* a message for one of those */
 void mod_commands(int (*run)(char *line));               /* how the core runs a command line (the `command` service) */
 
+/* far pointers into the core made at run time, from the registers: a constant one is a relocation, and the core may
+   have no more than 16 (they live in the gap before STAR93.EXE's Windows header). Small model: one code segment, one
+   data segment, so CS:offset and DS:offset are the whole of it */
+unsigned mod_cs(void);
+unsigned mod_ds(void);
+#pragma aux mod_cs = "mov ax, cs" __value [__ax];
+#pragma aux mod_ds = "mov ax, ds" __value [__ax];
+#define MOD_DATA(p) ((void __far *)MK_FP(mod_ds(), (unsigned)(p)))
+#define MOD_CODE(f) MK_FP(mod_cs(), (unsigned)(void (__near *)(void))(f))
+
 #endif

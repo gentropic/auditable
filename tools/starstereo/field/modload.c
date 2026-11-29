@@ -49,7 +49,7 @@ static int readfar(int h, unsigned seg, unsigned long len)   /* len bytes to seg
     return 1;
 }
 
-static void __far __loadds svc_puts(const char __far *s)
+static void svc_puts(const char __far *s)
 {
     char line[100];
     int k = 0;
@@ -57,18 +57,55 @@ static void __far __loadds svc_puts(const char __far *s)
     line[k] = 0;
     fputs(line, stdout);
 }
-static int __far __loadds svc_key(void) { union REGS r; r.h.ah = 8; intdos(&r, &r); return r.h.al; }
+static int svc_key(void) { union REGS r; r.h.ah = 8; intdos(&r, &r); return r.h.al; }
 
 static mod_svc svc;
 static int (*run_command)(char *line);
 void mod_commands(int (*run)(char *line)) { run_command = run; }
-static int __far __loadds svc_command(const char __far *s)
+static int svc_command(const char __far *s)
 {
     char line[100];
     int k = 0;
     while (*s && k < (int)sizeof line - 1) line[k++] = *s++;
     line[k] = 0;
     return run_command ? run_command(line) : 0;
+}
+/* (the figure and its file: EXPORTMOD.C) */
+extern int mx_out_open(const char __far *path);
+extern void mx_out_write(const char __far *s, unsigned n);
+extern long mx_out_tell(void);
+extern int mx_out_close(void);
+extern void mx_figure(const void __far *sink, long w, long h, int u, int th, const char __far *name);
+
+/* the one way in: MODAPI.H's services, by number (one __loadds, one relocation) */
+static long __far __loadds svc_call(int op, const void __far *p, const void __far *q, long a, long b, long c, long d)
+{
+    switch (op) {
+    case MS_PUTS: svc_puts((const char __far *)p); return 0;
+    case MS_KEY: return svc_key();
+    case MS_COMMAND: return svc_command((const char __far *)p);
+    case MS_OPEN: return mx_out_open((const char __far *)p);
+    case MS_WRITE: mx_out_write((const char __far *)p, (unsigned)a); return 0;
+    case MS_TELL: return mx_out_tell();
+    case MS_CLOSE: return mx_out_close();
+    case MS_FIGURE: mx_figure(p, a, b, (int)c, (int)d, (const char __far *)q); return 0;
+    }
+    return -1;
+}
+
+/* a module's memory, from the TOP of free memory. Our heap grows by enlarging the program's own block in place, which
+   needs the memory just after it free -- and DOS gives first fit, which is exactly there: a module put there walls the
+   heap in (the contour counts, made while a figure is written, found no room). DOS 3 could be asked for "last fit",
+   DOS 2 can't; so, on any DOS: ask for the impossible to learn the largest free block, take all of it but the module's
+   share as a spacer (first fit: just after us), the module then lands after the spacer, and the spacer goes back */
+static unsigned top_alloc(unsigned paras, unsigned *seg)
+{
+    unsigned largest = 0, spacer = 0, e;
+    _dos_allocmem(0xFFFF, &largest);                      /* (fails, and says how much there is) */
+    if (largest > paras + 1 && _dos_allocmem(largest - paras - 1, &spacer)) spacer = 0;   /* (-1: a block costs a paragraph more, its header) */
+    e = _dos_allocmem(paras, seg);
+    if (spacer) _dos_freemem(spacer);
+    return e;
 }
 
 static int load(const char *name)                     /* its index in loaded[], or a MOD_ error */
@@ -95,7 +132,7 @@ static int load(const char *name)                     /* its index in loaded[], 
     total = (unsigned long)(hdr[4] | hdr[5] << 8) * 512UL - ((hdr[2] | hdr[3] << 8) ? 512UL - (hdr[2] | hdr[3] << 8) : 0UL);
     crlc = hdr[6] | hdr[7] << 8; cparhdr = hdr[8] | hdr[9] << 8; minalloc = hdr[10] | hdr[11] << 8;
     image = total - cparhdr * 16UL;
-    if (_dos_allocmem((unsigned)((image + 15) >> 4) + minalloc, &seg)) { _dos_close(h); return MOD_NOMEM; }
+    if (top_alloc((unsigned)((image + 15) >> 4) + minalloc, &seg)) { _dos_close(h); return MOD_NOMEM; }
     if (seek(h, at + cparhdr * 16L, 0) < 0 || !readfar(h, seg, image)) { _dos_freemem(seg); _dos_close(h); return MOD_NOFILE; }
     {   unsigned __far *z = (unsigned __far *)MK_FP(seg, (unsigned)image);   /* (the uninitialised data: zeroed) */
         unsigned long k;
@@ -118,11 +155,12 @@ static int load(const char *name)                     /* its index in loaded[], 
 int mod_call(const char *name, int op, void __far *arg)
 {
     int i;
-    svc.version = MOD_VERSION; svc.puts = svc_puts; svc.key = svc_key; svc.command = svc_command;
-    svc.product = "StarStereo 1.9 - Field Edition";
+    svc.version = MOD_VERSION;                           /* (far pointers made from the registers: MODLOAD.H) */
+    svc.call = MOD_CODE(svc_call);
+    svc.product = MOD_DATA("StarStereo 1.9 - Field Edition");
     for (i = 0; i < nloaded; i++) if (!strcmp(loaded[i].name, name)) break;
     if (i == nloaded && (i = load(name)) < 0) return i;
-    return loaded[i].entry((const mod_svc __far *)&svc, op, arg);
+    return loaded[i].entry((const mod_svc __far *)MOD_DATA(&svc), op, arg);
 }
 
 const char *mod_why(int r)

@@ -30,14 +30,14 @@ static const char *const HELP[] = {      /* (78 columns: the 80-column screen wi
     "  On a 386, STARSTER.EXE is the full DOS program; under Windows, STAR93.EXE.",
     0 };
 
-static void line(const mod_svc __far *svc, const char __far *s) { svc->puts(s); svc->puts("\n"); }
+static void line(const mod_svc __far *svc, const char __far *s) { S_PUTS(svc, s); S_PUTS(svc, "\n"); }
 
 int __far __loadds mod_main(const mod_svc __far *svc, int op, void __far *arg)
 {
     int i;
     (void)arg;
     if (svc->version != MOD_VERSION || op != 0) return -1;
-    svc->puts("\n  "); line(svc, svc->product);
+    S_PUTS(svc, "\n  "); line(svc, svc->product);
     for (i = 0; HELP[i]; i++) line(svc, HELP[i]);
     return 0;
 }

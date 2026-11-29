@@ -130,7 +130,7 @@ let dosStub = null;
   const fout = path.join(here, 'build', 'field');
   fs.mkdirSync(fout, { recursive: true });
   const F16 = ['-q', '-bt=dos', '-ms', '-0', '-za', '-DFIELD_EDITION', '-wx', '-we', '-ox', `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'field')}`, `-i=${path.join(here, 'dos')}`];
-  const objs = ['field/field.c', 'field/video.c', 'field/nodoc.c', 'field/modload.c', 'core/cmdline.c', 'core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/export.c', 'dos/font8x8.c'].map((src) => {
+  const objs = ['field/field.c', 'field/video.c', 'field/nodoc.c', 'field/modload.c', 'field/exportmod.c', 'core/cmdline.c', 'core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'dos/font8x8.c'].map((src) => {
     const obj = path.join(fout, path.basename(src, '.c') + '.obj');
     run('wcc', [...F16, `-fo=${obj}`, path.join(here, src)]);
     const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));
@@ -139,20 +139,23 @@ let dosStub = null;
   });
   dosStub = path.join(fout, 'STAR19.EXE');
   const map = path.join(fout, 'star19.map');
-  run('wlink', ['op', 'q', 'system', 'dos', 'name', dosStub, 'op', `map=${map}`, ...objs.flatMap((o) => ['file', o])]);
+  run('wlink', ['op', 'q', 'system', 'dos', 'name', dosStub, 'op', `map=${map}`, 'op', 'stack=4096', ...objs.flatMap((o) => ['file', o])]);
   const bad = floatRuntime(map);
   if (bad) throw new Error(`STAR19.EXE: the floating-point runtime was linked — ${bad}`);
   const size = fs.statSync(dosStub).size;
   if (size >= 65536) throw new Error(`STAR19.EXE's core is ${size} bytes: over 64 KB, past one small-model segment`);
   // the modules: compact model (near code, far data), SS not DS, no stack checks, no C library -- see field/modapi.h
-  const MODS = [['HELP', 'field/mod_help.c'], ['COM', 'field/mod_com.c']];
-  const M16 = ['-q', '-bt=dos', '-mc', '-zu', '-s', '-0', '-wx', '-we', '-ox', '-zl', `-i=${path.join(here, 'field')}`];
-  const mods = MODS.map(([name, src]) => {
-    const obj = path.join(fout, path.basename(src, '.c') + '.obj'), exe = path.join(fout, name + '.MOD');
-    run('wcc', [...M16, `-fo=${obj}`, path.join(here, src)]);
+  // [name, source, its defines, and the C library or not -- only for the 8086's long arithmetic helpers, which need no
+  // runtime set up; a module calls nothing else from it]
+  const MODS = [['HELP', 'field/mod_help.c', [], false], ['COM', 'field/mod_com.c', [], false], ['EXPORT', 'core/export.c', ['-DEXPORT_MODULE', '-DFIELD_EDITION'], true]];
+  const M16 = ['-q', '-bt=dos', '-mc', '-zu', '-zdp', '-s', '-0', '-wx', '-we', '-ox', '-zl', `-i=${path.join(here, 'field')}`, `-i=${path.join(here, 'core')}`];
+  const mods = MODS.map(([name, src, defs, clib]) => {
+    const obj = path.join(fout, path.basename(src, '.c') + '_m.obj'), exe = path.join(fout, name + '.MOD'), mmap = path.join(fout, name.toLowerCase() + '.map');
+    run('wcc', [...M16, ...defs, `-fo=${obj}`, path.join(here, src)]);
     const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));
     if (hit) throw new Error(`${src} (module): an x87 instruction — ${hit.trim()}`);
-    run('wlink', ['op', 'q', 'format', 'dos', 'name', exe, 'op', 'nodefaultlibs', 'op', 'start=mod_main_', 'op', `map=${path.join(fout, name.toLowerCase() + '.map')}`, 'file', obj]);
+    run('wlink', ['op', 'q', 'format', 'dos', 'name', exe, 'op', 'nodefaultlibs', 'op', 'start=mod_main_', 'op', `map=${mmap}`, 'file', obj, ...(clib ? ['library', path.join(W, 'lib286', 'dos', 'clibc.lib')] : [])]);
+    if (clib && floatRuntime(mmap)) throw new Error(`${name}.MOD: the floating-point runtime was linked`);
     return [name, fs.readFileSync(exe)];
   });
   {   // appended: the modules, then their directory (name, distance back from the END of the file, length), "S19M" + count
