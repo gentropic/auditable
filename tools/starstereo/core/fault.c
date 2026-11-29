@@ -1,6 +1,7 @@
 /*
  * FAULT.C -- faults: the slip columns, the sense, the hanging wall's movement, the kinematic axes (FAULT.H).
  */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "fault.h"
@@ -219,4 +220,162 @@ long fault_dihedra(int pj, long *counts)
     }
     free(nv); free(sv);
     return m;
+}
+
+/* ---- the stress inversion (Michael 1984): FAULT.H ---- */
+/* one fault's three equations, halved (every coefficient then within +-1, so Q2.30 holds them and their products):
+   the slip's components as the deviatoric tension T (t11 t12 t13 t22 t23; t33 = -t11 - t22) acting on the upward
+   normal n: s = T n - (n.T n) n */
+static void rows3(const dvec *up, s32 A[3][5])
+{
+    s32 n[3], dT[5][3], ds[5];
+    int j, k;
+    n[0] = up->e; n[1] = up->n; n[2] = up->u;
+    /* d(Tn)/dt and d(n.Tn)/dt for each unknown */
+    dT[0][0] = n[0]; dT[0][1] = 0;    dT[0][2] = -n[2]; ds[0] = mulsh(n[0], n[0], 30) - mulsh(n[2], n[2], 30);
+    dT[1][0] = n[1]; dT[1][1] = n[0]; dT[1][2] = 0;     ds[1] = 2 * mulsh(n[0], n[1], 30);
+    dT[2][0] = n[2]; dT[2][1] = 0;    dT[2][2] = n[0];  ds[2] = 2 * mulsh(n[0], n[2], 30);
+    dT[3][0] = 0;    dT[3][1] = n[1]; dT[3][2] = -n[2]; ds[3] = mulsh(n[1], n[1], 30) - mulsh(n[2], n[2], 30);
+    dT[4][0] = 0;    dT[4][1] = n[2]; dT[4][2] = n[1];  ds[4] = 2 * mulsh(n[1], n[2], 30);
+    for (k = 0; k < 3; k++) for (j = 0; j < 5; j++) A[k][j] = (dT[j][k] >> 1) - (mulsh(ds[j], n[k], 30) >> 1);
+}
+/* the fit, over the faults idx[0..m-1] (or all m when idx is 0): x the deviatoric tension in Q8.24. 0: singular */
+static int michael_fit(const dvec *up, const dvec *sl, const long *idx, long m, s32 x[5])
+{
+    acc64 M[5][5], v[5];
+    s32 A[3][5], a[5][5], b[5], L[5][5], d[5], y[5], s[3], t;
+    long i;
+    int j, k, q;
+    for (j = 0; j < 5; j++) { acc_zero(&v[j]); for (k = 0; k < 5; k++) acc_zero(&M[j][k]); }
+    for (i = 0; i < m; i++) {
+        long f = idx ? idx[i] : i;
+        rows3(&up[f], A);
+        s[0] = sl[f].e; s[1] = sl[f].n; s[2] = sl[f].u;
+        for (k = 0; k < 3; k++) for (j = 0; j < 5; j++) {
+            acc_add(&v[j], mulsh(A[k][j], s[k], 30));
+            for (q = j; q < 5; q++) acc_add(&M[j][q], mulsh(A[k][j], A[k][q], 30));
+        }
+    }
+    /* the normal equations, averaged, in Q8.24: (A/2)'(A/2) y = (A/2)' s, so y = 2x */
+    for (j = 0; j < 5; j++) {
+        b[j] = acc_div(&v[j], (s32)m) >> 6;
+        for (q = j; q < 5; q++) a[j][q] = a[q][j] = acc_div(&M[j][q], (s32)m) >> 6;
+    }
+    /* L D L' (symmetric positive definite: no pivoting) */
+    for (j = 0; j < 5; j++) {
+        t = a[j][j];
+        for (k = 0; k < j; k++) t -= mulsh(mulsh(L[j][k], L[j][k], 24), d[k], 24);
+        if (t < (a[j][j] >> 12) || t < 64) return 0;      /* (a pivot gone to nothing: the faults don't fix this stress) */
+        d[j] = t;
+        for (i = j + 1; i < 5; i++) {
+            t = a[i][j];
+            for (k = 0; k < j; k++) t -= mulsh(mulsh(L[i][k], L[j][k], 24), d[k], 24);
+            L[i][j] = divsh(t, d[j], 24);
+        }
+    }
+    for (i = 0; i < 5; i++) { t = b[i]; for (k = 0; k < i; k++) t -= mulsh(L[i][k], y[k], 24); y[i] = t; }
+    for (i = 0; i < 5; i++) y[i] = divsh(y[i], d[i], 24);
+    for (i = 4; i >= 0; i--) { t = y[i]; for (k = i + 1; k < 5; k++) t -= mulsh(L[k][i], x[k], 24); x[i] = t; }
+    for (i = 0; i < 5; i++) x[i] /= 2;
+    return 1;
+}
+/* the tension tensor scaled into Q2.30 (its largest entry about 1/2: the directions and phi don't mind a scale) */
+static void tensor_of(const s32 x[5], s32 T[6])
+{
+    s32 e[6], m = 0;
+    int k, sh = 0;
+    e[0] = x[0]; e[1] = x[1]; e[2] = x[2]; e[3] = x[3]; e[4] = x[4]; e[5] = -x[0] - x[3];
+    for (k = 0; k < 6; k++) if ((e[k] < 0 ? -e[k] : e[k]) > m) m = e[k] < 0 ? -e[k] : e[k];
+    if (!m) m = 1;
+    while (m < (1L << 28)) { m <<= 1; sh++; }
+    while (m >= (1L << 29)) { m >>= 1; sh--; }
+    for (k = 0; k < 6; k++) T[k] = sh >= 0 ? e[k] << sh : e[k] >> -sh;
+}
+/* the principal stresses: T is tension positive, so sigma1 (most compressive) is its LEAST eigenvalue's axis */
+static int principal(const s32 x[5], dvec *s1, dvec *s2, dvec *s3, s32 *phi)
+{
+    s32 T[6];
+    st_eigen E;
+    tensor_of(x, T);
+    if (!st_eigen3(T, &E) || E.val[0] - E.val[2] <= 0) return 0;
+    *s1 = E.vec[2]; *s2 = E.vec[1]; *s3 = E.vec[0];
+    *phi = divsh(E.val[0] - E.val[1], E.val[0] - E.val[2], 16);   /* (s2 - s3)/(s1 - s3), compression positive */
+    return 1;
+}
+static s32 axial(const dvec *a, const dvec *b) { s32 c = st_dot(a, b); return frac_acos(c < 0 ? -c : c); }
+static int cmp_s32(const void *a, const void *b) { s32 x = *(const s32 *)a, y = *(const s32 *)b; return x < y ? -1 : x > y; }
+/* mulberry32: a small generator good enough that its draws don't line up (an LCG's did, in the girdle test) */
+static unsigned long mb_state;
+static unsigned long mb32(void)
+{
+    unsigned long t;
+    mb_state = (mb_state + 0x6D2B79F5UL) & 0xFFFFFFFFUL;
+    t = mb_state;
+    t = ((t ^ (t >> 15)) * (t | 1)) & 0xFFFFFFFFUL;
+    t ^= (t + ((t ^ (t >> 7)) * (t | 61))) & 0xFFFFFFFFUL;
+    return (t ^ (t >> 14)) & 0xFFFFFFFFUL;
+}
+
+int fault_invert(fault_stress *r, int boot, char *err)
+{
+    fault_cols fc;
+    fault_t f;
+    dvec *up = 0, *sl = 0, b1, b2, b3;
+    s32 x[5], T[6], *a1 = 0, *a3 = 0, *ph = 0, bp;
+    long i, m = 0, *idx = 0;
+    acc64 mis;
+    int k, ok = 0;
+    memset(r, 0, sizeof *r);
+    if (!fault_find_cols(&fc)) { strcpy(err, "no faults here: no slip columns (trend and plunge, or rake)"); return 0; }
+    for (i = 0; i < nrows; i++) if (fault_of(&rows[i], &fc, &f) && f.sense != FS_NONE) m++;
+    if (m < 4) { sprintf(err, "%ld fault%s with a sense of movement: a stress needs 4 or more", m, m == 1 ? "" : "s"); return 0; }
+    if (!(up = (dvec *)malloc((size_t)m * sizeof *up)) || !(sl = (dvec *)malloc((size_t)m * sizeof *sl))) { free(up); strcpy(err, "out of memory"); return 0; }
+    for (i = m = 0; i < nrows; i++) if (fault_of(&rows[i], &fc, &f) && f.sense != FS_NONE) { upward(&f.pole, &up[m]); sl[m] = f.slip; m++; }
+    if (!michael_fit(up, sl, 0, m, x) || !principal(x, &r->s1, &r->s2, &r->s3, &r->phi)) {
+        strcpy(err, "the faults don't fix a stress (all alike, or nearly)"); goto done;
+    }
+    r->n = m;
+    /* the misfits: each slip against the shear the fitted stress puts on its plane */
+    tensor_of(x, T);
+    acc_zero(&mis);
+    for (i = 0; i < m; i++) {
+        dvec tn, tau;
+        s32 nn, ang;
+        tn.e = mulsh(T[0], up[i].e, 30) + mulsh(T[1], up[i].n, 30) + mulsh(T[2], up[i].u, 30);
+        tn.n = mulsh(T[1], up[i].e, 30) + mulsh(T[3], up[i].n, 30) + mulsh(T[4], up[i].u, 30);
+        tn.u = mulsh(T[2], up[i].e, 30) + mulsh(T[4], up[i].n, 30) + mulsh(T[5], up[i].u, 30);
+        nn = st_dot(&tn, &up[i]);
+        tau.e = tn.e - mulsh(nn, up[i].e, 30); tau.n = tn.n - mulsh(nn, up[i].n, 30); tau.u = tn.u - mulsh(nn, up[i].u, 30);
+        if ((tau.e < 0 ? -tau.e : tau.e) + (tau.n < 0 ? -tau.n : tau.n) + (tau.u < 0 ? -tau.u : tau.u) < (1L << 12)) ang = FIX(90);   /* (no shear on it) */
+        else { st_unit(&tau); ang = frac_acos(st_dot(&tau, &sl[i])); }
+        acc_add(&mis, ang);
+        if (ang > r->misfit_max) r->misfit_max = ang;
+        k = (int)(ang / FIX(10)); if (k > 17) k = 17;
+        r->hist[k]++;
+    }
+    r->misfit_mean = acc_div(&mis, (s32)m);
+    ok = 1;
+    /* the bootstrap */
+    if (boot > 0 && m < 65536L && (idx = (long *)malloc((size_t)m * sizeof *idx)) != 0 && (a1 = (s32 *)malloc((size_t)boot * sizeof *a1)) != 0 &&
+        (a3 = (s32 *)malloc((size_t)boot * sizeof *a3)) != 0 && (ph = (s32 *)malloc((size_t)boot * sizeof *ph)) != 0) {
+        int done = 0, b;
+        mb_state = 1;                                     /* (the same every time: a figure that doesn't change on its own) */
+        for (b = 0; b < boot; b++) {
+            for (i = 0; i < m; i++) {                     /* floor(x / 2^32 * m) in 32-bit pieces (m < 65536): wuffle's draw */
+                unsigned long u = mb32(), hi = u >> 16, lo = u & 0xFFFFUL;
+                idx[i] = (long)((hi * (unsigned long)m + ((lo * (unsigned long)m) >> 16)) >> 16);
+            }
+            if (!michael_fit(up, sl, idx, m, x) || !principal(x, &b1, &b2, &b3, &bp)) continue;
+            a1[done] = axial(&b1, &r->s1); a3[done] = axial(&b3, &r->s3); ph[done] = bp; done++;
+        }
+        if (done >= 20) {
+            qsort(a1, (size_t)done, sizeof *a1, cmp_s32); qsort(a3, (size_t)done, sizeof *a3, cmp_s32); qsort(ph, (size_t)done, sizeof *ph, cmp_s32);
+            r->boot = done;
+            r->c1 = a1[(long)done * 95 / 100]; r->c3 = a3[(long)done * 95 / 100];
+            r->phi_lo = ph[(long)done * 25 / 1000]; r->phi_hi = ph[(long)done * 975 / 1000 < done ? (long)done * 975 / 1000 : done - 1];
+        }
+    }
+done:
+    free(up); free(sl); free(idx); free(a1); free(a3); free(ph);
+    return ok;
 }

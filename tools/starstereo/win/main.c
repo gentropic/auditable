@@ -1282,6 +1282,7 @@ static void command(int id)
     case IDM_KENT: tools_kent(); break;
     case IDM_BINGHAM: tools_bingham(); break;
     case IDM_FAULTS: tools_faults(); break;
+    case IDM_STRESS: tools_stress(); break;
     case IDM_SETS: tools_sets(); break;
     case IDM_SPLIT: tools_split(); break;
     case IDM_COMPARE: tools_compare(); break;

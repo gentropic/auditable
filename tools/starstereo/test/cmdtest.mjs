@@ -158,6 +158,19 @@ o = run('FAULTS.CSV', `
   check('"pt on": the P squares and T rings added', /rectfill/.test(C) && (C.match(/arc stroke/g) || []).length > (A.match(/arc stroke/g) || []).length, o);
   check('a contour method it doesn\'t know: says which it does', /contour kamb \| 1% \| dihedra \| off/.test(o), o);
 }
+// the stress inversion: faults made from a known stress (s1 vertical, s3 E-W: normal faulting) -- the regime, s3 E-W;
+// "str" is stress, "st" still stats; 3 faults refused; a refit count out of range said so
+{
+  const { makeFaults, toCsv } = await import(new URL('./faultgen.mjs', import.meta.url).href);
+  fs.writeFileSync(path.join(work, 'NORMAL.CSV'), toCsv(makeFaults({ s1: [0, 90], s3: [90, 0], phi: 0.5, n: 40, err: 3, seed: 7 }).rows));
+}
+o = run('NORMAL.CSV', 'str 100');
+check('stress: normal faulting, s3 E-W, phi near 0.5, 100 refits', /Stress from 40 faults/.test(o) && /normal faulting \(s1 the nearest vertical\)/.test(o) &&
+  /s3\s+(08\d|09\d|27\d|26\d)\/0\d/.test(o) && /phi = \(s2 - s3\)\/\(s1 - s3\) = 0\.[45]\d/.test(o) && /\(100 refits\)/.test(o) && o.split('\n').every((l) => l.length <= 78), o);
+o = run('NORMAL.CSV', 'st');
+check('... "st" is still stats', !/Stress from/.test(o), o);
+o = run('FAULTS.CSV', 'stress 9999');
+check('stress: a refit count out of range, said so', /stress \[N\]: N refits/.test(o), o);
 o = run(null, `
   add 045/30 120/60
   faults`);

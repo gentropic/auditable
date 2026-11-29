@@ -37,7 +37,7 @@ static const mi m_geo[] = {
     { "~Cone through three", "", CMD_G8, 0, 0 }, { "Three po~ints: plane", "", CMD_G9, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_anal[] = { { "Statistics ~of", "", 0, m_of, 0 }, { "-", 0, 0, 0, 0 }, { "Oriented ~core...", "", CMD_CORE, 0, 0 },
     { "~Blind zone of a hole...", "", CMD_BLIND, 0, 0 }, { "~Fold (pi diagram)", "", CMD_FOLD, 0, 0 }, { "~Geometry", "", 0, m_geo, 0 },
-    { "Ro~tate the data...", "", CMD_ROTATE, 0, 0 }, { "~Weights...", "", CMD_WEIGHTS, 0, 0 }, { "Find ~sets...", "", CMD_SETS, 0, 0 }, { "F~aults", "", CMD_FAULTS, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Report...", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
+    { "Ro~tate the data...", "", CMD_ROTATE, 0, 0 }, { "~Weights...", "", CMD_WEIGHTS, 0, 0 }, { "Find ~sets...", "", CMD_SETS, 0, 0 }, { "F~aults", "", CMD_FAULTS, 0, 0 }, { "Stress ~inversion", "", CMD_STRESS, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Report...", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_help[] = { { "~Keys...", "F1", CMD_KEYS, 0, 0 }, { "~About StarStereo...", "", CMD_ABOUT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const char *const tops[] = { "~File", "~Edit", "~View", "~Plot", "~Analysis", "~Help" };
 static const mi *const menus[] = { m_file, m_edit, m_view, m_plot, m_anal, m_help };

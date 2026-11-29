@@ -275,6 +275,13 @@ void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 void tools_kent(void) { char t[120]; stat_kent_overlays(t); app_status(t); }
 void tools_bingham(void) { char t[120]; stat_bingham_overlays(t); app_status(t); }
 void tools_faults(void) { static char out[1200]; stat_faults(out, "\r\n"); tools_text("Faults", out); }
+void tools_stress(void)
+{
+    static char out[2400];
+    if (!stat_stress(out, "\r\n", 500, 1)) { app_status(out); return; }
+    app_refresh();                                       /* (s1 s2 s3 and their cones on the net) */
+    tools_text("Stress", out);
+}
 
 void tools_clear(void) { ov_clear(); have_fold = 0; app_status("the constructions wiped"); }
 
@@ -287,6 +294,28 @@ static BOOL CALLBACK TextDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     case WM_INITDIALOG:
         SetWindowText(d, tx_title);
         SendDlgItemMessage(d, IDC_TEXT, WM_SETFONT, (WPARAM)GetStockObject(ANSI_FIXED_FONT), 0);
+        {   /* 80 columns of the fixed font, whatever font the dialog itself got (its units follow that one): the
+               reports are written to 78. Wider if need be, never narrower; the OK button kept in the middle */
+            HWND e = GetDlgItem(d, IDC_TEXT), ok = GetDlgItem(d, IDOK);
+            HDC dc = GetDC(e);
+            HFONT of = (HFONT)SelectObject(dc, GetStockObject(ANSI_FIXED_FONT));
+            TEXTMETRIC tm;
+            RECT er, dr, br;
+            int want, more;
+            GetTextMetrics(dc, &tm);
+            SelectObject(dc, of); ReleaseDC(e, dc);
+            want = 80 * tm.tmAveCharWidth + GetSystemMetrics(SM_CXVSCROLL) + 2 * GetSystemMetrics(SM_CXEDGE) + 8;
+            GetWindowRect(e, &er); GetWindowRect(d, &dr); GetWindowRect(ok, &br);
+            more = want - (er.right - er.left);
+            if (more > 0) {
+                POINT pe, pb;                            /* (the controls' places in the dialog, taken BEFORE it moves) */
+                pe.x = er.left; pe.y = er.top; ScreenToClient(d, &pe);
+                pb.x = br.left; pb.y = br.top; ScreenToClient(d, &pb);
+                MoveWindow(d, dr.left - more / 2, dr.top, dr.right - dr.left + more, dr.bottom - dr.top, FALSE);
+                MoveWindow(e, pe.x, pe.y, er.right - er.left + more, er.bottom - er.top, FALSE);
+                MoveWindow(ok, pb.x + more / 2, pb.y, br.right - br.left, br.bottom - br.top, FALSE);
+            }
+        }
         SetDlgItemText(d, IDC_TEXT, tx_text);
         SetFocus(GetDlgItem(d, IDOK));
         return FALSE;

@@ -189,6 +189,7 @@
 #define IDM_DIHEDRA   1175
 #define IDM_SLIP      1176
 #define IDM_PTAXES    1177
+#define IDM_STRESS    1178
 #define IDD_SPACING   360
 #define IDC_SPSET     361
 #define IDC_SPPOS     362

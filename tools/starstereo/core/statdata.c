@@ -445,3 +445,41 @@ int stat_faults(char *out, const char *nl)
     out += sprintf(out, "  T  %-7s %7s   extension%s", a, b, nl);
     return 1;
 }
+
+/* ---- the stress inversion, in words (FAULT.H) -- every line within 78 columns ---- */
+int stat_stress(char *out, const char *nl, int boot, int draw)
+{
+    fault_stress S;
+    char a[16], b[16], c[16], err[120];
+    s32 p1, p2, p3, tr;
+    int k, last = 0, most = 1, j, w;
+    if (!fault_invert(&S, boot, err)) { sprintf(out, "No stress: %s.", err); return 0; }
+    out += sprintf(out, "Stress from %ld faults (Michael 1984: each slips along the shear on its plane)%s%s", S.n, nl, nl);
+    fatt(a, &S.s1, 0); out += sprintf(out, "  s1  %-7s  the most compressive", a);
+    if (S.boot) { fdec(b, S.c1, 16, 1); out += sprintf(out, "     95%% cone %5s deg", b); }
+    fatt(a, &S.s2, 0); out += sprintf(out, "%s  s2  %s%s", nl, a, nl);
+    fatt(a, &S.s3, 0); out += sprintf(out, "  s3  %-7s  the least compressive", a);
+    if (S.boot) { fdec(b, S.c3, 16, 1); out += sprintf(out, "    95%% cone %5s deg", b); }
+    fdec(a, S.phi, 16, 2);
+    out += sprintf(out, "%s  phi = (s2 - s3)/(s1 - s3) = %s", nl, a);
+    if (S.boot) { fdec(b, S.phi_lo, 16, 2); fdec(c, S.phi_hi, 16, 2); out += sprintf(out, ", 95%% between %s and %s (%d refits)", b, c, S.boot); }
+    out += sprintf(out, "%s", nl);
+    /* Anderson's regime: which axis stands nearest the vertical */
+    st_to_line(&S.s1, &tr, &p1); st_to_line(&S.s2, &tr, &p2); st_to_line(&S.s3, &tr, &p3);
+    out += sprintf(out, "  %s%s%s", p1 >= p2 && p1 >= p3 ? "normal faulting (s1 the nearest vertical)" : p2 >= p3 ? "strike-slip faulting (s2 the nearest vertical)"
+                                                                                              : "thrust faulting (s3 the nearest vertical)", nl, nl);
+    fdec(a, S.misfit_mean, 16, 1); fdec(b, S.misfit_max, 16, 1);
+    out += sprintf(out, "Each slip against the shear the stress puts on its plane:%s  %s degrees on average, %s at most%s", nl, a, b, nl);
+    for (k = 0; k < 18; k++) { if (S.hist[k]) last = k; if (S.hist[k] > most) most = S.hist[k]; }
+    for (k = 0; k <= last; k++) {
+        out += sprintf(out, "  %3d-%-3d %4d  ", 10 * k, 10 * k + 10, S.hist[k]);
+        w = (int)((long)S.hist[k] * 50 / most); if (S.hist[k] && !w) w = 1;
+        for (j = 0; j < w; j++) *out++ = '#';
+        out += sprintf(out, "%s", nl);
+    }
+    if (draw) {
+        ov_add(OV_LINE, &S.s1, 0, C_AXIS, 0, "s1"); ov_add(OV_LINE, &S.s2, 0, C_AXIS, 0, "s2"); ov_add(OV_LINE, &S.s3, 0, C_AXIS, 0, "s3");
+        if (S.boot) { ov_add(OV_SMALL, &S.s1, S.c1, C_AXIS, 1, 0); ov_add(OV_SMALL, &S.s3, S.c3, C_AXIS, 1, 0); }
+    }
+    return 1;
+}

@@ -57,4 +57,25 @@ int fault_kinematic(fault_kin *k);        /* 0: the dataset has no slip columns 
 long fault_dihedra(int pj, long *counts);
 extern long fault_nd;                    /* the faults the last right-dihedra counts were of (their thresholds' 100%) */
 
+/* the stress that best explains the faults (Michael 1984): each fault slips along the shear stress on its plane
+   (Wallace 1951, Bott 1959), the shear the same size on every one -- so the deviatoric stress (5 numbers) is a linear
+   least-squares fit over all the faults with a sense. Then:
+     s1 s2 s3  the principal stresses' axes, s1 the most compressive (lower hemisphere)
+     phi       (s2 - s3)/(s1 - s3): 0 s2 = s3 (axial compression), 1 s2 = s1 (axial extension); Q16.16
+     misfit    each fault's slip against the shear the stress puts on its plane: the mean, the most, and how many in
+               each 10 degrees (0-10 .. 170-180), degrees Q16.16
+     boot      resamples done (0: none asked, or too few faults): the faults drawn again with replacement, the fit
+               redone -- c1, c3 the cones about s1, s3 holding 95% of the refits (degrees Q16.16), phi_lo .. phi_hi
+               95% of the refits' phi (Michael 1987's confidence) */
+typedef struct {
+    long n;
+    dvec s1, s2, s3;
+    s32  phi, misfit_mean, misfit_max;
+    int  hist[18];
+    int  boot;
+    s32  c1, c3, phi_lo, phi_hi;
+} fault_stress;
+/* 1 done; 0 refused (err says why: no slip columns, fewer than 4 faults with a sense, or they don't fix a stress) */
+int fault_invert(fault_stress *r, int boot, char *err);
+
 #endif

@@ -45,5 +45,8 @@ int  stat_set_spacing(const char *setcol, const char *poscol, const dvec *line, 
 /* the active dataset's faults, in words (FAULT.H): how many, with a sense, how far off their planes, and the kinematic
    axes of them all. The account in out (holds 900); 0: no faults here (out says how to make them: the columns) */
 int  stat_faults(char *out, const char *nl);
+/* the stress inversion (FAULT.H fault_invert, Michael 1984) in words, boot resamples for its confidence; draw: s1 s2 s3
+   on the net as constructions, with s1's and s3's 95% cones. The account in out (holds 2000); 0: refused (out says why) */
+int  stat_stress(char *out, const char *nl, int boot, int draw);
 
 #endif

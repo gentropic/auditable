@@ -24,6 +24,16 @@ int main(int argc, char **argv)
                k.off_max / 65536.0, k.ok, k.M.val[0] / 1073741824.0, k.M.val[1] / 1073741824.0, k.M.val[2] / 1073741824.0, V(k.p), V(k.b), V(k.t));
         return 0;
     }
+    if (argc > 3 && argv[2][0] == 's') {             /* faulttest FILE s BOOT: the stress inversion */
+        fault_stress S;
+        int k;
+        if (!fault_invert(&S, atoi(argv[3]), msg)) { printf("refused: %s\n", msg); return 0; }
+        printf("%ld | %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f | %.6f %.5f %.5f |", S.n, V(S.s1), V(S.s2), V(S.s3),
+               S.phi / 65536.0, S.misfit_mean / 65536.0, S.misfit_max / 65536.0);
+        for (k = 0; k < 18; k++) printf(" %d", S.hist[k]);
+        printf(" | %d %.5f %.5f %.6f %.6f\n", S.boot, S.c1 / 65536.0, S.c3 / 65536.0, S.phi_lo / 65536.0, S.phi_hi / 65536.0);
+        return 0;
+    }
     if (argc > 3 && argv[2][0] == 'd') {
         int j, c;
         printf("%ld\n", fault_dihedra(atoi(argv[3]), grid));

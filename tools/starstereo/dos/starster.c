@@ -569,7 +569,7 @@ static void list_rows(void)                      /* (a batch run's "list") */
 static int command(char *line)
 {
     static const char *const GEO[] = { "angle", "meet", "plane", "truedip", "apparent", "rake", "rakeof", "cone3", "points", 0 };
-    char *p = line, *w = cl_word(&p), *a, text[1200];
+    char *p = line, *w = cl_word(&p), *a, text[2400];
     int r, k;
     msg[0] = 0;
     if (!w) return 0;
@@ -642,6 +642,13 @@ static int command(char *line)
     if (cl_is(w, "bingham")) { stat_bingham_overlays(text); say(text); return 0; }
     if (cl_is(w, "fold")) { fold_command(); return 0; }
     if (cl_is(w, "faults")) { stat_faults(text, "\n"); show_text("Faults", text); return 0; }   /* (after fold: f, fo stay fold) */
+    if (cl_is(w, "stress")) {                          /* stress [refits]: Michael's inversion, s1 s2 s3 drawn ("st" stays stats) */
+        int nb = 500;
+        a = cl_word(&p);
+        if (a) { nb = atoi(a); if (nb < 0 || nb > 5000) { say("stress [N]: N refits for the confidence, 0 to 5000 (500)"); return 0; } }
+        if (stat_stress(text, "\n", nb, 1)) show_text("Stress", text); else say(text);
+        return 1;
+    }
     if (cl_is(w, "slip") || cl_is(w, "pt")) {          /* a fault dataset's arrows, its P and T axes: on | off */
         int bit = cl_is(w, "slip") ? 1 : 2;
         a = cl_word(&p);
@@ -791,6 +798,7 @@ const char *ui_command_of(int cmd)
     case CMD_CLEAROV: return "clear";        case CMD_WEIGHTS: return "weights terzaghi 90->000 10";
     case CMD_CONE: return "cone";            case CMD_SETS: return "sets auto | em N | kmeans N";
     case CMD_FAULTS: return "faults";
+    case CMD_STRESS: return "stress";
     case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
@@ -804,7 +812,7 @@ const char *ui_command_of(int cmd)
 
 static int run(int cmd)
 {
-    char p[80], text[1200];
+    char p[80], text[2400];
     int i;
     switch (cmd) {
     case CMD_OPEN:
@@ -880,6 +888,7 @@ static int run(int cmd)
         geo_command(cmd - CMD_G0); break;
     case CMD_REPORT: report(text); show_text("Report", text); light = 1; break;
     case CMD_FAULTS: stat_faults(text, "\n"); show_text("Faults", text); light = 1; break;
+    case CMD_STRESS: if (stat_stress(text, "\n", 500, 1)) show_text("Stress", text); else say(text); light = 1; break;
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;
     case CMD_CMDLINE: return cmdline();
@@ -892,7 +901,7 @@ int main(int argc, char **argv)
     int i, want = -1, batch = 0, c, quit = 0, redraw = 1, nologo = 0, cmd, show, quick;
     const char *file = 0, *pcx = 0, *xfile = 0, *script = 0;
     int xfmt = 0;
-    char text[1200];
+    char text[2400];
     scr.px = base.px = 0;
     for (i = 1; i < argc; i++)                           /* a batch run reads no STARSTER.CFG: its picture is the same every time */
         if (lower_eq(argv[i], "/batch") || lower_eq(argv[i], "-batch") || lower_eq(argv[i], "/pcx") || lower_eq(argv[i], "-pcx")

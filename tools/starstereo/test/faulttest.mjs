@@ -163,6 +163,51 @@ function jacobi(A) {                                              // symmetric 3
   }
 }
 
+// ---- the stress inversion (Michael 1984): against bearing's (the same method, floating point), and against the
+// stress the faults were made from (faultgen.mjs: each slips on its plane's greatest shear) ----
+{
+  const { makeFaults, toCsv } = await import(pathToFileURL(path.join(here, 'faultgen.mjs')).href);
+  const cases = [
+    ['normal faulting, s1 vertical', { s1: [0, 90], s3: [90, 0], phi: 0.5, n: 60, err: 0, seed: 3 }],
+    ['thrusting, s1 N-S', { s1: [0, 0], s3: [90, 90], phi: 0.3, n: 60, err: 0, seed: 4 }],
+    ['strike-slip, oblique axes', { s1: [30, 10], s3: [125, 25], phi: 0.7, n: 80, err: 0, seed: 5 }],
+    ['oblique, measured with 10 degrees of error', { s1: [200, 50], s3: [330, 28], phi: 0.4, n: 120, err: 10, seed: 6 }],
+  ];
+  for (const [name, opt] of cases) {
+    const { rows, axes } = makeFaults(opt);
+    const file = path.join(work, 'stress.csv');
+    fs.writeFileSync(file, toCsv(rows));
+    const out = execFileSync(exe, [file, 's', '300'], { encoding: 'utf8' }).trim();
+    if (out.startsWith('refused')) { check(`stress (${name})`, false, out); continue; }
+    const [hn, ax, pm, hist, bt] = out.split(' | ');
+    const a = ax.split(' ').map(Number), s1 = a.slice(0, 3), s2 = a.slice(3, 6), s3 = a.slice(6, 9);
+    const [phi, mean, max] = pm.split(' ').map(Number), H = hist.trim().split(' ').map(Number), B = bt.split(' ').map(Number);
+    // bearing, on the same faults as StarStereo reads them (the slip put back on the plane, resolved by the sense)
+    const P = [], S = [];
+    for (const r of rows) {
+      const n = conversions.planeToDcos(r.dd, r.dip), nn = norm(n), l = lower(conversions.lineToDcos(r.tr, r.pl));
+      P.push(n); S.push(fault.resolveSense(n, norm(l.map((x, q) => x - nn[q] * dot(nn, l))), r.sense).slip);
+    }
+    const m = fault.michael(P, S), pr = fault.principalStresses(m.stress), mis = fault.slipMisfit(m.stress, P, S);
+    const bAx = [axial(s1, pr.axes[0]), axial(s2, pr.axes[1]), axial(s3, pr.axes[2])];
+    check(`stress (${name}): s1 s2 s3 as bearing's`, Math.max(...bAx) < 0.05, bAx.map((x) => x.toFixed(4)).join(' ') + ' deg');
+    check(`stress (${name}): phi as bearing's`, Math.abs(phi - fault.stressRatio(m.stress)) < 0.002, `${phi.toFixed(4)} vs ${fault.stressRatio(m.stress).toFixed(4)}`);
+    check(`stress (${name}): the misfits (mean, most, the histogram)`, Math.abs(mean - mis.mean) < 0.05 && Math.abs(max - Math.max(...mis.angles)) < 0.05 &&
+      H.reduce((x, y) => x + y, 0) === rows.length, `${mean.toFixed(3)} ${max.toFixed(3)} vs ${mis.mean.toFixed(3)} ${Math.max(...mis.angles).toFixed(3)}`);
+    const t1 = axial(s1, axes.s1), t3 = axial(s3, axes.s3), tol = opt.err ? 12 : 6;
+    check(`stress (${name}): the true s1, s3 recovered (within ${tol} deg; Michael assumes equal shear)`, t1 < tol && t3 < tol, `${t1.toFixed(2)}, ${t3.toFixed(2)} deg off`);
+    const bb = fault.bootstrapStress(P, S, { n: 300, seed: 1 });
+    check(`stress (${name}): the bootstrap (same draws as bearing's): cones and phi's 95%`, B[0] === bb.n && Math.abs(B[1] - bb.sigma1.cone95) < 0.1 && Math.abs(B[2] - bb.sigma3.cone95) < 0.1 &&
+      Math.abs(B[3] - bb.phi.lo) < 0.003 && Math.abs(B[4] - bb.phi.hi) < 0.003,
+      `${B[0]} refits, s1 ${B[1].toFixed(2)} s3 ${B[2].toFixed(2)} phi ${B[3].toFixed(3)}..${B[4].toFixed(3)} vs ${bb.n}, ${bb.sigma1.cone95.toFixed(2)} ${bb.sigma3.cone95.toFixed(2)} ${bb.phi.lo.toFixed(3)}..${bb.phi.hi.toFixed(3)}`);
+  }
+  // refusals: too few, and none with a sense
+  fs.writeFileSync(path.join(work, 'few.csv'), 'dip dir,dip,trend,plunge,sense\r\n090,60,090,60,normal\r\n270,60,270,60,normal\r\n000,40,000,40,normal\r\n');
+  check('stress: 3 faults refused (4 or more)', /refused: 3 faults with a sense of movement: a stress needs 4 or more/.test(execFileSync(exe, [path.join(work, 'few.csv'), 's', '0'], { encoding: 'utf8' })));
+  fs.writeFileSync(path.join(work, 'nosense.csv'), 'dip dir,dip,trend,plunge\r\n090,60,090,60\r\n270,60,270,60\r\n000,40,000,40\r\n180,50,180,50\r\n045,70,045,70\r\n');
+  check('stress: no senses, refused', /refused: 0 faults with a sense/.test(execFileSync(exe, [path.join(work, 'nosense.csv'), 's', '0'], { encoding: 'utf8' })));
+}
+
 // ---- not faults: a plain planes file, and a lines file (trend/plunge ARE the attitude there) ----
 {
   const file = path.join(work, 'lines.csv');
