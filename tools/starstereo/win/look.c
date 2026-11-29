@@ -16,6 +16,36 @@
 #include "app.h"
 #include "resource.h"
 
+/* STAR93_CLASSIC=1 in the environment: the 1993 look on any Windows -- every question below answered "no", and the
+   controls drawn unthemed though the manifest asks for the theme (the frame stays the system's). For the User's
+   Guide, whose pictures are of StarStereo 93 as it was; and for anyone who prefers it */
+static int classic = -1;
+static int is_classic(void)
+{
+    if (classic < 0) { char t[8]; classic = GetEnvironmentVariable("STAR93_CLASSIC", t, sizeof t) > 0 && t[0] != '0'; }
+    return classic;
+}
+/* UXTHEME.DLL where Windows has it (XP on, NT line): looked up once */
+static HMODULE uxtheme(void)
+{
+    static HMODULE ux;
+    static int tried;
+    if (!tried) {
+        DWORD v = GetVersion();
+        int major = LOBYTE(LOWORD(v)), minor = HIBYTE(LOWORD(v));
+        tried = 1;
+        if (!(v & 0x80000000UL) && (major > 5 || (major == 5 && minor >= 1))) ux = LoadLibrary("UXTHEME.DLL");
+    }
+    return ux;
+}
+/* before the first window: in the classic look, the theme kept to the frame (STAP_ALLOW_NONCLIENT) */
+void app_look_init(void)
+{
+    typedef void (WINAPI *stap_fn)(DWORD);
+    stap_fn stap;
+    if (is_classic() && uxtheme() && (stap = (stap_fn)GetProcAddress(uxtheme(), "SetThemeAppProperties")) != NULL) stap(1);
+}
+
 /* ---- the interface font: what Windows calls its message font (NONCLIENTMETRICS, Windows 95 / NT 4 on) ---- */
 static char face[LF_FACESIZE];
 static int face_pt, asked;
@@ -26,6 +56,7 @@ static void ask_font(void)
     int sys;
     if (asked) return;
     asked = 1;
+    if (is_classic()) return;
     memset(&m, 0, sizeof m);
     m.cbSize = sizeof m;                                  /* (the pre-Vista size: every Windows accepts it) */
     if (!SystemParametersInfo(SPI_GETNONCLIENTMETRICS, sizeof m, &m, 0) || !m.lfMessageFont.lfFaceName[0]) return;
@@ -107,11 +138,9 @@ static int th_tried;
 HANDLE app_theme_open(HWND w, const WCHAR *cls)
 {
     if (!th_tried) {
-        DWORD v = GetVersion();
-        int major = LOBYTE(LOWORD(v)), minor = HIBYTE(LOWORD(v));
         HMODULE ux;
         th_tried = 1;
-        if (!(v & 0x80000000UL) && (major > 5 || (major == 5 && minor >= 1)) && (ux = LoadLibrary("UXTHEME.DLL")) != NULL) {
+        if (!is_classic() && (ux = uxtheme()) != NULL) {
             th_open = (th_open_fn)GetProcAddress(ux, "OpenThemeData");
             th_close = (th_close_fn)GetProcAddress(ux, "CloseThemeData");
             th_draw = (th_draw_fn)GetProcAddress(ux, "DrawThemeBackground");
@@ -153,7 +182,7 @@ void app_title_theme(HWND w)
     if (!tried) {
         HMODULE dwm;
         tried = 1;
-        if ((GetVersion() & 0xFF) >= 6 && !(GetVersion() & 0x80000000UL) && (dwm = LoadLibrary("DWMAPI.DLL")) != NULL)
+        if (!is_classic() && (GetVersion() & 0xFF) >= 6 && !(GetVersion() & 0x80000000UL) && (dwm = LoadLibrary("DWMAPI.DLL")) != NULL)
             set = (dwm_fn)GetProcAddress(dwm, "DwmSetWindowAttribute");
     }
     if (!set || !w) return;

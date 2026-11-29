@@ -1433,6 +1433,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             if (GetEnvironmentVariable("STAR93_DPI", t, sizeof t) && atoi(t) >= 96 && atoi(t) <= 480) dpi = atoi(t); }
         if (dpi < 96) dpi = 96;
     }
+    app_look_init();
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||

@@ -20,6 +20,7 @@ int app_quality(void);
 const char *app_ui_face(void);
 int  app_dialog(int id, DLGPROC proc);
 void app_title_theme(HWND w);
+void app_look_init(void);                /* before the first window (STAR93_CLASSIC: the 1993 look) */
 /* the theme where there is one (XP on, themes on): NULL otherwise -- then draw as in 1993 */
 HANDLE app_theme_open(HWND w, const WCHAR *cls);
 void app_theme_close(HANDLE t);
