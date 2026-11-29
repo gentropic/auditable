@@ -22,7 +22,30 @@ typedef struct {
     int faults;                           /* a fault dataset's: 1 the slip arrows (Angelier), 2 the P and T axes (bits) */
     int stats;                            /* eigenvectors (and the beta circle) */
     int pcol, gcol;                       /* colour roles: the points, the great circles */
+    int group;                            /* the group it's in (GROUPS below), -1 none: the top of the tree */
 } layer;
+
+/* ---- groups: the layer list as a tree (STAR93's list; OpenStereo's and wuffle's nested layers). A group has a name, a
+   parent (another group, or -1), and is open or shut in the list; it holds layers and groups. Its members are kept
+   TOGETHER in the drawing order -- the layers are put back in the tree's order after every change (siblings ordered
+   by their topmost layer) -- so the tree reads the way the net is drawn. A group that holds no layer any more goes.
+   Shown or not is the layers' own: a group's check is all / some / none of them ---- */
+#define MAXGRP 16
+typedef struct { char name[32]; int parent; int open; } lgroup;
+extern int ngroups;
+extern lgroup groups[MAXGRP];
+typedef struct { char isgroup; int index, depth; } tree_row;   /* a row of the list: a group or a layer, how deep */
+int  doc_tree(tree_row *out, int max);                 /* the tree, top first; a shut group's insides left out. The rows */
+int  doc_group_make(const char *name, int parent);     /* an empty group (fill it at once: an empty one is cleared away) */
+int  doc_group_new(int li, const char *name);          /* a new group, where layer li was, holding it. Its index, or -1 */
+void doc_group_join(int li, int g);                    /* layer li into group g (-1: out to the top) */
+void doc_ungroup(int g);                               /* g's layers and groups up to its parent; g gone */
+int  doc_in_group(int li, int g);                      /* layer li is under g, at any depth */
+int  doc_group_state(int g);                           /* its layers shown: 0 none, 1 some, 2 all */
+void doc_group_show(int g, int on);
+int  doc_step(int isgroup, int index, int up);         /* a layer or group past its neighbour, up or down, inside its
+                                                          parent (never out of it). 0: it was already at that end */
+void doc_tidy(void);                                   /* the drawing order put back in the tree's; empty groups gone */
 
 extern int ndocs, active;                 /* datasets in the document; the active one */
 extern int nlayers;                       /* layers, bottom (0) to top */
@@ -36,7 +59,7 @@ int  doc_new(const char *name);                        /* an empty dataset + a l
 void doc_select(int i);                                /* dataset i becomes the active one */
 void doc_remove(int layer_index);                      /* a layer and its dataset */
 void doc_clear(void);                                  /* nothing: a new document */
-void doc_move(int layer_index, int to);                /* reorder */
+void doc_move(int layer_index, int to);                /* reorder (in the stack, groups disregarded: doc_step keeps them) */
 void doc_detach(void);                                 /* the document forgotten, the active dataset kept as the globals (the DOS edition's one view) */
 int  doc_layer_of(int ds);                             /* the layer showing dataset ds, or -1 */
 long doc_count(int ds, long *planes, long *lines);     /* a dataset's measurements (planes, lines may be null) */

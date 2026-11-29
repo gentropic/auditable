@@ -4,6 +4,7 @@
 # A step is name:commandId (0 = no command, just the picture), or name:k:KEYS -- keys posted to whichever of
 # the program's windows has the keyboard focus (never typed into the desktop): plain characters, and {ENTER}
 # {ESC} {TAB} {UP} {DOWN} {LEFT} {RIGHT} {HOME} {END} {DEL} {INS} {F2}. (No commas in KEYS: they split steps.)
+# Or name:l:X/Y -- a left click in the layer list (its client pixels: a row is 20 px at 96 dpi, the top one at 0).
 # Or name:m:X/Y;X/Y;... -- the left button pressed at the first point, dragged through the rest, released at the
 # last, posted to the net's window (client pixels); name:r:X/Y -- a right click there (menus can't be captured).
 # The window is closed at the end.
@@ -49,6 +50,13 @@ foreach ($s in ($Steps -join ",").Split(",")) {
     foreach ($q in $pts) { [W]::PostMessage($net, 0x0200, [IntPtr]::new(1), $q) | Out-Null; Start-Sleep -Milliseconds 30 }
     [W]::PostMessage($net, 0x0202, [IntPtr]::Zero, $pts[-1]) | Out-Null
     Start-Sleep -Milliseconds 800
+  }
+  elseif ($cmd -eq "l") {                               # name:l:X/Y -- a left click in the layer list (client pixels)
+    $mdi = [W]::FindWindowEx($h, [IntPtr]::Zero, "MDIClient", [IntPtr]::Zero); $net = [W]::FindWindowEx($mdi, [IntPtr]::Zero, "StarStereoNet", [IntPtr]::Zero)
+    $lb = [W]::FindWindowEx($net, [IntPtr]::Zero, "ListBox", [IntPtr]::Zero); $xy = $keys.Split("/")
+    $q = [IntPtr]::new(([int]$xy[1] -shl 16) -bor [int]$xy[0])
+    [W]::PostMessage($lb, 0x0201, [IntPtr]::new(1), $q) | Out-Null; Start-Sleep -Milliseconds 60
+    [W]::PostMessage($lb, 0x0202, [IntPtr]::Zero, $q) | Out-Null; Start-Sleep -Milliseconds 700
   }
   elseif ($cmd -eq "k") {
     $VK = @{ ENTER = 0x0D; ESC = 0x1B; TAB = 0x09; UP = 0x26; DOWN = 0x28; LEFT = 0x25; RIGHT = 0x27; HOME = 0x24; END = 0x23; DEL = 0x2E; INS = 0x2D; F2 = 0x71 }

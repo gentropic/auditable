@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// The layer tree (core/doc.c groups; STAR93's list): groups hold layers and groups; a group's layers stay together in
+// the drawing order (the tree reads as the net is drawn); the tri-state of a group's check; stepping inside a group,
+// never out of it; empty groups cleared away; the .SSD round trip; and an unknown section's keys skipped (a wuffle
+// section's projection= must not turn the net).
+//   node tools/starstereo/test/treetest.mjs
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
+const work = path.join(root, 'build', 'treetest');
+fs.mkdirSync(work, { recursive: true });
+const exe = path.join(work, process.platform === 'win32' ? 'treetest.exe' : 'treetest');
+const core = path.join(root, 'core');
+const srcs = fs.readdirSync(core).filter((f) => f.endsWith('.c') && f !== 'cmdline.c').map((f) => path.join(core, f));
+execFileSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', '-I' + core, '-o', exe, path.join(here, 'treetest.c'), ...srcs], { stdio: 'inherit' });
+
+let fails = 0;
+const check = (what, ok, detail) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok || !detail ? '' : '\n' + String(detail).split('\n').map((l) => '        | ' + l).join('\n')}`); if (!ok) fails++; };
+const run = (script) => execFileSync(exe, { input: script.trim().split('\n').map((l) => l.trim()).join('\n') + '\n', encoding: 'utf8', cwd: work }).replace(/\r\n/g, '\n');
+const trees = (o) => [...o.matchAll(/tree\n([\s\S]*?)end\n/g)].map((m) => m[1].replace(/\n$/, ''));
+const stacks = (o) => [...o.matchAll(/^stack (.*)$/gm)].map((m) => m[1]);
+// the tree, its layers only, top first, must be the stack read from the top: what the net draws last is on top
+const agrees = (tree, stack) => {
+  const fromTree = tree.split('\n').filter((l) => !/\[G\]/.test(l)).map((l) => l.trim().replace(/ -$/, ''));
+  const fromStack = stack.split(' | ').map((x) => x.split('@')[0]).reverse();
+  return fromTree.join(' ') === fromStack.join(' ');
+};
+
+// five datasets, A at the bottom; B and D into a group "faults" -- they come together under it, where D was
+let o = run(`
+  new A
+  new B
+  new C
+  new D
+  new E
+  group D faults
+  into B faults
+  tree
+  stack`);
+let [t] = trees(o), [s] = stacks(o);
+check('a group: its layers together under it, where its topmost was', t === 'E\n[G] faults (2)\n  D\n  B\nC\nA', t);
+check('... and the drawing order is the tree\'s', agrees(t, s) && /B@faults \| D@faults/.test(s), s);
+
+// nested: a group inside "faults"; tri-state; hide one layer; a group shut
+o = run(`
+  new A
+  new B
+  new C
+  new D
+  new E
+  group D faults
+  into B faults
+  group B normal
+  hide B
+  tree
+  state faults
+  state normal
+  show faults 1
+  state faults
+  shut faults
+  tree`);
+[t] = trees(o);
+check('nested: a group in a group, one level deeper', /\[G\] faults \(1\)\n  D\n  \[G\] normal \(0\)\n    B -/.test(t), t);
+check('tri-state: some shown (1), none (0); "show all" makes it all (2)', /state 1\nstate 0\nstate 2/.test(o), o);
+check('a shut group: its insides not listed', trees(o)[1] === 'E\n[G] faults (2) +\nC\nA', trees(o)[1]);
+
+// stepping: inside the group only; a group steps as a block, past its siblings
+o = run(`
+  new A
+  new B
+  new C
+  new D
+  new E
+  group D faults
+  into B faults
+  step layer B up
+  step layer B up
+  step layer D down
+  step group faults up
+  step group faults up
+  step layer E down
+  tree
+  stack`);
+[t] = trees(o); [s] = stacks(o);
+// B up: moved (over D); B up again: stayed (top of its group, never out); D down: stayed (bottom of it); the group up:
+// moved (past E); up again: stayed (the top); E down: moved (past C)
+check('steps: inside a group only; a group as a block; each end stays', (o.match(/^step \w+$/gm) || []).join(' ') === 'step moved step stayed step stayed step moved step stayed step moved', o);
+check('... the tree after: faults at the top, B over D inside it, E stepped down past C', t === '[G] faults (2)\n  B\n  D\nC\nE\nA', t);
+check('... and the drawing order still the tree\'s', agrees(t, s), `${t}\n${s}`);
+
+// ungroup; removing a group's last layer clears the group away
+o = run(`
+  new A
+  new B
+  new C
+  group B g1
+  group C g2
+  ungroup g1
+  remove C
+  tree
+  stack`);
+[t] = trees(o);
+check('ungroup: its layers up to the parent; a group with no layer left goes', t === 'B\nA', t);
+
+// the .SSD: save a nested tree, load it back; then an unknown section with a projection= in it
+o = run(`
+  new A
+  new B
+  new C
+  new D
+  group D outer
+  into C outer
+  group C inner
+  shut inner
+  hide A
+  save T1.SSD
+  tree
+  stack
+  load T1.SSD
+  tree
+  stack
+  proj`);
+const T = trees(o), S = stacks(o);
+check('.SSD: the tree saved and read back the same (nesting, shut, hidden)', T.length === 2 && T[0] === T[1] && S[0] === S[1], `${T[0]}\n---\n${T[1]}\n${S.join('\n')}`);
+const ssd = fs.readFileSync(path.join(work, 'T1.SSD'), 'utf8').replace(/\r\n/g, '\n');   // (CRLF: a DOS/Windows text file)
+check('.SSD: [group N] sections (name, parent, open), and group= on the datasets', /\[group 1\]\nname=outer\nparent=0\nopen=1/.test(ssd) && /\[group 2\]\nname=inner\nparent=1\nopen=0/.test(ssd) && /group=2/.test(ssd), ssd);
+const odd = ssd.replace('[group 1]', '[wuffle diagram 1]\nkind=rose\nprojection=wulff\nname=not a group\n\n[group 1]');
+fs.writeFileSync(path.join(work, 'T2.SSD'), odd);
+o = run(`
+  load T2.SSD
+  tree
+  proj`);
+check('an unknown section (wuffle\'s) skipped whole: its projection= ignored, the groups as they were', /proj schmidt/.test(o) && trees(o)[0] === T[0], o);
+
+// split by a column: the new layers in a group of their own, named for it, where the source was (here inside "field");
+// the source hidden
+fs.writeFileSync(path.join(work, 'S.CSV'), 'dipdir,dip,set\r\n045,30,1\r\n050,35,1\r\n120,60,2\r\n125,62,2\r\n300,20,3\r\n');
+o = run(`
+  csv S.CSV
+  group S.CSV field
+  split set
+  tree
+  stack`);
+[t] = trees(o); [s] = stacks(o);
+check('split by a column: its layers in a new group, inside the source\'s, the source hidden', t === '[G] field (1)\n  [G] S.CSV by set (2)\n    S.CSV set=3\n    S.CSV set=2\n    S.CSV set=1\n  S.CSV -', t);
+check('... and the drawing order the tree\'s', agrees(t, s), `${t}\n${s}`);
+
+console.log(fails ? `${fails} FAILED` : 'all passed');
+process.exit(fails ? 1 : 0);

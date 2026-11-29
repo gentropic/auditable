@@ -203,7 +203,7 @@ int stat_find_sets(int method, int k, char *out, const char *nl)
 
 int stat_split_by(const char *name, char *msg)
 {
-    int c, nv = 0, j, src = active, first = -1, li, nc;
+    int c, nv = 0, j, src = active, first = -1, li, nc, grp;
     char vals[MAXDS][CNAME], t[CNAME], nm[32], base[32], cn[CNAME];
     s32 nums[MAXDS], v = 0;
     long i, m, made = 0;
@@ -226,6 +226,10 @@ int stat_split_by(const char *name, char *msg)
     }
     if (!nv) { sprintf(msg, "\"%.20s\" is empty", cols[c].name); return -1; }
     strcpy(base, ds_name[src]); strcpy(cn, cols[c].name);
+    {   int sl = doc_layer_of(src);                      /* the new layers in a group of their own, where the source was */
+        sprintf(nm, "%.18s by %.10s", base, cn);
+        grp = doc_group_make(nm, sl >= 0 ? layers[sl].group : -1);
+    }
     for (j = 0; j < nv; j++) {
         doc_select(src);
         nc = ncols;
@@ -240,7 +244,7 @@ int stat_split_by(const char *name, char *msg)
         sprintf(t, "%.6s = %.12s", cols[c].name, vals[j]);
         if (doc_from_held(nm, h, m, cd, nc) >= 0) {
             int nl_ = doc_layer_of(active);
-            if (nl_ >= 0) layers[nl_].circles = 0;      /* (the poles in a colour each: that's the point of it) */
+            if (nl_ >= 0) { layers[nl_].circles = 0; layers[nl_].group = grp; }   /* (the poles in a colour each: that's the point of it) */
             made++;
             if (first < 0) first = active;
             sprintf(data_hist, "split from %.40s by %.60s", base, t);
@@ -249,6 +253,7 @@ int stat_split_by(const char *name, char *msg)
         free(h); free(cd); cd = 0;
     }
     if ((li = doc_layer_of(src)) >= 0) layers[li].visible = 0;
+    doc_tidy();                                          /* (the group together in the stack; gone if nothing was made) */
     if (first >= 0) doc_select(first);
     sprintf(msg, "%ld layers, one for each value of \"%.20s\" (%.40s hidden)", made, cn, base);
     return (int)made;

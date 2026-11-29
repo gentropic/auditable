@@ -83,6 +83,8 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "Move &up",                        IDM_LUP
         MENUITEM "Move &down",                      IDM_LDOWN
+        MENUITEM "New &group with this layer",      IDM_LGROUP
+        MENUITEM "Ou&t of its group",               IDM_LOUT
         MENUITEM SEPARATOR
         MENUITEM "R&otate (a new layer)...",        IDM_ROTATE
         MENUITEM "Spl&it by a column...",           IDM_SPLIT
@@ -307,6 +309,17 @@ BEGIN
     EDITTEXT        IDC_SPLINE, 114, 48, 60, 12, ES_AUTOHSCROLL
     DEFPUSHBUTTON   "OK", IDOK, 62, 80, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 80, 50, 14
+END
+
+IDD_GNAME DIALOG 20, 20, 180, 62
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Group"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "&Name:", -1, 8, 10, 30, 8
+    EDITTEXT        IDC_NAME, 40, 8, 132, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 36, 36, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 94, 36, 50, 14
 END
 
 IDD_TEXT DIALOG 20, 20, 360, 196

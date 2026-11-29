@@ -6,8 +6,9 @@
 #include <string.h>
 #include "doc.h"
 
-int ndocs = 0, active = -1, nlayers = 0;
+int ndocs = 0, active = -1, nlayers = 0, ngroups = 0;
 layer layers[MAXDS];
+lgroup groups[MAXGRP];
 char ds_name[MAXDS][32];
 static data_state ds[MAXDS];
 
@@ -65,6 +66,7 @@ static void adopt(const char *name)
     memset(&L, 0, sizeof L);
     L.ds = k; L.visible = 1; L.points = 1; L.circles = -1; L.contour = 0; L.stats = nlayers == 0; L.faults = 1;
     L.pcol = next_colour(); L.gcol = nlayers == 0 ? C_GC : L.pcol;
+    L.group = -1;
     layers[nlayers++] = L;
 }
 /* anything not saved: the active dataset's edits, or another's */
@@ -148,12 +150,13 @@ void doc_remove(int li)
     if (active > d) active--;
     if (active < 0 && nlayers) { data_give(&ds[layers[nlayers - 1].ds]); active = layers[nlayers - 1].ds; }
     if (!nlayers) data_new();
+    doc_tidy();                                          /* (a group left empty goes) */
 }
 
 void doc_clear(void)
 {
     while (nlayers) doc_remove(nlayers - 1);
-    ndocs = 0; active = -1;
+    ndocs = 0; active = -1; ngroups = 0;
     data_new();
 }
 
@@ -162,7 +165,7 @@ void doc_detach(void)
     int i;
     for (i = nlayers - 1; i >= 0; i--) if (layers[i].ds != active) doc_remove(i);   /* (the others freed) */
     if (active >= 0) memset(&ds[active], 0, sizeof ds[active]);                      /* (its rows are the globals) */
-    ndocs = 0; nlayers = 0; active = -1;
+    ndocs = 0; nlayers = 0; active = -1; ngroups = 0;
 }
 
 void doc_move(int li, int to)
@@ -189,4 +192,125 @@ void doc_draw_layers(canvas *c)
         net_faults(c, L->faults, C_INK);
     }
     doc_select(keep);
+}
+
+/* ---- groups: the tree (DOC.H) ---- */
+int doc_in_group(int li, int g)
+{
+    int h = layers[li].group, k;
+    for (k = 0; h >= 0 && k <= MAXGRP; k++) { if (h == g) return 1; h = groups[h].parent; }
+    return 0;
+}
+static int top_of(int g) { int i, t = -1; for (i = 0; i < nlayers; i++) if (i > t && doc_in_group(i, g)) t = i; return t; }
+
+/* a parent's children (a group, or -1: the top), top first by their topmost layer -- and, when doc_step asks, two
+   of them swapped (keys: group * 100 + index, a layer's group 0) */
+typedef struct { char isgroup; int index, top; } node;
+static int swap_a = -1, swap_b = -1;
+static int children(int p, node *c)
+{
+    int k = 0, i, j, a = -1, b = -1;
+    node x;
+    for (i = 0; i < nlayers; i++) if (layers[i].group == p) { c[k].isgroup = 0; c[k].index = i; c[k].top = i; k++; }
+    for (i = 0; i < ngroups; i++) if (groups[i].parent == p) { c[k].isgroup = 1; c[k].index = i; c[k].top = top_of(i); k++; }
+    for (i = 1; i < k; i++) { x = c[i]; for (j = i; j > 0 && c[j - 1].top < x.top; j--) c[j] = c[j - 1]; c[j] = x; }
+    if (swap_a >= 0) {
+        for (i = 0; i < k; i++) { int key = c[i].isgroup * 100 + c[i].index; if (key == swap_a) a = i; if (key == swap_b) b = i; }
+        if (a >= 0 && b >= 0) { x = c[a]; c[a] = c[b]; c[b] = x; }
+    }
+    return k;
+}
+static void order_of(int p, int *ord, int *no)            /* every layer under p, top first */
+{
+    node c[MAXDS + MAXGRP];
+    int k = children(p, c), i;
+    for (i = 0; i < k; i++) if (c[i].isgroup) order_of(c[i].index, ord, no); else ord[(*no)++] = c[i].index;
+}
+static void rows_of(int p, int depth, tree_row *out, int *nr, int max)
+{
+    node c[MAXDS + MAXGRP];
+    int k = children(p, c), i;
+    for (i = 0; i < k && *nr < max; i++) {
+        out[*nr].isgroup = c[i].isgroup; out[*nr].index = c[i].index; out[*nr].depth = depth; (*nr)++;
+        if (c[i].isgroup && groups[c[i].index].open) rows_of(c[i].index, depth + 1, out, nr, max);
+    }
+}
+int doc_tree(tree_row *out, int max) { int nr = 0; rows_of(-1, 0, out, &nr, max); return nr; }
+
+/* the stack put back in the tree's order (so each group's layers are together), bottom to top */
+static void restack(void)
+{
+    int ord[MAXDS], no = 0, k;
+    layer L[MAXDS];
+    order_of(-1, ord, &no);
+    if (no != nlayers) return;                           /* (a group loop or a lost layer: leave the stack alone) */
+    for (k = 0; k < no; k++) L[no - 1 - k] = layers[ord[k]];
+    memcpy(layers, L, (size_t)no * sizeof *L);
+}
+static void drop_group(int g)                             /* g gone: its members to its parent, the indices after it closed up */
+{
+    int i, up = groups[g].parent;
+    for (i = 0; i < nlayers; i++) { if (layers[i].group == g) layers[i].group = up; if (layers[i].group > g) layers[i].group--; }
+    for (i = 0; i < ngroups; i++) { if (groups[i].parent == g) groups[i].parent = up; }
+    for (i = g; i + 1 < ngroups; i++) groups[i] = groups[i + 1];
+    ngroups--;
+    for (i = 0; i < ngroups; i++) if (groups[i].parent > g) groups[i].parent--;
+}
+void doc_tidy(void)
+{
+    int g, i, k, bad;
+    for (i = 0; i < nlayers; i++) if (layers[i].group < -1 || layers[i].group >= ngroups) layers[i].group = -1;
+    for (g = 0; g < ngroups; g++) {                      /* (a parent that isn't one, or a loop: to the top) */
+        int h = groups[g].parent;
+        if (h < -1 || h >= ngroups || h == g) { groups[g].parent = -1; continue; }
+        for (k = 0, bad = 0; h >= 0; k++, h = groups[h].parent) if (k > MAXGRP || h == g) { bad = 1; break; }
+        if (bad) groups[g].parent = -1;
+    }
+    for (g = ngroups - 1; g >= 0; g--) if (top_of(g) < 0) drop_group(g);
+    restack();
+}
+int doc_group_make(const char *name, int parent)
+{
+    int g;
+    if (ngroups >= MAXGRP) return -1;
+    g = ngroups++;
+    memset(&groups[g], 0, sizeof groups[g]);
+    strncpy(groups[g].name, name, sizeof groups[g].name - 1);
+    groups[g].parent = parent >= -1 && parent < g ? parent : -1;
+    groups[g].open = 1;
+    return g;
+}
+int doc_group_new(int li, const char *name)
+{
+    int g;
+    if (li < 0 || li >= nlayers || (g = doc_group_make(name, layers[li].group)) < 0) return -1;
+    layers[li].group = g;
+    restack();
+    return g;
+}
+void doc_group_join(int li, int g)
+{
+    if (li < 0 || li >= nlayers || g < -1 || g >= ngroups) return;
+    layers[li].group = g;
+    doc_tidy();
+}
+void doc_ungroup(int g) { if (g >= 0 && g < ngroups) { drop_group(g); doc_tidy(); } }
+int doc_group_state(int g)
+{
+    int i, on = 0, all = 0;
+    for (i = 0; i < nlayers; i++) if (doc_in_group(i, g)) { all++; if (layers[i].visible) on++; }
+    return !on ? 0 : on == all ? 2 : 1;
+}
+void doc_group_show(int g, int on) { int i; for (i = 0; i < nlayers; i++) if (doc_in_group(i, g)) layers[i].visible = on; }
+int doc_step(int isgroup, int index, int up)
+{
+    node c[MAXDS + MAXGRP];
+    int p = isgroup ? groups[index].parent : layers[index].group, k = children(p, c), i, at = -1, to;
+    for (i = 0; i < k; i++) if (c[i].isgroup == isgroup && c[i].index == index) at = i;
+    to = up ? at - 1 : at + 1;                           /* (top first: up is the one before) */
+    if (at < 0 || to < 0 || to >= k) return 0;
+    swap_a = isgroup * 100 + index; swap_b = c[to].isgroup * 100 + c[to].index;
+    restack();
+    swap_a = swap_b = -1;
+    return 1;
 }

@@ -237,21 +237,67 @@ const COLORREF *app_palette(HDC dc) { return pal_of(dc); }
 #define IDC_LIST 3001
 static WNDPROC list_old;
 static void layer_menu(HWND w, LPARAM lp);
+static void group_menu(HWND w, LPARAM lp);
 static void layer_props(void);
 
-/* the list shows the top layer first */
+/* the list is the layer tree (DOC.H groups), top first: a row a group or a layer, indented by its depth. cur_group:
+   the group whose row is the selection (-1: a layer's -- the active one's) */
+static tree_row trow[MAXDS + MAXGRP];
+static int ntrow, cur_group = -1;
+#define TREE_IN DPX(14)                  /* a level's indent */
 static void list_fill(void)
 {
-    int i, sel;
+    int i, sel = -1, li = doc_layer_of(active);
     if (!list) return;
+    if (cur_group >= ngroups) cur_group = -1;
+    ntrow = doc_tree(trow, MAXDS + MAXGRP);
     SendMessage(list, WM_SETREDRAW, FALSE, 0);
     SendMessage(list, LB_RESETCONTENT, 0, 0);
-    for (i = 0; i < nlayers; i++) SendMessage(list, LB_ADDSTRING, 0, (LPARAM)(long)i);
-    i = doc_layer_of(active);
-    sel = i >= 0 ? nlayers - 1 - i : -1;
+    for (i = 0; i < ntrow; i++) {
+        SendMessage(list, LB_ADDSTRING, 0, (LPARAM)(long)i);
+        if (cur_group >= 0 ? trow[i].isgroup && trow[i].index == cur_group : !trow[i].isgroup && trow[i].index == li) sel = i;
+    }
     SendMessage(list, LB_SETCURSEL, (WPARAM)sel, 0);
     SendMessage(list, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(list, NULL, TRUE);
+}
+/* a group's row: its +/- box (open or shut), its check (all / some / none of its layers shown: a cross, a grey
+   square, nothing), its name in bold, how many layers it holds */
+static void group_row(const DRAWITEMSTRUCT *di, int g, int x0, int sel)
+{
+    RECT r = di->rcItem, b;
+    HDC dc = di->hDC;
+    HPEN pen = CreatePen(PS_SOLID, 0, GetSysColor(COLOR_GRAYTEXT)), ink = CreatePen(PS_SOLID, 0, RGB(0, 0, 0)), old;
+    HFONT f, of;
+    HBRUSH br;
+    char t[16];
+    int cy = (r.top + r.bottom) / 2, st = doc_group_state(g), i, k = 0;
+    b.left = x0 + DPX(3); b.top = cy - DPX(4); b.right = b.left + DPX(9); b.bottom = b.top + DPX(9);   /* +/- */
+    FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
+    br = CreateSolidBrush(GetSysColor(COLOR_GRAYTEXT)); FrameRect(dc, &b, br); DeleteObject(br);
+    old = (HPEN)SelectObject(dc, ink);
+    MoveToEx(dc, b.left + 2, cy, NULL); LineTo(dc, b.right - 2, cy);
+    if (!groups[g].open) { MoveToEx(dc, (b.left + b.right) / 2, b.top + 2, NULL); LineTo(dc, (b.left + b.right) / 2, b.bottom - 2); }
+    b.left = x0 + DPX(17); b.top = cy - DPX(6); b.right = b.left + DPX(12); b.bottom = b.top + DPX(12);   /* the check */
+    FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
+    FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
+    if (st == 2) {
+        MoveToEx(dc, b.left + 2, b.top + 2, NULL); LineTo(dc, b.right - 2, b.bottom - 2);
+        MoveToEx(dc, b.right - 3, b.top + 2, NULL); LineTo(dc, b.left + 1, b.bottom - 2);
+    } else if (st == 1) { RECT q = b; InflateRect(&q, -DPX(3), -DPX(3)); FillRect(dc, &q, (HBRUSH)GetStockObject(GRAY_BRUSH)); }
+    SelectObject(dc, old); DeleteObject(pen); DeleteObject(ink);
+    for (i = 0; i < nlayers; i++) if (doc_in_group(i, g)) k++;
+    f = CreateFont(-DPX(12), 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
+    of = (HFONT)SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : st ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT));
+    b = r; b.left = x0 + DPX(35); b.right -= DPX(4);
+    sprintf(t, "%d", k);
+    DrawText(dc, t, -1, &b, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    {   SIZE z; GetTextExtentPoint(dc, t, (int)strlen(t), &z); b.right -= z.cx + 6; }
+    DrawText(dc, groups[g].name, -1, &b, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(dc, of); DeleteObject(f);
+    if (di->itemState & ODS_FOCUS) DrawFocusRect(dc, &r);
 }
 static void list_draw(const DRAWITEMSTRUCT *di)
 {
@@ -263,13 +309,15 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     HFONT f, of;
     char t[64];
     long pl, ln;
-    int sel = (di->itemState & ODS_SELECTED) != 0, cy = (r.top + r.bottom) / 2;
-    if (di->itemID == (UINT)-1 || (int)di->itemID >= nlayers) return;
-    L = &layers[nlayers - 1 - (int)di->itemID];
+    int sel = (di->itemState & ODS_SELECTED) != 0, cy = (r.top + r.bottom) / 2, x0;
+    if (di->itemID == (UINT)-1 || (int)di->itemID >= ntrow) return;
+    x0 = r.left + trow[di->itemID].depth * TREE_IN;
     /* (a real brush: "COLOR_x + 1" passed as a brush works on 95 and NT, but on 3.1 only as a window class's) */
     br = CreateSolidBrush(GetSysColor(sel ? COLOR_HIGHLIGHT : COLOR_WINDOW)); FillRect(dc, &r, br); DeleteObject(br);
+    if (trow[di->itemID].isgroup) { group_row(di, trow[di->itemID].index, x0, sel); return; }
+    L = &layers[trow[di->itemID].index];
     /* the checkbox: is it shown */
-    b.left = r.left + DPX(5); b.top = cy - DPX(6); b.right = b.left + DPX(12); b.bottom = b.top + DPX(12);
+    b.left = x0 + DPX(5); b.top = cy - DPX(6); b.right = b.left + DPX(12); b.bottom = b.top + DPX(12);
     FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
     FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
     if (L->visible) {
@@ -279,7 +327,7 @@ static void list_draw(const DRAWITEMSTRUCT *di)
         SelectObject(dc, old); DeleteObject(pen);
     }
     /* the swatch: its colour */
-    b.left = r.left + DPX(23); b.right = b.left + DPX(12);
+    b.left = x0 + DPX(23); b.right = b.left + DPX(12);
     br = CreateSolidBrush(pal_of(dc)[L->pcol]); FillRect(dc, &b, br); DeleteObject(br);
     FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
     /* the name, the count */
@@ -287,7 +335,7 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     of = (HFONT)SelectObject(dc, f);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : (L->visible ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT)));
-    b = r; b.left += DPX(41); b.right -= DPX(4);
+    b = r; b.left = x0 + DPX(41); b.right -= DPX(4);
     doc_count(L->ds, &pl, &ln);
     if (ln && pl) sprintf(t, "%ldP %ldL", pl, ln); else sprintf(t, "%ld", pl + ln);
     DrawText(dc, t, -1, &b, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
@@ -305,10 +353,18 @@ static LRESULT CALLBACK ListProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     if (m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN) {
         int h = (int)SendMessage(w, LB_GETITEMHEIGHT, 0, 0), top = (int)SendMessage(w, LB_GETTOPINDEX, 0, 0);
         int i = top + (short)HIWORD(lp) / (h > 0 ? h : 1), x = (short)LOWORD(lp);
-        if (i >= 0 && i < nlayers) {
-            int li = nlayers - 1 - i;
-            if (m == WM_LBUTTONDOWN && x < DPX(20)) { layers[li].visible = !layers[li].visible; refresh(); return 0; }
-            if (m == WM_RBUTTONDOWN) { doc_select(layers[li].ds); refresh(); layer_menu(w, lp); return 0; }
+        if (i >= 0 && i < ntrow) {
+            int x0 = trow[i].depth * TREE_IN;
+            if (trow[i].isgroup) {
+                int g = trow[i].index;
+                if (m == WM_LBUTTONDOWN && x >= x0 && x < x0 + DPX(15)) { groups[g].open = !groups[g].open; list_fill(); return 0; }   /* +/- */
+                if (m == WM_LBUTTONDOWN && x >= x0 + DPX(15) && x < x0 + DPX(32)) { doc_group_show(g, doc_group_state(g) != 2); refresh(); return 0; }
+                if (m == WM_RBUTTONDOWN) { cur_group = g; list_fill(); group_menu(w, lp); return 0; }
+            } else {
+                int li = trow[i].index;
+                if (m == WM_LBUTTONDOWN && x >= x0 && x < x0 + DPX(20)) { layers[li].visible = !layers[li].visible; refresh(); return 0; }
+                if (m == WM_RBUTTONDOWN) { cur_group = -1; doc_select(layers[li].ds); refresh(); layer_menu(w, lp); return 0; }
+            }
         }
     }
     return CallWindowProc(list_old, w, m, wp, lp);
@@ -364,8 +420,15 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_COMMAND:
         if (LOWORD(wp) == IDC_LIST) {
             int sel = (int)SendMessage(list, LB_GETCURSEL, 0, 0);
-            if (sel >= 0 && sel < nlayers && (HIWORD(wp) == LBN_SELCHANGE || HIWORD(wp) == LBN_DBLCLK)) {
-                doc_select(layers[nlayers - 1 - sel].ds);
+            if (sel >= 0 && sel < ntrow && (HIWORD(wp) == LBN_SELCHANGE || HIWORD(wp) == LBN_DBLCLK)) {
+                if (trow[sel].isgroup) {                 /* a group: it's the selection; a double click opens or shuts it */
+                    cur_group = trow[sel].index;
+                    if (HIWORD(wp) == LBN_DBLCLK) groups[cur_group].open = !groups[cur_group].open;
+                    list_fill();
+                    return 0;
+                }
+                cur_group = -1;
+                doc_select(layers[trow[sel].index].ds);
                 refresh();
                 if (HIWORD(wp) == LBN_DBLCLK) layer_props();
             }
@@ -900,12 +963,49 @@ static void layer_menu(HWND w, LPARAM lp)
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
     AppendMenu(m, MF_STRING | (li < nlayers - 1 ? 0 : MF_GRAYED), IDM_LUP, "Move &up");
     AppendMenu(m, MF_STRING | (li > 0 ? 0 : MF_GRAYED), IDM_LDOWN, "Move &down");
+    AppendMenu(m, MF_STRING | (ngroups < MAXGRP ? 0 : MF_GRAYED), IDM_LGROUP, "New &group with this layer");
+    AppendMenu(m, MF_STRING | (L->group >= 0 ? 0 : MF_GRAYED), IDM_LOUT, "Ou&t of its group");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
     AppendMenu(m, MF_STRING, IDM_LREMOVE, "&Remove");
     pt.x = (short)LOWORD(lp); pt.y = (short)HIWORD(lp);
     ClientToScreen(w, &pt);
     TrackPopupMenu(m, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, frame, NULL);   /* (the commands go to the frame) */
     DestroyMenu(m);
+}
+static void group_menu(HWND w, LPARAM lp)                /* a group's row, right-clicked */
+{
+    HMENU m = CreatePopupMenu();
+    POINT pt;
+    int st;
+    if (!m || cur_group < 0) return;
+    st = doc_group_state(cur_group);
+    AppendMenu(m, MF_STRING, IDM_GRENAME, "Re&name...");
+    AppendMenu(m, MF_STRING, IDM_GUNGROUP, "&Ungroup (its layers up a level)");
+    AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    AppendMenu(m, MF_STRING | (st == 2 ? MF_GRAYED : 0), IDM_GSHOW, "&Show all");
+    AppendMenu(m, MF_STRING | (st == 0 ? MF_GRAYED : 0), IDM_GHIDE, "&Hide all");
+    AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    AppendMenu(m, MF_STRING, IDM_LUP, "Move u&p");
+    AppendMenu(m, MF_STRING, IDM_LDOWN, "Move &down");
+    pt.x = (short)LOWORD(lp); pt.y = (short)HIWORD(lp);
+    ClientToScreen(w, &pt);
+    TrackPopupMenu(m, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, frame, NULL);
+    DestroyMenu(m);
+}
+static BOOL CALLBACK GroupDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    (void)lp;
+    if (cur_group < 0) { if (m == WM_INITDIALOG) EndDialog(d, 0); return FALSE; }
+    switch (m) {
+    case WM_INITDIALOG:
+        SetDlgItemText(d, IDC_NAME, groups[cur_group].name);
+        SendDlgItemMessage(d, IDC_NAME, EM_LIMITTEXT, sizeof groups[cur_group].name - 1, 0);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) { char t[32]; GetDlgItemText(d, IDC_NAME, t, sizeof t); if (t[0]) strcpy(groups[cur_group].name, t); EndDialog(d, 1); return TRUE; }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+    }
+    return FALSE;
 }
 static const char *const COLOURS[8] = { "Red", "Blue", "Green", "Magenta", "Orange", "Teal", "Brown", "Navy" };
 static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
@@ -1265,8 +1365,20 @@ static void command(int id)
     case IDM_ADD: pick_file(0); break;
     case IDM_LPROPS: layer_props(); break;
     case IDM_LVIS: if (cur()) cur()->visible = !cur()->visible; break;
-    case IDM_LUP: { int li = doc_layer_of(active); doc_move(li, li + 1); break; }
-    case IDM_LDOWN: { int li = doc_layer_of(active); doc_move(li, li - 1); break; }
+    case IDM_LUP: case IDM_LDOWN:                        /* the selected group or layer, past its neighbour in the tree */
+        if (cur_group >= 0) doc_step(1, cur_group, id == IDM_LUP); else doc_step(0, doc_layer_of(active), id == IDM_LUP);
+        break;
+    case IDM_LGROUP: {
+        char t[32];
+        int li = doc_layer_of(active);
+        sprintf(t, "Group %d", ngroups + 1);
+        if (li < 0 || doc_group_new(li, t) < 0) app_status(ngroups >= MAXGRP ? "16 groups at most" : "no layer to group");
+        break;
+    }
+    case IDM_LOUT: { int li = doc_layer_of(active); if (li >= 0 && layers[li].group >= 0) doc_group_join(li, groups[layers[li].group].parent); break; }
+    case IDM_GRENAME: if (cur_group >= 0) app_dialog(IDD_GNAME, (DLGPROC)GroupDlg); break;
+    case IDM_GUNGROUP: if (cur_group >= 0) { doc_ungroup(cur_group); cur_group = -1; } break;
+    case IDM_GSHOW: case IDM_GHIDE: if (cur_group >= 0) doc_group_show(cur_group, id == IDM_GSHOW); break;
     case IDM_LREMOVE: doc_remove(doc_layer_of(active)); break;
     case IDM_OFPLANES: akind = 0; data_refresh(); break;
     case IDM_OFLINES: akind = 1; data_refresh(); break;

@@ -190,6 +190,13 @@
 #define IDM_SLIP      1176
 #define IDM_PTAXES    1177
 #define IDM_STRESS    1178
+#define IDM_LGROUP    1179                /* the layer tree: a new group with this layer */
+#define IDM_LOUT      1180                /* ... this layer out of its group */
+#define IDM_GRENAME   1181
+#define IDM_GUNGROUP  1182
+#define IDM_GSHOW     1183
+#define IDM_GHIDE     1184
+#define IDD_GNAME     370
 #define IDD_SPACING   360
 #define IDC_SPSET     361
 #define IDC_SPPOS     362
