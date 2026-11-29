@@ -1,0 +1,194 @@
+/*
+ * STATS.C -- directional statistics past the orientation tensor: Fisher's
+ * (1953) mean, precision and confidence cone; the cone again by the
+ * bootstrap; Vollmer's and Woodcock's shape numbers; Bingham's test of
+ * uniformity; Terzaghi's weights for what a scanline or a hole under-samples.
+ *
+ * Orientation data here are axial (a pole is as good as its opposite), so
+ * before a mean is taken every direction is folded into the hemisphere of the
+ * principal axis S1 -- the mean of a cluster, not of a cluster and its
+ * antipode. Significance is read against the tabled critical values, as a
+ * 1993 program would: "significant at 1%", not a p-value to six places.
+ */
+#include <stdlib.h>
+#include "stats.h"
+
+static s32 m30(s32 a, s32 b) { return mulsh(a, b, 30); }
+
+/* 2^f for f in [0, 1): the product of 2^(2^-i) over f's bits, Q2.30 */
+static const s32 POW2[16] = {
+    1518500250L, 1276901417L, 1170923762L, 1121280436L, 1097253708L, 1085434106L, 1079572136L, 1076653033L,
+    1075196443L, 1074468888L, 1074105294L, 1073923544L, 1073832680L, 1073787251L, 1073764537L, 1073753181L };
+s32 fix_exp2(s32 x)
+{
+    s32 r = FRAC_ONE, ip;
+    int i;
+    if (x >= FIX(15)) return 0x7FFFFFFFL;
+    ip = x >> 16;                                        /* (floor, for negatives too) */
+    for (i = 0; i < 16; i++) if (x & (1L << (15 - i))) r = m30(r, POW2[i]);
+    /* r: 2^frac in Q2.30, in [1, 2); to Q16.16, scaled by 2^ip */
+    ip += 16 - 30;
+    return ip >= 0 ? r << ip : r >> -ip;
+}
+
+void stat_fold(const dvec *d, long n, const dvec *axis, dvec *out)
+{
+    long i;
+    for (i = 0; i < n; i++) {
+        out[i] = d[i];
+        if (st_dot(&out[i], axis) < 0) { out[i].e = -out[i].e; out[i].n = -out[i].n; out[i].u = -out[i].u; }
+    }
+}
+
+/* weights scaled to the largest (each q in (0, 1], Q2.30): a weighted mean is then sum(x q) / sum(q), both sums
+   averaged over n first -- nothing overflows, whatever the weights' size, and no 64-bit division is needed */
+static s32 wmax_of(const s32 *w, long n) { long i; s32 m = 0; for (i = 0; i < n; i++) if (w[i] > m) m = w[i]; return m; }
+static s32 qof(const s32 *w, long i, s32 wm) { return !w ? FRAC_ONE : w[i] <= 0 ? 0 : divsh(w[i], wm, 30); }
+
+/* the (weighted) mean of folded directions, Q2.30; the measurements counted (weight above 0) */
+static long wsum(const dvec *d, long n, const s32 *w, const dvec *axis, dvec *m, long *count)
+{
+    acc64 se, sn, su, sq;
+    long i;
+    s32 wm = w ? wmax_of(w, n) : 0, Q;
+    *count = 0;
+    if (w && wm <= 0) { m->e = m->n = m->u = 0; return 0; }
+    acc_zero(&se); acc_zero(&sn); acc_zero(&su); acc_zero(&sq);
+    for (i = 0; i < n; i++) {
+        dvec v = d[i];
+        s32 q = qof(w, i, wm);
+        if (q <= 0) continue;
+        if (st_dot(&v, axis) < 0) { v.e = -v.e; v.n = -v.n; v.u = -v.u; }
+        acc_add(&se, m30(v.e, q)); acc_add(&sn, m30(v.n, q)); acc_add(&su, m30(v.u, q)); acc_add(&sq, q);
+        (*count)++;
+    }
+    if (!*count) { m->e = m->n = m->u = 0; return 0; }
+    Q = acc_div(&sq, (s32)n);
+    m->e = divsh(acc_div(&se, (s32)n), Q, 30); m->n = divsh(acc_div(&sn, (s32)n), Q, 30); m->u = divsh(acc_div(&su, (s32)n), Q, 30);
+    return *count;
+}
+
+void stat_tensor_w(const dvec *d, long n, const s32 *w, s32 T[6])
+{
+    acc64 a[6], sq;
+    long i;
+    int k;
+    s32 wm, Q;
+    if (!w) { st_tensor(d, n, T); return; }
+    wm = wmax_of(w, n);
+    for (k = 0; k < 6; k++) { acc_zero(&a[k]); T[k] = 0; }
+    if (wm <= 0) return;
+    acc_zero(&sq);
+    for (i = 0; i < n; i++) {
+        s32 q = qof(w, i, wm), e, nn, u;
+        if (q <= 0) continue;
+        e = d[i].e; nn = d[i].n; u = d[i].u;
+        acc_add(&a[0], m30(m30(e, e), q)); acc_add(&a[1], m30(m30(e, nn), q)); acc_add(&a[2], m30(m30(e, u), q));
+        acc_add(&a[3], m30(m30(nn, nn), q)); acc_add(&a[4], m30(m30(nn, u), q)); acc_add(&a[5], m30(m30(u, u), q));
+        acc_add(&sq, q);
+    }
+    Q = acc_div(&sq, (s32)n);
+    for (k = 0; k < 6; k++) T[k] = divsh(acc_div(&a[k], (s32)n), Q, 30);
+}
+
+int stat_fisher(const dvec *d, long n, const s32 *w, st_fisher *f)
+{
+    s32 T[6], om, ratio, x, p, xp, Nq;
+    st_eigen E;
+    long W, cnt;
+    if (n < 2) return 0;
+    stat_tensor_w(d, n, w, T);
+    if (!st_eigen3(T, &E)) return 0;
+    W = wsum(d, n, w, &E.vec[0], &f->mean, &cnt);        /* folded to S1's hemisphere */
+    if (!W) return 0;
+    f->rbar = frac_sqrt(m30(f->mean.e, f->mean.e) + m30(f->mean.n, f->mean.n) + m30(f->mean.u, f->mean.u));
+    if (f->rbar > FRAC_ONE) f->rbar = FRAC_ONE;
+    st_unit(&f->mean); st_lower(&f->mean);
+    f->nw = FIX(cnt);                                    /* N: the measurements (weights shape the mean, not the sample's size -- Priest 1993) */
+    Nq = f->nw;
+    om = FRAC_ONE - f->rbar;                             /* 1 - Rbar, Q2.30 */
+    if (om < 2) om = 2;
+    ratio = divsh(Nq - (Nq >= FIX(3) ? FIX(2) : FIX(1)), Nq, 30);   /* (N - 2)/N (N >= 3; the unbiased form), Q2.30 */
+    x = divsh(ratio, om, 16);                            /* kappa = (N - 2)/(N - R), as bearing (and wuffle) */
+    f->kappa = x < 0 || x > FIX(32767) ? FIX(32767) : x;
+    /* a95: cos = 1 - ((N - R)/R)(20^(1/(N-1)) - 1), (N - R)/R = (1 - Rbar)/Rbar */
+    if (Nq <= FIX(1)) { f->a95 = FIX(180); }
+    else {
+        x = divsh(om, f->rbar, 30);                      /* (N - R)/R, Q2.30 */
+        if (Nq > FIX(4)) {                               /* p = e^y - 1, y = ln 20/(N - 1) < 1: the series, in Q2.30 */
+            s32 y = divsh(196328L /* ln 20, Q16.16 */, Nq - FIX(1), 30), t = y;
+            int k;
+            p = y;
+            for (k = 2; k < 14 && t; k++) { t = mulsh(t, y, 30) / k; p += t; }
+            xp = mulsh(x, p, 30);                        /* Q2.30 */
+            f->a95 = xp >= FRAC_ONE + (FRAC_ONE - 1) ? FIX(180) : frac_acos(FRAC_ONE - xp);
+        } else {                                         /* few: p is large, Q16.16 is precise enough */
+            p = fix_exp2(divsh(283242L /* log2 20, Q16.16 */, Nq - FIX(1), 16)) - FIX(1);
+            xp = mulsh(x, p, 30);                        /* Q16.16 */
+            f->a95 = xp >= FIX(2) - 1 ? FIX(180) : frac_acos(FRAC_ONE - mulsh(x, p, 16));
+        }
+    }
+    /* t63: cos = 1 + ln(0.37)/kappa  (ln 0.37 = -0.99425); meaningless below kappa 1/2 (cos would pass -1) */
+    if (f->kappa < FIX(1) / 2) f->t63 = FIX(180);
+    else f->t63 = frac_acos(FRAC_ONE - divsh(65159L /* 0.99425 in Q16.16 */, f->kappa, 30));
+    return 1;
+}
+
+s32 stat_bootstrap(const dvec *d, long n, int b, const dvec *mean)
+{
+    s32 *ang, r;
+    unsigned long x = 19930401UL;                        /* (the fixed seed: a release date) */
+    long i, k;
+    int j, a, c;
+    dvec m, ax = *mean;
+    if (n < 2 || b < 20 || !(ang = (s32 *)malloc((size_t)b * sizeof *ang))) return FIX(180);
+    for (j = 0; j < b; j++) {
+        acc64 se, sn, su;
+        acc_zero(&se); acc_zero(&sn); acc_zero(&su);
+        for (k = 0; k < n; k++) {
+            dvec v;
+            x = x * 1103515245UL + 12345UL;
+            i = (long)((x >> 8) % (unsigned long)n);
+            v = d[i];
+            if (st_dot(&v, &ax) < 0) { v.e = -v.e; v.n = -v.n; v.u = -v.u; }
+            acc_add(&se, v.e); acc_add(&sn, v.n); acc_add(&su, v.u);
+        }
+        m.e = acc_div(&se, (s32)n); m.n = acc_div(&sn, (s32)n); m.u = acc_div(&su, (s32)n);
+        st_unit(&m);
+        r = st_dot(&m, &ax);
+        if (r < 0) r = -r;
+        if (r > FRAC_ONE) r = FRAC_ONE;
+        ang[j] = frac_acos(r);
+    }
+    for (a = 1; a < b; a++) { s32 t = ang[a]; for (c = a; c > 0 && ang[c - 1] > t; c--) ang[c] = ang[c - 1]; ang[c] = t; }
+    r = ang[(b * 95 + 99) / 100 - 1];
+    free(ang);
+    return r;
+}
+
+void stat_shape(const st_eigen *E, st_shape *s)
+{
+    s32 l1 = E->val[0] >> 14, l2 = E->val[1] >> 14, l3 = E->val[2] >> 14;   /* Q16.16 */
+    s->p = l1 - l2; s->g = 2 * (l2 - l3); s->r = 3 * l3; s->b = s->p + s->g;
+    s->c = E->val[2] > 0 ? mulsh(log2_frac(E->val[0]) - log2_frac(E->val[2]), 45426L /* ln 2 */, 16) : -FIX(1);
+}
+
+s32 stat_bingham_test(const st_eigen *E, long n, int *level)
+{
+    s32 sum = 0, d, st;
+    int k;
+    for (k = 0; k < 3; k++) { d = (E->val[k] - FRAC_ONE / 3) >> 14; sum += mulsh(d, d, 16); }   /* Q16.16 */
+    st = mulsh(sum, FIX(15) / 2, 16);                    /* (15/2) sum, Q16.16; times n, saturating */
+    st = n > 0 && st > FIX(32767) / n ? FIX(32767) : st * (s32)n;
+    *level = st >= 988676L /* 15.086 */ ? 1 : st >= 725484L /* 11.070 */ ? 5 : 0;
+    return st;
+}
+
+s32 stat_terzaghi(const dvec *pole, const dvec *line, s32 wmax)
+{
+    s32 c = st_dot(pole, line), w;
+    if (c < 0) c = -c;
+    if (c <= 0) return wmax;
+    w = divsh(FRAC_ONE, c, 16);                          /* 1 / |cos delta|, Q16.16 */
+    return w > wmax ? wmax : w;
+}

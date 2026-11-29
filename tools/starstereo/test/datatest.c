@@ -12,6 +12,7 @@
 #include "ocdata.h"
 #include "layerops.h"
 #include "geotool.h"
+#include "stats.h"
 
 static int fails = 0;
 /* a direction read as a plane (pole) or a line, near enough (tol in hundredths of a degree) to want */
@@ -461,6 +462,26 @@ int main(int argc, char **argv)
         check(geotool_run(9, in, 0, m, ov, &nov, &badk, &want) && strstr(m, "000/30"), "calculator: three UTM points (metres, 2 decimals) -> 000/30");
         in[0] = "30->045"; in[1] = "banana";
         check(!geotool_run(0, in, 0, m, ov, &nov, &badk, &want) && badk == 1 && strstr(want, "line"), "calculator: nonsense in the second box: it says which, and what it wants");
+    }
+
+    /* weights: equal ones change nothing; one row weighted 3 counts as three; Terzaghi by the line's angle */
+    {
+        dvec d[4], d6[6], hole;
+        s32 w[4], w6[6];
+        st_fisher a, b, c;
+        int k;
+        static const int dd[4] = { 40, 52, 47, 35 }, dp[4] = { 30, 35, 28, 33 };
+        for (k = 0; k < 4; k++) { st_pole(FIX(dd[k]), FIX(dp[k]), &d[k]); w[k] = FIX(2); }
+        check(stat_fisher(d, 4, 0, &a) && stat_fisher(d, 4, w, &b) && dabs(a.kappa, b.kappa) < 10 && a.rbar == b.rbar, "weights: all 2 = all 1 (kappa and R bar as they were)");
+        for (k = 0; k < 4; k++) { d6[k] = d[k]; w6[k] = FIX(1); }
+        d6[4] = d[0]; d6[5] = d[0]; w6[4] = w6[5] = FIX(1);
+        w[0] = FIX(3); w[1] = w[2] = w[3] = FIX(1);
+        check(stat_fisher(d6, 6, 0, &a) && stat_fisher(d, 4, w, &c) && dabs(a.mean.e, c.mean.e) < 1024 && dabs(a.mean.n, c.mean.n) < 1024, "weights: one row weighted 3 = that row three times (the mean)");
+        st_line(0, FIX(90), &hole);                      /* a vertical hole */
+        st_pole(0, 0, &d[0]); st_pole(0, FIX(60), &d[1]); st_pole(0, FIX(89), &d[2]);
+        check(dabs(stat_terzaghi(&d[0], &hole, FIX(10)), FIX(1)) < 20 && dabs(stat_terzaghi(&d[1], &hole, FIX(10)), FIX(2)) < 40
+              && stat_terzaghi(&d[2], &hole, FIX(10)) == FIX(10), "Terzaghi: flat 1, dip 60 -> 2, nearly vertical capped at 10");
+        check(fix_exp2(FIX(3)) == FIX(8) && dabs(fix_exp2(FIX(1) / 2), 92682L) < 3 && dabs(fix_exp2(-FIX(1)), FIX(1) / 2) < 2, "2^x: 8, root 2, a half");
     }
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");
