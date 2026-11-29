@@ -348,6 +348,28 @@ static void blind_command(void)
     say(t);
 }
 
+/* Analysis > Find sets: EM with BIC choosing how many, EM or k-means with a number; each row's set in a column */
+static void sets_command(void)
+{
+    static char kt[4] = "3";
+    char out[1400];
+    int k, how, want = 0;
+    if (n < 5) { say("sets need five measurements or more"); return; }
+    how = ui_ask(&scr, &base, "Find sets", "EM, with BIC choosing how many (Auto);\nEM with a number of sets; or k-means?", "Auto|EM|K-means");
+    if (!how) { light = 1; return; }
+    if (how != 'a') {
+        if (!ui_input(&scr, &base, "Find sets", "How many sets (1 to 6):", kt, sizeof kt - 1)) { light = 1; return; }
+        want = atoi(kt);
+        if (want < 1 || want > 6) { say("from 1 to 6 sets"); return; }
+    }
+    say(how == 'a' ? "finding the sets: EM for 1 to 6 of them, a while on a slow machine ..." : "finding the sets ...");
+    status_rows();                                       /* (now, not after: the sum takes a while) */
+    k = stat_find_sets(how == 'k', want, out, "\n");
+    if (k < 0) { say(out); return; }
+    ui_textbox(&scr, &base, "Sets", out);         /* (then the net redrawn: the means are on it) */
+    say(k ? "the sets are in the column \"set\"; their means are drawn" : "no sets found");
+}
+
 /* Analysis > Weights: Terzaghi's for a scanline or hole, a number column's, or none */
 static void weights_command(void)
 {
@@ -470,6 +492,7 @@ static int run(int cmd)
     case CMD_CLEAROV: ov_clear(); have_fold = 0; say("the constructions wiped"); break;
     case CMD_WEIGHTS: weights_command(); break;
     case CMD_CONE: { char t[120]; stat_cone_overlays(t); say(t); break; }
+    case CMD_SETS: sets_command(); break;
     case CMD_G0: case CMD_G1: case CMD_G2: case CMD_G3: case CMD_G4: case CMD_G5: case CMD_G6: case CMD_G7: case CMD_G8: case CMD_G9:
         geo_command(cmd - CMD_G0); break;
     case CMD_REPORT: report(text); ui_textbox(&scr, &base, "Report", text); light = 1; break;

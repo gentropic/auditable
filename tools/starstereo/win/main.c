@@ -1031,7 +1031,7 @@ static void do_report(void)
         o += sprintf(o, "  mean %s %s   R %s\r\n", akind ? "line" : "plane", s, t);
         stat_report_more(o, "\r\n");
     }
-    MessageBox(frame, out, "Report - " PRODUCT, MB_OK | MB_ICONINFORMATION);
+    tools_text("Report - " PRODUCT, out);
 }
 /* ---------------------------------------------------------------- choosing rows (core/select.c) */
 static void sel_status(void)
@@ -1208,6 +1208,8 @@ static void command(int id)
     case IDM_CLEAROV: tools_clear(); break;
     case IDM_WEIGHTS: tools_weights(); break;
     case IDM_CONE: tools_cone(); break;
+    case IDM_SETS: tools_sets(); break;
+    case IDM_SPLIT: tools_split(); break;
     case IDM_TOOLBAR: show_bar = !show_bar; ShowWindow(bar, show_bar ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_STATUSBAR: show_status = !show_status; ShowWindow(sbar, show_status ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_NET: open_net(); break;

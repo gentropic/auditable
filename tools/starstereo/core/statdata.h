@@ -13,4 +13,11 @@ int  stat_weight_by(const char *colname, char *msg);   /* a number column weight
 /* the Fisher mean, its a95 cone and (n <= 1000, unweighted) the bootstrap's, drawn as constructions; 0: too few */
 int  stat_cone_overlays(char *msg);
 
+/* joint sets (core/sets.c) over the analysed set: method 0 EM (k 0: BIC chooses 1 .. 6), 1 k-means (k sets). Each
+   row's set goes in the column "set" (1 the largest, 0 in none; empty: not analysed), the sets' means are drawn as
+   constructions, the account goes in out (holds 1400; lines ended by nl). Returns the sets found, -1 refused */
+int  stat_find_sets(int method, int k, char *out, const char *nl);
+/* one new layer per value of a column (sets, stations ...), the source layer hidden; the layers made, -1 refused */
+int  stat_split_by(const char *colname, char *msg);
+
 #endif

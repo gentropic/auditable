@@ -12,7 +12,7 @@ const asan = process.argv.includes('--asan');
 const work = path.join(root, 'build', 'datatest');
 fs.mkdirSync(work, { recursive: true });
 const core = path.join(root, 'core');
-const sources = ['fixmath.c', 'stereo.c', 'data.c', 'edit.c', 'entry.c', 'select.c', 'net.c', 'doc.c', 'ssd.c', 'ocore.c', 'ocdata.c', 'geom.c', 'layerops.c', 'geotool.c', 'stats.c', 'statdata.c'].map((f) => path.join(core, f));
+const sources = ['fixmath.c', 'stereo.c', 'data.c', 'edit.c', 'entry.c', 'select.c', 'net.c', 'doc.c', 'ssd.c', 'ocore.c', 'ocdata.c', 'geom.c', 'layerops.c', 'geotool.c', 'stats.c', 'sets.c', 'statdata.c'].map((f) => path.join(core, f));
 const exe = path.join(work, (asan ? 'datatest-asan' : 'datatest') + (process.platform === 'win32' ? '.exe' : ''));
 execFileSync('clang', ['-std=c89', asan ? '-O1' : '-O2', ...(asan ? ['-g', '-fsanitize=address'] : []), '-Wall', '-Wno-deprecated-declarations', '-Wno-long-long',
   '-I' + core, '-o', exe, path.join(here, 'datatest.c'), ...sources], { stdio: 'inherit' });
@@ -23,7 +23,7 @@ if (asan && process.platform === 'win32') {          // the sanitizer's runtime 
   env.PATH = path.join(llvm, 'lib', 'clang', ver, 'lib', 'windows') + path.delimiter + env.PATH;
 }
 try {
-  process.stdout.write(execFileSync(exe, [path.join(work, 'log.csv'), path.join(work, 'saved.csv')], { encoding: 'latin1', env }));
+  process.stdout.write(execFileSync(exe, [path.join(work, 'log.csv'), path.join(work, 'saved.csv')], { encoding: 'latin1', env, cwd: work }));   // (its scratch files land in build/, not wherever it was run from)
 } catch (e) {
   process.stdout.write((e.stdout || '') + (e.stderr || ''));
   process.exit(1);

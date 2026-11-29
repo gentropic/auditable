@@ -73,6 +73,7 @@ BEGIN
         MENUITEM "Move &down",                      IDM_LDOWN
         MENUITEM SEPARATOR
         MENUITEM "R&otate (a new layer)...",        IDM_ROTATE
+        MENUITEM "Spl&it by a column...",           IDM_SPLIT
         MENUITEM SEPARATOR
         MENUITEM "&Remove",                         IDM_LREMOVE
     END
@@ -86,6 +87,7 @@ BEGIN
         MENUITEM "&Fold (pi diagram)",              IDM_FOLD
         MENUITEM "&Geometry...",                    IDM_GEOM
         MENUITEM "&Weights...",                     IDM_WEIGHTS
+        MENUITEM "Find &sets...",                   IDM_SETS
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END
@@ -229,6 +231,41 @@ BEGIN
     EDITTEXT        IDC_RE2, 112, 74, 116, 12, ES_AUTOHSCROLL
     DEFPUSHBUTTON   "OK", IDOK, 62, 104, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 104, 50, 14
+END
+
+IDD_SETS DIALOG 20, 20, 236, 128
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Find Sets"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "Joint sets in the analysed measurements, each row's set written in a column \"set\".", -1, 8, 6, 220, 18
+    AUTORADIOBUTTON "&EM, the number of sets by BIC (1 to 6, or none)", IDC_SEM, 12, 28, 210, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "E&M, this many sets:", IDC_SEMK, 12, 42, 100, 10
+    AUTORADIOBUTTON "&k-means, this many sets:", IDC_SKM, 12, 56, 100, 10
+    EDITTEXT        IDC_SK, 116, 48, 20, 12, ES_AUTOHSCROLL | WS_GROUP
+    AUTOCHECKBOX    "One &layer per set (a colour each)", IDC_SSPLIT, 12, 78, 210, 10, WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 62, 104, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 104, 50, 14
+END
+
+IDD_SPLIT DIALOG 20, 20, 212, 74
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Split by a Column"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "A new layer for each value of:", -1, 8, 10, 100, 8
+    COMBOBOX        IDC_SPCOL, 110, 8, 94, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "The layer split is hidden, not removed.", -1, 8, 28, 196, 8
+    DEFPUSHBUTTON   "OK", IDOK, 50, 50, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 110, 50, 50, 14
+END
+
+IDD_TEXT DIALOG 20, 20, 360, 196
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+FONT 8, "MS Sans Serif"
+BEGIN
+    EDITTEXT        IDC_TEXT, 6, 6, 348, 162, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_HSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 155, 174, 50, 14
 END
 
 IDD_WEIGHTS DIALOG 20, 20, 236, 132

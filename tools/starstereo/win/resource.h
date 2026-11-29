@@ -162,3 +162,15 @@
 #define IDC_WLINE     312
 #define IDC_WCAP      313
 #define IDC_WTERZ     314
+#define IDD_SETS      320
+#define IDC_SEM       321
+#define IDC_SEMK      322
+#define IDC_SKM       323
+#define IDC_SK        324
+#define IDC_SSPLIT    325
+#define IDD_SPLIT     330
+#define IDC_SPCOL     331
+#define IDD_TEXT      340
+#define IDC_TEXT      341
+#define IDM_SETS      1168
+#define IDM_SPLIT     1169

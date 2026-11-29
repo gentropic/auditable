@@ -510,6 +510,37 @@ int main(int argc, char **argv)
         doc_clear();
     }
 
+    /* sets: two families found, a column of them, drawn, split into layers */
+    {
+        long r = -1;
+        int k, lay;
+        char big[1400];
+        static const int jit[6] = { 0, 3, -2, 5, -4, 1 };
+        doc_clear();
+        doc_new("joints");
+        col_add(0, "station", CT_TEXT, 0);
+        for (k = 0; k < 30; k++) {                       /* 18 steep, dipping east; 12 gentle, dipping north */
+            r = data_insert(r, 0);
+            if (k < 18) data_set(r, FIX(90 + jit[k % 6]), FIX(80 + jit[(k + 2) % 6] / 2));
+            else data_set(r, FIX(360 + jit[k % 6]) % FIX(360), FIX(30 + jit[(k + 3) % 6]));
+            cell_put(&rows[r], 0, k % 2 ? "A" : "B");
+        }
+        data_refresh();
+        ov_clear();
+        k = stat_find_sets(0, 0, big, "\n");
+        check(k == 2 && strstr(big, "BIC") && strstr(big, "2*"), "sets by EM: BIC finds the two families");
+        check(col_named("set") >= 0 && cell_is(0, col_named("set"), "1") && cell_is(29, col_named("set"), "2"), "... each row's set in a column, the larger family 1");
+        check(strstr(big, "090/80") || strstr(big, "091/80") || strstr(big, "089/80"), "... set 1's mean plane about 090/80");
+        check(stat_find_sets(1, 2, big, "\n") == 2 && cell_is(0, col_named("set"), "1") && cell_is(29, col_named("set"), "2"), "k-means at 2 agrees");
+        check(stat_find_sets(0, 7, big, "\n") == -1, "seven sets: refused (six at most)");
+        lay = nlayers;
+        check(stat_split_by("set", m) == 2 && nlayers == lay + 2 && !layers[0].visible && nrows == 18, "split by set: two layers, the source hidden, set 1's 18 rows active");
+        check(stat_split_by("nonesuch", m) == -1, "split by a column that isn't there: refused");
+        doc_select(0);
+        check(stat_split_by("station", m) == 2 && nrows == 15, "split by a text column: A and B");
+        doc_clear();
+    }
+
     printf("%s\n", fails ? "SOME FAILED" : "all passed");
     return fails ? 1 : 0;
 }

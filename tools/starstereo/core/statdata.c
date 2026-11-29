@@ -4,10 +4,13 @@
  * the weights -- Terzaghi's from a scanline or a hole, or any number column.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "statdata.h"
 #include "data.h"
 #include "net.h"
+#include "doc.h"
+#include "sets.h"
 
 void stat_report_more(char *out, const char *nl)
 {
@@ -89,4 +92,132 @@ int stat_weight_by(const char *name, char *msg)
     data_refresh();
     sprintf(msg, "the statistics weighted by \"%.20s\"", cols[c].name);
     return 1;
+}
+
+/* ---- sets ---- */
+int stat_find_sets(int method, int k, char *out, const char *nl)
+{
+    unsigned char *lab;
+    set_fit F;
+    s32 bic[SET_MAX + 1];
+    long i, j;
+    int c, s, best = 0;
+    char a[16], b[16], e[16], g[16], t[24];
+    out[0] = 0;
+    if (n < 5) { strcpy(out, "sets need five measurements or more"); return -1; }
+    if (!(lab = (unsigned char *)malloc((size_t)n + 1))) { strcpy(out, "no memory"); return -1; }
+    if (method == 1) {
+        if (k < 1 || k > SET_MAX || !set_kmeans(dv, n, k, lab, &F)) { free(lab); sprintf(out, "k-means can't make %d sets of %ld", k, n); return -1; }
+        best = k;
+    } else if (k) {
+        if (k > SET_MAX || !set_em(dv, n, k, lab, &F)) { free(lab); sprintf(out, "%d sets don't fit (one empties out)", k); return -1; }
+        best = k;
+    } else best = set_choose(dv, n, SET_MAX, lab, &F, bic);
+    if (best) set_order(&F, lab, n);
+    for (c = 0; c < ncols; c++) if (lower_eq(cols[c].name, "set")) break;
+    if (c == ncols && !col_add(ncols, "set", CT_NUM, 0)) { free(lab); strcpy(out, "no room for another column"); return -1; }
+    for (i = j = 0; i < nrows; i++) {
+        if (data_valid(&rows[i]) && rows[i].kind == akind) {
+            sprintf(t, "%d", best && lab[j] != SET_NONE ? lab[j] + 1 : 0);
+            cell_put(&rows[i], c, t);
+            j++;
+        } else cell_clear(&rows[i], c);
+    }
+    changed = 1;
+    if (method == 1) out += sprintf(out, "%d sets by k-means on the sphere (axial)%s", best, nl);
+    else if (k) out += sprintf(out, "%d sets by EM: bipolar Fisher distributions + a uniform background%s", best, nl);
+    else {
+        out += sprintf(out, "sets by EM: bipolar Fisher distributions + a uniform background;%show many by BIC (the lowest wins)%s", nl, nl);
+        out += sprintf(out, " sets  ");
+        for (s = 0; s <= SET_MAX; s++) out += sprintf(out, "%7d%s", s, s == best ? "*" : " ");
+        out += sprintf(out, "%s BIC   ", nl);
+        for (s = 0; s <= SET_MAX; s++) {
+            if (bic[s] == 0x7FFFFFFFL) strcpy(a, "-"); else fdec(a, bic[s], 8, 1);
+            out += sprintf(out, "%7s ", a);
+        }
+        out += sprintf(out, "%s", nl);
+        if (!best) {
+            sprintf(out, "%sno sets: the uniform sphere explains these %ld best%s", nl, n, nl);
+            free(lab);
+            return 0;
+        }
+    }
+    out += sprintf(out, "%s set     n  %s kappa   a95  share   (drawn J1, J2 ...)%s", nl, akind ? "line    " : "plane   pole    ", nl);
+    for (s = 0; s < best; s++) {
+        dvec *m = (dvec *)malloc((size_t)F.cnt[s] * sizeof *m + sizeof *m);
+        st_fisher Fi;
+        long q = 0;
+        if (m) for (i = 0; i < n; i++) if (lab[i] == s) m[q++] = dv[i];
+        if (!m || q < 2 || !stat_fisher(m, q, 0, &Fi)) Fi.a95 = FIX(180);
+        free(m);
+        fatt(a, &F.axis[s], 1); fatt(b, &F.axis[s], 0);
+        fdec(e, F.kappa[s], 16, 1);
+        if (Fi.a95 >= FIX(180)) strcpy(g, "-"); else fdec(g, Fi.a95, 16, 1);
+        fdec(t, mulsh(F.pi[s], FIX(100), 30), 16, 0);   /* (a per cent, Q16.16) */
+        if (akind) out += sprintf(out, " %3d %5ld  %-7s %6s %5s %5s%%%s", s + 1, F.cnt[s], b, e, g, t, nl);
+        else out += sprintf(out, " %3d %5ld  %-7s %-7s %6s %5s %5s%%%s", s + 1, F.cnt[s], a, b, e, g, t, nl);
+        ov_add(OV_LINE, &F.axis[s], 0, C_AXIS, 0, (sprintf(t, "J%d", s + 1), t));   /* (J: a joint set, as in the field notebook) */
+        if (!akind) ov_add(OV_PLANE, &F.axis[s], 0, C_AXIS, 1, "");
+    }
+    if (method != 1) {
+        fdec(t, mulsh(F.noise, FIX(100), 30), 16, 1);
+        out += sprintf(out, " background %s%%: %ld in no set (set 0)%s", t, F.outliers, nl);
+    }
+    sprintf(out, "%seach row's set is in the column \"set\"%s", nl, dw ? " (found unweighted)" : "");
+    free(lab);
+    data_refresh();
+    return best;
+}
+
+int stat_split_by(const char *name, char *msg)
+{
+    int c, nv = 0, j, src = active, first = -1, li, nc;
+    char vals[MAXDS][CNAME], t[CNAME], nm[32], base[32], cn[CNAME];
+    s32 nums[MAXDS], v = 0;
+    long i, m, made = 0;
+    held_row *h;
+    coldef *cd = 0;
+    if (active < 0) { strcpy(msg, "no dataset"); return -1; }
+    for (c = 0; c < ncols; c++) if (lower_eq(cols[c].name, name)) break;
+    if (c == ncols) { sprintf(msg, "no column \"%.20s\"", name); return -1; }
+    for (i = 0; i < nrows; i++) {                        /* the values, in order (numbers by size) */
+        cell_text(t, sizeof t, &rows[i], c);
+        if (!t[0]) continue;
+        if (cols[c].type != CT_TEXT) v = rows[i].x[c].v;
+        for (j = 0; j < nv && strcmp(vals[j], t); j++) ;
+        if (j < nv) continue;
+        if (nv + ndocs >= MAXDS) { sprintf(msg, "\"%.20s\" has more values than a document has layers left", cols[c].name); return -1; }
+        for (j = nv; j > 0 && (cols[c].type != CT_TEXT ? nums[j - 1] > v : strcmp(vals[j - 1], t) > 0); j--) {
+            strcpy(vals[j], vals[j - 1]); nums[j] = nums[j - 1];
+        }
+        strcpy(vals[j], t); nums[j] = v; nv++;
+    }
+    if (!nv) { sprintf(msg, "\"%.20s\" is empty", cols[c].name); return -1; }
+    strcpy(base, ds_name[src]); strcpy(cn, cols[c].name);
+    for (j = 0; j < nv; j++) {
+        doc_select(src);
+        nc = ncols;
+        if (!(h = (held_row *)calloc((size_t)nrows + 1, sizeof *h))) { strcpy(msg, "no memory"); return -1; }
+        if (nc && !(cd = (coldef *)malloc(nc * sizeof *cd))) { free(h); strcpy(msg, "no memory"); return -1; }
+        if (nc) memcpy(cd, cols, nc * sizeof *cd);
+        for (i = m = 0; i < nrows; i++) {
+            cell_text(t, sizeof t, &rows[i], c);
+            if (!strcmp(t, vals[j]) && held_take(&h[m], &rows[i], nc)) m++;
+        }
+        sprintf(nm, "%.16s %.6s=%.6s", base, cols[c].name, vals[j]);
+        sprintf(t, "%.6s = %.12s", cols[c].name, vals[j]);
+        if (doc_from_held(nm, h, m, cd, nc) >= 0) {
+            int nl_ = doc_layer_of(active);
+            if (nl_ >= 0) layers[nl_].circles = 0;      /* (the poles in a colour each: that's the point of it) */
+            made++;
+            if (first < 0) first = active;
+            sprintf(data_hist, "split from %.40s by %.60s", base, t);
+        }
+        held_free(h, m, nc);
+        free(h); free(cd); cd = 0;
+    }
+    if ((li = doc_layer_of(src)) >= 0) layers[li].visible = 0;
+    if (first >= 0) doc_select(first);
+    sprintf(msg, "%ld layers, one for each value of \"%.20s\" (%.40s hidden)", made, cn, base);
+    return (int)made;
 }

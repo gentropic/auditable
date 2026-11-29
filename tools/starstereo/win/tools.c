@@ -271,3 +271,106 @@ void tools_weights(void)
 void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 
 void tools_clear(void) { ov_clear(); have_fold = 0; app_status("the constructions wiped"); }
+
+/* ---- a page of text ---- */
+static const char *tx_title, *tx_text;
+static BOOL CALLBACK TextDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        SetWindowText(d, tx_title);
+        SendDlgItemMessage(d, IDC_TEXT, WM_SETFONT, (WPARAM)GetStockObject(ANSI_FIXED_FONT), 0);
+        SetDlgItemText(d, IDC_TEXT, tx_text);
+        SetFocus(GetDlgItem(d, IDOK));
+        return FALSE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK || LOWORD(wp) == IDCANCEL) { EndDialog(d, 1); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+void tools_text(const char *title, const char *text)
+{
+    tx_title = title; tx_text = text;
+    DialogBox(hinst, MAKEINTRESOURCE(IDD_TEXT), frame, (DLGPROC)TextDlg);
+}
+
+/* ---- sets ---- */
+static int set_method = 0, set_k = 3, set_split = 0;
+static BOOL CALLBACK SetsDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    char t[16];
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        CheckRadioButton(d, IDC_SEM, IDC_SKM, IDC_SEM + set_method);
+        sprintf(t, "%d", set_k); SetDlgItemText(d, IDC_SK, t);
+        CheckDlgButton(d, IDC_SSPLIT, set_split ? BST_CHECKED : BST_UNCHECKED);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            int k;
+            set_method = IsDlgButtonChecked(d, IDC_SKM) == BST_CHECKED ? 2 : IsDlgButtonChecked(d, IDC_SEMK) == BST_CHECKED ? 1 : 0;
+            GetDlgItemText(d, IDC_SK, t, sizeof t);
+            k = atoi(t);
+            if (set_method && (k < 1 || k > 6)) { bad(d, IDC_SK, "from 1 to 6 sets"); return TRUE; }
+            if (set_method) set_k = k;
+            set_split = IsDlgButtonChecked(d, IDC_SSPLIT) == BST_CHECKED;
+            EndDialog(d, 1); return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+void tools_sets(void)
+{
+    char out[1400], msg[160], title[64];
+    int k;
+    if (active < 0 || n < 5) { app_status("sets need five measurements or more"); return; }
+    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_SETS), frame, (DLGPROC)SetsDlg) != 1) return;
+    k = stat_find_sets(set_method == 2, set_method ? set_k : 0, out, "\r\n");
+    sprintf(title, "Sets - %.40s", ds_name[active]);
+    if (k < 0) { app_status(out); return; }
+    if (k > 0 && set_split && stat_split_by("set", msg) > 0) app_status(msg);
+    else app_status(k ? "the sets are in the column \"set\"; their means are drawn" : "no sets found");
+    app_refresh();
+    tools_text(title, out);
+}
+
+/* ---- a layer per value ---- */
+static char split_col[CNAME];
+static BOOL CALLBACK SplitDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    int c, k;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        for (c = k = 0; c < ncols; c++) {
+            SendDlgItemMessage(d, IDC_SPCOL, CB_ADDSTRING, 0, (LPARAM)cols[c].name);
+            if (lower_eq(cols[c].name, "set")) k = c;
+        }
+        SendDlgItemMessage(d, IDC_SPCOL, CB_SETCURSEL, (WPARAM)k, 0);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            k = (int)SendDlgItemMessage(d, IDC_SPCOL, CB_GETCURSEL, 0, 0);
+            if (k < 0) { EndDialog(d, 0); return TRUE; }
+            SendDlgItemMessage(d, IDC_SPCOL, CB_GETLBTEXT, (WPARAM)k, (LPARAM)split_col);
+            EndDialog(d, 1); return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+void tools_split(void)
+{
+    char msg[160];
+    if (active < 0 || !ncols) { app_status("a layer splits by one of its columns: this one has none"); return; }
+    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_SPLIT), frame, (DLGPROC)SplitDlg) != 1) return;
+    stat_split_by(split_col, msg);
+    app_status(msg);
+    app_refresh();
+}
