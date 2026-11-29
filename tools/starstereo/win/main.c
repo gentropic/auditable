@@ -29,6 +29,7 @@
 #include "ssd.h"
 #include "ocdata.h"
 #include "tools.h"
+#include "statdata.h"
 
 #define PRODUCT  "StarStereo 93"
 #define EDITION  "StarStereo 93 for Windows 1.0"
@@ -1014,7 +1015,7 @@ static void do_print(void)
 }
 static void do_report(void)
 {
-    char out[1200], s[40], t[16], *o = out;
+    char out[1600], s[40], t[16], *o = out;
     int k;
     analyse();
     o += sprintf(o, "%s\r\n%ld planes, %ld lines\r\n", base_name(), nplanes, nlines);
@@ -1027,7 +1028,8 @@ static void do_report(void)
         o += sprintf(o, "  K  %s   %s\r\n", t, E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "no preferred orientation");
         if (E.shape == ST_GIRDLE) { fatt(s, &E.vec[2], 0); o += sprintf(o, "  girdle axis (beta) %s\r\n", s); }
         fatt(s, &mean, akind == 0); fdec(t, rbar, 30, 4);
-        sprintf(o, "  mean %s %s   R %s\r\n", akind ? "line" : "plane", s, t);
+        o += sprintf(o, "  mean %s %s   R %s\r\n", akind ? "line" : "plane", s, t);
+        stat_report_more(o, "\r\n");
     }
     MessageBox(frame, out, "Report - " PRODUCT, MB_OK | MB_ICONINFORMATION);
 }

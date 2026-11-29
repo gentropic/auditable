@@ -17,9 +17,12 @@ long  n = 0;
 char  fname[260] = "";
 #ifndef FIELD_EDITION
 char  data_hist[HIST] = "";
-#define HIST_TAKE(s) (memcpy((s)->hist, data_hist, HIST), data_hist[0] = 0)
-#define HIST_GIVE(s) memcpy(data_hist, (s)->hist, HIST)
-#define HIST_NEW() (data_hist[0] = 0)
+int   data_wcol = -1;
+s32  *dw = 0;
+#include "stats.h"
+#define HIST_TAKE(s) (memcpy((s)->hist, data_hist, HIST), data_hist[0] = 0, (s)->wcol = data_wcol, data_wcol = -1)
+#define HIST_GIVE(s) (memcpy(data_hist, (s)->hist, HIST), data_wcol = (s)->wcol)
+#define HIST_NEW() (data_hist[0] = 0, data_wcol = -1)
 #else
 #define HIST_TAKE(s) ((void)0)
 #define HIST_GIVE(s) ((void)0)
@@ -46,6 +49,16 @@ void analyse(void)
     if (!dirty) return;
     dirty = 0;
     if (n < 2) return;
+#ifndef FIELD_EDITION
+    if (dw) {                                            /* weighted: the tensor, and the mean of the folded set */
+        st_fisher F;
+        stat_tensor_w(dv, n, dw, T);
+        st_eigen3(T, &E);
+        K = st_woodcock(&E, &Kinf);
+        if (stat_fisher(dv, n, dw, &F)) { mean = F.mean; rbar = F.rbar; }
+        return;
+    }
+#endif
     st_tensor(dv, n, T);
     st_eigen3(T, &E);
     K = st_woodcock(&E, &Kinf);
@@ -233,6 +246,21 @@ void data_refresh(void)
     if (!d) { n = 0; return; }
     dv = d; n = 0;
     for (i = 0; i < nrows; i++) if (data_valid(&rows[i]) && rows[i].kind == akind) dv[n++] = rows[i].d;
+#ifndef FIELD_EDITION
+    if (data_wcol >= 0 && data_wcol < ncols && cols[data_wcol].type == CT_NUM) {   /* the weights, beside */
+        s32 *nw = (s32 *)realloc(dw, (size_t)(n + 1) * sizeof *dw), p10 = 1;
+        long k = 0;
+        int j;
+        for (j = 0; j < cols[data_wcol].dec; j++) p10 *= 10;
+        if (nw) {
+            dw = nw;
+            for (i = 0; i < nrows; i++) if (data_valid(&rows[i]) && rows[i].kind == akind) {
+                s32 v = rows[i].x[data_wcol].v;
+                dw[k++] = v == NOVAL ? FIX(1) : v <= 0 ? 0 : divsh(v, p10, 16);
+            }
+        }
+    } else { free(dw); dw = 0; }
+#endif
     dirty = cdirty = 1;
 }
 
@@ -243,6 +271,9 @@ int col_add(int at, const char *name, int type, int dec)
     long i;
     if (ncols >= MAXCOL) return 0;
     if (at < 0 || at > ncols) at = ncols;
+#ifndef FIELD_EDITION
+    if (data_wcol >= at) data_wcol++;                    /* (the weight column keeps its place) */
+#endif
     for (i = 0; i < nrows; i++) {                        /* every row one cell wider (empty, at `at`) */
         cell *x = (cell *)realloc(rows[i].x, (ncols + 1) * sizeof(cell));
         if (!x) return 0;                                /* (rows already widened keep a spare cell: harmless) */
@@ -264,6 +295,9 @@ void col_delete(int c)
 {
     long i;
     if (c < 0 || c >= ncols) return;
+#ifndef FIELD_EDITION
+    if (data_wcol == c) data_wcol = -1; else if (data_wcol > c) data_wcol--;
+#endif
     for (i = 0; i < nrows; i++) {
         cell_clear(&rows[i], c);
         memmove(rows[i].x + c, rows[i].x + c + 1, (size_t)(ncols - c - 1) * sizeof(cell));

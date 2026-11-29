@@ -23,6 +23,7 @@
 #include "geotool.h"
 #include "entry.h"
 #include "layerops.h"
+#include "statdata.h"
 #include "export.h"
 #include "ui.h"
 
@@ -46,7 +47,8 @@ static void report(char *out)
     out += sprintf(out, " K  %s  %s\n", t, E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "no preferred orientation");
     if (E.shape == ST_GIRDLE) { fatt(s, &E.vec[2], 0); out += sprintf(out, " girdle axis (beta) %s\n", s); }
     fatt(s, &mean, akind == 0); fdec(t, rbar, 30, 4);
-    sprintf(out, " mean %s %s  R %s\n", akind ? "line" : "plane", s, t);
+    out += sprintf(out, " mean %s %s  R %s\n", akind ? "line" : "plane", s, t);
+    stat_report_more(out, "\n");
 }
 
 /* ---- STARSTER.CFG: what was shown last time ---- */

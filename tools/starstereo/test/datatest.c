@@ -12,7 +12,7 @@
 #include "ocdata.h"
 #include "layerops.h"
 #include "geotool.h"
-#include "stats.h"
+#include "statdata.h"
 
 static int fails = 0;
 /* a direction read as a plane (pole) or a line, near enough (tol in hundredths of a degree) to want */
@@ -482,6 +482,32 @@ int main(int argc, char **argv)
         check(dabs(stat_terzaghi(&d[0], &hole, FIX(10)), FIX(1)) < 20 && dabs(stat_terzaghi(&d[1], &hole, FIX(10)), FIX(2)) < 40
               && stat_terzaghi(&d[2], &hole, FIX(10)) == FIX(10), "Terzaghi: flat 1, dip 60 -> 2, nearly vertical capped at 10");
         check(fix_exp2(FIX(3)) == FIX(8) && dabs(fix_exp2(FIX(1) / 2), 92682L) < 3 && dabs(fix_exp2(-FIX(1)), FIX(1) / 2) < 2, "2^x: 8, root 2, a half");
+    }
+
+    /* the weight column: Terzaghi's made, the statistics weighted, saved and read back */
+    {
+        dvec hole;
+        long r;
+        char big[1000];
+        doc_clear();
+        doc_new("scan");
+        r = data_insert(-1, 0); data_set(r, 0, 0);
+        r = data_insert(r, 0); data_set(r, 0, FIX(60));
+        r = data_insert(r, 0); data_set(r, FIX(90), FIX(89));
+        r = data_insert(r, 1); data_set(r, FIX(10), FIX(20));
+        data_refresh();
+        st_line(0, FIX(90), &hole);
+        check(stat_terzaghi_column(&hole, FIX(10), m) == 3 && data_wcol == col_named("terzaghi") && dw != 0, "Terzaghi: a column, and it weights the statistics");
+        check(cell_is(0, data_wcol, "1.000") && cell_is(1, data_wcol, "2.000") && cell_is(2, data_wcol, "10.000") && cell_is(3, data_wcol, "1.000"), "... 1, 2, capped 10; a line 1");
+        stat_report_more(big, "\n");
+        check(strstr(big, "weighted by \"terzaghi\"") && strstr(big, "kappa") && strstr(big, "Bingham"), "the report says it is weighted, and gives Fisher and Bingham");
+        check(ssd_save("w.ssd", m) && ssd_load("w.ssd", m) && data_wcol >= 0 && !strcmp(cols[data_wcol].name, "terzaghi") && dw, "saved and read back: still weighted by terzaghi");
+        col_add(0, "first", CT_TEXT, 0);
+        check(!strcmp(cols[data_wcol].name, "terzaghi"), "a column added before it: the weights follow");
+        col_delete(data_wcol); data_refresh();
+        check(data_wcol == -1 && dw == 0, "its column deleted: unweighted");
+        check(!stat_weight_by("first", m) && stat_weight_by("", m), "a text column can't weigh; none can");
+        doc_clear();
     }
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");

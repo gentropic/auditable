@@ -44,7 +44,9 @@ extern long  nplanes, nlines, skipped;
 extern char  fname[260];
 #ifndef FIELD_EDITION
 #define HIST 200
-extern char  data_hist[HIST];             /* what was done to it, in order ("untilted by 090/30; ..."): saved in the .SSD */
+extern char  data_hist[HIST];
+extern int   data_wcol;                    /* the column weighting the statistics (Terzaghi, or the user's), -1 none */
+extern s32  *dw;                          /* the analysed set's weights (Q16.16; an empty cell weighs 1), or 0: none */             /* what was done to it, in order ("untilted by 090/30; ..."): saved in the .SSD */
 #endif
 extern int   changed;                    /* edited since it was read or saved */
 extern int   data_conv;                  /* how a plain pair is typed in: 0 dip direction/dip, 1 strike (right-hand rule)/dip */
@@ -98,6 +100,7 @@ typedef struct {
     char fname[260];
 #ifndef FIELD_EDITION
     char hist[HIST];
+    int wcol;
 #endif
     long *counts;                         /* G*G, or null: the contour counts as last computed, and for what */
     int cmethod, cproj, cvalid;
