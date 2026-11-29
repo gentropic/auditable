@@ -22,8 +22,9 @@ int  stat_fisher(const dvec *d, long n, const s32 *w, st_fisher *f);  /* (folded
 s32  stat_bootstrap(const dvec *d, long n, int b, const dvec *mean);
 void stat_tensor_w(const dvec *d, long n, const s32 *w, s32 T[6]);   /* the weighted orientation tensor */
 
-/* shape: Vollmer (1990) P, G, R, B = P + G; Woodcock (1977) C = ln(S1/S3) (Q16.16; -1 when S3 is 0) */
-typedef struct { s32 p, g, r, b, c; } st_shape;     /* (lower case: data.h has a G) */
+/* shape: Vollmer (1990) P, G, R, B = P + G; Woodcock (1977) C = ln(S1/S3) (Q16.16; -1 when S3 is 0); Lisle's (1985)
+   intensity I = 7.5 sum (Si - 1/3)^2, 0 (uniform) to 5 (all one direction) */
+typedef struct { s32 p, g, r, b, c, i; } st_shape;  /* (lower case: data.h has a G) */
 void stat_shape(const st_eigen *E, st_shape *s);
 
 /* uniformity, Bingham's test for axial data: (15n/2) sum (Si - 1/3)^2 against chi-square with 5 degrees of freedom;

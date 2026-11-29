@@ -55,6 +55,7 @@ s32  st_kamb_cos(long n);                                      /* cos of the Kam
 s32  st_percent_cos(s32 pct);                                  /* cos of the cone of pct% (Q16.16) of the sphere */
 void st_counts(const dvec *d, long n, int proj, int g, s32 cosc, long *counts);
 void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long *row);
+void st_counts_row_w(const dvec *d, const s32 *q, long n, int proj, int g, s32 cosc, int j, long *row);   /* weighted (not in 1.9) */
 s32  st_kamb_sigma(long count, long n);                        /* (count - E) / sd, Q16.16 */
 
 /* "045.5" -> Q16.16 degrees; returns the characters read (0: no number) */

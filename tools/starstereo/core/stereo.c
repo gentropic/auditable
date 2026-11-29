@@ -367,6 +367,35 @@ void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long
         row[i] = c;
     }
 }
+
+#ifndef FIELD_EDITION
+/* the same row, each direction counted by its weight q (Q16.16, scaled by the caller so the weights total n): the
+   count is the sum of the weights in the cone, to the nearest whole -- so Kamb's expected count and sigma stand */
+void st_counts_row_w(const dvec *d, const s32 *q, long n, int proj, int g, s32 cosc, int j, long *row)
+{
+    s32 step = divsh(2, g - 1, 30), x, y, h, lim, limh;
+    dvec node;
+    int i;
+    long m;
+    acc64 c;
+    lim = ONE + step + step / 2;
+    limh = mulsh(lim, lim, 31);
+    if (limh < ONE / 2 + ONE / 100) limh = ONE / 2 + ONE / 100;
+    y = ONE - j * step;
+    for (i = 0; i < g; i++) {
+        x = -ONE + i * step;
+        row[i] = -1;
+        if (sabs(x) > (9L << 27) || sabs(y) > (9L << 27)) continue;
+        h = mulsh(x, x, 31) + mulsh(y, y, 31);
+        if (h > limh) continue;
+        if (!st_inverse(x, y, proj, &node)) continue;
+        acc_zero(&c);
+        acc_add(&c, 32768L);                                       /* (to the nearest) */
+        for (m = 0; m < n; m++) if (sabs(st_dot(&node, &d[m])) >= cosc) acc_add(&c, q[m]);
+        row[i] = acc_div(&c, 65536L);
+    }
+}
+#endif
 void st_counts(const dvec *d, long n, int proj, int g, s32 cosc, long *counts)
 {
     int j;

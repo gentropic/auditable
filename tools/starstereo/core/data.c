@@ -67,13 +67,28 @@ void analyse(void)
 
 void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of), void *ctx)
 {
-    s32 cosc;
+    s32 cosc, *q = 0;
     int j;
     cosc = method == 1 ? st_kamb_cos(n) : st_percent_cos(1L << 16);
+#ifndef FIELD_EDITION
+    if (dw && n > 0 && (q = (s32 *)malloc((size_t)n * sizeof *q)) != 0) {   /* weighted: each weight scaled so they total n */
+        acc64 sw;
+        s32 mean;
+        long i;
+        acc_zero(&sw);
+        for (i = 0; i < n; i++) acc_add(&sw, dw[i]);
+        mean = acc_div(&sw, (s32)n);                       /* the mean weight, Q16.16 */
+        for (i = 0; i < n; i++) q[i] = mean > 0 ? divsh(dw[i], mean, 16) : FIX(1);
+    }
+#endif
     for (j = 0; j < G; j++) {
+#ifndef FIELD_EDITION
+        if (q) st_counts_row_w(dv, q, n, pj, G, cosc, j, counts + (long)j * G); else
+#endif
         st_counts_row(dv, n, pj, G, cosc, j, counts + (long)j * G);
         if (progress && (j & 3) == 3) progress(ctx, j + 1, G);
     }
+    free(q);
     cdirty = 0; cnt_method = method; cnt_proj = pj;
 }
 

@@ -171,6 +171,11 @@ void stat_shape(const st_eigen *E, st_shape *s)
     s32 l1 = E->val[0] >> 14, l2 = E->val[1] >> 14, l3 = E->val[2] >> 14;   /* Q16.16 */
     s->p = l1 - l2; s->g = 2 * (l2 - l3); s->r = 3 * l3; s->b = s->p + s->g;
     s->c = E->val[2] > 0 ? mulsh(log2_frac(E->val[0]) - log2_frac(E->val[2]), 45426L /* ln 2 */, 16) : -FIX(1);
+    {   s32 sum = 0, d;
+        int k;
+        for (k = 0; k < 3; k++) { d = E->val[k] - FRAC_ONE / 3; sum += mulsh(d, d, 44); }   /* Q16.16 */
+        s->i = mulsh(sum, FIX(15) / 2, 16);
+    }
 }
 
 s32 stat_bingham_test(const st_eigen *E, long n, int *level)

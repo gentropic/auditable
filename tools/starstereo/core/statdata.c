@@ -22,11 +22,13 @@ void stat_report_more(char *out, const char *nl)
     out[0] = 0;
     if (n < 2) return;
     analyse();
-    if (dw) out += sprintf(out, "%sweighted by \"%s\" (the contours are not)%s", nl, cols[data_wcol].name, nl);
+    if (dw) out += sprintf(out, "%sweighted by \"%s\" (the contours too)%s", nl, cols[data_wcol].name, nl);
     stat_shape(&E, &S);
     fdec(a, S.p, 16, 2); fdec(b, S.g, 16, 2); fdec(c, S.r, 16, 2); fdec(d, S.b, 16, 2);
     if (S.c < 0) strcpy(e, "inf"); else fdec(e, S.c, 16, 2);
     out += sprintf(out, "%sshape (Vollmer 1990)%s P %s  G %s  R %s  B %s%s C %s (Woodcock 1977)%s", nl, nl, a, b, c, d, nl, e, nl);
+    fdec(a, S.i, 16, 2);
+    out += sprintf(out, " intensity I %s (Lisle 1985: 0 uniform, 5 one direction)%s", a, nl);
     st = stat_bingham_test(&E, n, &lev);
     fdec(a, st, 16, 1);
     out += sprintf(out, " uniformity (Bingham): %s, %s%s", a,

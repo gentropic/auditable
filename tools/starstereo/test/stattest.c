@@ -28,9 +28,9 @@ int main(int argc, char **argv)
     st = stat_bingham_test(&E, n, &lev);
     st_to_line(&F.mean, &tr, &pl);
     printf("{\"n\":%ld,\"meanTrend\":%.4f,\"meanPlunge\":%.4f,\"rbar\":%.6f,\"kappa\":%.4f,\"a95\":%.4f,\"t63\":%.4f,"
-           "\"l1\":%.6f,\"l2\":%.6f,\"l3\":%.6f,\"bingham\":%.4f,\"level\":%d,\"P\":%.5f,\"G\":%.5f,\"R\":%.5f,\"C\":%.4f,\"boot\":%.4f}\n",
+           "\"l1\":%.6f,\"l2\":%.6f,\"l3\":%.6f,\"bingham\":%.4f,\"level\":%d,\"P\":%.5f,\"G\":%.5f,\"R\":%.5f,\"C\":%.4f,\"I\":%.5f,\"boot\":%.4f}\n",
            n, tr / 65536.0, pl / 65536.0, F.rbar / 1073741824.0, F.kappa / 65536.0, F.a95 / 65536.0, F.t63 / 65536.0,
            E.val[0] / 1073741824.0, E.val[1] / 1073741824.0, E.val[2] / 1073741824.0, st / 65536.0, lev,
-           S.p / 65536.0, S.g / 65536.0, S.r / 65536.0, S.c / 65536.0, stat_bootstrap(d, n, 200, &F.mean) / 65536.0);
+           S.p / 65536.0, S.g / 65536.0, S.r / 65536.0, S.c / 65536.0, S.i / 65536.0, stat_bootstrap(d, n, 200, &F.mean) / 65536.0);
     return 0;
 }

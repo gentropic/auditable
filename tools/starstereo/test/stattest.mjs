@@ -56,6 +56,7 @@ for (const [name, att] of Object.entries(samples)) {
   close('Bingham statistic (relative)', got.bingham / ut.statistic, 1, 2e-3);
   close('Vollmer P', got.P, ev[0] - ev[1], 2e-4); close('G', got.G, 2 * (ev[1] - ev[2]), 2e-4); close('R', got.R, 3 * ev[2], 2e-4);
   close('Woodcock C', got.C, Math.log(ev[0] / ev[2]), 2e-3);
+  close('Lisle I = 7.5 sum (S - 1/3)^2', got.I, 7.5 * ev.reduce((a, l) => a + (l - 1 / 3) ** 2, 0), 5e-4);   // (dI/dS = 15(S - 1/3): the S tolerance, times ~9)
   console.log(`      t63 ${got.t63.toFixed(2)}, bootstrap cone ${got.boot.toFixed(2)} (a95 ${got.a95.toFixed(2)}), uniformity rejected at ${got.level || 'neither'}%`);
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');

@@ -510,6 +510,40 @@ int main(int argc, char **argv)
         doc_clear();
     }
 
+    /* weighted contours: all weights alike = unweighted, to the count; a heavy row counts heavier near it */
+    {
+        static long c0[G * G];
+        long r = -1, i, same = 1, near0, near1, tot0 = 0, tot1 = 0;
+        int k, node;
+        doc_clear();
+        doc_new("wc");
+        col_add(0, "w", CT_NUM, 1);
+        for (k = 0; k < 24; k++) {
+            r = data_insert(r, 0);
+            data_set(r, FIX((k * 37) % 360), FIX(20 + (k * 13) % 65));
+            cell_put(&rows[r], 0, "2");
+        }
+        data_refresh();
+        data_count(1, 0, 0, 0);
+        memcpy(c0, counts, sizeof c0);
+        stat_weight_by("w", m);
+        data_count(1, 0, 0, 0);
+        for (i = 0; i < G * G; i++) if (counts[i] != c0[i]) same = 0;
+        check(dw != 0 && same, "weighted contours: every weight 2 counts exactly as unweighted");
+        cell_put(&rows[0], 0, "20");                      /* row 0 ten times the others */
+        data_refresh();
+        data_count(1, 0, 0, 0);
+        {   s32 x, y;                                     /* the node nearest row 0's pole */
+            st_project(&rows[0].d, 0, &x, &y);
+            node = (int)(((s32)FRAC_ONE - y + (FRAC_ONE / (G - 1))) / (2 * (FRAC_ONE / (G - 1)))) * G
+                 + (int)((x + (s32)FRAC_ONE + (FRAC_ONE / (G - 1))) / (2 * (FRAC_ONE / (G - 1))));
+        }
+        near0 = c0[node]; near1 = counts[node];
+        for (i = 0; i < G * G; i++) { if (c0[i] > 0) tot0 += c0[i]; if (counts[i] > 0) tot1 += counts[i]; }
+        check(near1 > near0 && tot1 < tot0 * 2 && tot1 > tot0 / 2, "... one row weighted 10: more counted near it, the weights still total n");
+        doc_clear();
+    }
+
     /* sets: two families found, a column of them, drawn, split into layers */
     {
         long r = -1;
