@@ -95,6 +95,8 @@ static LRESULT CALLBACK PropsProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if ((HWND)lp == notes && HIWORD(wp) == EN_KILLFOCUS) keep_notes();
         return 0;
     case WM_PROPS_REBUILD: build(want_uid ? res_of(want_uid) : -1, want_kind, want_new); return 0;
+    case WM_CTLCOLORDLG:                                 /* (the form's, passed up: the panel's face throughout) */
+    case WM_CTLCOLORBTN:
     case WM_CTLCOLORSTATIC:                              /* (the header: the panel's face, as a dialog's) */
         SetBkColor((HDC)wp, GetSysColor(COLOR_BTNFACE)); SetTextColor((HDC)wp, GetSysColor(COLOR_BTNTEXT));
         {   static HBRUSH face = 0;                      /* (one, made once: the system's face) */

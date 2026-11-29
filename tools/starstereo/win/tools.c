@@ -145,6 +145,12 @@ static void line_typed(char *o, const dvec *v)           /* a line as the langua
     if ((sl = strchr(t, '/')) != 0) { *sl = 0; sprintf(o, "%s->%s", sl + 1, t); } else strcpy(o, t);
 }
 
+/* a form made a child (the Properties panel's): its colours asked of the panel -- a child dialog's own would be the
+   window's white on the newer Windows */
+#define FORM_COLORS(d, m, wp, lp) \
+    if ((m == WM_CTLCOLORDLG || m == WM_CTLCOLORSTATIC || m == WM_CTLCOLORBTN) && (GetWindowLong(d, GWL_STYLE) & WS_CHILD)) \
+        return (BOOL)SendMessage(GetParent(d), m, wp, lp)
+
 static s32 bz_azi, bz_pl = FIX(60), bz_alpha = FIX(15);
 static BOOL CALLBACK BlindDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -301,6 +307,7 @@ static BOOL CALLBACK UncDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     char t[24];
     s32 v1, v2;
     int dr;
+    FORM_COLORS(d, m, wp, lp);
     (void)lp;
     switch (m) {
     case WM_INITDIALOG:
@@ -352,6 +359,7 @@ static BOOL CALLBACK RoseDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 {
     char t[24];
     s32 v;
+    FORM_COLORS(d, m, wp, lp);
     (void)lp;
     switch (m) {
     case WM_INITDIALOG:
@@ -393,6 +401,7 @@ static BOOL CALLBACK HistDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 {
     char t[24];
     s32 v;
+    FORM_COLORS(d, m, wp, lp);
     (void)lp;
     switch (m) {
     case WM_INITDIALOG:
@@ -448,6 +457,7 @@ static BOOL CALLBACK KinDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     char t[32];
     int kd;
     s32 a1, a2;
+    FORM_COLORS(d, m, wp, lp);
     (void)lp;
     switch (m) {
     case WM_INITDIALOG:
