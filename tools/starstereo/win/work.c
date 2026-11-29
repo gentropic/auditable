@@ -75,7 +75,15 @@ void work_forget(int tab)                                /* a panel gone for goo
 }
 
 /* ---- the layout applied: each stack's active panel moved into its place, the rest hidden ---- */
+long t_layout = 0;
+static void work_layout_(void);
 void work_layout(void)
+{
+    DWORD t0 = measure ? GetTickCount() : 0;
+    work_layout_();
+    if (measure) { t_layout = (long)(GetTickCount() - t0); app_timing(); }
+}
+static void work_layout_(void)
 {
     RECT rc;
     HDWP dw;
@@ -114,7 +122,13 @@ void work_show(int tab)
         else if (tab >= TAB_TEXT0) {                     /* an account: beside the others, or to the right of the net */
             int i;
             for (i = 0; i < npn; i++) if (pn[i].tab >= TAB_TEXT0 && pn[i].tab != tab && stack_of(pn[i].tab) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(pn[i].tab); break; }
-            if (i == npn && stack_of(TAB_NET) >= 0) { t.to = RL_TO_SPLIT; t.id = stack_of(TAB_NET); t.side = RL_RIGHT; }
+            if (i == npn && stack_of(TAB_NET) >= 0) {
+                RECT rc;
+                GetClientRect(workwin, &rc);
+                t.id = stack_of(TAB_NET);
+                if (rc.right < DPX(800)) t.to = RL_TO_STACK;  /* (a narrow screen -- 640 x 480: a tab beside the net, which keeps its width) */
+                else { t.to = RL_TO_SPLIT; t.side = RL_RIGHT; }
+            }
         }
         rl_add(&ws, tab, &t);
         if (tab == TAB_TREE) {                           /* (the layers: a fixed width, as the list had) */

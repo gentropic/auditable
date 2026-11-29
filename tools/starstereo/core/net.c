@@ -910,8 +910,11 @@ void net_figure(canvas *c, int x, int y, int w, int h, const char *name, const c
         need = pf_place(x + 6 * u, 0, ncol, (w - 12 * u) / ncol, 8 * u);
         side = h - need - 12 * u;                        /* (the room left for the net, a square) */
         if (side > w) side = w;
-        if (side >= w * 3 / 5) {                         /* (too little left: the side layout after all) */
-            r = side / 2 - 30 * u;
+        if (side < h / 2) side = h / 2 < w ? h / 2 : w;  /* (never smaller than half the height: blocks that don't fit below
+                                                            are cut off at the bottom -- a narrow tall panel keeps a net) */
+        {
+            int mg = side / 10; if (mg > 30 * u) mg = 30 * u; if (mg < 16 * u) mg = 16 * u;   /* (the labels' margin, smaller in a small net) */
+            r = side / 2 - mg;
             if (r < 20 * u) r = 20 * u;
             c->cx = x + w / 2; c->cy = y + side / 2 + 6 * u; c->r = r; c->ry = 0;
             c->north_dy = c->lh + 6 * u;

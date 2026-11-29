@@ -250,6 +250,14 @@ static void set_status(const char *s) { strncpy(status_text, s, sizeof status_te
 /* app.h: what the table (table.c) needs from here */
 void app_refresh(void) { refresh(); }
 void app_status(const char *s) { set_status(s); }
+int measure = 0;
+long t_net = 0;
+void app_timing(void)
+{
+    char t[80];
+    (void)t;
+    if (sbar) InvalidateRect(sbar, NULL, FALSE);
+}
 const char *app_dataset_name(void) { return base_name(); }
 const COLORREF *app_palette(HDC dc) { return pal_of(dc); }
 
@@ -509,9 +517,11 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         }
         old = (HBITMAP)SelectObject(mem, cache);
         if (net_dirty) {
+            DWORD t0 = GetTickCount();
             prepare();
             if (!smooth_on(mem) || !smooth_picture(mem, &rc, KS, base_name(), "File > Open (F2)", PAL, &last)) picture(mem, &rc, KS, 1, &last);
             net_dirty = 0;
+            if (measure) { t_net = (long)(GetTickCount() - t0); app_timing(); }
         }
         BitBlt(dc, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);
         SelectObject(mem, old); DeleteDC(mem);
@@ -806,6 +816,11 @@ static LRESULT CALLBACK StatusProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         SetTextColor(dc, th ? GetSysColor(COLOR_BTNTEXT) : RGB(0, 0, 0));
         in.left += 6; in.top += 1;
         DrawText(dc, hover_text[0] ? hover_text : status_text, -1, &in, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        if (measure) {                                   /* (/M: the times kept at the right, nothing writes over them) */
+            char t[64];
+            sprintf(t, "layout %ld ms  net %ld ms", t_layout, t_net);
+            DrawText(dc, t, -1, &in, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        }
         SelectObject(dc, old); DeleteObject(f);
         EndPaint(w, &ps);
         return 0;
@@ -1768,6 +1783,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             if (*cmd == '"') { cmd++; while (*cmd && *cmd != '"' && k < sizeof file - 1) file[k++] = *cmd++; if (*cmd) cmd++; }
             else while (*cmd && *cmd != ' ' && k < sizeof file - 1) file[k++] = *cmd++;
             file[k] = 0;
+            if ((file[0] == '/' || file[0] == '-') && (file[1] == 'M' || file[1] == 'm') && !file[2]) { measure = 1; continue; }   /* /M: the timings on the status line (the slow-machine check) */
             load(file, first);
             first = 0;
         }

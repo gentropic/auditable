@@ -45,6 +45,11 @@ void work_forget(int tab);
 void work_layout(void);                  /* the panels moved where the layout says */
 void work_reset(void);                   /* the arrangement a document starts with */
 
+/* /M: the last layout's and net picture's times on the status line (a test switch: the slow-machine check) */
+extern int measure;
+extern long t_layout, t_net;
+void app_timing(void);
+
 /* the accounts in tabs (textab.c) */
 int  text_register(void);
 void text_open(int ri);                  /* result ri's account in its tab, brought forward */
