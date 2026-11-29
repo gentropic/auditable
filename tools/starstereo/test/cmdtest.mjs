@@ -197,6 +197,12 @@ o = run('NORMAL.CSV', `
   check('the Mohr diagram in the figure: its title, the axes, the friction line', /Mohr: s1 1, s3 0, phi 0\.\d\d/.test(M) && /normal stress/.test(M) && /friction 0\.6/.test(M) && !/\(N\) show/.test(M), M.slice(0, 300));
   check('"mohr off": the net again', !/normal stress/.test(N) && /\(N\) show/.test(N));
 }
+o = run('NORMAL.CSV', 'stress optimise');
+{
+  const m = o.match(/s3\s+(\d{3})\/(\d\d)/), mis = o.match(/(\d+\.\d) degrees on average/);
+  check('stress optimise: the rotational optimisation -- s3 E-W, a smaller misfit than Michael\'s', /rotational optimisation, Delvaux & Sperner 2003/.test(o) &&
+    m && Math.min(Math.abs(+m[1] - 90), Math.abs(+m[1] - 270)) <= 2 && +m[2] <= 2 && mis && +mis[1] < 2.3, o);
+}
 o = run('NORMAL.CSV', 'st');
 check('... "st" is still stats', !/Stress from/.test(o), o);
 o = run('FAULTS.CSV', 'stress 9999');

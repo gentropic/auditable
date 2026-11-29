@@ -201,6 +201,20 @@ function jacobi(A) {                                              // symmetric 3
       Math.abs(B[3] - bb.phi.lo) < 0.003 && Math.abs(B[4] - bb.phi.hi) < 0.003,
       `${B[0]} refits, s1 ${B[1].toFixed(2)} s3 ${B[2].toFixed(2)} phi ${B[3].toFixed(3)}..${B[4].toFixed(3)} vs ${bb.n}, ${bb.sigma1.cone95.toFixed(2)} ${bb.sigma3.cone95.toFixed(2)} ${bb.phi.lo.toFixed(3)}..${bb.phi.hi.toFixed(3)}`);
   }
+  // the rotational optimisation (Delvaux & Sperner 2003): from Michael's answer, the misfit itself minimised -- on exact
+  // data the true stress back (Michael's assumes equal shears and stays a degree or two off); never worse than Michael's
+  for (const [name, opt] of cases) {
+    const { rows, axes } = makeFaults(opt);
+    const file = path.join(work, 'stress.csv');
+    fs.writeFileSync(file, toCsv(rows));
+    const parse = (o) => { const [, ax, pm] = o.split(' | '); const a = ax.split(' ').map(Number), [phi, mean] = pm.split(' ').map(Number); return { s1: a.slice(0, 3), s3: a.slice(6, 9), phi, mean }; };
+    const mi = parse(execFileSync(exe, [file, 's', '0'], { encoding: 'utf8' }).trim()), op = parse(execFileSync(exe, [file, 'o', '0'], { encoding: 'utf8' }).trim());
+    const t1 = axial(op.s1, axes.s1), t3 = axial(op.s3, axes.s3), dphi = Math.abs(op.phi - opt.phi);
+    if (!opt.err) check(`optimised (${name}): the true stress back -- s1, s3 within 0.3 deg, phi within 0.01`, t1 < 0.3 && t3 < 0.3 && dphi < 0.01,
+      `${t1.toFixed(3)}, ${t3.toFixed(3)} deg, phi ${op.phi.toFixed(4)} (true ${opt.phi}); Michael's ${axial(mi.s1, axes.s1).toFixed(2)}, ${axial(mi.s3, axes.s3).toFixed(2)}, ${mi.phi.toFixed(3)}`);
+    else check(`optimised (${name}): near the truth, the error notwithstanding`, t1 < 6 && t3 < 6 && dphi < 0.08, `${t1.toFixed(2)}, ${t3.toFixed(2)} deg, phi ${op.phi.toFixed(3)} (true ${opt.phi})`);
+    check(`optimised (${name}): its mean misfit no worse than Michael's`, op.mean <= mi.mean + 1e-3, `${op.mean.toFixed(3)} vs ${mi.mean.toFixed(3)} deg`);
+  }
   // refusals: too few, and none with a sense
   fs.writeFileSync(path.join(work, 'few.csv'), 'dip dir,dip,trend,plunge,sense\r\n090,60,090,60,normal\r\n270,60,270,60,normal\r\n000,40,000,40,normal\r\n');
   check('stress: 3 faults refused (4 or more)', /refused: 3 faults with a sense of movement: a stress needs 4 or more/.test(execFileSync(exe, [path.join(work, 'few.csv'), 's', '0'], { encoding: 'utf8' })));

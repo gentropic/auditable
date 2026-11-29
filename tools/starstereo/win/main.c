@@ -1397,7 +1397,8 @@ static void command(int id)
     case IDM_KENT: tools_kent(); break;
     case IDM_BINGHAM: tools_bingham(); break;
     case IDM_FAULTS: tools_faults(); break;
-    case IDM_STRESS: tools_stress(); break;
+    case IDM_STRESS: tools_stress(0); break;
+    case IDM_STRESSOPT: tools_stress(1); break;
     case IDM_TEND: tools_tendency(); break;
     case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;
     case IDM_SETS: tools_sets(); break;

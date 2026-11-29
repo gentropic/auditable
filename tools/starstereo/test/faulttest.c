@@ -24,10 +24,10 @@ int main(int argc, char **argv)
                k.off_max / 65536.0, k.ok, k.M.val[0] / 1073741824.0, k.M.val[1] / 1073741824.0, k.M.val[2] / 1073741824.0, V(k.p), V(k.b), V(k.t));
         return 0;
     }
-    if (argc > 3 && argv[2][0] == 's') {             /* faulttest FILE s BOOT: the stress inversion */
+    if (argc > 3 && (argv[2][0] == 's' || argv[2][0] == 'o')) {   /* faulttest FILE s BOOT: Michael; FILE o 0: the optimisation */
         fault_stress S;
         int k;
-        if (!fault_invert(&S, atoi(argv[3]), msg)) { printf("refused: %s\n", msg); return 0; }
+        if (!(argv[2][0] == 'o' ? fault_optimise(&S, msg) : fault_invert(&S, atoi(argv[3]), msg))) { printf("refused: %s\n", msg); return 0; }
         printf("%ld | %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f | %.6f %.5f %.5f |", S.n, V(S.s1), V(S.s2), V(S.s3),
                S.phi / 65536.0, S.misfit_mean / 65536.0, S.misfit_max / 65536.0);
         for (k = 0; k < 18; k++) printf(" %d", S.hist[k]);

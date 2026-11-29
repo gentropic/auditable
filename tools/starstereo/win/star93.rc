@@ -107,6 +107,7 @@ BEGIN
         MENUITEM "Set spa&cing...",                 IDM_SPACING
         MENUITEM "F&aults (P, T, kinematic axes)",  IDM_FAULTS
         MENUITEM "S&tress inversion (Michael)",     IDM_STRESS
+        MENUITEM "Stress, optimis&ed (Delvaux)",    IDM_STRESSOPT
         MENUITEM "Slip and dilation te&ndency...",  IDM_TEND
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT

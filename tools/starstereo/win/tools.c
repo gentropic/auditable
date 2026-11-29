@@ -320,10 +320,10 @@ void tools_tendency(void)
     app_refresh();                                       /* (the contours, beneath the data) */
     if (stat_tendency(out, "\r\n")) tools_text("Tendency", out); else app_status(out);
 }
-void tools_stress(void)
+void tools_stress(int method)
 {
     static char out[2400];
-    if (!stat_stress(out, "\r\n", 500, 1)) { app_status(out); return; }
+    if (!stat_stress(out, "\r\n", 500, 1, method)) { app_status(out); return; }
     app_refresh();                                       /* (s1 s2 s3 and their cones on the net) */
     tools_text("Stress", out);
 }

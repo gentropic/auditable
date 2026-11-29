@@ -198,6 +198,7 @@
 #define IDM_GHIDE     1184
 #define IDM_TEND      1185
 #define IDM_MOHR      1186
+#define IDM_STRESSOPT 1187
 #define IDD_TEND      380
 #define IDC_S1MAG     366
 #define IDC_S3MAG     367

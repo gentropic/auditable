@@ -78,6 +78,13 @@ typedef struct {
 /* 1 done; 0 refused (err says why: no slip columns, fewer than 4 faults with a sense, or they don't fix a stress) */
 int fault_invert(fault_stress *r, int boot, char *err);
 
+/* the stress found by searching (Delvaux & Sperner 2003, Win-Tensor's rotational optimisation): from Michael's answer,
+   the axes turned about each of themselves and phi moved, in steps from 10 degrees down to 0.05, every change that
+   lowers the misfit kept -- the misfit here the mean of (1 - cos) of each slip's angle to the shear the stress puts on
+   its plane. It assumes nothing of the shears' sizes, so exact data give the stress exactly (Michael's, a degree or
+   two off). r as fault_invert's, without the bootstrap (boot 0); 0 refused, as fault_invert */
+int fault_optimise(fault_stress *r, char *err);
+
 /* ---- the stress the program holds: the last inversion's (fault_invert keeps it), saved in the .SSD -- any dataset's
    planes may be read against it, not only the faults that found it ---- */
 extern fault_stress fault_last;

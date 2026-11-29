@@ -431,3 +431,101 @@ void fault_tendency_grid(int which, int pj, long *grid)
     }
     if (which == 1) for (i = 0; i < G * G; i++) if (grid[i] >= 0) grid[i] = most > 0 ? (long)((divsh((s32)grid[i], most, 16) * 1000L) >> 16) : 0;
 }
+
+/* ---- the rotational optimisation (FAULT.H) ---- */
+/* a fault's predicted slip under the stress (axes e1 e2 e3, s1 the most compressive; compression 1, phi, 0): the
+   shear the footwall puts on the hanging wall, -(C n - (n.C n) n), n the upward normal. Its (1 - cos) to the slip seen,
+   Q2.30; and the angle, if asked */
+static s32 one_misfit(const dvec *e, s32 ph30, const dvec *up, const dvec *sl, s32 *ang)
+{
+    s32 l1 = st_dot(up, &e[0]), l2 = st_dot(up, &e[1]), c1 = l1, c2 = mulsh(ph30, l2, 30), sn, c;
+    dvec t;
+    t.e = mulsh(c1, e[0].e, 30) + mulsh(c2, e[1].e, 30);  /* C n, in the world: l1 e1 + phi l2 e2 */
+    t.n = mulsh(c1, e[0].n, 30) + mulsh(c2, e[1].n, 30);
+    t.u = mulsh(c1, e[0].u, 30) + mulsh(c2, e[1].u, 30);
+    sn = st_dot(&t, up);
+    t.e = -(t.e - mulsh(sn, up->e, 30)); t.n = -(t.n - mulsh(sn, up->n, 30)); t.u = -(t.u - mulsh(sn, up->u, 30));
+    if ((t.e < 0 ? -t.e : t.e) + (t.n < 0 ? -t.n : t.n) + (t.u < 0 ? -t.u : t.u) < (1L << 12)) { if (ang) *ang = FIX(90); return 1L << 30; }
+    st_unit(&t);
+    c = st_dot(&t, sl);
+    if (ang) *ang = frac_acos(c);
+    return (1L << 30) - c;
+}
+static s32 total_misfit(const dvec *e, s32 phi, const dvec *up, const dvec *sl, long m)
+{
+    acc64 a;
+    long i;
+    s32 ph30 = phi << 14;
+    acc_zero(&a);
+    for (i = 0; i < m; i++) acc_add(&a, one_misfit(e, ph30, &up[i], &sl[i], 0) >> 6);   /* (>> 6: m of them fit the sum) */
+    return acc_div(&a, (s32)m);
+}
+/* the frame turned by deg about its own axis k: the other two rotate in their plane */
+static void turn(dvec *e, int k, s32 deg)
+{
+    int a = (k + 1) % 3, b = (k + 2) % 3;
+    s32 cs, sn;
+    dvec x = e[a], y = e[b];
+    cordic_rot(deg, &cs, &sn);
+    e[a].e = mulsh(cs, x.e, 30) + mulsh(sn, y.e, 30); e[a].n = mulsh(cs, x.n, 30) + mulsh(sn, y.n, 30); e[a].u = mulsh(cs, x.u, 30) + mulsh(sn, y.u, 30);
+    e[b].e = mulsh(cs, y.e, 30) - mulsh(sn, x.e, 30); e[b].n = mulsh(cs, y.n, 30) - mulsh(sn, x.n, 30); e[b].u = mulsh(cs, y.u, 30) - mulsh(sn, x.u, 30);
+    st_unit(&e[a]); st_unit(&e[b]);
+}
+int fault_optimise(fault_stress *r, char *err)
+{
+    static const s32 steps[] = { FIX(10), FIX(5), FIX(2), FIX(1), FIX(1) / 2, FIX(1) / 5, FIX(1) / 10, FIX(1) / 20 };
+    fault_cols fc;
+    fault_t f;
+    dvec *up = 0, *sl = 0, e[3], tr[3];
+    s32 best, v, phi, dphi, ang, ph30;
+    long i, m = 0;
+    acc64 mis;
+    int st, k, sg, better, rounds, ok = 0;
+    if (!fault_invert(r, 0, err)) return 0;              /* (the start: Michael's; its refusals are these too) */
+    fault_find_cols(&fc);
+    for (i = 0; i < nrows; i++) if (fault_of(&rows[i], &fc, &f) && f.sense != FS_NONE) m++;
+    if (!(up = (dvec *)malloc((size_t)m * sizeof *up)) || !(sl = (dvec *)malloc((size_t)m * sizeof *sl))) { free(up); strcpy(err, "out of memory"); return 0; }
+    for (i = m = 0; i < nrows; i++) if (fault_of(&rows[i], &fc, &f) && f.sense != FS_NONE) { upward(&f.pole, &up[m]); sl[m] = f.slip; m++; }
+    e[0] = r->s1; e[1] = r->s2; e[2] = r->s3;
+    st_cross(&e[0], &e[1], &e[2]); st_unit(&e[2]);       /* (a right-handed frame: the turns keep it one) */
+    phi = r->phi;
+    best = total_misfit(e, phi, up, sl, m);
+    for (st = 0; st < (int)(sizeof steps / sizeof steps[0]); st++) {
+        dphi = steps[st] / 100;                          /* (phi in steps of a hundredth of the angle's degrees: 0.1 .. 0.0005) */
+        for (rounds = 0; rounds < 60; rounds++) {
+            better = 0;
+            for (k = 0; k < 3; k++) for (sg = -1; sg <= 1; sg += 2) {
+                memcpy(tr, e, sizeof tr);
+                turn(tr, k, sg * steps[st]);
+                if ((v = total_misfit(tr, phi, up, sl, m)) < best) { best = v; memcpy(e, tr, sizeof e); better = 1; }
+            }
+            for (sg = -1; sg <= 1; sg += 2) {
+                s32 p2 = phi + sg * dphi;
+                if (p2 < 0 || p2 > FIX(1)) continue;
+                if ((v = total_misfit(e, p2, up, sl, m)) < best) { best = v; phi = p2; better = 1; }
+            }
+            if (!better) break;
+        }
+    }
+    /* the answer, as fault_invert gives one: lower hemisphere, the misfits again */
+    r->s1 = e[0]; r->s2 = e[1]; r->s3 = e[2];
+    st_lower(&r->s1); st_lower(&r->s2); st_lower(&r->s3);
+    r->phi = phi;
+    r->boot = 0; r->c1 = r->c3 = r->phi_lo = r->phi_hi = 0;
+    memset(r->hist, 0, sizeof r->hist);
+    r->misfit_max = 0;
+    acc_zero(&mis);
+    ph30 = phi << 14;
+    for (i = 0; i < m; i++) {
+        one_misfit(e, ph30, &up[i], &sl[i], &ang);
+        acc_add(&mis, ang);
+        if (ang > r->misfit_max) r->misfit_max = ang;
+        k = (int)(ang / FIX(10)); if (k > 17) k = 17;
+        r->hist[k]++;
+    }
+    r->misfit_mean = acc_div(&mis, (s32)m);
+    fault_last = *r; fault_have = 1;
+    ok = 1;
+    free(up); free(sl);
+    return ok;
+}

@@ -452,14 +452,16 @@ int stat_faults(char *out, const char *nl)
 }
 
 /* ---- the stress inversion, in words (FAULT.H) -- every line within 78 columns ---- */
-int stat_stress(char *out, const char *nl, int boot, int draw)
+int stat_stress(char *out, const char *nl, int boot, int draw, int method)
 {
     fault_stress S;
     char a[16], b[16], c[16], err[120];
     s32 p1, p2, p3, tr;
     int k, last = 0, most = 1, j, w;
-    if (!fault_invert(&S, boot, err)) { sprintf(out, "No stress: %s.", err); return 0; }
-    out += sprintf(out, "Stress from %ld faults (Michael 1984: each slips along the shear on its plane)%s%s", S.n, nl, nl);
+    if (!(method ? fault_optimise(&S, err) : fault_invert(&S, boot, err))) { sprintf(out, "No stress: %s.", err); return 0; }
+    if (method) out += sprintf(out, "Stress from %ld faults (rotational optimisation, Delvaux & Sperner 2003:%s"
+                                    "  from Michael's answer, the misfit itself made least)%s%s", S.n, nl, nl, nl);
+    else out += sprintf(out, "Stress from %ld faults (Michael 1984: each slips along the shear on its plane)%s%s", S.n, nl, nl);
     fatt(a, &S.s1, 0); out += sprintf(out, "  s1  %-7s  the most compressive", a);
     if (S.boot) { fdec(b, S.c1, 16, 1); out += sprintf(out, "     95%% cone %5s deg", b); }
     fatt(a, &S.s2, 0); out += sprintf(out, "%s  s2  %s%s", nl, a, nl);

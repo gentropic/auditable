@@ -644,11 +644,12 @@ static int command(char *line)
     if (cl_is(w, "bingham")) { stat_bingham_overlays(text); say(text); return 0; }
     if (cl_is(w, "fold")) { fold_command(); return 0; }
     if (cl_is(w, "faults")) { stat_faults(text, "\n"); show_text("Faults", text); return 0; }   /* (after fold: f, fo stay fold) */
-    if (cl_is(w, "stress")) {                          /* stress [refits]: Michael's inversion, s1 s2 s3 drawn ("st" stays stats) */
-        int nb = 500;
+    if (cl_is(w, "stress")) {                          /* stress [refits] | stress optimise: s1 s2 s3 drawn ("st" stays stats) */
+        int nb = 500, meth = 0;
         a = cl_word(&p);
-        if (a) { nb = atoi(a); if (nb < 0 || nb > 5000) { say("stress [N]: N refits for the confidence, 0 to 5000 (500)"); return 0; } }
-        if (stat_stress(text, "\n", nb, 1)) show_text("Stress", text); else say(text);
+        if (a && cl_is(a, "optimise")) { meth = 1; nb = 0; }
+        else if (a) { nb = atoi(a); if (nb < 0 || nb > 5000) { say("stress [N]: N refits (0 to 5000, 500) -- or stress optimise"); return 0; } }
+        if (stat_stress(text, "\n", nb, 1, meth)) show_text("Stress", text); else say(text);
         return 1;
     }
     if (cl_is(w, "tendency")) {                        /* tendency [S1 S3 [PF]] | slip | dilation | off ("t" stays table) */
@@ -919,7 +920,7 @@ static int run(int cmd)
         geo_command(cmd - CMD_G0); break;
     case CMD_REPORT: report(text); show_text("Report", text); light = 1; break;
     case CMD_FAULTS: stat_faults(text, "\n"); show_text("Faults", text); light = 1; break;
-    case CMD_STRESS: if (stat_stress(text, "\n", 500, 1)) show_text("Stress", text); else say(text); light = 1; break;
+    case CMD_STRESS: if (stat_stress(text, "\n", 500, 1, 0)) show_text("Stress", text); else say(text); light = 1; break;
     case CMD_TEND: if (stat_tendency(text, "\n")) show_text("Tendency", text); else say(text); light = 1; break;
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;

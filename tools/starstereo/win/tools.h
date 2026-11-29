@@ -12,7 +12,7 @@ void tools_cone(void);
 void tools_kent(void);
 void tools_bingham(void);
 void tools_faults(void);
-void tools_stress(void);
+void tools_stress(int method);         /* 0 Michael's inversion, 1 the rotational optimisation */
 void tools_tendency(void);            /* slip and dilation tendency: the magnitudes, the contours, the report */              /* Michael's inversion: in words, s1 s2 s3 drawn */              /* the faults' slip and kinematic axes, in words */
 void tools_sets(void);
 void tools_split(void);
