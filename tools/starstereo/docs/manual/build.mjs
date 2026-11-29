@@ -1,0 +1,86 @@
+// Builds the StarStereo 93 User's Guide: screenshots from the programs themselves, their greyscale print copies,
+// then the book.
+//
+//   node tools/starstereo/docs/manual/build.mjs              everything (shots · print · pdf)
+//   node tools/starstereo/docs/manual/build.mjs pdf          only the book
+//   node tools/starstereo/docs/manual/build.mjs shots --only star93-sets-report,starster-sets-report
+//
+// shots -- every scene in scenes.mjs: STAR93.EXE run on this Windows (test/wincap.ps1), STARSTER.EXE in js-dos
+//          (shot-dos.mjs, from $SHOT_DOS or ~/opt/jsdos), each on fresh copies of the manual's data (data.mjs)
+//          and, for STAR93, a fresh STAR93.INI -> figures/shots/<name>.png. Build the programs first
+//          (node tools/starstereo/build.mjs).
+// print -- each shot's greyscale copy (grey.py) -> figures/print/<name>.png
+// pdf   -- latexmk (LuaLaTeX) -> build/starstereo-manual.pdf. A shot not taken prints as a labelled box.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { SCENES } from './scenes.mjs';
+import { writeData } from './data.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SS = path.resolve(HERE, '../..');                  // tools/starstereo
+const SHOTS = path.join(HERE, 'figures', 'shots'), PRINT = path.join(HERE, 'figures', 'print'), WORK = path.join(HERE, 'build');
+const argv = process.argv.slice(2);
+const oi = argv.indexOf('--only');
+const ONLY = oi >= 0 ? argv[oi + 1].split(',') : null;
+const PHASES = argv.filter((a, i) => !a.startsWith('--') && !(oi >= 0 && i === oi + 1));
+const want = (ph) => !PHASES.length || PHASES.includes(ph);
+const wanted = (name) => !name.startsWith('_') && (!ONLY || ONLY.includes(name));
+const run = (cmd, args, opts = {}) => { const r = spawnSync(cmd, args, { stdio: 'inherit', ...opts }); if (r.status) throw new Error(`${cmd} failed (${r.status})`); };
+
+function fresh(name) {
+  const dir = path.join(WORK, 'scenes', name);
+  fs.rmSync(dir, { recursive: true, force: true });
+  writeData(dir);
+  return dir;
+}
+
+function shots() {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const shotDos = process.env.SHOT_DOS || path.join(os.homedir(), 'opt', 'jsdos', 'shot-dos.mjs');
+  SCENES.forEach((sc, i) => {
+    const names = sc.edition === 'win' ? sc.steps.map(([n]) => n) : Object.values(sc.keep);
+    if (!names.some(wanted)) return;
+    const dir = fresh(`scene${i}`), out = dir + '-out';   // (beside, not inside: shot-dos mounts every file in dir)
+    if (sc.edition === 'win') {
+      if (process.platform !== 'win32') { console.log(`shots: scene ${i} needs Windows -- skipped`); return; }
+      const appdata = path.join(dir, 'appdata');                  // a fresh STAR93.INI: no recent files, no last settings
+      fs.mkdirSync(appdata, { recursive: true });
+      run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(SS, 'test', 'wincap.ps1'),
+        '-Exe', path.join(SS, 'build', 'win', 'STAR93.EXE'), '-File', sc.file, '-Out', out,
+        '-Steps', sc.steps.map(([n, s]) => `${n}:${s}`).join(',')], { cwd: dir, env: { ...process.env, APPDATA: appdata } });
+      for (const n of names) if (wanted(n)) fs.copyFileSync(path.join(out, n + '.png'), path.join(SHOTS, n + '.png'));
+    } else {
+      if (!fs.existsSync(shotDos)) { console.log(`shots: no shot-dos.mjs at ${shotDos} -- scene ${i} skipped`); return; }
+      fs.copyFileSync(path.join(SS, 'build', 'dos', 'STARSTER.EXE'), path.join(dir, 'STARSTER.EXE'));
+      fs.mkdirSync(out, { recursive: true });
+      run(process.execPath, [shotDos, dir, sc.cmd, path.join(out, 's'), ...sc.keys.map(String)], { env: { ...process.env, MACHINE: 'vgaonly' } });
+      for (const [k, n] of Object.entries(sc.keep)) if (wanted(n)) fs.copyFileSync(path.join(out, `s-${k}.png`), path.join(SHOTS, n + '.png'));
+    }
+    console.log(`shots: ${names.filter(wanted).join(', ')}`);
+  });
+}
+
+function print() {
+  fs.mkdirSync(PRINT, { recursive: true });
+  const greyOf = {};
+  for (const sc of SCENES) Object.assign(greyOf, sc.grey || {});
+  for (const f of fs.readdirSync(SHOTS).filter((x) => x.endsWith('.png'))) {
+    const n = f.slice(0, -4);
+    if (ONLY && !ONLY.includes(n)) continue;
+    run('python', [path.join(HERE, 'grey.py'), path.join(SHOTS, f), path.join(PRINT, f), greyOf[n] || 'ink']);
+  }
+  console.log('print: greyscale copies in figures/print');
+}
+
+function pdf() {
+  fs.mkdirSync(WORK, { recursive: true });
+  run('latexmk', ['-lualatex', '-interaction=nonstopmode', '-halt-on-error', `-outdir=${WORK}`, 'starstereo-manual.tex'], { cwd: HERE });
+  console.log(`pdf: ${path.join(WORK, 'starstereo-manual.pdf')}`);
+}
+
+if (want('shots') && fs.existsSync(path.join(SS, 'build'))) shots();
+if (want('print') && fs.existsSync(SHOTS)) print();
+if (want('pdf')) pdf();

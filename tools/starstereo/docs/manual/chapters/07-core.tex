@@ -1,0 +1,136 @@
+% Chapter 7 -- Oriented Core (phase 3). Shots: star93-oriented-core-dialog, star93-oriented-core-planes, starster-core-prompt
+\chapter{Oriented Core}
+
+\textbf{A drill core is the only outcrop that goes down.} Where a hole has been oriented---a mark scribed along the
+bottom of every run as it came out of the barrel---each fracture, vein and contact the core crosses can be measured
+on it, and StarStereo~93 will tell you where it lies in the ground. This chapter shows how the angles are taken,
+how StarStereo reads a log of them, and how the hole's own direction is found, from a single straight hole to a
+downhole survey of many.
+
+\section{What is measured on the core}
+
+A plane cut by the core shows on its surface as an ellipse. Two angles fix it in the core, and a third fixes a line
+on it (Figure~7-1):
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=0.82cm, y=0.82cm, line cap=round, line join=round, >={Stealth[length=4.5pt]}]
+  % the core, side on: downhole to the right
+  \fill[tint] (0,-1) rectangle (6,1);
+  \draw[line width=.7pt] (0,1) -- (6,1) (0,-1) -- (6,-1);
+  \draw[line width=.7pt] (0,0) ellipse (0.2 and 1);
+  \draw[line width=.7pt] (6,-1) arc (-90:90:0.2 and 1);
+  \draw[densely dashed, rule] (-0.4,0) -- (6.5,0);
+  \node[font=\sffamily\scriptsize, anchor=south east] at (-0.05,0.02) {core axis};
+  \draw[->, line width=.6pt] (4.6,1.35) -- (5.9,1.35) node[midway, above, font=\sffamily\scriptsize] {downhole};
+  % the reference line along the bottom
+  \draw[line width=1.6pt] (0.12,-1) -- (5.96,-1);
+  \node[font=\sffamily\scriptsize, anchor=north west, align=left, inner sep=1pt] at (0.1,-1.1) {reference line\\(bottom of hole)};
+  % the plane, edge on, at alpha to the axis
+  \coordinate (up) at (1.81,1); \coordinate (dn) at (4.19,-1);
+  \draw[line width=1.1pt] (up) -- (dn);
+  \fill[white, draw=ink, line width=.6pt] (dn) circle (2.2pt);
+  \draw[line width=.5pt] (dn) -- (4.75,-1.55) node[anchor=north west, font=\sffamily\scriptsize, inner sep=1pt, align=left] {downhole end of\\the long axis};
+  \draw[line width=.6pt] (4.25,0) arc (0:-40:1.25);
+  \node[font=\itshape\small] at (4.55,-0.38) {\(\alpha\)};
+  % the end view, looking downhole
+  \begin{scope}[shift={(8.3,0)}]
+    \fill[tint] (0,0) circle (1);
+    \draw[line width=.7pt] (0,0) circle (1);
+    \draw[line width=1.6pt] (0,-1) -- (0,-0.8);
+    \node[font=\sffamily\scriptsize, below] at (0,-1.04) {reference};
+    \fill[white, draw=ink, line width=.6pt] (150:1) circle (2.2pt);
+    \draw[->, line width=.6pt] (270:0.6) arc (270:155:0.6);
+    \node[font=\itshape\small] at (215:0.3) {\(\beta\)};
+    \node[font=\sffamily\scriptsize, above, align=center] at (0,1.04) {looking downhole};
+  \end{scope}
+\end{tikzpicture}
+\caption{The core side on, and end on looking downhole. \(\alpha\) is taken between the core axis and the plane;
+\(\beta\) round the core, clockwise as you look downhole, from the reference line to the downhole end of the ellipse.}
+\end{figure}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[alpha (\(\alpha\))] The angle between the core axis and the plane, \(0^\circ\)--\(90^\circ\). A plane square
+    across the core has an alpha of \(90^\circ\); one running along it, \(0^\circ\).
+  \item[beta (\(\beta\))] The angle round the core, measured clockwise as you look downhole, from the reference line
+    to the downhole end of the ellipse's long axis, \(0^\circ\)--\(360^\circ\).
+  \item[gamma (\(\gamma\))] For a line on the plane---a striation, a mineral lineation---the angle on the plane from
+    that same end of the long axis, clockwise as seen from the downhole side.
+\end{description}
+
+\margin{Which line?}{Most logs measure beta from the \emph{bottom} of the hole, where the orientation mark is drawn.
+If yours measures from the top, say so in the dialog: StarStereo turns beta by \(180^\circ\) for you.}
+
+\begin{table}[h]
+\small\sffamily
+\caption{The conventions StarStereo~93 uses. They are those of Holcombe's tables and of most core-logging
+programs of the day.}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\bfseries Angle & \bfseries Taken \\
+\midrule
+alpha & between the core axis and the plane; never more than 90 \\
+beta  & clockwise looking downhole, from the reference line to the downhole end of the long axis \\
+gamma & on the plane, from the downhole end of the long axis, clockwise as seen from downhole \\
+hole plunge & positive downward; an upward hole from underground is negative \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Reading a core log}
+
+StarStereo knows a core log when it sees one. A file whose header names an \typed{alpha} and a \typed{beta} column is
+read as a log: every column is kept as it was typed---the hole, the depth, the notes---and the attitudes are left to
+be worked out. The status line says so:
+
+\status{CORE.CSV: 3 rows of a core log (alpha, beta): Oriented core makes them planes}
+
+\margin{Your log is safe}{Oriented Core never writes over what you logged. The planes it finds go to a
+\emph{new} layer; the log stays as it was, and either can be checked against the other.}
+
+\subsection{The hole's direction}
+
+The angles on the core mean nothing until the direction of the hole is known at the depth they were taken.
+StarStereo~93 will take it from any of three places:
+
+\begin{itemize}[leftmargin=1.2em, itemsep=1pt, label=\textbullet]
+  \item \textbf{One straight hole}---an azimuth and a plunge typed once, for every row.
+  \item \textbf{Two columns of the log}---when the log already carries the hole's direction at each depth.
+  \item \textbf{A downhole survey}---\allowbreak a separate file of stations, \typed{hole}, \typed{depth}, \typed{azimuth}, \typed{dip}. StarStereo looks
+    each row up by its hole and depth, and between two stations lets the hole turn evenly, as the minimum-curvature
+    method does.
+\end{itemize}
+
+\screen{star93-oriented-core-dialog}{0.62\linewidth}{The Oriented Core dialog. StarStereo has guessed every column
+from its name; the log carries the hole's direction in two columns, so that choice is already made.}
+
+\begin{procedure}{To convert a core log}
+  \item Open the log with \cmd{Open} from the \cmd{File} menu, or press \key{F2}.
+  \item Choose \cmd{Oriented Core} from the \cmd{Analysis} menu.
+  \item Check the alpha, beta and gamma columns, and say which line beta is measured from.
+  \item Choose \cmd{Planes}, or \cmd{Lines} to work out the lineations from gamma.
+  \item Say where the hole's direction comes from. For a survey, choose \cmd{Survey File} and pick it.
+  \item Choose \cmd{OK}. The planes appear as a new layer, above the log.
+\end{procedure}
+
+\margin{Tip}{Rows without an alpha or a beta are not lost: StarStereo leaves them out and says how many, and why, on
+the status line.}
+
+\screen{star93-oriented-core-planes}{0.9\linewidth}{Three planes from three rows of a core log, on a layer of their
+own. The status line reports that the log's hole dips were read as negative downward.}
+
+\begin{note}A dip column that holds only negative numbers is read as negative downward, the way most surveying
+instruments write it; one with positives and negatives is read by the majority. Holes drilled upward from
+underground are real, and StarStereo will not turn them over for you.\end{note}
+
+\section{In the Professional DOS Engine}
+
+STARSTER.EXE offers the same conversion from its \cmd{Analysis} menu. It asks its questions one at a time---which line
+beta is measured from, planes or lines---and, when the log carries no hole direction of its own, it asks for a survey
+file or a straight hole's azimuth and plunge in a single box:
+
+\screen{starster-core-prompt}{0.66\linewidth}{STARSTER asks for the hole's direction. A file name loads a survey;
+\typed{225/60} describes one straight hole.}
+
+The DOS engine shows one dataset at a time, so the planes take the log's place on the screen. The file on the disk is
+not touched: save the planes under a new name with \cmd{Save As} and both are kept.

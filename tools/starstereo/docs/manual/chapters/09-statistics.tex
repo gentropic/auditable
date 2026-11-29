@@ -1,0 +1,96 @@
+% Chapter 9 -- Statistics (phase 4). Written so far: Finding Sets. Still to write: the orientation tensor and the
+% report, shape and uniformity, Fisher and the cones, weights (Terzaghi).
+% Shots: star93-sets-dialog, star93-sets-report, star93-sets-net, star93-sets-split, starster-sets-report
+\chapter{Statistics}
+
+\textbf{A net of two hundred poles is a picture; the statistics are what you can write in a report.} This chapter
+covers what StarStereo~93 measures in a dataset: the orientation tensor and its eigenvectors, the shape of the
+distribution, Fisher's mean and its cone of confidence, weights for what a scanline or a hole under-samples---and,
+when the rock is jointed, which joints belong together.
+
+\section{Finding sets}
+
+Joints come in families. A road cut may show three of them: one steep and striking north, one steep and striking
+east, one nearly flat. On the net each is a cluster of poles, and before anything else can be said about a family,
+its members have to be told apart from the others' and from the odd joint that belongs to none.
+
+StarStereo~93 will find the sets for you. It fits each family as a cluster of a known shape---a Fisher distribution
+and its opposite, since a joint's pole and its antipode are the same plane---and lets a thin, even background take
+the joints no family explains. How many families there are, it decides by the \emph{Bayesian information criterion}
+(BIC): each set must improve the fit by more than the price of its four numbers, its axis, its spread and its share.
+
+\screen{star93-sets-dialog}{0.62\linewidth}{The Find Sets dialog. Left as it is, StarStereo tries every number of
+sets from one to six, and none at all, and keeps the one BIC prefers.}
+
+\begin{procedure}{To find the sets in a dataset}
+  \item Open the data, and choose \cmd{Statistics of the planes' poles} from the \cmd{Analysis} menu (or
+    \cmd{of the lines}, for lineations).
+  \item Choose \cmd{Find Sets} from the \cmd{Analysis} menu.
+  \item Leave \cmd{EM, the number of sets by BIC} chosen, or say how many sets you want.
+  \item To see each set in its own colour, check \cmd{One layer per set}.
+  \item Choose \cmd{OK}. The account of the sets appears in a window of its own.
+\end{procedure}
+
+\margin{Every time the same}{The search starts from fixed places, not from the clock: the same data give the
+same sets on any machine, today and next year.}
+
+\subsection{What StarStereo tells you}
+
+The account opens with the BIC for each number of sets. The lowest wins, and is marked with an asterisk; a dash
+means that number of sets could not be fitted---one of them emptied out. A table follows with a row for each set,
+the largest first:
+
+\screen{star93-sets-report}{0.9\linewidth}{Three sets in 195 joints from a road cut. BIC falls from one set to three
+and rises again after: three it is. Thirteen joints belong to no set.}
+
+\margin{Each row knows}{The sets are written into a column called \typed{set} in the table, 1 for the largest
+and 0 for the background. Select on it, sort by it, save it: it is a column like any other.}
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[n] The joints in the set: those it explains better than any other set, and better than the background.
+  \item[plane, pole] The set's mean plane, as dip direction and dip, and its pole as trend and plunge.
+  \item[kappa] How tightly the set is clustered. Ten is loose; a hundred is a set you could measure with one
+    reading. (This is the kappa of the fitted distribution; for a tight set it is close to Fisher's.)
+  \item[a95] The half-angle of the cone within which the set's true mean lies, at 95 per cent confidence, worked
+    out from the set's own members.
+  \item[share] The fraction of all the joints the set accounts for.
+\end{description}
+
+Last comes the background: the share of the joints left to it, and how many of them it explains best. They are
+put in set~0.
+
+\screen{star93-sets-net}{0.9\linewidth}{The sets on the net. Each set's mean pole is marked J1, J2, J3, and its
+mean plane is drawn dashed. (The squares numbered 1 to 3 are the eigenvectors of the whole dataset, as always.)}
+
+\subsection{A layer for each set}
+
+With \cmd{One layer per set} checked, StarStereo puts the joints of each set on a new layer of their own, each
+in its own colour, and hides the layer they came from. The background becomes a layer too. Each layer can be
+contoured, reported on and saved by itself.
+
+\screen{star93-sets-split}{0.9\linewidth}{One layer per set. On the screen each set has its own colour; in this
+book they are shades of grey. The original layer is still in the list, hidden.}
+
+The same command works on any column, not only on sets: choose \cmd{Split by a Column} from the \cmd{Layer} menu
+and pick the column---the station, the rock type, the date of the traverse. There is a layer for each value it
+holds.
+
+\subsection{EM, or k-means}
+
+The dialog offers a second way of grouping, \cmd{k-means}. It is the older method and the quicker: give it a
+number of sets and it puts every joint into the nearest one, with no background and no judgement about how many
+sets there are. It is useful to check a result, or when you already know the answer. EM, the default, is the
+one to report.
+
+\begin{note}Sets are found from the joints as they are, unweighted, even when the statistics are weighted by
+Terzaghi's correction. A set's share is then the share of what was measured, not of what is in the rock.\end{note}
+
+\subsection{In the Professional DOS Engine}
+
+STARSTER.EXE finds sets from its \cmd{Analysis} menu, with \cmd{Find Sets}. It asks one question---\cmd{Auto}, for
+EM with BIC choosing; \cmd{EM} or \cmd{K-means}, which then ask how many---and shows the same account in a box.
+The sets go into the \typed{set} column and are drawn on the net when the box is closed.
+
+\screen{starster-sets-report}{0.9\linewidth}{STARSTER's account of the same three sets.}
+
+\margin{Patience}{Six fits, each of them iterated, and five starts for each: on a 386 this takes a while, and the
+status line says so while it works.}

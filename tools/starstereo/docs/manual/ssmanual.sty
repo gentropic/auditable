@@ -1,0 +1,81 @@
+% SSMANUAL.STY -- the house style of the StarStereo 93 User's Guide: a manual as a 1993 desktop-publishing shop
+% would have set it for a laser printer. Greyscale pages (the cover is the only colour), a 7.5 x 9.25 in page,
+% Times-like body, Helvetica-like headings, chapter-page numbering (7-3), figures numbered in the chapter
+% (Figure 7-2), keycaps, numbered procedures, notes in the wide outer margin, a shaded Note box.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{ssmanual}[1993/04/01 StarStereo 93 manual style]
+
+\RequirePackage[paperwidth=7.5in, paperheight=9.25in, inner=0.95in, outer=1.95in, top=0.85in, bottom=0.9in,
+                marginparwidth=1.25in, marginparsep=0.22in, headsep=0.3in]{geometry}
+\RequirePackage{fontspec}
+\setmainfont{TeX Gyre Termes}
+\setsansfont{TeX Gyre Heros}
+\setmonofont{TeX Gyre Cursor}[Scale=0.98]
+\RequirePackage{tikz}
+\usetikzlibrary{calc, arrows.meta, decorations.markings}
+\RequirePackage{graphicx, booktabs, tabularx, enumitem, marginnote, xcolor, float, calc}
+\RequirePackage[labelfont={sf,bf,small}, textfont={sf,small}, labelsep=quad, singlelinecheck=false]{caption}
+\RequirePackage[headsepline=0.4pt]{scrlayer-scrpage}
+
+% ---- colour: there is none, on the pages ----
+\definecolor{ink}{gray}{0.08}
+\definecolor{rule}{gray}{0.55}
+\definecolor{tint}{gray}{0.93}
+\AtBeginDocument{\color{ink}}
+
+% ---- headings: a big grey chapter number over a heavy rule ----
+\setkomafont{chapter}{\sffamily\bfseries\Huge}
+\setkomafont{section}{\sffamily\bfseries\Large}
+\setkomafont{subsection}{\sffamily\bfseries\normalsize}
+\setkomafont{pageheadfoot}{\sffamily\footnotesize}
+\setkomafont{pagenumber}{\sffamily\footnotesize\bfseries}
+\renewcommand*{\chapterformat}{}
+\renewcommand*{\chapterlinesformat}[3]{%
+  {\color{rule}\fontsize{60}{60}\selectfont\sffamily\bfseries\thechapter}\par\vspace{2pt}%
+  {\color{ink}\rule{\linewidth}{2.2pt}}\par\vspace{8pt}#3\par}
+\RedeclareSectionCommand[beforeskip=0pt, afterskip=26pt]{chapter}
+\RedeclareSectionCommand[beforeskip=-20pt plus -4pt, afterskip=6pt]{section}
+\RedeclareSectionCommand[beforeskip=-14pt plus -3pt, afterskip=4pt]{subsection}
+
+% ---- pages: 7-1, 7-2 ... (a chapter could be reprinted on its own, as manuals of the day were) ----
+\renewcommand*{\thepage}{\thechapter-\arabic{page}}
+\pagestyle{scrheadings}\clearpairofpagestyles
+\ohead{\pagemark}\ihead{\leftmark}
+\automark[chapter]{chapter}
+\renewcommand*{\chaptermarkformat}{Chapter~\thechapter\enskip}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt plus 1pt}
+\setlength{\emergencystretch}{1.2em}                    % (typewriter names in a narrow measure: loosen, don't overrun)
+\raggedbottom
+% each chapter starts its own page count
+\AddToHook{cmd/chapter/before}{\cleardoublepage\setcounter{page}{1}}
+
+% ---- the furniture ----
+\newcommand\key[1]{\tikz[baseline=(k.base)]\node[draw, rounded corners=1.6pt, inner xsep=2.4pt, inner ysep=1.4pt,
+  line width=.45pt, fill=tint, font=\sffamily\scriptsize\bfseries](k){\strut #1};}
+\newcommand\cmd[1]{\textsf{\small\bfseries #1}}          % a menu or a command, as it reads on the screen
+\newcommand\typed[1]{\texttt{#1}}                       % what you type
+\newcommand\margin[2]{\marginnote{\raggedright\sffamily\footnotesize
+  {\bfseries\MakeUppercase{#1}}\\[1pt]{\color{rule}\rule{\marginparwidth}{0.4pt}}\\[2pt]#2}}
+\newenvironment{procedure}[1]
+  {\par\vspace{4pt}\noindent{\sffamily\bfseries\small #1}\par\vspace{-2pt}%
+   \begin{enumerate}[label=\sffamily\bfseries\small\arabic*, leftmargin=1.4em, itemsep=2pt, topsep=2pt]}
+  {\end{enumerate}\vspace{2pt}}
+\newsavebox\notebox
+\newenvironment{note}
+  {\par\vspace{6pt}\noindent\begin{lrbox}{\notebox}\begin{minipage}{\linewidth-16pt}\small{\sffamily\bfseries Note\enskip}\ignorespaces}
+  {\end{minipage}\end{lrbox}\setlength{\fboxsep}{8pt}\colorbox{tint}{\usebox\notebox}\par\vspace{4pt}}
+\newcommand\status[1]{\begin{center}\footnotesize\sffamily\setlength{\fboxsep}{4pt}%
+  \fcolorbox{rule}{tint}{\parbox{\linewidth-12pt}{\centering #1}}\end{center}}
+
+% ---- screenshots: the print copies (figures/print, greyscale), taken from the programs themselves by build.mjs.
+%      A shot not taken yet prints as a labelled box, so the book always builds ----
+\graphicspath{{figures/print/}{../figures/print/}}
+\newcommand\screen[3]{\begin{figure}[H]\centering
+  \IfFileExists{figures/print/#1.png}{\fcolorbox{ink}{white}{\includegraphics[width=#2]{#1}}}%
+    {\IfFileExists{../figures/print/#1.png}{\fcolorbox{ink}{white}{\includegraphics[width=#2]{#1}}}%
+      {\fcolorbox{rule}{tint}{\parbox[c][0.4\linewidth][c]{#2}{\centering\sffamily\footnotesize [ #1 ]}}}}%
+  \caption{#3}\end{figure}}
+\renewcommand*{\figureformat}{Figure~\thechapter-\arabic{figure}}
+\renewcommand*{\tableformat}{Table~\thechapter-\arabic{table}}
+
+\endinput
