@@ -30,6 +30,7 @@
 #include "ocdata.h"
 #include "tools.h"
 #include "statdata.h"
+#include "fault.h"
 
 #define PRODUCT  "StarStereo 93"
 #define EDITION  "StarStereo 93 for Windows 1.0"
@@ -392,6 +393,7 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     switch (m) {
     case WM_LBUTTONDOWN:
+        if (show_mohr) return 0;                         /* (nothing to pick or lasso on a Mohr diagram) */
         SetCapture(w);
         lassoing = 1; nlx = 0;
         lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
@@ -460,6 +462,7 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_MOUSEMOVE: {
         dvec d;
         char t1[16], t2[16];
+        if (show_mohr) { hover_text[0] = 0; return 0; }   /* (a Mohr diagram: no attitudes under the mouse) */
         if (lassoing) lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
         if (net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) {
             fatt(t1, &d, 1); fatt(t2, &d, 0);
@@ -1395,6 +1398,8 @@ static void command(int id)
     case IDM_BINGHAM: tools_bingham(); break;
     case IDM_FAULTS: tools_faults(); break;
     case IDM_STRESS: tools_stress(); break;
+    case IDM_TEND: tools_tendency(); break;
+    case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;
     case IDM_SETS: tools_sets(); break;
     case IDM_SPLIT: tools_split(); break;
     case IDM_COMPARE: tools_compare(); break;
@@ -1446,6 +1451,7 @@ static void menu_state(void)
     {   HDC sc = GetDC(NULL); check(IDM_SMOOTH, smooth_on(sc)); ReleaseDC(NULL, sc); }
     check(IDM_SCHMIDT, proj == ST_EQUAL_AREA); check(IDM_WULFF, proj == ST_EQUAL_ANGLE);
     check(IDM_COFF, !cur() || cur()->contour == 0); check(IDM_KAMB, cur() && cur()->contour == 1); check(IDM_PCT, cur() && cur()->contour == 2);
+    check(IDM_MOHR, show_mohr);
     check(IDM_DIHEDRA, cur() && cur()->contour == 3); check(IDM_SLIP, cur() && (cur()->faults & 1)); check(IDM_PTAXES, cur() && (cur()->faults & 2));
     check(IDM_OFPLANES, akind == 0); check(IDM_OFLINES, akind == 1);
     {   /* Undo and Redo say what they would do */

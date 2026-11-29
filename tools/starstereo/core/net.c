@@ -99,13 +99,13 @@ static int rim_clip(s32 *x0, s32 *y0, s32 *x1, s32 *y1)
 }
 
 /* marching squares over the counts: a level's crossings, interpolated in counts */
-static void level(canvas *c, s32 thr, int col)
+static void level(canvas *c, const long *grid, s32 thr, int col)
 {
     s32 step = divsh(2, G - 1, 30), v[4], px[4], py[4], t, ex[4], ey[4];
     int i, j, k, m, e, sx0, sy0, sx1, sy1;
     long q[4];
     for (j = 0; j < G - 1; j++) for (i = 0; i < G - 1; i++) {
-        q[0] = counts[j * G + i]; q[1] = counts[j * G + i + 1]; q[2] = counts[(j + 1) * G + i + 1]; q[3] = counts[(j + 1) * G + i];
+        q[0] = grid[j * G + i]; q[1] = grid[j * G + i + 1]; q[2] = grid[(j + 1) * G + i + 1]; q[3] = grid[(j + 1) * G + i];
         if (q[0] < 0 || q[1] < 0 || q[2] < 0 || q[3] < 0) continue;
         px[0] = -FRAC_ONE + i * step; py[0] = FRAC_ONE - j * step;
         px[1] = px[0] + step; py[1] = py[0];
@@ -151,7 +151,7 @@ void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int
     if (n && method) {
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         if (c->clip) c->clip(c, c->cx, c->cy, c->r);     /* the rim's nodes reach a little past it (no clip: cut as geometry) */
-        for (k = 0; k < 4; k++) level(c, net_threshold(method, k), lc[k]);
+        for (k = 0; k < 4; k++) level(c, counts, net_threshold(method, k), lc[k]);
         if (c->clip) c->clip(c, 0, 0, 0);
     }
     if (gc)
@@ -183,6 +183,7 @@ void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int
    outward for a normal component, inward for a reverse one, along the rim one way or the other for strike-slip.
    Where it would leave the lower hemisphere it ENDS at the point instead. And the P and T axes ---- */
 int show_faults = 1;                     /* with no layers (STARSTER): what net_faults shows */
+int show_tend = 0;                       /* the stress's tendency contoured beneath: 0 off, 1 slip, 2 dilation */
 /* a point k degrees along the arrow and w to its right (Q16.16), about the line tr0/pl0 (cpl: cos of the plunge, at
    least 0.15); hr, ht: the arrow's radial (outward) and clockwise parts (Q2.30) */
 static void arrow_pt(s32 tr0, s32 pl0, s32 cpl, s32 hr, s32 ht, s32 k, s32 w, dvec *d)
@@ -234,12 +235,102 @@ void net_faults(canvas *c, int flags, int col)
 }
 #endif
 
+#ifndef FIELD_EDITION
+/* ---- the Mohr diagram (in the net's place: the screens, the prints, the exports): the stress held, normalised -- s3
+   at 0, s1 at 1, s2 at phi along the normal stress; shear stress up, at the same scale. Its three circles, each shown
+   layer's planes inside them in the layer's colour, and -- with magnitudes given -- Byerlee's friction line, 0.6,
+   moved by the pore pressure: what lies above it would slip ---- */
+int show_mohr = 0;
+static void mohr_xy(const canvas *c, s32 sn, s32 tau, int *x, int *y)   /* (sn, tau) Q2.30 -> the canvas */
+{
+    *x = c->cx - c->r + (int)mulsh(sn, 2L * c->r, 30);
+    *y = c->cy + c->r / 2 - (int)mulsh(tau, 2L * c->r, 30);
+}
+static void mohr_arc(canvas *c, s32 mid, s32 rad, int col)   /* the upper half of a circle on the normal stress axis */
+{
+    int k, x0 = 0, y0 = 0, x1, y1;
+    s32 cs, sn;
+    for (k = 0; k <= 48; k++) {
+        cordic_rot((s32)(((180L << 16) / 48) * k), &cs, &sn);
+        mohr_xy(c, mid + mulsh(rad, cs, 30), mulsh(rad, sn, 30), &x1, &y1);
+        if (k) c->line(c, x0, y0, x1, y1, col);
+        x0 = x1; y0 = y1;
+    }
+}
+static void mohr_planes(canvas *c, int col)                /* the active dataset's planes, at their (sn, tau) */
+{
+    long i;
+    s32 sn, tau;
+    int x, y, u = c->u;
+    for (i = 0; i < nrows; i++) {
+        if (rows[i].kind != 0 || !data_valid(&rows[i])) continue;
+        fault_on_plane(&fault_last, &rows[i].d, &sn, &tau);
+        mohr_xy(c, sn, tau, &x, &y);
+        c->fill(c, x - (c->mini ? 0 : u), y - (c->mini ? 0 : u), x + u, y + u, col);
+    }
+}
+static void mohr_draw(canvas *c)
+{
+    const s32 ONE30 = 1L << 30, ph = fault_last.phi << 14;
+    int u = c->u, x0, y0, x1, y1, i, keep = active;
+    char t[48];
+    mohr_xy(c, 0, 0, &x0, &y0); mohr_xy(c, ONE30, 0, &x1, &y1);
+    if (!fault_have) { c->text(c, x0, c->cy - c->lh, "No stress held: Stress inversion first.", C_DIM, 0); return; }
+    c->line(c, x0, y0, x1 + 8 * u, y0, C_INK);                  /* the axes */
+    c->line(c, x0, y0, x0, y0 - c->r - 8 * u, C_INK);
+    for (i = 0; i <= 4; i++) { int tx, ty; mohr_xy(c, ONE30 / 4 * i, 0, &tx, &ty); c->line(c, tx, ty, tx, ty + 4 * u, C_INK); }
+    mohr_xy(c, ph, 0, &x1, &y1);
+    c->text(c, x0 - 6 * u, y0 + 6 * u, "s3", C_INK, 0);
+    c->text(c, x1 - 6 * u, y0 + 6 * u, "s2", C_INK, 0);
+    mohr_xy(c, ONE30, 0, &x1, &y1);
+    c->text(c, x1 - 6 * u, y0 + 6 * u, "s1", C_INK, 0);
+    c->text(c, c->cx - 40 * u, y0 + 6 * u + c->lh, "normal stress", C_DIM, 0);
+    c->text(c, x0 + 6 * u, y0 - c->r - 8 * u, "shear stress", C_DIM, 0);
+    mohr_arc(c, ONE30 / 2, ONE30 / 2, C_INK);                  /* s3-s1, s3-s2, s2-s1 */
+    mohr_arc(c, ph / 2, ph / 2, C_INK);
+    mohr_arc(c, ph + (ONE30 - ph) / 2, (ONE30 - ph) / 2, C_INK);
+    if (fault_mags) {                                           /* Byerlee: tau = 0.6 (sn + (s3 - pf)/(s1 - s3)), normalised */
+        s32 a = divsh(fault_s3mag - fault_pf, fault_s1mag - fault_s3mag, 30), mu = 644245094L;   /* (0.6, Q2.30) */
+        s32 sa = 0, sb = ONE30, ta = mulsh(mu, a, 30), tb = mulsh(mu, ONE30 + a, 30);
+        if (ta < 0) { sa = -a; ta = 0; }                        /* (from where it crosses the axis) */
+        if (tb > ONE30 / 2) { sb = divsh(ONE30 / 2, mu, 30) - a; tb = ONE30 / 2; }
+        if (sa < sb && ta <= ONE30 / 2) {
+            mohr_xy(c, sa, ta, &x0, &y0); mohr_xy(c, sb, tb, &x1, &y1);
+            c->dline(c, x0, y0, x1, y1, C_C4, 4 * u, 3 * u);
+            c->text(c, x1 - 70 * u, y1 - c->lh - 2 * u, "friction 0.6", C_C4, 0);
+        }
+    }
+    if (nlayers) {                                              /* each shown layer's planes, in its colour */
+        for (i = 0; i < nlayers; i++) if (layers[i].visible) { doc_select(layers[i].ds); mohr_planes(c, layers[i].pcol); }
+        doc_select(keep);
+    } else mohr_planes(c, C_POLE);
+    {   char f[16];
+        fdec(f, fault_last.phi, 16, 2);
+        sprintf(t, "Mohr: s1 1, s3 0, phi %s", f);
+        c->text(c, c->cx - c->r, c->cy - c->r - c->lh, t, C_INK, 0); }
+}
+#endif
+
 /* the net: the graticule, then the document's layers -- or, with none (the DOS edition), the one dataset as the
    settings say */
 void net_draw(canvas *c)
 {
     if (!nlayers && n && contour && cdirty) data_count(contour, proj, 0, 0);
+#ifndef FIELD_EDITION
+    if (show_mohr) { mohr_draw(c); return; }             /* (the Mohr diagram in the net's place) */
+#endif
     graticule(c);
+#ifndef FIELD_EDITION
+    if (show_tend && fault_have) {                       /* the stress's tendency over every plane, beneath the data */
+        static long tgrid[G * G];
+        static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
+        int k;
+        fault_tendency_grid(show_tend, proj, tgrid);
+        if (c->clip) c->clip(c, c->cx, c->cy, c->r);
+        for (k = 0; k < 4; k++) level(c, tgrid, (s32)((200L * (k + 1)) << 16), lc[k]);   /* 0.2 0.4 0.6 0.8 */
+        if (c->clip) c->clip(c, 0, 0, 0);
+    }
+#endif
     if (nlayers) doc_draw_layers(c);
     else net_data(c, HAVE_COUNTS ? contour : 0, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
 #ifndef FIELD_EDITION
@@ -368,6 +459,18 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
             c->text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
         }
     }
+#ifndef FIELD_EDITION
+    if (show_tend && fault_have && (show_tend == 2 || fault_mags)) {   /* (the tendency's own block: it shares the colours) */
+        static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
+        y += 8 * u;
+        c->text(c, x, y, show_tend == 1 ? "Slip tendency (of its most)" : "Dilation tendency", C_INK, 0); y += lh;
+        for (k = 0; k < 4; k++) {
+            c->fill(c, x, y + lh / 2 - 2 * u, x + 16 * u, y + lh / 2 + u, lc[k]);
+            sprintf(s, "0.%d", 2 * k + 2);
+            c->text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
+        }
+    }
+#endif
     if (!nrows && hint) { y += 8 * u; c->text(c, x, y, hint, C_DIM, 0); }
 }
 

@@ -53,6 +53,7 @@ BEGIN
         MENUITEM "&Toolbar",                        IDM_TOOLBAR
         MENUITEM "Status &bar",                     IDM_STATUSBAR
         MENUITEM "S&mooth lines",                   IDM_SMOOTH
+        MENUITEM "M&ohr diagram (the stress held)", IDM_MOHR
         MENUITEM SEPARATOR
         MENUITEM "The &net window",                 IDM_NET
         MENUITEM "The t&able\tF9",                  IDM_TABLE
@@ -106,6 +107,7 @@ BEGIN
         MENUITEM "Set spa&cing...",                 IDM_SPACING
         MENUITEM "F&aults (P, T, kinematic axes)",  IDM_FAULTS
         MENUITEM "S&tress inversion (Michael)",     IDM_STRESS
+        MENUITEM "Slip and dilation te&ndency...",  IDM_TEND
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END
@@ -309,6 +311,26 @@ BEGIN
     EDITTEXT        IDC_SPLINE, 114, 48, 60, 12, ES_AUTOHSCROLL
     DEFPUSHBUTTON   "OK", IDOK, 62, 80, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 80, 50, 14
+END
+
+IDD_TEND DIALOG 20, 20, 236, 152
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Slip and Dilation Tendency"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "The stress held, its size (effective, one unit). The dilation tendency needs none; the slip tendency needs s1 and s3.", -1, 8, 6, 220, 26
+    LTEXT           "s&1:", -1, 8, 38, 40, 8
+    EDITTEXT        IDC_S1MAG, 70, 36, 50, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "s&3:", -1, 8, 54, 40, 8
+    EDITTEXT        IDC_S3MAG, 70, 52, 50, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Pore pressure:", -1, 8, 70, 60, 8
+    EDITTEXT        IDC_PF, 70, 68, 50, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    GROUPBOX        "Contoured on the net", -1, 132, 34, 96, 50
+    CONTROL         "&Off", IDC_T0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 138, 46, 84, 10
+    CONTROL         "&Slip tendency", IDC_T1, "Button", BS_AUTORADIOBUTTON, 138, 58, 84, 10
+    CONTROL         "&Dilation tendency", IDC_T2, "Button", BS_AUTORADIOBUTTON, 138, 70, 84, 10
+    DEFPUSHBUTTON   "OK", IDOK, 62, 128, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 128, 50, 14
 END
 
 IDD_GNAME DIALOG 20, 20, 180, 62

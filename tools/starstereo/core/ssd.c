@@ -6,11 +6,14 @@
 #include <string.h>
 #include "doc.h"
 #include "ssd.h"
+#include "fault.h"
 
 char ssd_path[260] = "";
 
 static const char *const CIRC[3] = { "auto", "off", "on" };          /* layer.circles -1 0 1 */
 static const char *const CONT[4] = { "off", "kamb", "1%", "dihedra" };
+static const char *const TEND[3] = { "off", "slip", "dilation" };   /* show_tend */
+static void att2(char *s, const dvec *d) { s32 tr, pl; char a[16], b[16]; st_to_line(d, &tr, &pl); fdec(a, tr, 16, 2); fdec(b, pl, 16, 2); sprintf(s, "%s/%s", a, b); }
 
 int ssd_save(const char *path, char *msg)
 {
@@ -20,6 +23,14 @@ int ssd_save(const char *path, char *msg)
     fprintf(f, "; StarStereo 93 document\n[StarStereo]\nversion=1\nprojection=%s\n", proj == ST_EQUAL_ANGLE ? "wulff" : "schmidt");
     for (i = 0; i < ngroups; i++)                         /* the layer list's groups (DOC.H): parent 0 is the top */
         fprintf(f, "\n[group %d]\nname=%s\nparent=%d\nopen=%d\n", i + 1, groups[i].name, groups[i].parent + 1, groups[i].open);
+    if (fault_have) {                                    /* the stress the program holds (FAULT.H): its axes, its shape, its size */
+        char a[32], b[32], c[32];
+        att2(a, &fault_last.s1); att2(b, &fault_last.s2); att2(c, &fault_last.s3);
+        fprintf(f, "\n[stress]\nfrom=%ld faults (Michael 1984)\ns1=%s\ns2=%s\ns3=%s\n", fault_last.n, a, b, c);
+        fdec(a, fault_last.phi, 16, 4); fprintf(f, "phi=%s\n", a);
+        if (fault_mags) { fdec(a, fault_s1mag, 16, 3); fdec(b, fault_s3mag, 16, 3); fdec(c, fault_pf, 16, 3); fprintf(f, "s1 magnitude=%s\ns3 magnitude=%s\npore pressure=%s\n", a, b, c); }
+        fprintf(f, "tendency=%s\nmohr=%d\n", TEND[show_tend], show_mohr);
+    }
     for (L = 0; L < nlayers; L++) {
         const layer *y = &layers[L];
         doc_select(y->ds);                               /* (its rows become the active ones, to be written) */
@@ -66,11 +77,14 @@ int ssd_load(const char *path, char *msg)
     FILE *f = fopen(path, "r");
     char line[1024], name[32] = "", source[260] = "", t[120], hist[HIST] = "", wname[CNAME] = "";
     const char *v;
-    int in_set = 0, conv = 0, of = -1, k, n = 0, sect = 0, g = -1;   /* sect: 0 [StarStereo], 1 a dataset, 2 a group, 3 not known */
+    int in_set = 0, conv = 0, of = -1, k, n = 0, sect = 0, g = -1, axes = 0;   /* sect: 0 [StarStereo], 1 a dataset, 2 a group,
+                                                                                    3 not known, 4 the stress */
     layer props;
     if (!f) { sprintf(msg, "can't open %s", path); return 0; }
     if (!fgets(line, sizeof line, f) || !strstr(line, "StarStereo")) { fclose(f); sprintf(msg, "%s isn't a StarStereo document", path); return 0; }
     doc_clear();
+    fault_have = fault_mags = 0; show_tend = 0; show_mohr = 0;   /* (no other document's stress lingers) */
+    memset(&fault_last, 0, sizeof fault_last);
     memset(&props, 0, sizeof props);
     line[0] = 0;
     for (;;) {
@@ -87,6 +101,8 @@ int ssd_load(const char *path, char *msg)
                 while (ngroups <= k) { memset(&groups[ngroups], 0, sizeof groups[ngroups]); groups[ngroups].parent = -1; groups[ngroups].open = 1; ngroups++; }
                 g = k;
             }
+        } else if (!strncmp(line, "[stress]", 8)) {
+            in_set = 0; sect = 4;
         } else if (line[0] == '[' && strncmp(line, "[data ", 6)) {   /* [StarStereo] -- or a section this program doesn't know
                                                                          (another's, wuffle's): its keys skipped, all of them */
             in_set = 0; sect = !strncmp(line, "[StarStereo]", 12) ? 0 : 3;
@@ -125,10 +141,30 @@ int ssd_load(const char *path, char *msg)
             if ((v = val(line, "name"))) { strncpy(groups[g].name, v, sizeof groups[g].name - 1); groups[g].name[sizeof groups[g].name - 1] = 0; }
             else if ((v = val(line, "parent"))) groups[g].parent = atoi(v) - 1;
             else if ((v = val(line, "open"))) groups[g].open = atoi(v) != 0;
+        } else if (sect == 4) {                           /* s1 s2 s3 as trend/plunge, phi, the magnitudes, what's contoured */
+            dvec *ax = 0;
+            s32 tr, pl;
+            char *sl;
+            if ((v = val(line, "s1"))) ax = &fault_last.s1; else if ((v = val(line, "s2"))) ax = &fault_last.s2; else if ((v = val(line, "s3"))) ax = &fault_last.s3;
+            if (ax && (sl = strchr(v, '/')) != 0) {
+                char a[24];
+                size_t m = (size_t)(sl - v) < sizeof a ? (size_t)(sl - v) : sizeof a - 1;
+                memcpy(a, v, m); a[m] = 0;
+                if (st_parse_deg(a, &tr) && st_parse_deg(sl + 1, &pl)) { st_line(tr, pl, ax); axes |= ax == &fault_last.s1 ? 1 : ax == &fault_last.s2 ? 2 : 4; }
+            } else if ((v = val(line, "phi"))) { if (st_parse_deg(v, &tr)) fault_last.phi = tr; }
+            else if ((v = val(line, "from"))) fault_last.n = atol(v);
+            else if ((v = val(line, "s1 magnitude"))) { if (st_parse_deg(v, &tr)) { fault_s1mag = tr; fault_mags |= 1; } }
+            else if ((v = val(line, "s3 magnitude"))) { if (st_parse_deg(v, &tr)) { fault_s3mag = tr; fault_mags |= 2; } }
+            else if ((v = val(line, "pore pressure"))) { if (st_parse_deg(v, &tr)) fault_pf = tr; }
+            else if ((v = val(line, "tendency"))) { if ((k = which(v, TEND, 3)) >= 0) show_tend = k; }
+            else if ((v = val(line, "mohr"))) show_mohr = atoi(v) != 0;
         } else if (sect == 0 && (v = val(line, "projection"))) { proj = lower_eq(v, "wulff") ? ST_EQUAL_ANGLE : ST_EQUAL_AREA; cdirty = 1; }
         line[0] = 0;
     }
     fclose(f);
+    fault_have = axes == 7;                              /* (all three axes, or no stress) */
+    fault_mags = fault_mags == 3 && fault_s1mag > fault_s3mag;
+    if (!fault_have) show_tend = show_mohr = 0;
     doc_tidy();                                          /* (groups: bad parents and loops to the top, empty ones gone; the
                                                             layers in the tree's order) */
     if (!n) { sprintf(msg, "%s holds no data", path); return 0; }

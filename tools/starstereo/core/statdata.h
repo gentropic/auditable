@@ -48,5 +48,8 @@ int  stat_faults(char *out, const char *nl);
 /* the stress inversion (FAULT.H fault_invert, Michael 1984) in words, boot resamples for its confidence; draw: s1 s2 s3
    on the net as constructions, with s1's and s3's 95% cones. The account in out (holds 2000); 0: refused (out says why) */
 int  stat_stress(char *out, const char *nl, int boot, int draw);
+/* the active dataset's planes read against the stress held (FAULT.H): slip tendency (with magnitudes given) and
+   dilation tendency, the ten planes likeliest to slip (or to open). The account in out (holds 2000); 0: refused */
+int  stat_tendency(char *out, const char *nl);
 
 #endif

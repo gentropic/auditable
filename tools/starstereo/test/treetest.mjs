@@ -148,5 +148,27 @@ o = run(`
 check('split by a column: its layers in a new group, inside the source\'s, the source hidden', t === '[G] field (1)\n  [G] S.CSV by set (2)\n    S.CSV set=3\n    S.CSV set=2\n    S.CSV set=1\n  S.CSV -', t);
 check('... and the drawing order the tree\'s', agrees(t, s), `${t}\n${s}`);
 
+// the stress held (FAULT.H): saved in the .SSD's [stress] -- its axes, phi, the magnitudes, what's contoured -- and read
+// back the same; a document without one clears it
+{
+  const { makeFaults, toCsv } = await import(new URL('./faultgen.mjs', import.meta.url).href);
+  fs.writeFileSync(path.join(work, 'F.CSV'), toCsv(makeFaults({ s1: [30, 70], s3: [250, 15], phi: 0.35, n: 60, err: 3, seed: 2 }).rows));
+}
+o = run(`
+  csv F.CSV
+  invert
+  mags 120 45 20
+  tend 1
+  held
+  save T3.SSD
+  load T3.SSD
+  held
+  load T1.SSD
+  held`);
+const H = [...o.matchAll(/^held (.*)$/gm)].map((m) => m[1]);
+check('the stress held: saved and read back (axes to 0.01 deg, phi, magnitudes, the tendency contours)', H.length === 3 && H[0] === H[1] && /mags 1 120\.000 45\.000 20\.000 tend 1/.test(H[1]), H.join('\n'));
+check('... and a document without one clears it', H[2] === 'none', H[2]);
+check('.SSD: the [stress] section', /\[stress\]\r?\nfrom=60 faults \(Michael 1984\)\r?\ns1=[\d.]+\/[\d.]+/.test(fs.readFileSync(path.join(work, 'T3.SSD'), 'latin1')));
+
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

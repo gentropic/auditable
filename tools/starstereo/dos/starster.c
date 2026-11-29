@@ -24,6 +24,7 @@
 #include "entry.h"
 #include "layerops.h"
 #include "statdata.h"
+#include "fault.h"
 #include "export.h"
 #include "cmdline.h"
 #include "ui.h"
@@ -136,6 +137,7 @@ int ui_checked(int cmd)
     case CMD_CDIH: return contour == 3;
     case CMD_SLIP: return (show_faults & 1) != 0;
     case CMD_PTAX: return (show_faults & 2) != 0;
+    case CMD_MOHR: return show_mohr;
     case CMD_OFPLANES: return akind == 0;
     case CMD_OFLINES: return akind == 1;
     }
@@ -649,6 +651,32 @@ static int command(char *line)
         if (stat_stress(text, "\n", nb, 1)) show_text("Stress", text); else say(text);
         return 1;
     }
+    if (cl_is(w, "tendency")) {                        /* tendency [S1 S3 [PF]] | slip | dilation | off ("t" stays table) */
+        s32 v1, v3, vp = 0;
+        a = cl_word(&p);
+        if (a && (cl_is(a, "slip") || cl_is(a, "dilation") || cl_is(a, "off"))) {
+            show_tend = cl_is(a, "slip") ? 1 : cl_is(a, "dilation") ? 2 : 0;
+            if (show_tend && !fault_have) say("no stress held yet: \"stress\" on a dataset of faults first");
+            else if (show_tend == 1 && !fault_mags) say("the slip tendency needs magnitudes: tendency S1 S3 [PF]");
+            return 1;
+        }
+        if (a) {
+            char *b = cl_word(&p), *c = cl_word(&p);
+            if (!b || !st_parse_deg(a, &v1) || !st_parse_deg(b, &v3) || (c && !st_parse_deg(c, &vp)) || v1 <= v3 || v3 < 0 || vp < 0) {
+                say("tendency S1 S3 [PF]: s1 above s3 -- or tendency slip|dilation|off");
+                return 0;
+            }
+            fault_s1mag = v1; fault_s3mag = v3; fault_pf = vp; fault_mags = 1;
+        }
+        if (stat_tendency(text, "\n")) show_text("Tendency", text); else say(text);
+        return 1;
+    }
+    if (cl_is(w, "mohr")) {                            /* mohr on | off: the stress held's Mohr diagram in the net's place */
+        a = cl_word(&p);
+        if (a && cl_is(a, "on")) show_mohr = 1; else if (a && cl_is(a, "off")) show_mohr = 0; else { say("mohr on | off: the Mohr diagram of the stress held"); return 0; }
+        if (show_mohr && !fault_have) say("no stress held: \"stress\" on a dataset of faults first");
+        return 1;
+    }
     if (cl_is(w, "slip") || cl_is(w, "pt")) {          /* a fault dataset's arrows, its P and T axes: on | off */
         int bit = cl_is(w, "slip") ? 1 : 2;
         a = cl_word(&p);
@@ -799,6 +827,8 @@ const char *ui_command_of(int cmd)
     case CMD_CONE: return "cone";            case CMD_SETS: return "sets auto | em N | kmeans N";
     case CMD_FAULTS: return "faults";
     case CMD_STRESS: return "stress";
+    case CMD_TEND: return "tendency";
+    case CMD_MOHR: return "mohr";
     case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
@@ -869,6 +899,7 @@ static int run(int cmd)
     case CMD_CDIH: contour = 3; cdirty = 1; break;
     case CMD_SLIP: show_faults ^= 1; break;
     case CMD_PTAX: show_faults ^= 2; break;
+    case CMD_MOHR: show_mohr = !show_mohr; if (show_mohr && !fault_have) say("no stress held: \"stress\" on a dataset of faults first"); break;
     case CMD_OFPLANES: case CMD_OFLINES:
         akind = cmd == CMD_OFLINES;
         data_refresh();
@@ -889,6 +920,7 @@ static int run(int cmd)
     case CMD_REPORT: report(text); show_text("Report", text); light = 1; break;
     case CMD_FAULTS: stat_faults(text, "\n"); show_text("Faults", text); light = 1; break;
     case CMD_STRESS: if (stat_stress(text, "\n", 500, 1)) show_text("Stress", text); else say(text); light = 1; break;
+    case CMD_TEND: if (stat_tendency(text, "\n")) show_text("Tendency", text); else say(text); light = 1; break;
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;
     case CMD_CMDLINE: return cmdline();

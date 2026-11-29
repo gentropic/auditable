@@ -13,6 +13,7 @@
 #include "layerops.h"
 #include "geotool.h"
 #include "statdata.h"
+#include "fault.h"
 #include "resource.h"
 #include "tools.h"
 
@@ -275,6 +276,50 @@ void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 void tools_kent(void) { char t[120]; stat_kent_overlays(t); app_status(t); }
 void tools_bingham(void) { char t[120]; stat_bingham_overlays(t); app_status(t); }
 void tools_faults(void) { static char out[1200]; stat_faults(out, "\r\n"); tools_text("Faults", out); }
+/* ---- slip and dilation tendency ---- */
+static BOOL CALLBACK TendDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    char t[24];
+    s32 v1, v3, vp;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        if (fault_mags) {
+            fval(t, fault_s1mag); SetDlgItemText(d, IDC_S1MAG, t);
+            fval(t, fault_s3mag); SetDlgItemText(d, IDC_S3MAG, t);
+            fval(t, fault_pf); SetDlgItemText(d, IDC_PF, t);
+        } else SetDlgItemText(d, IDC_PF, "0");
+        CheckRadioButton(d, IDC_T0, IDC_T2, IDC_T0 + show_tend);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            int has1, has3;
+            GetDlgItemText(d, IDC_S1MAG, t, sizeof t); has1 = t[0] && st_parse_deg(t, &v1);
+            GetDlgItemText(d, IDC_S3MAG, t, sizeof t); has3 = t[0] && st_parse_deg(t, &v3);
+            GetDlgItemText(d, IDC_PF, t, sizeof t); if (!t[0] || !st_parse_deg(t, &vp)) vp = 0;
+            if (has1 || has3) {
+                if (!has1 || !has3 || v1 <= v3 || v3 < 0 || vp < 0) {
+                    MessageBox(d, "s1 and s3 both, s1 the larger (and the pore pressure not below 0) -- or both empty, for the dilation tendency alone.", "Tendency", MB_OK | MB_ICONEXCLAMATION);
+                    return TRUE;
+                }
+                fault_s1mag = v1; fault_s3mag = v3; fault_pf = vp; fault_mags = 1;
+            } else fault_mags = 0;
+            show_tend = IsDlgButtonChecked(d, IDC_T1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_T2) == BST_CHECKED ? 2 : 0;
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+    }
+    return FALSE;
+}
+void tools_tendency(void)
+{
+    static char out[2400];
+    if (!fault_have) { app_status("No stress held: Analysis > Stress inversion on a dataset of faults first"); return; }
+    if (app_dialog(IDD_TEND, (DLGPROC)TendDlg) != 1) return;
+    app_refresh();                                       /* (the contours, beneath the data) */
+    if (stat_tendency(out, "\r\n")) tools_text("Tendency", out); else app_status(out);
+}
 void tools_stress(void)
 {
     static char out[2400];

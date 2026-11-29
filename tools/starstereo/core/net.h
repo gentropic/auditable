@@ -20,6 +20,8 @@ enum { C_BG, C_INK, C_GRID, C_POLE, C_LINE, C_GC, C_AXIS, C_BAR, C_BARTXT, C_KEY
 extern int proj, show_data, show_gc, contour, show_stats;
 #ifndef FIELD_EDITION
 extern int show_faults;                  /* with no layers: 1 the slip arrows, 2 the P and T axes (bits) */
+extern int show_tend;                    /* the stress's tendency contoured beneath the data: 0 off, 1 slip, 2 dilation */
+extern int show_mohr;                    /* the Mohr diagram of the stress held, in the net's place */
 #endif
 
 typedef struct canvas canvas;

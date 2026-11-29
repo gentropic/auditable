@@ -78,4 +78,22 @@ typedef struct {
 /* 1 done; 0 refused (err says why: no slip columns, fewer than 4 faults with a sense, or they don't fix a stress) */
 int fault_invert(fault_stress *r, int boot, char *err);
 
+/* ---- the stress the program holds: the last inversion's (fault_invert keeps it), saved in the .SSD -- any dataset's
+   planes may be read against it, not only the faults that found it ---- */
+extern fault_stress fault_last;
+extern int fault_have;
+/* its magnitudes, for the slip tendency (an inversion finds the stress's shape, not its size): s1, s3 (effective,
+   compression positive, any one unit), and the pore pressure; Q16.16. s2 follows from phi. fault_mags 0: not given */
+extern s32 fault_s1mag, fault_s3mag, fault_pf;
+extern int fault_mags;
+/* a plane (its pole) under the stress, normalised -- s1 = 1, s2 = phi, s3 = 0: its normal stress sn (0..1) and shear
+   stress tau (0..1/2), Q2.30. The dilation tendency (Ferrill et al. 1999) is 1 - sn */
+void fault_on_plane(const fault_stress *S, const dvec *pole, s32 *sn, s32 *tau);
+/* the slip tendency tau / sn (Morris et al. 1996), with the magnitudes: Q16.16; -1 with none given; 0x7FFFFFFF where
+   the effective normal stress is 0 or less (the pore pressure opens the plane) */
+s32  fault_slip_tendency(s32 sn, s32 tau);
+/* over the net (the counting grid, projection pj): 1000 x the slip tendency over the greatest of any plane (which 1),
+   or 1000 x the dilation tendency (2), for the plane whose pole each node is; -1 off the net, or nothing to show */
+void fault_tendency_grid(int which, int pj, long *grid);
+
 #endif

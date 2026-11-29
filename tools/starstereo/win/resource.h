@@ -196,6 +196,15 @@
 #define IDM_GUNGROUP  1182
 #define IDM_GSHOW     1183
 #define IDM_GHIDE     1184
+#define IDM_TEND      1185
+#define IDM_MOHR      1186
+#define IDD_TEND      380
+#define IDC_S1MAG     366
+#define IDC_S3MAG     367
+#define IDC_PF        368
+#define IDC_T0        369                 /* (T0..T2 one radio group: off, slip, dilation) */
+#define IDC_T1        370
+#define IDC_T2        371
 #define IDD_GNAME     370
 #define IDD_SPACING   360
 #define IDC_SPSET     361

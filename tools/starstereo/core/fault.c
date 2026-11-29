@@ -355,6 +355,7 @@ int fault_invert(fault_stress *r, int boot, char *err)
     }
     r->misfit_mean = acc_div(&mis, (s32)m);
     ok = 1;
+    fault_last = *r; fault_have = 1;                     /* (the program's stress now: before the bootstrap, then again) */
     /* the bootstrap */
     if (boot > 0 && m < 65536L && (idx = (long *)malloc((size_t)m * sizeof *idx)) != 0 && (a1 = (s32 *)malloc((size_t)boot * sizeof *a1)) != 0 &&
         (a3 = (s32 *)malloc((size_t)boot * sizeof *a3)) != 0 && (ph = (s32 *)malloc((size_t)boot * sizeof *ph)) != 0) {
@@ -376,6 +377,57 @@ int fault_invert(fault_stress *r, int boot, char *err)
         }
     }
 done:
+    if (ok) fault_last = *r;                             /* (with its confidence, when the bootstrap ran) */
     free(up); free(sl); free(idx); free(a1); free(a3); free(ph);
     return ok;
+}
+
+/* ---- the stress held, and the tendencies (FAULT.H) ---- */
+fault_stress fault_last;
+int fault_have, fault_mags;
+s32 fault_s1mag, fault_s3mag, fault_pf;
+
+void fault_on_plane(const fault_stress *S, const dvec *pole, s32 *sn, s32 *tau)
+{
+    s32 l1 = st_dot(pole, &S->s1), l2 = st_dot(pole, &S->s2), a = mulsh(l1, l1, 30), b = mulsh(l2, l2, 30), ph = S->phi << 14, t2;
+    /* the traction in the principal frame is (l1, phi l2, 0): sn its part along the normal, tau the rest */
+    *sn = a + mulsh(ph, b, 30);
+    t2 = a + mulsh(mulsh(ph, ph, 30), b, 30) - mulsh(*sn, *sn, 30);
+    *tau = t2 > 0 ? frac_sqrt(t2) : 0;
+}
+s32 fault_slip_tendency(s32 sn, s32 tau)
+{
+    s32 d = fault_s1mag - fault_s3mag, nn;
+    if (!fault_mags) return -1;
+    nn = fault_s3mag + mulsh(sn, d, 30) - fault_pf;
+    if (nn <= 0) return 0x7FFFFFFFL;
+    return divsh(mulsh(tau, d, 30), nn, 16);
+}
+void fault_tendency_grid(int which, int pj, long *grid)
+{
+    s32 step = divsh(2, G - 1, 30), x, y, h, lim, limh, sn, tau, ts, most = 0;
+    dvec node;
+    int i, j;
+    for (i = 0; i < G * G; i++) grid[i] = -1;
+    if (!fault_have || (which == 1 && !fault_mags)) return;
+    lim = (1L << 30) + step + step / 2;                  /* (the nodes as st_counts_row walks them) */
+    limh = mulsh(lim, lim, 31);
+    if (limh < (1L << 29) + (1L << 30) / 100) limh = (1L << 29) + (1L << 30) / 100;
+    for (j = 0; j < G; j++) {
+        y = (1L << 30) - j * step;
+        for (i = 0; i < G; i++) {
+            long *o = grid + (long)j * G + i;
+            x = -(1L << 30) + i * step;
+            if ((x < 0 ? -x : x) > (9L << 27) || (y < 0 ? -y : y) > (9L << 27)) continue;
+            h = mulsh(x, x, 31) + mulsh(y, y, 31);
+            if (h > limh || !st_inverse(x, y, pj, &node)) continue;
+            fault_on_plane(&fault_last, &node, &sn, &tau);
+            if (which == 2) { *o = 1000L - (long)(((s32)(sn >> 14) * 1000L) >> 16); continue; }   /* 1000 (1 - sn) */
+            ts = fault_slip_tendency(sn, tau);
+            if (ts > FIX(100)) ts = FIX(100);             /* (an opening plane: past any other) */
+            *o = ts;
+            if (ts > most) most = ts;
+        }
+    }
+    if (which == 1) for (i = 0; i < G * G; i++) if (grid[i] >= 0) grid[i] = most > 0 ? (long)((divsh((s32)grid[i], most, 16) * 1000L) >> 16) : 0;
 }

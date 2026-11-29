@@ -488,3 +488,54 @@ int stat_stress(char *out, const char *nl, int boot, int draw)
     }
     return 1;
 }
+
+/* ---- slip and dilation tendency, in words (FAULT.H) ---- */
+int stat_tendency(char *out, const char *nl)
+{
+    char a[16], b[16], c[16];
+    long i, k, m = 0, ready = 0, top[10];
+    s32 sn, tau, ts, td, tsmax = 0, tdmax = 0, key[10];
+    acc64 sts, std;
+    int j, q, nt = 0;
+    if (!fault_have) { sprintf(out, "No stress held: Stress inversion (or \"stress\") on a dataset of faults first."); return 0; }
+    acc_zero(&sts); acc_zero(&std);
+    for (i = 0; i < nrows; i++) {
+        if (rows[i].kind != 0 || !data_valid(&rows[i])) continue;
+        fault_on_plane(&fault_last, &rows[i].d, &sn, &tau);
+        td = FIX(1) - (sn >> 14);
+        ts = fault_slip_tendency(sn, tau);
+        if (ts > FIX(100)) ts = FIX(100);
+        m++; acc_add(&std, td); if (td > tdmax) tdmax = td;
+        if (fault_mags) { acc_add(&sts, ts); if (ts > tsmax) tsmax = ts; if (ts >= 39322L) ready++; }   /* (0.6 in Q16.16) */
+        /* the ten likeliest: to slip, or (no magnitudes) to open */
+        {   s32 v = fault_mags ? ts : td;
+            for (q = 0; q < nt && key[q] >= v; q++) ;
+            if (q < 10) {
+                for (j = nt < 10 ? nt : 9; j > q; j--) { key[j] = key[j - 1]; top[j] = top[j - 1]; }
+                key[q] = v; top[q] = i; if (nt < 10) nt++;
+            }
+        }
+    }
+    if (!m) { sprintf(out, "No planes in %.40s to read against the stress.", ds_name[active >= 0 ? active : 0]); return 0; }
+    out += sprintf(out, "Slip and dilation tendency of %ld plane%s, under the stress held%s", m, m == 1 ? "" : "s", nl);
+    fatt(a, &fault_last.s1, 0); fatt(b, &fault_last.s3, 0); fdec(c, fault_last.phi, 16, 2);
+    out += sprintf(out, "(s1 %s, s3 %s, phi %s, from %ld faults)%s", a, b, c, fault_last.n, nl);
+    if (fault_mags) {
+        fval(a, fault_s1mag); fval(b, fault_s3mag); fval(c, fault_pf);
+        out += sprintf(out, "magnitudes: s1 %s, s3 %s, pore pressure %s%s%s", a, b, c, nl, nl);
+        fdec(a, acc_div(&sts, (s32)m), 16, 2); fdec(b, tsmax, 16, 2);
+        out += sprintf(out, "  slip tendency tau/sn (Morris et al. 1996): mean %s, most %s%s", a, b, nl);
+        out += sprintf(out, "    %ld at or past 0.6 (Byerlee's friction): ready to slip%s", ready, nl);
+    } else out += sprintf(out, "%s  no magnitudes: the slip tendency needs s1 and s3 (\"tendency S1 S3 [PF]\")%s", nl, nl);
+    fdec(a, acc_div(&std, (s32)m), 16, 2); fdec(b, tdmax, 16, 2);
+    out += sprintf(out, "  dilation tendency (s1 - sn)/(s1 - s3) (Ferrill et al. 1999):%s    mean %s, most %s%s%s", nl, a, b, nl, nl);
+    out += sprintf(out, "  the %d likeliest to %s:%s     row  plane    %s%s", nt, fault_mags ? "slip" : "open", nl, fault_mags ? "  slip  dilation" : "dilation", nl);
+    for (k = 0; k < nt; k++) {
+        i = top[k];
+        fault_on_plane(&fault_last, &rows[i].d, &sn, &tau);
+        fatt(a, &rows[i].d, 1); fdec(c, FIX(1) - (sn >> 14), 16, 2);
+        if (fault_mags) { ts = fault_slip_tendency(sn, tau); if (ts > FIX(100)) ts = FIX(100); fdec(b, ts, 16, 2); out += sprintf(out, "  %6ld  %-7s %6s  %6s%s", i + 1, a, b, c, nl); }
+        else out += sprintf(out, "  %6ld  %-7s %6s%s", i + 1, a, c, nl);
+    }
+    return 1;
+}

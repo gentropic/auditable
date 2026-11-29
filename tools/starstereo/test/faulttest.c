@@ -34,6 +34,20 @@ int main(int argc, char **argv)
         printf(" | %d %.5f %.5f %.6f %.6f\n", S.boot, S.c1 / 65536.0, S.c3 / 65536.0, S.phi_lo / 65536.0, S.phi_hi / 65536.0);
         return 0;
     }
+    if (argc > 2 && argv[2][0] == 't') {             /* faulttest FILE t [S1 S3 PF]: the tendencies of every plane */
+        fault_stress S;
+        if (!fault_invert(&S, 0, msg)) { printf("refused: %s\n", msg); return 0; }
+        if (argc > 5) { fault_s1mag = (s32)(atof(argv[3]) * 65536.0); fault_s3mag = (s32)(atof(argv[4]) * 65536.0); fault_pf = (s32)(atof(argv[5]) * 65536.0); fault_mags = 1; }
+        printf("%.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.6f\n", V(S.s1), V(S.s2), V(S.s3), S.phi / 65536.0);
+        for (i = 0; i < nrows; i++) {
+            s32 sn, tau, ts;
+            if (rows[i].kind != 0 || !data_valid(&rows[i])) continue;
+            fault_on_plane(&fault_last, &rows[i].d, &sn, &tau);
+            ts = fault_slip_tendency(sn, tau);
+            printf("%.7f %.7f %.7f %.7f %.7f %.6f %.6f\n", V(rows[i].d), sn / 1073741824.0, tau / 1073741824.0, ts == 0x7FFFFFFFL ? 1e9 : ts / 65536.0, 1.0 - sn / 1073741824.0);
+        }
+        return 0;
+    }
     if (argc > 3 && argv[2][0] == 'd') {
         int j, c;
         printf("%ld\n", fault_dihedra(atoi(argv[3]), grid));

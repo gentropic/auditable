@@ -167,6 +167,36 @@ o = run('FAULTS.CSV', `
 o = run('NORMAL.CSV', 'str 100');
 check('stress: normal faulting, s3 E-W, phi near 0.5, 100 refits', /Stress from 40 faults/.test(o) && /normal faulting \(s1 the nearest vertical\)/.test(o) &&
   /s3\s+(08\d|09\d|27\d|26\d)\/0\d/.test(o) && /phi = \(s2 - s3\)\/\(s1 - s3\) = 0\.[45]\d/.test(o) && /\(100 refits\)/.test(o) && o.split('\n').every((l) => l.length <= 78), o);
+// tendency: needs a stress held; magnitudes for the slip tendency; contoured into the figure; its most below the
+// greatest any plane can reach, (s1 - s3) / (2 sqrt(s1 s3)) = 0.474 for 100 and 40
+o = run('NORMAL.CSV', 'tendency');
+check('tendency: no stress held yet, said so', /No stress held/.test(o), o);
+o = run('NORMAL.CSV', `
+  stress 0
+  tendency 100 40
+  tendency slip
+  eps TEND.EPS
+  tendency 40 100`);
+{
+  const m = o.match(/slip tendency tau\/sn \(Morris et al\. 1996\): mean 0\.(\d\d), most 0\.(\d\d)/), eps = fs.readFileSync(path.join(work, 'TEND.EPS'), 'latin1');
+  check('tendency: the report, its most below 0.474 (and near it, for faults)', m && +m[2] <= 47 && +m[2] >= 40 && /the 10 likeliest to slip:/.test(o) && o.split('\n').every((l) => l.length <= 78), o);
+  check('tendency slip: contoured in the figure, with its legend', /Slip tendency/.test(eps));
+  check('tendency 40 100 (s1 below s3): refused, saying what it takes', /tendency S1 S3 \[PF\]: s1 above s3/.test(o), o);
+}
+// the Mohr diagram: in the net's place, in the figure too; without a stress said so; "mohr off" brings the net back
+o = run('NORMAL.CSV', `
+  mohr on
+  stress 0
+  tendency 100 40 20
+  eps MOHR.EPS
+  mohr off
+  eps NET.EPS`);
+{
+  const M = fs.readFileSync(path.join(work, 'MOHR.EPS'), 'latin1'), N = fs.readFileSync(path.join(work, 'NET.EPS'), 'latin1');
+  check('mohr on, no stress yet: said so', /no stress held/.test(o), o);
+  check('the Mohr diagram in the figure: its title, the axes, the friction line', /Mohr: s1 1, s3 0, phi 0\.\d\d/.test(M) && /normal stress/.test(M) && /friction 0\.6/.test(M) && !/\(N\) show/.test(M), M.slice(0, 300));
+  check('"mohr off": the net again', !/normal stress/.test(N) && /\(N\) show/.test(N));
+}
 o = run('NORMAL.CSV', 'st');
 check('... "st" is still stats', !/Stress from/.test(o), o);
 o = run('FAULTS.CSV', 'stress 9999');

@@ -10,6 +10,7 @@
 #include "doc.h"
 #include "ssd.h"
 #include "statdata.h"
+#include "fault.h"
 
 static int layer_named(const char *s) { int i; for (i = 0; i < nlayers; i++) if (!strcmp(ds_name[layers[i].ds], s)) return i; return -1; }
 static int group_named(const char *s) { int i; for (i = 0; i < ngroups; i++) if (!strcmp(groups[i].name, s)) return i; return -1; }
@@ -38,6 +39,16 @@ int main(void)
         else if (!strcmp(a, "proj")) printf("proj %s\n", proj == ST_EQUAL_ANGLE ? "wulff" : "schmidt");
         else if (!strcmp(a, "csv")) { if (!doc_add(b, -1, msg)) printf("csv: %s\n", msg); }
         else if (!strcmp(a, "split")) { if (stat_split_by(b, msg) < 0) printf("split: %s\n", msg); }
+        else if (!strcmp(a, "invert")) { fault_stress S; if (!fault_invert(&S, 0, msg)) printf("invert: %s\n", msg); }
+        else if (!strcmp(a, "mags")) { double x = 0, y = 0, z = 0; sscanf(line, "%*s %lf %lf %lf", &x, &y, &z); fault_s1mag = (s32)(x * 65536); fault_s3mag = (s32)(y * 65536); fault_pf = (s32)(z * 65536); fault_mags = 1; }
+        else if (!strcmp(a, "tend")) show_tend = b[0] - '0';
+        else if (!strcmp(a, "held")) {                   /* the stress held: s1 s3 as trend/plunge, phi, the magnitudes, the contours */
+            s32 t1, p1, t3, p3;
+            if (!fault_have) { printf("held none\n"); continue; }
+            st_to_line(&fault_last.s1, &t1, &p1); st_to_line(&fault_last.s3, &t3, &p3);
+            printf("held %.2f/%.2f %.2f/%.2f phi %.4f n %ld mags %d %.3f %.3f %.3f tend %d\n", t1 / 65536.0, p1 / 65536.0, t3 / 65536.0, p3 / 65536.0,
+                   fault_last.phi / 65536.0, fault_last.n, fault_mags, fault_s1mag / 65536.0, fault_s3mag / 65536.0, fault_pf / 65536.0, show_tend);
+        }
         else if (!strcmp(a, "tree")) {
             nt = doc_tree(t, 64);
             printf("tree\n");

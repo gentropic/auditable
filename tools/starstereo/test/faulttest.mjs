@@ -208,6 +208,41 @@ function jacobi(A) {                                              // symmetric 3
   check('stress: no senses, refused', /refused: 0 faults with a sense/.test(execFileSync(exe, [path.join(work, 'nosense.csv'), 's', '0'], { encoding: 'utf8' })));
 }
 
+// ---- slip and dilation tendency (Morris et al. 1996; Ferrill et al. 1999): every plane against the stress the
+// inversion holds, recomputed in floating point from that stress; and the cases with a known answer ----
+{
+  const { makeFaults, toCsv } = await import(pathToFileURL(path.join(here, 'faultgen.mjs')).href);
+  const { rows } = makeFaults({ s1: [30, 70], s3: [250, 15], phi: 0.35, n: 150, err: 4, seed: 11 });
+  const file = path.join(work, 'tend.csv');
+  fs.writeFileSync(file, toCsv(rows));
+  const [S1, S3, PF] = [120, 45, 20];
+  const out = execFileSync(exe, [file, 't', String(S1), String(S3), String(PF)], { encoding: 'utf8' }).trim().split(/\r?\n/);
+  const st = out.shift().split(' ').map(Number), s1 = st.slice(0, 3), s2 = st.slice(3, 6), phi = st[9];
+  let wSn = 0, wTau = 0, wTs = 0, wTd = 0, rows2 = 0;
+  for (const l of out) {
+    const v = l.split(' ').map(Number), p = v.slice(0, 3), [sn, tau, ts, td] = v.slice(3);
+    const l1 = dot(p, s1), l2 = dot(p, s2), esn = l1 * l1 + phi * l2 * l2, etau = Math.sqrt(Math.max(0, l1 * l1 + phi * phi * l2 * l2 - esn * esn));
+    const nEff = S3 + esn * (S1 - S3) - PF, ets = nEff > 0 ? etau * (S1 - S3) / nEff : 1e9;
+    wSn = Math.max(wSn, Math.abs(sn - esn)); wTau = Math.max(wTau, Math.abs(tau - etau)); wTd = Math.max(wTd, Math.abs(td - (1 - esn)));
+    wTs = Math.max(wTs, ets > 1e8 ? (ts > 1e8 ? 0 : 99) : Math.abs(ts - ets));
+    rows2++;
+  }
+  check(`tendency: ${rows2} planes, sn and tau (normalised: s1 1, s2 phi, s3 0)`, rows2 === rows.length && wSn < 1e-5 && wTau < 2e-4, `worst ${wSn.toExponential(2)}, ${wTau.toExponential(2)}`);
+  check('tendency: slip tendency tau/sn with s1 120, s3 45, pore pressure 20', wTs < 2e-4, `worst ${wTs.toExponential(2)}`);
+  check('tendency: dilation tendency 1 - sn', wTd < 1e-5, `worst ${wTd.toExponential(2)}`);
+  // known answers: a plane square to s1 (pole = s1) neither slips nor opens (sn 1, tau 0, Td 0); square to s3 opens
+  // most (Td 1, tau 0); and tau is greatest on the planes 45 degrees from s1 and s3, tau = 1/2
+  const pole = (v) => { const u = norm(v); return u[2] > 0 ? u.map((x) => -x) : u; };
+  const s3 = st.slice(6, 9), mid = pole(s1.map((x, k) => x + s3[k]));
+  const toRow = (p) => { const dd = ((Math.atan2(-p[0], -p[1]) / Math.PI * 180) + 360) % 360, dip = Math.acos(Math.min(1, Math.abs(p[2]))) * 180 / Math.PI; return `${dd.toFixed(4)},${dip.toFixed(4)}`; };
+  // (the known planes appended to the faults, so the same stress is found and read)
+  fs.writeFileSync(file, toCsv(rows) + [pole(s1), pole(s3), mid].map((p) => `${toRow(p)},,,`).join('\r\n') + '\r\n');
+  const k = execFileSync(exe, [file, 't', String(S1), String(S3), String(PF)], { encoding: 'utf8' }).trim().split(/\r?\n/).slice(-3).map((l) => l.split(' ').map(Number));
+  check('tendency: square to s1 -- sn 1, tau 0, dilation 0', Math.abs(k[0][3] - 1) < 2e-3 && k[0][4] < 0.05 && Math.abs(k[0][6]) < 2e-3, k[0].join(' '));
+  check('tendency: square to s3 -- sn 0, tau 0, dilation 1', Math.abs(k[1][3]) < 2e-3 && k[1][4] < 0.05 && Math.abs(k[1][6] - 1) < 2e-3, k[1].join(' '));
+  check('tendency: 45 degrees from s1 and s3 -- the greatest shear, 1/2', Math.abs(k[2][4] - 0.5) < 2e-3, k[2].join(' '));
+}
+
 // ---- not faults: a plain planes file, and a lines file (trend/plunge ARE the attitude there) ----
 {
   const file = path.join(work, 'lines.csv');
