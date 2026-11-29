@@ -147,13 +147,35 @@ let dosStub = null;
   // the modules: compact model (near code, far data), SS not DS, no stack checks, no C library -- see field/modapi.h
   // [name, source, its defines, and the C library or not -- only for the 8086's long arithmetic helpers, which need no
   // runtime set up; a module calls nothing else from it]
+  // the boundary's first rule, checked on the code itself: a module routine the core can call (it ends in RETF) must
+  // save the core's DS and load its own before anything else. Watcom drops __loadds silently when the module's DS
+  // floats (-zdf, or a static function under -ox): the call then comes back with the module's DS, and the core
+  // carries on reading the wrong segment -- a hang, found only by running it
+  const farWithoutDs = (dis) => {
+    const out = [], lines = dis.split('\n');
+    let name = null, body = [];
+    const done = () => {
+      if (!name || !body.some((l) => /\sretf\b/.test(l))) return;
+      const ins = body.filter((l) => /^[0-9A-F]{4}\s+[0-9A-F]{2}/.test(l)).slice(0, 5).map((l) => l.split('\t').filter(Boolean).slice(1).join(' ').replace(/\s+/g, ' ').trim());
+      if (!(ins[0] === 'push ds' && ins.some((x) => /^mov ax,DGROUP/.test(x)) && ins.some((x) => x === 'mov ds,ax'))) out.push(name);
+    };
+    for (const l of lines) {
+      const m = l.match(/^[0-9A-F]{4}\s+([A-Za-z_][A-Za-z0-9_]*):\s*$/);
+      if (m) { done(); name = m[1]; body = []; } else if (name) body.push(l);
+    }
+    done();
+    return out;
+  };
   const MODS = [['HELP', 'field/mod_help.c', [], false], ['COM', 'field/mod_com.c', [], false], ['EXPORT', 'core/export.c', ['-DEXPORT_MODULE', '-DFIELD_EDITION'], true]];
   const M16 = ['-q', '-bt=dos', '-mc', '-zu', '-zdp', '-s', '-0', '-wx', '-we', '-ox', '-zl', `-i=${path.join(here, 'field')}`, `-i=${path.join(here, 'core')}`];
   const mods = MODS.map(([name, src, defs, clib]) => {
     const obj = path.join(fout, path.basename(src, '.c') + '_m.obj'), exe = path.join(fout, name + '.MOD'), mmap = path.join(fout, name.toLowerCase() + '.map');
     run('wcc', [...M16, ...defs, `-fo=${obj}`, path.join(here, src)]);
-    const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));
+    const dis = run('wdis', [obj]);
+    const hit = dis.split('\n').find((l) => X87.test(l));
     if (hit) throw new Error(`${src} (module): an x87 instruction — ${hit.trim()}`);
+    const bad = farWithoutDs(dis);
+    if (bad.length) throw new Error(`${src} (module): ${bad.join(', ')} can be called from the core (they return far) but don't set up their own DS -- see field/modapi.h`);
     run('wlink', ['op', 'q', 'format', 'dos', 'name', exe, 'op', 'nodefaultlibs', 'op', 'start=mod_main_', 'op', `map=${mmap}`, 'file', obj, ...(clib ? ['library', path.join(W, 'lib286', 'dos', 'clibc.lib')] : [])]);
     if (clib && floatRuntime(mmap)) throw new Error(`${name}.MOD: the floating-point runtime was linked`);
     return [name, fs.readFileSync(exe)];

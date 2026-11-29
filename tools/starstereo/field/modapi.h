@@ -5,16 +5,45 @@
  * DOS program of its own, appended after it, which the core loads, relocates
  * and calls (MODLOAD.C).
  *
- * The rules at the boundary, because breaking them fails silently on an 8086:
- *   - a module has its own data segment, the core has its own: every function
- *     called across is __far and loads its own DS on entry (__loadds);
- *   - every pointer that crosses is __far (a near one means a different place
- *     on the other side);
- *   - a module runs on the core's stack: it is compiled -zu (SS isn't its DS)
- *     and -s (no stack checks: those read the core's stack limit from the
- *     module's own data, which the C runtime never set up -- a module has no
- *     C runtime, and calls nothing from the C library);
- *   - a module only calls down, into these services; never into another module.
+ * The rules at the boundary, because breaking them fails silently on an 8086
+ * (each was a hang or a missing piece of a figure before it was a rule):
+ *
+ *   1. DS. A module has its own data segment, the core has its own: every
+ *      function the other side calls is __far __loadds and NOT static, and a
+ *      module is compiled -zdp (DS pinned). Watcom drops __loadds without a
+ *      word when DS floats -- the call then returns with the wrong DS and the
+ *      core reads garbage. THE BUILD CHECKS THIS on the disassembly: a module
+ *      routine ending in RETF must begin push ds / mov ax,DGROUP / mov ds,ax.
+ *   2. Pointers. Every pointer that crosses is __far (a near one means a
+ *      different place on the other side). The core makes far pointers to its
+ *      own data and code at run time, MOD_DATA(p) / MOD_CODE(f) (MODLOAD.H):
+ *      a constant far pointer is a relocation, and the core may have only 16.
+ *   3. Services by number. A module reaches the core only through svc->call,
+ *      with an MS_ number (the S_ macros below); a new service is a new number
+ *      and a case in MODLOAD.C's svc_call -- never a new function pointer
+ *      (each would be one more __loadds, one more relocation).
+ *   4. The stack is the core's (4 KB, shared by the whole chain core -> module
+ *      -> core -> ...). A module is compiled -zu (SS isn't its DS) and -s (no
+ *      stack checks: they would read the module's data for the core's limit).
+ *      So nothing big on the stack in a module: buffers are static -- they
+ *      cost memory only while the module is loaded.
+ *   5. No C runtime. A module never calls the C library; it may link the
+ *      8086's long-arithmetic helpers (clibc's i4m/i4d: pure code, no state),
+ *      and the build refuses the floating-point runtime. Text goes out through
+ *      S_PUTS, files through S_OPEN/S_WRITE/S_CLOSE, keys through S_KEY.
+ *   6. Memory. A module is loaded at the TOP of free memory (MODLOAD.C,
+ *      top_alloc), so the core's heap can still grow under it. Anything the
+ *      core will need while the module runs is allocated BEFORE the module is
+ *      called (EXPORTMOD.C: the contour counts), and a job that can't get its
+ *      memory refuses with a message -- never a partial result.
+ *   7. A module only calls down, into these services; never into another
+ *      module. Its entry is mod_main(svc, op, arg): op picks the job, arg its
+ *      far argument block; >= 0 done, < 0 refused.
+ *
+ * To add one: a .c with mod_main, a line in build.mjs's MODS, a call to
+ * mod_call("NAME", op, MOD_DATA(&args)) in the core -- and a case in
+ * test/modtest.mjs, which runs every module in DOSBox with the memory a small
+ * machine has.
  *
  * In the file: each module is an ordinary DOS EXE image; after them, a
  * directory -- for each, its name (8 characters) and its distance back from

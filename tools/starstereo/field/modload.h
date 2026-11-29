@@ -2,6 +2,8 @@
 #ifndef MODLOAD_H
 #define MODLOAD_H
 
+#include <dos.h>                                       /* (MK_FP, for MOD_DATA / MOD_CODE) */
+
 /* where the program's own file is: argv[0] (DOS 3 on), else STAR19.EXE or STAR93.EXE in the current directory */
 void mod_init(const char *argv0);
 /* the module `name` (loaded the first time, kept while memory lasts) asked to do op with arg. Its result (>= 0), or:

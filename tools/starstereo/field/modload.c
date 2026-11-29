@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <dos.h>
+#include "net.h"
 #include "modapi.h"
 #include "modload.h"
 
@@ -70,12 +71,61 @@ static int svc_command(const char __far *s)
     line[k] = 0;
     return run_command ? run_command(line) : 0;
 }
-/* (the figure and its file: EXPORTMOD.C) */
-extern int mx_out_open(const char __far *path);
-extern void mx_out_write(const char __far *s, unsigned n);
-extern long mx_out_tell(void);
-extern int mx_out_close(void);
-extern void mx_figure(const void __far *sink, long w, long h, int u, int th, const char __far *name);
+/* MS_OPEN .. MS_CLOSE: one file being written, for a module (it has no C library) */
+static FILE *of;
+static int of_bad;
+static int mx_out_open(const char __far *path)
+{
+    char p[80];
+    int k = 0;
+    while (*path && k < (int)sizeof p - 1) p[k++] = *path++;
+    p[k] = 0;
+    of_bad = 0;
+    return (of = fopen(p, "wb")) != 0;
+}
+static void mx_out_write(const char __far *s, unsigned n)
+{
+    char t[64];
+    unsigned k;
+    if (!of) return;
+    while (n) {                                          /* (far bytes, through a near buffer) */
+        for (k = 0; k < n && k < sizeof t; k++) t[k] = s[k];
+        if (fwrite(t, 1, k, of) != k) of_bad = 1;
+        s += k; n -= k;
+    }
+}
+static long mx_out_tell(void) { return of ? ftell(of) : -1L; }
+static int mx_out_close(void)
+{
+    int ok = of && !of_bad && !ferror(of);
+    if (of) fclose(of);
+    of = 0;
+    return ok;
+}
+
+/* MS_FIGURE, the bridge: the net drawn by the engine (net_figure) on a canvas that hands each mark to the module's
+   sink -- so a module that writes a figure (EXPORT; a printer's, later) holds none of the drawing */
+static const mod_sink __far *sink;
+static void b_line(canvas *c, int x0, int y0, int x1, int y1, int col) { (void)c; sink->line(x0, y0, x1, y1, col); }
+static void b_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off) { (void)c; sink->dline(x0, y0, x1, y1, col, on, off); }
+static void b_circle(canvas *c, int x, int y, int r, int col) { (void)c; sink->circle(x, y, r, col); }
+static void b_fill(canvas *c, int x0, int y0, int x1, int y1, int col) { (void)c; sink->fill(x0, y0, x1, y1, col); }
+static void b_rect(canvas *c, int x0, int y0, int x1, int y1, int col) { (void)c; sink->rect(x0, y0, x1, y1, col); }
+static void b_text(canvas *c, int x, int y, const char *s, int col, int tall) { (void)c; (void)tall; sink->text(x, y, s, col); }
+static void mx_figure(const void __far *k, long w, long h, int u, int th, const char __far *name)
+{
+    canvas c;
+    char nm[64];
+    int i = 0;
+    while (*name && i < (int)sizeof nm - 1) nm[i++] = *name++;
+    nm[i] = 0;
+    sink = (const mod_sink __far *)k;
+    memset(&c, 0, sizeof c);
+    c.u = u; c.lh = th + 4 * u; c.cw = 8 * u;
+    c.line = b_line; c.dline = b_dline; c.circle = b_circle; c.fill = b_fill; c.rect = b_rect; c.text = b_text;
+    net_figure(&c, 0, 0, (int)w, (int)h, nm, 0);
+}
+
 
 /* the one way in: MODAPI.H's services, by number (one __loadds, one relocation) */
 static long __far __loadds svc_call(int op, const void __far *p, const void __far *q, long a, long b, long c, long d)
