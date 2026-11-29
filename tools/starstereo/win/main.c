@@ -1206,6 +1206,8 @@ static void command(int id)
     case IDM_BLIND: tools_blind(); break;
     case IDM_ROTATE: tools_rotate(); break;
     case IDM_CLEAROV: tools_clear(); break;
+    case IDM_WEIGHTS: tools_weights(); break;
+    case IDM_CONE: tools_cone(); break;
     case IDM_TOOLBAR: show_bar = !show_bar; ShowWindow(bar, show_bar ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_STATUSBAR: show_status = !show_status; ShowWindow(sbar, show_status ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_NET: open_net(); break;

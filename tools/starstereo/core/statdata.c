@@ -7,6 +7,7 @@
 #include <string.h>
 #include "statdata.h"
 #include "data.h"
+#include "net.h"
 
 void stat_report_more(char *out, const char *nl)
 {
@@ -56,8 +57,26 @@ long stat_terzaghi_column(const dvec *line, s32 wmax, char *msg)
     changed = 1;
     data_refresh();
     fdec(t, wmax, 16, 1);
-    sprintf(msg, "Terzaghi weights for %ld planes (capped at %s) in the column \"terzaghi\": the statistics use them", k, t);
+    sprintf(msg, "Terzaghi weights (cap %s) for %ld planes, in \"terzaghi\": the statistics use them", t, k);
     return k;
+}
+
+int stat_cone_overlays(char *msg)
+{
+    st_fisher F;
+    char a[16], b[16], c[16];
+    s32 bc = 0;
+    if (n < 2 || !stat_fisher(dv, n, dw, &F)) { strcpy(msg, "a cone needs two measurements or more"); return 0; }
+    fatt(a, &F.mean, 0); fval(b, F.a95);
+    ov_add(OV_LINE, &F.mean, 0, C_AXIS, 0, "mean");
+    if (F.a95 < FIX(180)) ov_add(OV_SMALL, &F.mean, F.a95, C_AXIS, 0, "");
+    if (n <= 1000 && !dw) {
+        bc = stat_bootstrap(dv, n, 200, &F.mean);
+        ov_add(OV_SMALL, &F.mean, bc, C_AXIS, 1, "");
+        fval(c, bc);
+        sprintf(msg, "Fisher mean %s: a95 %s (solid), bootstrap 95%% cone %s (dashed)", a, b, c);
+    } else sprintf(msg, "Fisher mean %s: a95 %s", a, b);
+    return 1;
 }
 
 int stat_weight_by(const char *name, char *msg)

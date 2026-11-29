@@ -10,5 +10,7 @@ void stat_report_more(char *out, const char *nl);
    filled again), which then weights the statistics; the rows weighted, or -1: no room for a column */
 long stat_terzaghi_column(const dvec *line, s32 wmax, char *msg);
 int  stat_weight_by(const char *colname, char *msg);   /* a number column weights the statistics ("" or 0: none) */
+/* the Fisher mean, its a95 cone and (n <= 1000, unweighted) the bootstrap's, drawn as constructions; 0: too few */
+int  stat_cone_overlays(char *msg);
 
 #endif

@@ -348,6 +348,31 @@ static void blind_command(void)
     say(t);
 }
 
+/* Analysis > Weights: Terzaghi's for a scanline or hole, a number column's, or none */
+static void weights_command(void)
+{
+    static char line[24] = "90->000", cap[12] = "10", col[CNAME] = "";
+    char t[160];
+    int k, kk;
+    s32 a1, a2, c;
+    dvec v;
+    if (!nrows) { say("no data to weigh"); return; }
+    k = ui_ask(&scr, &base, "Weights", "Weigh the statistics by Terzaghi's\nweights, by a column, or not at all?", "Terzaghi|Column|None");
+    if (!k) { light = 1; return; }
+    if (k == 'n') { stat_weight_by("", t); say(t); return; }
+    if (k == 'c') {
+        if (!ui_input(&scr, &base, "Weights", "The column (of numbers):", col, sizeof col - 1)) { light = 1; return; }
+        stat_weight_by(col, t); say(t); return;
+    }
+    if (!ui_input(&scr, &base, "Terzaghi weights", "The scanline or hole, as a line (90->000):", line, sizeof line - 1)) { light = 1; return; }
+    if (!att_parse(line, data_conv, 1, &kk, &a1, &a2) || !kk) { say("type the scanline or hole as a line: 90->000, 60->045"); return; }
+    if (!ui_input(&scr, &base, "Terzaghi weights", "Weights capped at:", cap, sizeof cap - 1)) { light = 1; return; }
+    if (!st_parse_deg(cap, &c) || c < FIX(1)) { say("a cap of 1 or more"); return; }
+    st_line(a1, a2, &v);
+    stat_terzaghi_column(&v, c, t);
+    say(t);
+}
+
 /* Analysis > Rotate the data: turned in place of the data in view (the history on the status line) */
 static void rotate_command(void)
 {
@@ -443,6 +468,8 @@ static int run(int cmd)
     case CMD_BLIND: blind_command(); break;
     case CMD_ROTATE: rotate_command(); break;
     case CMD_CLEAROV: ov_clear(); have_fold = 0; say("the constructions wiped"); break;
+    case CMD_WEIGHTS: weights_command(); break;
+    case CMD_CONE: { char t[120]; stat_cone_overlays(t); say(t); break; }
     case CMD_G0: case CMD_G1: case CMD_G2: case CMD_G3: case CMD_G4: case CMD_G5: case CMD_G6: case CMD_G7: case CMD_G8: case CMD_G9:
         geo_command(cmd - CMD_G0); break;
     case CMD_REPORT: report(text); ui_textbox(&scr, &base, "Report", text); light = 1; break;

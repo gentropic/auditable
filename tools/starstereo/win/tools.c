@@ -12,6 +12,7 @@
 #include "entry.h"
 #include "layerops.h"
 #include "geotool.h"
+#include "statdata.h"
 #include "resource.h"
 #include "tools.h"
 
@@ -219,5 +220,54 @@ void tools_rotate(void)
     rot_to_layer(&rot, name, t);
     app_status(t);
 }
+
+/* ---- weights ---- */
+static char wline[24] = "90->000", wcap[12] = "10", wmsg[160];
+static BOOL CALLBACK WeightsDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    int c, k;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        SendDlgItemMessage(d, IDC_WCOL, CB_ADDSTRING, 0, (LPARAM)"(nothing: unweighted)");
+        for (c = k = 0; c < ncols; c++) if (cols[c].type == CT_NUM) {
+            SendDlgItemMessage(d, IDC_WCOL, CB_ADDSTRING, 0, (LPARAM)cols[c].name);
+            k++;
+            if (c == data_wcol) SendDlgItemMessage(d, IDC_WCOL, CB_SETCURSEL, (WPARAM)k, 0);
+        }
+        if (data_wcol < 0) SendDlgItemMessage(d, IDC_WCOL, CB_SETCURSEL, 0, 0);
+        SetDlgItemText(d, IDC_WLINE, wline); SetDlgItemText(d, IDC_WCAP, wcap);
+        return TRUE;
+    case WM_COMMAND:
+        switch (LOWORD(wp)) {
+        case IDC_WTERZ: {
+            dvec v;
+            s32 cap;
+            int kk;
+            if (!typed_dir(d, IDC_WLINE, 1, &v, &kk) || !kk) { bad(d, IDC_WLINE, "the scanline or hole as a line (90, or 60->045)"); return TRUE; }
+            if (!typed_deg(d, IDC_WCAP, &cap) || cap < FIX(1)) { bad(d, IDC_WCAP, "a cap of 1 or more"); return TRUE; }
+            GetDlgItemText(d, IDC_WLINE, wline, sizeof wline); GetDlgItemText(d, IDC_WCAP, wcap, sizeof wcap);
+            stat_terzaghi_column(&v, cap, wmsg);
+            EndDialog(d, 2); return TRUE;
+        }
+        case IDOK: {
+            char name[CNAME];
+            k = (int)SendDlgItemMessage(d, IDC_WCOL, CB_GETCURSEL, 0, 0);
+            if (k <= 0) name[0] = 0; else SendDlgItemMessage(d, IDC_WCOL, CB_GETLBTEXT, (WPARAM)k, (LPARAM)name);
+            stat_weight_by(name, wmsg);
+            EndDialog(d, 1); return TRUE;
+        }
+        case IDCANCEL: EndDialog(d, 0); return TRUE;
+        }
+        break;
+    }
+    return FALSE;
+}
+void tools_weights(void)
+{
+    if (active < 0 || !nrows) { app_status("no data to weigh"); return; }
+    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_WEIGHTS), frame, (DLGPROC)WeightsDlg)) app_status(wmsg);
+}
+void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 
 void tools_clear(void) { ov_clear(); have_fold = 0; app_status("the constructions wiped"); }

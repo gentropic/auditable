@@ -60,6 +60,7 @@ BEGIN
         MENUITEM "&Kamb (3 sigma cone)",            IDM_KAMB
         MENUITEM "&1% counting",                    IDM_PCT
         MENUITEM SEPARATOR
+        MENUITEM "&Fisher cone (a95, bootstrap)",   IDM_CONE
         MENUITEM "&Clear the constructions",        IDM_CLEAROV
     END
     POPUP "&Layer"
@@ -84,6 +85,7 @@ BEGIN
         MENUITEM "&Blind zone of a hole...",        IDM_BLIND
         MENUITEM "&Fold (pi diagram)",              IDM_FOLD
         MENUITEM "&Geometry...",                    IDM_GEOM
+        MENUITEM "&Weights...",                     IDM_WEIGHTS
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END
@@ -227,6 +229,23 @@ BEGIN
     EDITTEXT        IDC_RE2, 112, 74, 116, 12, ES_AUTOHSCROLL
     DEFPUSHBUTTON   "OK", IDOK, 62, 104, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 104, 50, 14
+END
+
+IDD_WEIGHTS DIALOG 20, 20, 236, 132
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Weights"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "&Weigh the statistics by:", -1, 8, 10, 90, 8
+    COMBOBOX        IDC_WCOL, 100, 8, 128, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    GROUPBOX        "Terzaghi (1965): what a scanline or hole under-samples", -1, 6, 30, 224, 70
+    LTEXT           "Scanline or hole (a &line):", -1, 14, 46, 96, 8
+    EDITTEXT        IDC_WLINE, 112, 44, 60, 12, ES_AUTOHSCROLL
+    LTEXT           "Weights &capped at:", -1, 14, 62, 96, 8
+    EDITTEXT        IDC_WCAP, 112, 60, 30, 12, ES_AUTOHSCROLL
+    PUSHBUTTON      "&Make Terzaghi weights", IDC_WTERZ, 112, 78, 96, 14
+    DEFPUSHBUTTON   "OK", IDOK, 62, 110, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 110, 50, 14
 END
 
 IDD_BLIND DIALOG 20, 20, 212, 104

@@ -26,7 +26,7 @@ static const mi m_view[] = {
     { "~Points", "F4", CMD_POINTS, 0, 0 }, { "~Great circles", "F5", CMD_CIRCLES, 0, 0 }, { "~Statistics", "F7", CMD_STATS, 0, 0 },
     { "-", 0, 0, 0, 0 }, { "S~creen", "F9", 0, m_screen, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_plot[] = { { "~Net", "F3", 0, m_net, 0 }, { "~Contours", "F6", 0, m_cont, 0 }, { "-", 0, 0, 0, 0 },
-    { "Clear the cons~tructions", "", CMD_CLEAROV, 0, 0 }, { 0, 0, 0, 0, 0 } };
+    { "~Fisher cone", "", CMD_CONE, 0, 0 }, { "Clear the cons~tructions", "", CMD_CLEAROV, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_geo[] = {
     { "Angle of two ~lines", "", CMD_G0, 0, 0 }, { "Angle of two ~planes", "", CMD_G1, 0, 0 },
     { "Two planes ~meet in", "", CMD_G2, 0, 0 }, { "Plane ~through two lines", "", CMD_G3, 0, 0 },
@@ -35,7 +35,7 @@ static const mi m_geo[] = {
     { "~Cone through three", "", CMD_G8, 0, 0 }, { "Three po~ints: plane", "", CMD_G9, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_anal[] = { { "Statistics ~of", "", 0, m_of, 0 }, { "-", 0, 0, 0, 0 }, { "Oriented ~core...", "", CMD_CORE, 0, 0 },
     { "~Blind zone of a hole...", "", CMD_BLIND, 0, 0 }, { "~Fold (pi diagram)", "", CMD_FOLD, 0, 0 }, { "~Geometry", "", 0, m_geo, 0 },
-    { "Ro~tate the data...", "", CMD_ROTATE, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Report...", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
+    { "Ro~tate the data...", "", CMD_ROTATE, 0, 0 }, { "~Weights...", "", CMD_WEIGHTS, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Report...", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_help[] = { { "~Keys...", "F1", CMD_KEYS, 0, 0 }, { "~About StarStereo...", "", CMD_ABOUT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const char *const tops[] = { "~File", "~Edit", "~View", "~Plot", "~Analysis", "~Help" };
 static const mi *const menus[] = { m_file, m_edit, m_view, m_plot, m_anal, m_help };

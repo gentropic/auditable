@@ -155,3 +155,10 @@
 #define IDC_BAZI      301
 #define IDC_BPL       302
 #define IDC_BALPHA    303
+#define IDM_WEIGHTS   1166
+#define IDM_CONE      1167
+#define IDD_WEIGHTS   310
+#define IDC_WCOL      311
+#define IDC_WLINE     312
+#define IDC_WCAP      313
+#define IDC_WTERZ     314
