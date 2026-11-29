@@ -372,7 +372,7 @@ static BOOL CALLBACK ColDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 static void column_dialog(int rename)
 {
     dlg_rename = rename;
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_COLUMN), frame, (DLGPROC)ColDlg) == 1) {
+    if (app_dialog(IDD_COLUMN, (DLGPROC)ColDlg) == 1) {
         if (rename < 0 && ccol >= FIXED - 1) ccol++;
         app_refresh();
     }
@@ -432,8 +432,8 @@ static LRESULT CALLBACK TableProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_CREATE: {
         HDC dc = GetDC(w);
         TEXTMETRIC tm;
-        font = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, "Arial");
-        bold = CreateFont(-DPX(12), 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, "Arial");
+        font = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
+        bold = CreateFont(-DPX(12), 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
         SelectObject(dc, font); GetTextMetrics(dc, &tm); fh = tm.tmHeight;
         ReleaseDC(w, dc);
         crow = top = 0; ccol = left = 0;

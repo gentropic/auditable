@@ -62,7 +62,10 @@ foreach ($s in ($Steps -join ",").Split(",")) {
   }
   elseif ($cmd -eq "p") { [W]::PostMessage($h, 0x0111, [IntPtr]::new([int]$keys), [IntPtr]::Zero) | Out-Null; Start-Sleep -Milliseconds 1200 }   # a command that opens a dialog
   elseif ([int]$cmd -ne 0) { [W]::SendMessage($h, 0x0111, [IntPtr]::new([int]$cmd), [IntPtr]::Zero) | Out-Null; Start-Sleep -Milliseconds 900 }
-  $cap = $h; $fg = [W]::GetForegroundWindow(); if ($fg -ne $h -and [W]::GetWindow($fg, 4) -eq $h) { $cap = $fg }   # a dialog of ours up: it
+  # a dialog of ours up: it, found as a dialog-class window OWNED by the frame (not the foreground one: the terminal
+  # that started us may keep the focus)
+  $cap = $h; $w = [IntPtr]::Zero
+  while (($w = [W]::FindWindowEx([IntPtr]::Zero, $w, "#32770", [IntPtr]::Zero)) -ne [IntPtr]::Zero) { if ([W]::GetWindow($w, 4) -eq $h) { $cap = $w; break } }
   $r = New-Object W+RECT; [W]::GetWindowRect($cap, [ref]$r) | Out-Null
   $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
   $g = [System.Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc()

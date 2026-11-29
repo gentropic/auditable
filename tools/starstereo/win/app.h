@@ -15,6 +15,16 @@ extern int dpi;
 #define DPX(v) ((int)((long)(v) * dpi / 96))
 #define KS (dpi >= 192 ? dpi / 96 : 1)
 int app_quality(void);
+/* the look (look.c): the interface's font face (the system's message font; Arial where Windows can't say), a dialog
+   shown in that font, the title bar dark when the user's apps are */
+const char *app_ui_face(void);
+int  app_dialog(int id, DLGPROC proc);
+void app_title_theme(HWND w);
+/* the theme where there is one (XP on, themes on): NULL otherwise -- then draw as in 1993 */
+HANDLE app_theme_open(HWND w, const WCHAR *cls);
+void app_theme_close(HANDLE t);
+int  app_theme_draw(HANDLE t, HDC dc, int part, int state, const RECT *r);
+void app_track_leave(HWND w);            /* WM_MOUSELEAVE when the mouse leaves w (NT 4 / 98 on) */
 
 void app_refresh(void);                  /* the data or a setting changed: the net, the list, the table, the bar */
 void app_status(const char *s);

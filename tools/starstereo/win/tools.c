@@ -82,7 +82,7 @@ static BOOL CALLBACK GeomDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
-void tools_geometry(void) { DialogBox(hinst, MAKEINTRESOURCE(IDD_GEOM), frame, (DLGPROC)GeomDlg); }
+void tools_geometry(void) { app_dialog(IDD_GEOM, (DLGPROC)GeomDlg); }
 
 /* ---- the fold ---- */
 static dvec fold_axis;
@@ -157,7 +157,7 @@ void tools_blind(void)
 {
     char t[120], a[12], b[12], c[12];
     long k;
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_BLIND), frame, (DLGPROC)BlindDlg) != 1) return;
+    if (app_dialog(IDD_BLIND, (DLGPROC)BlindDlg) != 1) return;
     k = ov_blind(bz_azi, bz_pl, bz_alpha);
     fdeg(a, bz_azi, 3); fval(b, bz_pl); fval(c, bz_alpha);
     sprintf(t, "a hole %s/%s's blind zone (alpha below %s): %ld of %ld planes plot in it", a, b, c, k, nplanes);
@@ -218,7 +218,7 @@ void tools_rotate(void)
 {
     char name[40], t[160];
     if (active < 0 || !nrows) { app_status("nothing to rotate: open some data first"); return; }
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_ROT), frame, (DLGPROC)RotDlg) != 1) return;
+    if (app_dialog(IDD_ROT, (DLGPROC)RotDlg) != 1) return;
     sprintf(name, "%.20s (%s)", ds_name[active], rot.mode == ROT_UNTILT ? "untilted" : rot.mode == ROT_LEVEL ? "levelled" : rot.mode == ROT_DECL ? "true north" : "turned");
     rot_to_layer(&rot, name, t);
     app_status(t);
@@ -269,7 +269,7 @@ static BOOL CALLBACK WeightsDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 void tools_weights(void)
 {
     if (active < 0 || !nrows) { app_status("no data to weigh"); return; }
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_WEIGHTS), frame, (DLGPROC)WeightsDlg)) app_status(wmsg);
+    if (app_dialog(IDD_WEIGHTS, (DLGPROC)WeightsDlg)) app_status(wmsg);
 }
 void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 void tools_kent(void) { char t[120]; stat_kent_overlays(t); app_status(t); }
@@ -298,7 +298,7 @@ static BOOL CALLBACK TextDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 void tools_text(const char *title, const char *text)
 {
     tx_title = title; tx_text = text;
-    DialogBox(hinst, MAKEINTRESOURCE(IDD_TEXT), frame, (DLGPROC)TextDlg);
+    app_dialog(IDD_TEXT, (DLGPROC)TextDlg);
 }
 
 /* ---- sets ---- */
@@ -334,7 +334,7 @@ void tools_sets(void)
     char out[1400], msg[160], title[64];
     int k;
     if (active < 0 || n < 5) { app_status("sets need five measurements or more"); return; }
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_SETS), frame, (DLGPROC)SetsDlg) != 1) return;
+    if (app_dialog(IDD_SETS, (DLGPROC)SetsDlg) != 1) return;
     k = stat_find_sets(set_method == 2, set_method ? set_k : 0, out, "\r\n");
     sprintf(title, "Sets - %.40s", ds_name[active]);
     if (k < 0) { app_status(out); return; }
@@ -374,7 +374,7 @@ void tools_split(void)
 {
     char msg[160];
     if (active < 0 || !ncols) { app_status("a layer splits by one of its columns: this one has none"); return; }
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_SPLIT), frame, (DLGPROC)SplitDlg) != 1) return;
+    if (app_dialog(IDD_SPLIT, (DLGPROC)SplitDlg) != 1) return;
     stat_split_by(split_col, msg);
     app_status(msg);
     app_refresh();
@@ -413,7 +413,7 @@ void tools_compare(void)
 {
     char out[900], title[64];
     if (active < 0 || !ncols) { app_status("two groups are told apart by a column (a set, a station): this layer has none"); return; }
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_COMPARE), frame, (DLGPROC)CompareDlg) != 1) return;
+    if (app_dialog(IDD_COMPARE, (DLGPROC)CompareDlg) != 1) return;
     if (!stat_compare_groups(cmp_col, cmp_a, cmp_b, out, "\r\n")) { app_status(out); return; }
     sprintf(title, "Compare - %.40s", ds_name[active]);
     tools_text(title, out);
@@ -460,7 +460,7 @@ void tools_spacing(void)
 {
     char out[1200], title[64];
     if (active < 0 || !ncols) { app_status("set spacing needs a column of sets and one of distances along the line"); return; }
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_SPACING), frame, (DLGPROC)SpacingDlg) != 1) return;
+    if (app_dialog(IDD_SPACING, (DLGPROC)SpacingDlg) != 1) return;
     if (!stat_set_spacing(sp_set, sp_pos, &sp_dir, out, "\r\n")) { app_status(out); return; }
     sprintf(title, "Set Spacing - %.40s", ds_name[active]);
     tools_text(title, out);

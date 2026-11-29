@@ -4,6 +4,12 @@
 
 IDI_STAR ICON "star93.ico"
 
+/* the manifest (resource type 24, id 1): what Windows XP and later read to give the program their own controls
+   (common controls 6, the theme) and to know it scales itself (system DPI aware, as SetProcessDPIAware says at run
+   time too) -- and the Windows versions it was made for (Vista to 11). Win32s and Windows 95/NT 3.51 skip a type
+   they don't know: tried on the WfW 3.11 box, 2026-11-29. Per-monitor DPI: not yet (it needs WM_DPICHANGED) */
+1 24 "star93.manifest"
+
 IDR_MENU MENU
 BEGIN
     POPUP "&File"

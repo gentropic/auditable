@@ -283,7 +283,7 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     br = CreateSolidBrush(pal_of(dc)[L->pcol]); FillRect(dc, &b, br); DeleteObject(br);
     FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
     /* the name, the count */
-    f = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, "Arial");
+    f = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
     of = (HFONT)SelectObject(dc, f);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : (L->visible ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT)));
@@ -511,6 +511,29 @@ static void glyph(HDC dc, int g, int x, int y)
     DeleteObject(ink); DeleteObject(navy); DeleteObject(red); DeleteObject(teal); DeleteObject(orange);
     DeleteObject(yellow); DeleteObject(white);
 }
+/* a glyph enlarged by a whole number (a high-DPI screen) with its background left out: drawn at 16 on magenta, a mask
+   made of the magenta, then the two blits every Windows has (AND the mask, OR the glyph) -- for the themed bar, which
+   isn't the grey the glyphs used to be drawn on */
+static void glyph_over(HDC dc, int g, int x, int y)
+{
+    HDC mem = CreateCompatibleDC(dc), mk = CreateCompatibleDC(dc);
+    HBITMAP bm = CreateCompatibleBitmap(dc, 16, 16), mono = CreateBitmap(16, 16, 1, 1, NULL);
+    HBITMAP ob = (HBITMAP)SelectObject(mem, bm), om = (HBITMAP)SelectObject(mk, mono);
+    HBRUSH key = CreateSolidBrush(RGB(255, 0, 255));
+    RECT r;
+    COLORREF tc, bc;
+    r.left = r.top = 0; r.right = r.bottom = 16;
+    FillRect(mem, &r, key);
+    glyph(mem, g, 0, 0);
+    SetBkColor(mem, RGB(255, 0, 255)); BitBlt(mk, 0, 0, 16, 16, mem, 0, 0, SRCCOPY);   /* the mask: 1 where magenta */
+    SetBkColor(mem, RGB(0, 0, 0)); SetTextColor(mem, RGB(255, 255, 255)); BitBlt(mem, 0, 0, 16, 16, mk, 0, 0, SRCAND);
+    tc = SetTextColor(dc, RGB(0, 0, 0)); bc = SetBkColor(dc, RGB(255, 255, 255));
+    StretchBlt(dc, x, y, 16 * KS, 16 * KS, mk, 0, 0, 16, 16, SRCAND);
+    StretchBlt(dc, x, y, 16 * KS, 16 * KS, mem, 0, 0, 16, 16, SRCPAINT);
+    SetTextColor(dc, tc); SetBkColor(dc, bc);
+    SelectObject(mem, ob); SelectObject(mk, om);
+    DeleteObject(bm); DeleteObject(mono); DeleteObject(key); DeleteDC(mem); DeleteDC(mk);
+}
 static LRESULT CALLBACK BarProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     switch (m) {
@@ -519,7 +542,28 @@ static LRESULT CALLBACK BarProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         HDC dc = BeginPaint(w, &ps);
         RECT rc;
         int i, x, in;
+        HANDLE th = app_theme_open(w, L"TOOLBAR"), mb = th ? app_theme_open(w, L"MENU") : NULL;
         GetClientRect(w, &rc);
+        if (th) {                                        /* themed: one strip with the menu bar, flat buttons */
+            if (!app_theme_draw(mb, dc, 7 /* MENU_BARBACKGROUND */, 1, &rc)) FillRect(dc, &rc, (HBRUSH)(COLOR_BTNFACE + 1));
+            for (i = 0; i < NBTN; i++) {
+                RECT b;
+                int st;
+                x = btn_x(i);
+                if (BTN[i].glyph == GL_GAP) {
+                    b.left = x + 2 * KS; b.right = x + 6 * KS; b.top = 4 * KS; b.bottom = 24 * KS;
+                    app_theme_draw(th, dc, 5 /* TP_SEPARATOR */, 1, &b);
+                    continue;
+                }
+                b.left = x; b.top = 3 * KS; b.right = x + 23 * KS; b.bottom = 25 * KS;
+                st = btn_down(i) ? (i == hot ? 6 : 5) : (i == pressed && i == hot) ? 3 : i == hot ? 2 : 1;   /* (TS_ states) */
+                if (st != 1) app_theme_draw(th, dc, 1 /* TP_BUTTON */, st, &b);
+                if (KS == 1) glyph(dc, BTN[i].glyph, x + 3, 6); else glyph_over(dc, BTN[i].glyph, x + 3 * KS, 6 * KS);
+            }
+            app_theme_close(th); app_theme_close(mb);
+            EndPaint(w, &ps);
+            return 0;
+        }
         FillRect(dc, &rc, (HBRUSH)GetStockObject(LTGRAY_BRUSH));
         bevel(dc, 0, 0, rc.right, rc.bottom, 0);
         for (i = 0; i < NBTN; i++) {
@@ -549,10 +593,16 @@ static LRESULT CALLBACK BarProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         return 0;
     case WM_MOUSEMOVE: {
         int h = btn_at((short)LOWORD(lp), (short)HIWORD(lp));
-        if (h != hot) { hot = h; InvalidateRect(w, NULL, FALSE); }
+        if (h != hot) { hot = h; InvalidateRect(w, NULL, FALSE); app_track_leave(w); }
         if (h >= 0 && BTN[h].tip) { strcpy(hover_text, BTN[h].tip); if (sbar) InvalidateRect(sbar, NULL, FALSE); }
         return 0;
     }
+    case 0x02A3:                                         /* WM_MOUSELEAVE: the hover highlight goes out */
+        if (pressed < 0 && hot >= 0) { hot = -1; InvalidateRect(w, NULL, FALSE); }
+        return 0;
+    case 0x031A:                                         /* WM_THEMECHANGED */
+        InvalidateRect(w, NULL, TRUE);
+        return 0;
     case WM_LBUTTONUP: {
         int i = pressed;
         ReleaseCapture();
@@ -566,18 +616,25 @@ static LRESULT CALLBACK BarProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 }
 static LRESULT CALLBACK StatusProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
+    if (m == 0x031A) { InvalidateRect(w, NULL, TRUE); return 0; }   /* WM_THEMECHANGED */
     if (m == WM_PAINT) {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(w, &ps);
         RECT rc, in;
-        HFONT f = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, "Arial"), old;
+        HFONT f = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face()), old;
+        HANDLE th = app_theme_open(w, L"STATUS");
         GetClientRect(w, &rc);
-        FillRect(dc, &rc, (HBRUSH)GetStockObject(LTGRAY_BRUSH));
         in.left = 3; in.top = 3; in.right = rc.right - 3; in.bottom = rc.bottom - 2;
-        bevel(dc, in.left, in.top, in.right, in.bottom, 1);
+        if (th) {                                        /* themed: the system's status bar, no bevel */
+            if (!app_theme_draw(th, dc, 0, 0, &rc)) FillRect(dc, &rc, (HBRUSH)(COLOR_BTNFACE + 1));
+            app_theme_close(th);
+        } else {
+            FillRect(dc, &rc, (HBRUSH)GetStockObject(LTGRAY_BRUSH));
+            bevel(dc, in.left, in.top, in.right, in.bottom, 1);
+        }
         old = (HFONT)SelectObject(dc, f);
         SetBkMode(dc, TRANSPARENT);
-        SetTextColor(dc, RGB(0, 0, 0));
+        SetTextColor(dc, th ? GetSysColor(COLOR_BTNTEXT) : RGB(0, 0, 0));
         in.left += 6; in.top += 1;
         DrawText(dc, hover_text[0] ? hover_text : status_text, -1, &in, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         SelectObject(dc, old); DeleteObject(f);
@@ -786,7 +843,7 @@ static void do_core(void)
 {
     char name[40], t[200];
     if (active < 0 || !ncols) { set_status("Oriented core works on a core log: a dataset with alpha and beta columns"); return; }
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_CORE), frame, (DLGPROC)CoreDlg) != 1) return;
+    if (app_dialog(IDD_CORE, (DLGPROC)CoreDlg) != 1) return;
     sprintf(name, "%.20s (%s)", ds_name[active], core_sp.lines ? "lines" : "planes");
     oc_to_layer(&core_sp, name, t);
     set_status(t);
@@ -803,7 +860,7 @@ static void load(const char *p, int fresh)
         if (doc_add(p, -1, msg)) {
             ini_recent_add(p); recent_menu();
             if (!nplanes && !nlines && skipped && (map_n = data_header(p, map_names, MAXCOL + 8)) >= 2 &&
-                DialogBox(hinst, MAKEINTRESOURCE(IDD_MAP), frame, (DLGPROC)MapDlg) == 1) {
+                app_dialog(IDD_MAP, (DLGPROC)MapDlg) == 1) {
                 doc_remove(doc_layer_of(active));        /* the empty try, out: read again by the chosen columns */
                 doc_add_map(p, -1, map_cols, msg);
             }
@@ -887,7 +944,7 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 static void layer_props(void)
 {
     if (!cur()) return;
-    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_LAYER), frame, (DLGPROC)LayerDlg) == 1) refresh();
+    if (app_dialog(IDD_LAYER, (DLGPROC)LayerDlg) == 1) refresh();
 }
 
 /* the net as a picture: a bitmap of w x h, drawn as the window draws it */
@@ -1155,8 +1212,8 @@ static void select_command(int id)
     case IDM_BAND10: case IDM_BAND20:
         if (click_ok) sel_band(&click_dir, (id == IDM_BAND10 ? 10L : 20L) << 16, GetKeyState(VK_SHIFT) < 0 ? SEL_ADD : SEL_SET);
         break;
-    case IDM_SELEXPR: if (DialogBox(hinst, MAKEINTRESOURCE(IDD_SELEXPR), frame, (DLGPROC)ExprDlg) != 1) return; break;
-    case IDM_SELSET: if (!sel_count() || DialogBox(hinst, MAKEINTRESOURCE(IDD_SETCOL), frame, (DLGPROC)SetColDlg) != 1) return; break;
+    case IDM_SELEXPR: if (app_dialog(IDD_SELEXPR, (DLGPROC)ExprDlg) != 1) return; break;
+    case IDM_SELSET: if (!sel_count() || app_dialog(IDD_SETCOL, (DLGPROC)SetColDlg) != 1) return; break;
     case IDM_SELDEL:
         if ((k = sel_delete()) > 0) { sprintf(name, "%ld rows deleted (Edit > Undo brings them back)", k); set_status(name); return; }
         break;
@@ -1285,6 +1342,9 @@ static void menu_state(void)
 static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     switch (m) {
+    case WM_SETTINGCHANGE:                               /* (WM_WININICHANGE: "ImmersiveColorSet" when the theme changes) */
+        app_title_theme(w);
+        break;
     case WM_CREATE: {
         CLIENTCREATESTRUCT cc;
         cc.hWindowMenu = GetSubMenu(GetMenu(w), 6);   /* File Edit View Plot Layer Analysis WINDOW Help */
@@ -1396,6 +1456,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     recent_menu();
     if (!frame) return 1;
     STAGE(3, "the frame created");
+    app_title_theme(frame);
     ShowWindow(frame, show);
     UpdateWindow(frame);
     STAGE(4, "the frame shown");
