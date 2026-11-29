@@ -63,6 +63,7 @@ int ssd_save(const char *path, char *msg)
             dsl = 0;
             for (L = 0; L < nlayers; L++) if (layers[L].ds == r->ds) dsl = L + 1;
             fprintf(f, "\n[result %d]\nkind=%s\ntitle=%s\nname=%s\nshown=%d\nfingerprint=%08lX\nrows=%ld\n", i + 1, RKIND[r->kind], r->title, r->name, r->shown, r->fp, r->rows);
+            if (r->omit) fprintf(f, "report=0\n");
             if (dsl) fprintf(f, "dataset=%d\n", dsl);
             if (r->kind == RK_KIN) {
                 fdec(a, r->spec.kin.dd, 16, 2); fdec(b, r->spec.kin.dip, 16, 2); fdec(c, r->spec.kin.phi, 16, 2); fdec(d, r->spec.kin.lat, 16, 2);
@@ -245,6 +246,7 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "title"))) { strncpy(q->r.title, v, sizeof q->r.title - 1); }
             else if ((v = val(line, "name"))) { strncpy(q->r.name, v, sizeof q->r.name - 1); }
             else if ((v = val(line, "shown"))) q->r.shown = atoi(v) != 0;
+            else if ((v = val(line, "report"))) q->r.omit = atoi(v) == 0;
             else if ((v = val(line, "fingerprint"))) q->r.fp = strtoul(v, 0, 16);
             else if ((v = val(line, "rows"))) q->r.rows = atol(v);
             else if ((v = val(line, "dataset"))) q->dsl = atoi(v);
@@ -295,6 +297,7 @@ int ssd_load(const char *path, char *msg)
                 if (q->r.name[0]) strcpy(results[made].name, q->r.name);
                 res_notes(made, q->r.notes);
                 results[made].mode = q->r.mode;
+                results[made].omit = q->r.omit;
                 q->made = made;
             } else q->made = -1;
             free(q->r.notes); free(q->r.text);

@@ -351,7 +351,25 @@ o = run('JOINTS.CSV', `
   check('results: two slopes and a rose -- the same slope again redone, not a third', lists.length >= 1 && lists[0].length === 3 && /Slope 135\/60\s+shown/.test(lists[0][0]) && /Slope 200\/70\s+hidden/.test(lists[0][1]) && /Rose: strike\s+shown/.test(lists[0][2]), lists.join('\n'));
   check('result N notes / hide / remove: the notes marked, the rose gone', lists.length >= 2 && lists[1].length === 2 && /Slope 135\/60.*\[notes\]/.test(lists[1][0]) && /Slope 200\/70\s+hidden/.test(lists[1][1]), lists.join('\n'));
   check('the report: the notes under their result', /Notes: the face of the east wall, measured 3 June/.test(rep) && (rep.match(/Kinematic analysis\r\n-+/g) || []).length === 2, rep.slice(0, 2000));
-  check('result 9: refused, saying the form', /result N show\|hide\|remove\|notes TEXT/.test(o), o);
+  check('result 9: refused, saying the form', /result N show\|hide\|remove\|report on\|off\|notes TEXT/.test(o), o);
+}
+
+// a result left out of the report: not in it, its references with it, the report saying how many were left out; the
+// listing marks it; back in, it's there again
+o = run('JOINTS.CSV', `
+  kinematic 135/60
+  rose
+  result 1 report off
+  results
+  report save OUT1.TXT
+  result 1 report on
+  report save OUT2.TXT`);
+{
+  const r1 = fs.readFileSync(path.join(work, 'OUT1.TXT'), 'latin1'), r2 = fs.readFileSync(path.join(work, 'OUT2.TXT'), 'latin1');
+  check('result N report off: listed as left out', /Slope 135\/60.*\[not in the report\]/.test(o), o);
+  check('left out: not in the report, nor its references; the report says one was left out',
+    !/Kinematic analysis/.test(r1) && !/Markland/.test(r1) && /Rose diagram/.test(r1) && /\(1 result left out of this report\.\)/.test(r1), r1.slice(0, 1500));
+  check('report on: back in, the slope before the rose (as made)', /Kinematic analysis[\s\S]*Rose diagram/.test(r2) && !/left out/.test(r2), r2.slice(0, 1500));
 }
 
 // another file opened: the results were the last one's, and go

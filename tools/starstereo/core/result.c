@@ -127,6 +127,19 @@ void res_show_only(int i)
     results[i].shown = 1;
 }
 void res_hide_charts(void) { int i; for (i = 0; i < nres; i++) if (results[i].kind == RK_ROSE || results[i].kind == RK_HIST) results[i].shown = 0; }
+int res_report_order(int *out)
+{
+    int k = 0, i, j, nt, seen[MAXRES];
+    for (i = 0; i < nres; i++) seen[i] = 0;
+    if (nlayers) {
+        tree_row t[MAXDS + MAXGRP];
+        nt = doc_tree(t, MAXDS + MAXGRP);
+        for (j = 0; j < nt; j++) if (!t[j].isgroup)
+            for (i = 0; i < nres; i++) if (!seen[i] && results[i].ds == layers[t[j].index].ds) { seen[i] = 1; if (results[i].text && !results[i].omit) out[k++] = i; }
+    }
+    for (i = 0; i < nres; i++) if (!seen[i] && results[i].text && !results[i].omit) out[k++] = i;   /* (no dataset: STARSTER's, or a layer gone) */
+    return k;
+}
 int res_accounts(void) { int i, k = 0; for (i = 0; i < nres; i++) if (results[i].text) k++; return k; }
 int res_chart(void) { int i; for (i = 0; i < nres; i++) if ((results[i].kind == RK_ROSE || results[i].kind == RK_HIST) && results[i].shown && results[i].pay) return i; return -1; }
 

@@ -376,7 +376,7 @@ static void result_row(const DRAWITEMSTRUCT *di, int ri, int x0, int sel)
             SelectObject(dc, old); DeleteObject(pen);
         }
     }
-    f = CreateFont(-DPX(11), 0, 0, 0, FW_NORMAL, stale, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
+    f = CreateFont(-DPX(11), 0, 0, 0, FW_NORMAL, stale, 0, R->omit, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
     of = (HFONT)SelectObject(dc, f);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : (R->pay && !R->shown) || stale ? COLOR_GRAYTEXT : COLOR_WINDOWTEXT));
@@ -1134,6 +1134,7 @@ static void result_menu(HWND w, LPARAM lp, int ri)
     AppendMenu(m, MF_STRING, IDM_RACCOUNT, "Show the &account");
     if (results[ri].pay) AppendMenu(m, MF_STRING | (results[ri].shown ? MF_CHECKED : 0), IDM_RSHOW, "&Drawn on the net");
     AppendMenu(m, MF_STRING, IDM_RNOTES, "&Notes...");
+    AppendMenu(m, MF_STRING | (results[ri].omit ? 0 : MF_CHECKED) | (results[ri].text ? 0 : MF_GRAYED), IDM_RREPORT, "In the &report");
     AppendMenu(m, MF_SEPARATOR, 0, 0);
     AppendMenu(m, MF_STRING, IDM_RREMOVE, "&Remove");
     pt.x = (short)LOWORD(lp); pt.y = (short)HIWORD(lp); ClientToScreen(w, &pt);
@@ -1148,6 +1149,12 @@ static void result_command(int id)
         char t[40];
         sprintf(t, "result %d %s", ri + 1, id == IDM_RREMOVE ? "remove" : results[ri].shown ? "hide" : "show");
         con_echo(t);
+    }
+    if (id == IDM_RREPORT) {                             /* in the report written, or left out of it */
+        char t[40];
+        results[ri].omit = !results[ri].omit; changed = 1;
+        sprintf(t, "result %d report %s", ri + 1, results[ri].omit ? "off" : "on"); con_echo(t);
+        list_fill(); props_news(1, results[ri].uid);
     }
     if (id == IDM_RACCOUNT) text_open(ri);
     else if (id == IDM_RSHOW) {
@@ -1670,7 +1677,7 @@ static void command_(int id)
         break;
     }
     case IDM_CASCADE: work_reset(); break;               /* Window > Reset the layout */
-    case IDM_RACCOUNT: case IDM_RSHOW: case IDM_RNOTES: case IDM_RREMOVE: result_command(id); break;
+    case IDM_RACCOUNT: case IDM_RSHOW: case IDM_RNOTES: case IDM_RREMOVE: case IDM_RREPORT: result_command(id); break;
     case IDM_LAYERS: make_panels(); work_show(TAB_TREE); break;
     case IDM_CONSOLE: con_open(); break;
     case IDM_KEYS:

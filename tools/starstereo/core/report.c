@@ -115,8 +115,10 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
     unsigned long fp = report_fingerprint();
     time_t now = time(0);
     struct tm *tm = localtime(&now);
+    int ord[MAXRES], nord = res_report_order(ord), o, lastds = -2;
     for (i = 0; i < nres && !results[i].text; i++) ;
     if (i == nres) { strcpy(msg, "nothing computed yet: run an analysis first"); return 0; }
+    if (!nord) { strcpy(msg, "every result is left out of the report: put one back in"); return 0; }
     if (!(w.f = fopen(path, "wb"))) { sprintf(msg, "can't write %s", path); return 0; }
     w.rtf = rtf;
     if (rtf) w_raw(&w, "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fmodern Courier New;}{\\f1\\fswiss Arial;}}\\f0\\fs18\n");
@@ -129,21 +131,26 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
     sprintf(t, "%s net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge\n", proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)");
     w_text(&w, t);
     w_par(&w);
-    for (i = 0; i < nres; i++) {
-        const result *r = &results[i];
-        if (!r->text) continue;
+    for (o = 0; o < nord; o++) {                         /* (the tree's order: each layer's results under its name) */
+        const result *r = &results[i = ord[o]];
+        if (nlayers > 1 && r->ds != lastds) {
+            lastds = r->ds;
+            if (rtf) w_raw(&w, "{\\f1\\fs24\\b ");
+            w_text(&w, r->ds >= 0 && r->ds < ndocs ? ds_name[r->ds] : "(no dataset)");
+            if (rtf) w_raw(&w, "}\\par\n"); else w_text(&w, "\n");
+            w_par(&w);
+        }
         w_head(&w, r->title);
         if (res_stale(i)) {
             sprintf(t, "[computed on other data: %ld rows, fingerprint %08lX -- not the data as it is now; run it again]\n", r->rows, r->fp);
             w_text(&w, t);
         }
-        if (nlayers > 1 && r->ds >= 0 && r->ds < ndocs) { sprintf(t, "(of the dataset %s)\n", ds_name[r->ds]); w_text(&w, t); }
         w_text(&w, r->text);
         if (r->notes) { w_par(&w); w_text(&w, "Notes: "); w_text(&w, r->notes); w_text(&w, "\n"); }
         w_par(&w);
     }
     for (k = 0; k < NREFS; k++) used[k] = 0;             /* the methods' references, for the accounts given */
-    for (i = 0; i < nres; i++) if (results[i].text) for (j = 0; j < NMETH; j++) if (res_same_title(results[i].title, METHODS[j].title))
+    for (o = 0; o < nord; o++) for (i = ord[o], j = 0; j < NMETH; j++) if (res_same_title(results[i].title, METHODS[j].title))
         for (k = 0; k < 6 && METHODS[j].refs[k]; k++) { int r; for (r = 0; r < NREFS; r++) if (!strcmp(REFS[r].key, METHODS[j].refs[k])) used[r] = 1; }
     for (k = 0; k < NREFS && !used[k]; k++) ;
     if (k < NREFS) {
@@ -152,6 +159,9 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
     }
     w_par(&w);
     w_text(&w, "Every number above was computed by the program from the data with this fingerprint: the same data, the same program, the same numbers (the random draws start from fixed seeds).\n");
+    {   int left = 0;
+        for (i = 0; i < nres; i++) if (results[i].text && results[i].omit) left++;
+        if (left) { sprintf(t, "(%d result%s left out of this report.)\n", left, left == 1 ? "" : "s"); w_text(&w, t); } }
     if (rtf) w_raw(&w, "}\n");
     k = !ferror(w.f);
     fclose(w.f);

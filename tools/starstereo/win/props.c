@@ -61,8 +61,9 @@ static void build(int ri, int kind, int isnew)
         result *R = &results[ri];
         puid = R->uid;
         if (R->pay) { pkind = R->kind; form = tools_form(R->kind, ri, propswin); }
-        sprintf(t, "%.40s\nof %.40s%s", R->name, R->ds >= 0 && R->ds < ndocs ? ds_name[R->ds] : app_dataset_name(),
-                res_stale(ri) ? (R->pay ? "\nstale: Apply computes it again" : "\nstale: the data changed since") : "");
+        sprintf(t, "%.40s\nof %.40s%s%s", R->name, R->ds >= 0 && R->ds < ndocs ? ds_name[R->ds] : app_dataset_name(),
+                res_stale(ri) ? (R->pay ? "\nstale: Apply computes it again" : "\nstale: the data changed since") : "",
+                R->omit ? "\nleft out of the report" : "");
         SetWindowText(notes, R->notes ? R->notes : "");
     } else strcpy(t, "Select a result in the layers to see its settings and notes; the Analysis menu starts a new one.");
     SetWindowText(hdr, t);

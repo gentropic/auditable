@@ -29,6 +29,7 @@ typedef struct {
     unsigned long fp;                    /* its dataset's fingerprint, and rows, when it was computed */
     long rows;
     int  shown;                          /* drawn on the net (the drawn kinds) */
+    int  omit;                           /* left out of the report (the user's choice; 0: in it) */
     int  mode;                           /* RK_KIN: the mode drawn (KM_); RK_UNC: 1 the answers' clouds, 2 and each reading's */
     char *text;                          /* the account (malloc'd; 0: none yet) */
     char *notes;                         /* the user's (malloc'd; 0: none) */
@@ -63,6 +64,9 @@ void res_show_only(int i);                               /* i shown, the others 
 int  res_chart(void);                                    /* the chart in the net's place: a shown rose or histogram (-1) */
 void res_hide_charts(void);                              /* the net back (the Mohr diagram shown, or the chart turned off) */
 int  res_accounts(void);                                 /* how many results have an account (for the report) */
+int  res_report_order(int *out);                         /* the results the report has (an account, not left out), in the
+                                                            tree's order -- each layer's in turn, then any of no dataset;
+                                                            with no layers (STARSTER) as they were made. out: MAXRES */
 int  res_stale(int i);                                   /* its dataset no longer the data it was computed on */
 unsigned long res_fingerprint(int ds);                   /* a dataset's (DOC.H: the active one's for -1) */
 int  res_same_title(const char *a, const char *b);

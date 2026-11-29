@@ -301,8 +301,8 @@ int cmd_run(char *line)
         char *o = text;
         if (!nres) { cmd_say("no results yet"); return 0; }
         for (i = 0; i < nres; i++)
-            o += sprintf(o, "%2d  %-30s %s%s%s\n", i + 1, results[i].name, results[i].kind == RK_TEXT ? "" : results[i].shown ? "shown" : "hidden",
-                         res_stale(i) ? "  (stale: the data changed)" : "", results[i].notes ? "  [notes]" : "");
+            o += sprintf(o, "%2d  %-30s %s%s%s%s\n", i + 1, results[i].name, results[i].kind == RK_TEXT ? "" : results[i].shown ? "shown" : "hidden",
+                         res_stale(i) ? "  (stale: the data changed)" : "", results[i].notes ? "  [notes]" : "", results[i].omit ? "  [not in the report]" : "");
         cmdh.text("Results", text);
         return 0;
     }
@@ -311,12 +311,19 @@ int cmd_run(char *line)
         a = cl_word(&p);
         i = a ? atoi(a) - 1 : -1;
         a = cl_word(&p);
-        if (i < 0 || i >= nres || !a) { cmd_say("result N show|hide|remove|notes TEXT (\"results\" numbers them)"); return 0; }
+        if (i < 0 || i >= nres || !a) { cmd_say("result N show|hide|remove|report on|off|notes TEXT (\"results\" numbers them)"); return 0; }
         if (cl_is(a, "show")) { if (!results[i].pay) cmd_say("an account only: nothing to draw"); else res_show_only(i); }
+        else if (cl_is(a, "report")) {               /* (in the report written, or left out of it) */
+            int on = 1;
+            char *b = cl_word(&p);
+            if (!b || !cl_onoff(b, &on, 0)) { cmd_say("result N report on|off: in the report, or left out of it"); return 0; }
+            results[i].omit = !on; changed = 1;
+            return 0;
+        }
         else if (cl_is(a, "hide")) results[i].shown = 0;
         else if (cl_is(a, "remove")) res_remove(i);
         else if (cl_is(a, "notes")) { while (*p == ' ') p++; res_notes(i, p); }
-        else { cmd_say("result N show|hide|remove|notes TEXT"); return 0; }
+        else { cmd_say("result N show|hide|remove|report on|off|notes TEXT"); return 0; }
         return 1;
     }
     if (cl_is(w, "kinematic")) {                       /* kinematic FACE [PHI [LAT]] [nolimits] [MODE] | kinematic MODE | off */

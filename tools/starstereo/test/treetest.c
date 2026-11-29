@@ -111,6 +111,13 @@ int main(void)
             printf("count %d\n", nres);
         }
         else if (!strcmp(a, "activate")) { int L = layer_named(b); if (L >= 0) doc_select(layers[L].ds); }
+        else if (!strcmp(a, "omit")) { int i = atoi(b) - 1; if (i >= 0 && i < nres) results[i].omit = c[0] != '0'; }
+        else if (!strcmp(a, "order")) {                  /* the report's results, in its order (RESULT.H) */
+            int ord[MAXRES], k, n = res_report_order(ord);
+            printf("order");
+            for (k = 0; k < n; k++) printf(" | %s of %s", results[ord[k]].name, results[ord[k]].ds >= 0 && results[ord[k]].ds < ndocs ? ds_name[results[ord[k]].ds] : "-");
+            printf("\n");
+        }
         else if (!strcmp(a, "held")) {                   /* the stress held: s1 s3 as trend/plunge, phi, the magnitudes, the contours */
             s32 t1, p1, t3, p3;
             if (!fault_have) { printf("held none\n"); continue; }

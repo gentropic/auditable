@@ -272,5 +272,31 @@ o = run(`
   check('another document: no results', /^count 0$/m.test(o), o.slice(-200));
 }
 
+// the report's order is the tree's: each layer's results in turn, whatever order they were made in; a layer moved up
+// moves its results up; one left out isn't there
+o = run(`
+  csv K.CSV
+  csv F.CSV
+  activate F.CSV
+  kin 200/70 30 20 1
+  activate K.CSV
+  kin 135/60 30 20 1
+  tree
+  order
+  step layer K.CSV up
+  tree
+  order
+  omit 1 1
+  order`);
+{
+  const O = [...o.matchAll(/^order(.*)$/gm)].map((m) => m[1].trim());
+  const T = o.split(/^tree$/m).slice(1).map((x) => x.split('\n').slice(0, 3).join(' / '));
+  const firstK = (T[0] || '').indexOf('K.CSV') < (T[0] || '').indexOf('F.CSV');
+  check('the report in the tree\'s order: the first layer\'s result first, though made second',
+    O.length === 3 && (firstK ? /^\| Slope 135\/60 of K\.CSV \| Slope 200\/70 of F\.CSV$/.test(O[0]) : /^\| Slope 200\/70 of F\.CSV \| Slope 135\/60 of K\.CSV$/.test(O[0])), O.join('\n') + '\n' + T.join('\n'));
+  check('a layer moved: its results move with it in the report', O.length === 3 && O[1] !== O[0] && O[1].replace(/^\| /, '').split(' | ').sort().join() === O[0].replace(/^\| /, '').split(' | ').sort().join(), O.join('\n') + '\n' + T.join('\n'));
+  check('left out: not in the report\'s order', O.length === 3 && !/Slope 200\/70/.test(O[2]) && /Slope 135\/60 of K\.CSV/.test(O[2]), O.join('\n'));
+}
+
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
