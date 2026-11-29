@@ -12,22 +12,37 @@
 #define LBL       16                     /* a label's length */
 #define NOVAL     (-0x7FFFFFFFL)         /* an attitude not filled in yet */
 
+/* ---- a dataset's own columns, beside the attitude: a station, a set, a date, a depth, notes. Typed: a number is
+   an integer counted in its column's decimals (a northing of 7 500 000.25 fits: no floating point, as everywhere
+   here), a date is yyyymmdd, text is its own string ---- */
+enum { CT_TEXT, CT_NUM, CT_DATE };
+#define CNAME     24
+#define MAXCOL    32
+typedef struct { char name[CNAME]; char type, dec; } coldef;     /* dec: a number column's decimals (0..4) */
+typedef union { s32 v; char *s; } cell;                        /* number, date: v (NOVAL empty); text: s (0 empty) */
+
 /* ---- the data: one row a measurement ---- */
+#define ROW_SEL   1                      /* flags: selected */
 typedef struct {
     char kind;                           /* 0 plane, 1 line */
+    unsigned char flags;
     s32  a1, a2;                         /* dip direction / dip, or trend / plunge (Q16.16), NOVAL if empty */
     dvec d;                              /* its pole, or the line (when a1, a2 are set) */
     char label[LBL];
+    cell *x;                             /* ncols cells, or 0 when there are none */
 } row;
 
 extern row  *rows;
 extern long  nrows;
+extern int    ncols;                     /* the extra columns */
+extern coldef *cols;
 extern int   akind;                      /* what the statistics are of: 0 planes' poles, 1 lines */
 extern dvec *dv;                         /* the analysed set, contiguous */
 extern long  n;                          /* its size */
 extern long  nplanes, nlines, skipped;
 extern char  fname[80];
 extern int   changed;                    /* edited since it was read or saved */
+extern void *data_undo;                  /* the active dataset's undo history (edit.c), carried along by take/give */
 
 int  data_load(const char *path, int want, char *msg);
 int  data_save(const char *path, char *msg);
@@ -37,6 +52,16 @@ void data_delete(long r);
 void data_set(long r, s32 a1, s32 a2);   /* fill in a row's attitude */
 int  data_valid(const row *w);
 void data_refresh(void);                 /* after any change: the analysed set, the counts */
+
+/* the extra columns. Every row always has ncols cells. */
+int  col_add(int at, const char *name, int type, int dec);       /* a new empty column at `at` (ncols: last); 0: no room */
+void col_delete(int c);
+void cell_clear(row *w, int c);                                  /* empty (a text's string freed) */
+int  cell_put(row *w, int c, const char *text);                  /* from what was typed or read: 0 if it doesn't fit the type */
+void cell_text(char *s, int size, const row *w, int c);          /* for showing and saving ("" when empty) */
+int  parse_date(const char *s, s32 *ymd);                        /* 2026-11-28, 28/11/2026, 28.11.1991 -> 20261128 */
+int  parse_num(const char *s, int dec, s32 *v);                  /* "12.5" in `dec` decimals -> 1250 (dec 2); 0: not one */
+int  num_decimals(const char *s);                                /* how many decimals a typed number has (-1: not a number) */
 
 /* ---- the analysis ---- */
 extern st_eigen E;
@@ -57,6 +82,8 @@ void data_count(int method, int proj, void (*progress)(void *ctx, int done, int 
 typedef struct {
     row *rows; long nrows, cap, nplanes, nlines, skipped;
     int akind, changed;
+    int ncols; coldef *cols;
+    void *undo;                           /* the dataset's undo history (edit.c's; data.c only carries it) */
     char fname[80];
     long *counts;                         /* G*G, or null: the contour counts as last computed, and for what */
     int cmethod, cproj, cvalid;
@@ -64,6 +91,8 @@ typedef struct {
 void data_take(data_state *s);
 void data_give(const data_state *s);
 void data_keep_counts(data_state *s, int method, int proj);   /* the counts just computed, into s's cache */
+void data_free(data_state *s);           /* a dataset kept as a value: its rows, cells, columns, history, counts freed */
+extern void (*data_undo_free)(void *);   /* how a history is freed (edit.c sets it; 0 when there is no edit.c) */
 
 /* ---- numbers without floating point ---- */
 void fdeg(char *s, s32 q16, int width);              /* "047" */

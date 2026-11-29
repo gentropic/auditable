@@ -46,7 +46,7 @@ int doc_add(const char *path, int want, char *msg)
     stash();                                             /* the globals left empty: the file reads into fresh rows */
     if (!data_load(path, want, msg)) {                   /* whatever the failed read left: dropped; the active one back */
         data_state junk;
-        data_take(&junk); free(junk.rows);
+        memset(&junk, 0, sizeof junk); data_take(&junk); data_free(&junk);
         if (active >= 0) data_give(&ds[active]);
         return 0;
     }
@@ -78,9 +78,8 @@ void doc_remove(int li)
     data_state gone;
     if (li < 0 || li >= nlayers) return;
     d = layers[li].ds;
-    if (d == active) { data_take(&gone); free(gone.rows); active = -1; }
-    else free(ds[d].rows);
-    free(ds[d].counts);
+    if (d == active) { memset(&gone, 0, sizeof gone); data_take(&gone); gone.counts = ds[d].counts; data_free(&gone); ds[d].counts = 0; active = -1; }
+    else data_free(&ds[d]);
     for (i = d; i + 1 < ndocs; i++) { ds[i] = ds[i + 1]; memcpy(ds_name[i], ds_name[i + 1], sizeof ds_name[i]); }
     ndocs--;
     memset(&ds[ndocs], 0, sizeof ds[ndocs]);

@@ -16,6 +16,10 @@ dvec *dv = 0;
 long  n = 0;
 char  fname[80] = "";
 int   changed = 0;
+int    ncols = 0;
+coldef *cols = 0;
+void *data_undo = 0;
+void (*data_undo_free)(void *) = 0;              /* set by edit.c, which owns the history's shape */
 
 st_eigen E;
 s32  K, rbar;
@@ -95,14 +99,17 @@ void data_take(data_state *s)
 {
     s->rows = rows; s->nrows = nrows; s->cap = cap; s->nplanes = nplanes; s->nlines = nlines; s->skipped = skipped;
     s->akind = akind; s->changed = changed;
+    s->ncols = ncols; s->cols = cols; s->undo = data_undo;
     memcpy(s->fname, fname, sizeof s->fname);
     rows = 0; nrows = cap = nplanes = nlines = skipped = 0; changed = 0; fname[0] = 0;
+    ncols = 0; cols = 0; data_undo = 0;
     data_refresh();
 }
 void data_give(const data_state *s)
 {
     rows = s->rows; nrows = s->nrows; cap = s->cap; skipped = s->skipped;
     akind = s->akind; changed = s->changed;
+    ncols = s->ncols; cols = s->cols; data_undo = s->undo;
     memcpy(fname, s->fname, sizeof fname);
     data_refresh();                                      /* (the analysed set, nplanes/nlines; dirty, cdirty set) */
     if (s->counts && s->cvalid) { memcpy(counts, s->counts, sizeof counts); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj; }
@@ -113,6 +120,52 @@ void data_keep_counts(data_state *s, int method, int pj)
     if (!s->counts) return;
     memcpy(s->counts, counts, sizeof counts);
     s->cmethod = method; s->cproj = pj; s->cvalid = 1;
+}
+
+/* ---- a row's cells ---- */
+void cell_clear(row *w, int c)
+{
+    if (cols[c].type == CT_TEXT) { free(w->x[c].s); w->x[c].s = 0; } else w->x[c].v = NOVAL;
+}
+static void cells_free(row *w)
+{
+    int c;
+    if (!w->x) return;
+    for (c = 0; c < ncols; c++) if (cols[c].type == CT_TEXT) free(w->x[c].s);
+    free(w->x); w->x = 0;
+}
+static int cells_new(row *w)                        /* ncols empty cells */
+{
+    int c;
+    w->x = 0;
+    if (!ncols) return 1;
+    if (!(w->x = (cell *)malloc(ncols * sizeof(cell)))) return 0;
+    for (c = 0; c < ncols; c++) if (cols[c].type == CT_TEXT) w->x[c].s = 0; else w->x[c].v = NOVAL;
+    return 1;
+}
+static void rows_clear(void)                         /* no rows, no columns, no history */
+{
+    long i;
+    for (i = 0; i < nrows; i++) cells_free(&rows[i]);
+    nrows = 0;
+    free(cols); cols = 0; ncols = 0;
+    if (data_undo && data_undo_free) data_undo_free(data_undo);
+    data_undo = 0;
+}
+/* a dataset kept as a value, freed: its rows, their cells, its columns, its history, its counts */
+void data_free(data_state *s)
+{
+    long i;
+    int c;
+    for (i = 0; i < s->nrows; i++) {
+        row *w = &s->rows[i];
+        if (!w->x) continue;
+        for (c = 0; c < s->ncols; c++) if (s->cols[c].type == CT_TEXT) free(w->x[c].s);
+        free(w->x);
+    }
+    free(s->rows); free(s->cols); free(s->counts);
+    if (s->undo && data_undo_free) data_undo_free(s->undo);
+    memset(s, 0, sizeof *s);
 }
 
 static int grow(long want)
@@ -135,20 +188,24 @@ long data_insert(long at, int kind)
 {
     long r = at + 1;
     if (!grow(nrows + 1)) return -1;
-    memmove(rows + r + 1, rows + r, (size_t)(nrows - r) * sizeof *rows);
+    if (!cells_new(&rows[nrows])) return -1;          /* (made in the spare slot, then moved into place) */
+    {   row fresh = rows[nrows];
+        memmove(rows + r + 1, rows + r, (size_t)(nrows - r) * sizeof *rows);
+        rows[r] = fresh; }
     nrows++;
-    rows[r].kind = (char)kind; rows[r].a1 = rows[r].a2 = NOVAL; rows[r].label[0] = 0;
+    rows[r].kind = (char)kind; rows[r].flags = 0; rows[r].a1 = rows[r].a2 = NOVAL; rows[r].label[0] = 0;
     changed = 1;
     return r;
 }
 void data_delete(long r)
 {
     if (r < 0 || r >= nrows) return;
+    cells_free(&rows[r]);
     memmove(rows + r, rows + r + 1, (size_t)(nrows - r - 1) * sizeof *rows);
     nrows--;
     changed = 1;
 }
-void data_new(void) { nrows = 0; fname[0] = 0; changed = 0; skipped = 0; data_refresh(); }
+void data_new(void) { rows_clear(); fname[0] = 0; changed = 0; skipped = 0; data_refresh(); }
 
 /* the analysed set: the valid rows of akind, their directions side by side */
 void data_refresh(void)
@@ -166,17 +223,159 @@ void data_refresh(void)
     dirty = cdirty = 1;
 }
 
+/* ---- the extra columns ---- */
+int col_add(int at, const char *name, int type, int dec)
+{
+    coldef *nc;
+    long i;
+    if (ncols >= MAXCOL) return 0;
+    if (at < 0 || at > ncols) at = ncols;
+    for (i = 0; i < nrows; i++) {                        /* every row one cell wider (empty, at `at`) */
+        cell *x = (cell *)realloc(rows[i].x, (ncols + 1) * sizeof(cell));
+        if (!x) return 0;                                /* (rows already widened keep a spare cell: harmless) */
+        rows[i].x = x;
+        memmove(x + at + 1, x + at, (size_t)(ncols - at) * sizeof(cell));
+        if (type == CT_TEXT) x[at].s = 0; else x[at].v = NOVAL;
+    }
+    if (!(nc = (coldef *)realloc(cols, (ncols + 1) * sizeof(coldef)))) return 0;
+    cols = nc;
+    memmove(cols + at + 1, cols + at, (size_t)(ncols - at) * sizeof(coldef));
+    memset(&cols[at], 0, sizeof cols[at]);
+    strncpy(cols[at].name, name, CNAME - 1);
+    cols[at].type = (char)type; cols[at].dec = (char)dec;
+    ncols++;
+    changed = 1;
+    return 1;
+}
+void col_delete(int c)
+{
+    long i;
+    if (c < 0 || c >= ncols) return;
+    for (i = 0; i < nrows; i++) {
+        cell_clear(&rows[i], c);
+        memmove(rows[i].x + c, rows[i].x + c + 1, (size_t)(ncols - c - 1) * sizeof(cell));
+    }
+    memmove(cols + c, cols + c + 1, (size_t)(ncols - c - 1) * sizeof(coldef));
+    if (!--ncols) { for (i = 0; i < nrows; i++) { free(rows[i].x); rows[i].x = 0; } free(cols); cols = 0; }
+    changed = 1;
+}
+
+/* a number as typed: an optional sign, digits, a decimal point (or comma) and more digits. Its decimals, or -1 */
+int num_decimals(const char *s)
+{
+    int digits = 0, dec = -1;
+    while (*s == ' ') s++;
+    if (*s == '-' || *s == '+') s++;
+    for (; *s && *s != ' '; s++) {
+        if (*s >= '0' && *s <= '9') { digits++; if (dec >= 0) dec++; }
+        else if ((*s == '.' || *s == ',') && dec < 0) dec = 0;
+        else return -1;
+    }
+    while (*s == ' ') s++;
+    if (*s || !digits) return -1;
+    return dec < 0 ? 0 : dec;
+}
+/* ... counted in `dec` decimals (rounded half up past them); 0 if it isn't a number or doesn't fit */
+int parse_num(const char *s, int dec, s32 *v)
+{
+    unsigned long a = 0;
+    int neg = 0, seen = -1, round = 0;
+    if (num_decimals(s) < 0) return 0;
+    while (*s == ' ') s++;
+    if (*s == '-' || *s == '+') { neg = *s == '-'; s++; }
+    for (; (*s >= '0' && *s <= '9') || *s == '.' || *s == ','; s++) {
+        if (*s == '.' || *s == ',') { seen = 0; continue; }
+        if (seen >= dec) { if (seen == dec && *s >= '5') round = 1; seen++; continue; }
+        if (a > (2147483647UL - 9) / 10) return 0;
+        a = a * 10 + (unsigned long)(*s - '0');
+        if (seen >= 0) seen++;
+    }
+    if (seen < 0) seen = 0;
+    for (; seen < dec; seen++) { if (a > 214748364UL) return 0; a *= 10; }
+    a += (unsigned long)round;
+    if (a > 2147483647UL) return 0;
+    *v = neg ? -(s32)a : (s32)a;
+    return 1;
+}
+/* a date: 2026-11-28 (year first), or 28/11/2026, 28.11.1991, 28-11-91 (day first; two-digit years 50..99 are 19..) */
+int parse_date(const char *s, s32 *ymd)
+{
+    long f[3] = { 0, 0, 0 };
+    int k = 0, len[3] = { 0, 0, 0 };
+    char sep = 0;
+    while (*s == ' ') s++;
+    for (; *s && *s != ' '; s++) {
+        if (*s >= '0' && *s <= '9') { if (len[k] >= 4) return 0; f[k] = f[k] * 10 + (*s - '0'); len[k]++; }
+        else if ((*s == '-' || *s == '/' || *s == '.') && k < 2 && len[k] && (!sep || *s == sep)) { sep = *s; k++; }
+        else return 0;
+    }
+    if (k != 2 || !len[2]) return 0;
+    if (len[0] == 4) { long t = f[0]; f[0] = f[2]; f[2] = t; t = len[0]; len[0] = len[2]; len[2] = (int)t; }   /* now d m y */
+    if (len[2] == 2) f[2] += f[2] >= 50 ? 1900 : 2000;
+    else if (len[2] != 4) return 0;
+    if (f[1] < 1 || f[1] > 12 || f[0] < 1 || f[0] > 31) return 0;
+    *ymd = (s32)(f[2] * 10000L + f[1] * 100 + f[0]);
+    return 1;
+}
+int cell_put(row *w, int c, const char *t)
+{
+    s32 v;
+    while (*t == ' ') t++;
+    if (!*t) { cell_clear(w, c); return 1; }
+    switch (cols[c].type) {
+    case CT_NUM: if (!parse_num(t, cols[c].dec, &v)) return 0; w->x[c].v = v; return 1;
+    case CT_DATE: if (!parse_date(t, &v)) return 0; w->x[c].v = v; return 1;
+    default: {
+        char *s = (char *)malloc(strlen(t) + 1);
+        if (!s) return 0;
+        strcpy(s, t);
+        free(w->x[c].s); w->x[c].s = s;
+        return 1;
+    }
+    }
+}
+void cell_text(char *s, int size, const row *w, int c)
+{
+    char t[24];
+    s32 v;
+    s[0] = 0;
+    if (!w->x) return;
+    if (cols[c].type == CT_TEXT) { if (w->x[c].s) { strncpy(s, w->x[c].s, size - 1); s[size - 1] = 0; } return; }
+    if ((v = w->x[c].v) == NOVAL) return;
+    if (cols[c].type == CT_DATE) sprintf(t, "%04ld-%02ld-%02ld", (long)(v / 10000), (long)(v / 100 % 100), (long)(v % 100));
+    else {
+        long p = 1, a = v < 0 ? -(long)v : (long)v;
+        int d;
+        for (d = 0; d < cols[c].dec; d++) p *= 10;
+        if (cols[c].dec) sprintf(t, "%s%ld.%0*ld", v < 0 ? "-" : "", a / p, (int)cols[c].dec, a % p);
+        else sprintf(t, "%ld", (long)v);
+    }
+    strncpy(s, t, size - 1); s[size - 1] = 0;
+}
+
 /* ---- reading ---- */
 static int is_end(int c) { return c == 0 || c == '\r' || c == '\n'; }
 /* the fields of a line: if it has commas, semicolons or tabs, only those separate (a header's "dip direction"
-   keeps its space); else blanks and / do ("045 30", "045/30") */
+   keeps its space, and a "quoted, field" keeps its comma -- "" inside is a quote); else blanks and / do
+   ("045 30", "045/30") */
 static int split(char *line, char **f, int max)
 {
     int k = 0, csv = strpbrk(line, ",;\t") != 0;
-    char *p = line, *e;
+    char *p = line, *e, *o;
     while (*p && k < max) {
         while (*p == ' ' || (!csv && (*p == '/' || *p == '\t'))) p++;
         if (is_end(*p) || (*p == '#' && !csv)) break;
+        if (csv && *p == '"') {
+            f[k++] = o = ++p;
+            while (!is_end(*p)) {
+                if (*p == '"') { if (p[1] == '"') { *o++ = '"'; p += 2; continue; } p++; break; }
+                *o++ = *p++;
+            }
+            while (*p == ' ') p++;
+            if (*p == ',' || *p == ';' || *p == '\t') { *o = 0; p++; continue; }
+            *o = 0;
+            break;
+        }
         f[k++] = p;
         while (!is_end(*p) && (csv ? (*p != ',' && *p != ';' && *p != '\t') : (*p != ' ' && *p != '/' && *p != '\t'))) p++;
         for (e = p; e > f[k - 1] && e[-1] == ' '; e--) ;
@@ -189,50 +388,87 @@ static int split(char *line, char **f, int max)
 static int has_letter(const char *s) { for (; *s; s++) if ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')) return 1; return 0; }
 static int is_any(const char *s, const char *const *names) { for (; *names; names++) if (lower_eq(s, *names)) return 1; return 0; }
 
+/* an extra column read as text, given its type now that all of it is in: numbers if every value is one (in as many
+   decimals as the most precise, up to 4), dates if every value is one, else text */
+static void settle_type(int c)
+{
+    long i;
+    int dec = 0, d, any = 0, nums = 1, dates = 1;
+    s32 v;
+    for (i = 0; i < nrows; i++) {
+        const char *t = rows[i].x[c].s;
+        if (!t) continue;
+        any = 1;
+        if (nums) { d = num_decimals(t); if (d < 0 || d > 4) nums = 0; else if (d > dec) dec = d; }
+        if (dates && !parse_date(t, &v)) dates = 0;
+    }
+    if (!any || (!nums && !dates)) return;
+    if (nums) for (i = 0; i < nrows; i++) if (rows[i].x[c].s && !parse_num(rows[i].x[c].s, dec, &v)) { nums = 0; break; }
+    if (!nums && !dates) return;
+    for (i = 0; i < nrows; i++) {
+        char *t = rows[i].x[c].s;
+        v = NOVAL;
+        if (t) { if (nums) parse_num(t, dec, &v); else parse_date(t, &v); free(t); }
+        rows[i].x[c].v = v;
+    }
+    cols[c].type = (char)(nums ? CT_NUM : CT_DATE);
+    cols[c].dec = (char)(nums ? dec : 0);
+}
+
+#define MAXF 40
 int data_load(const char *path, int want, char *m)
 {
     static const char *const DD[] = { "dip direction", "dipdir", "dip_dir", "dd", "dip dir", "dip_dir_or_trend", "azimuth", 0 };
     static const char *const DIP[] = { "dip", "dip_or_plunge", 0 };
     static const char *const LB[] = { "label", "name", "id", "station", "note", "comment", 0 };
     FILE *f = fopen(path, "r");
-    char line[512], *fld[24];
-    int c1 = 0, c2 = 1, ct = -1, cl = -1, nf, k, hdr = 0, deflt = want < 0 ? -1 : want, rhr = 0, kd;
+    char line[1024], *fld[MAXF];
+    signed char xmap[MAXF];
+    int c1 = 0, c2 = 1, ct = -1, cl = -1, cs = -1, nf, k, hdr = 0, deflt = want < 0 ? -1 : want, rhr = 0, kd;
     long skip = 0;
     s32 x, y;
     if (!f) { sprintf(m, "can't open %s", path); return 0; }
-    nrows = 0;
+    rows_clear();
+    memset(xmap, -1, sizeof xmap);
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#') continue;
         if (!hdr && has_letter(line) && !(line[0] >= '0' && line[0] <= '9')) {      /* a header: which columns */
-            nf = split(line, fld, 24);
+            nf = split(line, fld, MAXF);
             for (k = 0; k < nf; k++) {
                 if (lower_eq(fld[k], "type") || lower_eq(fld[k], "kind")) ct = k;
                 else if (is_any(fld[k], DD)) { c1 = k; if (deflt < 0) deflt = 0; }
-                else if (lower_eq(fld[k], "strike")) { if (deflt < 0 || c1 == 0) { c1 = k; rhr = 1; deflt = 0; } }
+                else if (lower_eq(fld[k], "strike")) { if (deflt < 0 || c1 == 0) { c1 = k; rhr = 1; deflt = 0; } else cs = k; }
                 else if (lower_eq(fld[k], "trend")) { c1 = k; if (deflt < 0) deflt = 1; }
                 else if (is_any(fld[k], DIP)) c2 = k;
                 else if (lower_eq(fld[k], "plunge")) { c2 = k; if (deflt < 0) deflt = 1; }
                 else if (cl < 0 && is_any(fld[k], LB)) cl = k;
             }
+            /* the rest: the dataset's own -- but not a strike beside a dip direction (wuffle's logs carry both): it is
+               derived, and kept it would go stale the first time the dip direction is edited */
+            for (k = 0; k < nf; k++)
+                if (k != ct && k != c1 && k != c2 && k != cl && (k != cs || c1 == cs) && fld[k][0] && col_add(ncols, fld[k], CT_TEXT, 0)) xmap[k] = (signed char)(ncols - 1);
             hdr = 1;
             continue;
         }
         hdr = 1;
-        nf = split(line, fld, 24);
+        nf = split(line, fld, MAXF);
         if (!nf) continue;
         if (nf <= c1 || nf <= c2) { skip++; continue; }
         kd = deflt < 0 ? 0 : deflt;
         if (ct >= 0 && nf > ct) kd = (lower_eq(fld[ct], "line") || lower_eq(fld[ct], "l") || lower_eq(fld[ct], "lineation")) ? 1 : 0;
         if (!st_parse_deg(fld[c1], &x) || !st_parse_deg(fld[c2], &y) || y < 0 || y > (90L << 16)) { skip++; continue; }
         if (rhr && kd == 0) x += 90L << 16;
-        if (!grow(nrows + 1)) { fclose(f); sprintf(m, "out of memory at %ld rows", nrows); return 0; }
+        if (!grow(nrows + 1) || !cells_new(&rows[nrows])) { fclose(f); sprintf(m, "out of memory at %ld rows", nrows); return 0; }
         rows[nrows].kind = (char)kd;
+        rows[nrows].flags = 0;
         rows[nrows].label[0] = 0;
         if (cl >= 0 && nf > cl) { strncpy(rows[nrows].label, fld[cl], LBL - 1); rows[nrows].label[LBL - 1] = 0; }
+        for (k = 0; k < nf; k++) if (xmap[k] >= 0) cell_put(&rows[nrows], xmap[k], fld[k]);
         data_set(nrows, x, y);
         nrows++;
     }
     fclose(f);
+    for (k = 0; k < ncols; k++) settle_type(k);
     strncpy(fname, path, sizeof fname - 1); fname[sizeof fname - 1] = 0;
     skipped = skip; changed = 0;
     akind = 0;
@@ -242,18 +478,32 @@ int data_load(const char *path, int want, char *m)
     return 1;
 }
 
-/* ---- saving: wuffle's field-log columns, so a file edited here opens in wuffle ---- */
+/* ---- saving: wuffle's field-log columns, so a file edited here opens in wuffle; then the dataset's own ---- */
+static void put_field(FILE *f, const char *s)
+{
+    fputc(',', f);
+    if (!strpbrk(s, ",;\"\t")) { fputs(s, f); return; }
+    fputc('"', f);
+    for (; *s; s++) { if (*s == '"') fputc('"', f); fputc(*s, f); }
+    fputc('"', f);
+}
 int data_save(const char *path, char *m)
 {
     FILE *f = fopen(path, "w");
     long i, w = 0;
-    char v1[16], v2[16];
+    int c;
+    char v1[16], v2[16], t[256];
     if (!f) { sprintf(m, "can't write %s", path); return 0; }
-    fprintf(f, "type,dip_dir_or_trend,dip_or_plunge,label\n");
+    fprintf(f, "type,dip_dir_or_trend,dip_or_plunge,label");
+    for (c = 0; c < ncols; c++) put_field(f, cols[c].name);
+    fputc('\n', f);
     for (i = 0; i < nrows; i++) {
         if (!data_valid(&rows[i])) continue;
         fval(v1, rows[i].a1); fval(v2, rows[i].a2);
-        fprintf(f, "%s,%s,%s,%s\n", rows[i].kind ? "line" : "plane", v1, v2, rows[i].label);
+        fprintf(f, "%s,%s,%s", rows[i].kind ? "line" : "plane", v1, v2);
+        put_field(f, rows[i].label);
+        for (c = 0; c < ncols; c++) { cell_text(t, sizeof t, &rows[i], c); put_field(f, t); }
+        fputc('\n', f);
         w++;
     }
     if (ferror(f)) { fclose(f); sprintf(m, "couldn't write %s", path); return 0; }

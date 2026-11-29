@@ -1,0 +1,96 @@
+/* DATATEST.C -- the data model's own columns, natively (test/datatest.mjs builds and runs it): typed columns read
+   from a field log, quoted fields, the round trip through a save, numbers and dates as typed, columns and rows
+   added and removed. Prints a line per check; exits 1 if any failed. */
+#include <stdio.h>
+#include <string.h>
+#include "data.h"
+
+static int fails = 0;
+static void check(int ok, const char *what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
+static int cell_is(long r, int c, const char *want) { char t[64]; cell_text(t, sizeof t, &rows[r], c); return !strcmp(t, want); }
+static int col_named(const char *name) { int c; for (c = 0; c < ncols; c++) if (!strcmp(cols[c].name, name)) return c; return -1; }
+
+int main(int argc, char **argv)
+{
+    char m[200];
+    s32 v;
+    int c, cs, cd, cdt, cn;
+    FILE *f;
+    data_state a, b;
+    const char *in = argc > 1 ? argv[1] : "log.csv", *out = argc > 2 ? argv[2] : "saved.csv";
+
+    f = fopen(in, "w");
+    fputs("type,dip_dir_or_trend,dip_or_plunge,label,station,depth,date,notes,empty\n", f);
+    fputs("plane,045,30,a,ST1,12.5,2026-11-28,\"wet, mossy\",\n", f);
+    fputs("line,200,40,b,ST2,7,28/11/2026,\"say \"\"hi\"\"\",\n", f);
+    fputs("plane,120,60,c,ST3,-0.25,1.2.91,plain,\n", f);
+    fclose(f);
+
+    /* reading: four columns of the dataset's own (plus an empty one), typed by what is in them */
+    check(data_load(in, -1, m) == 1, "a field log with extra columns reads");
+    check(nrows == 3 && nplanes == 2 && nlines == 1, "three rows, two planes and a line");
+    cs = col_named("station"); cd = col_named("depth"); cdt = col_named("date"); cn = col_named("notes");
+    check(ncols == 5 && cs >= 0 && cd >= 0 && cdt >= 0 && cn >= 0, "station, depth, date, notes, empty become columns");
+    check(cols[cs].type == CT_TEXT && cols[cd].type == CT_NUM && cols[cdt].type == CT_DATE && cols[cn].type == CT_TEXT, "typed: text, number, date, text");
+    check(cols[cd].dec == 2 && rows[0].x[cd].v == 1250 && rows[1].x[cd].v == 700 && rows[2].x[cd].v == -25, "depth in the most precise value's decimals: 12.50 7.00 -0.25");
+    check(rows[0].x[cdt].v == 20261128 && rows[1].x[cdt].v == 20261128 && rows[2].x[cdt].v == 19910201, "dates: ISO, day-first, two-digit year");
+    check(cell_is(0, cn, "wet, mossy") && cell_is(1, cn, "say \"hi\""), "quoted fields: the comma and the doubled quote");
+    check(cell_is(0, cd, "12.50") && cell_is(2, cd, "-0.25") && cell_is(1, cdt, "2026-11-28"), "shown: 12.50, -0.25, 2026-11-28");
+    check(cols[col_named("empty")].type == CT_TEXT && cell_is(0, col_named("empty"), ""), "an empty column stays text, empty");
+    check(!strcmp(rows[0].label, "a") && !strcmp(rows[2].label, "c"), "labels");
+
+    /* the round trip */
+    check(data_save(out, m) == 1, "saves");
+    data_new();
+    check(nrows == 0 && ncols == 0, "a new dataset: nothing");
+    check(data_load(out, -1, m) == 1 && nrows == 3 && ncols == 5, "the saved file reads back: 3 rows, 5 columns");
+    cd = col_named("depth"); cn = col_named("notes"); cdt = col_named("date");
+    check(cols[cd].type == CT_NUM && rows[2].x[cd].v == -25 && cell_is(1, cn, "say \"hi\"") && rows[2].x[cdt].v == 19910201, "... with the same values and types");
+
+    /* typing into cells */
+    check(cell_put(&rows[0], cd, "3.456") && rows[0].x[cd].v == 346, "a number typed with more decimals: rounded (3.46)");
+    check(!cell_put(&rows[0], cd, "deep") && rows[0].x[cd].v == 346, "text into a number column: refused, the value kept");
+    check(cell_put(&rows[0], cd, "") && rows[0].x[cd].v == NOVAL && cell_is(0, cd, ""), "empty clears it");
+    check(!cell_put(&rows[0], cdt, "2026-13-01") && cell_put(&rows[0], cdt, "1/2/2026") && rows[0].x[cdt].v == 20260201, "dates checked: no month 13; 1/2/2026 is 1 February");
+
+    /* parsing on its own */
+    check(parse_num("7500000.25", 2, &v) && v == 750000025L, "a UTM northing in hundredths fits");
+    check(!parse_num("1e5", 0, &v) && !parse_num("", 0, &v) && !parse_num("3000000000", 0, &v), "not numbers: 1e5, nothing, too big");
+    check(parse_num("12,5", 1, &v) && v == 125, "a decimal comma");
+    check(num_decimals("-3.140") == 3 && num_decimals("12") == 0 && num_decimals("1.2.3") == -1, "decimals counted");
+
+    /* columns and rows, added and removed: every row keeps ncols cells */
+    check(col_add(1, "set", CT_NUM, 0) && ncols == 6 && !strcmp(cols[1].name, "set") && rows[2].x[1].v == NOVAL, "a column added in the middle: empty in every row");
+    check(cell_is(1, col_named("notes"), "say \"hi\""), "... the columns after it moved along");
+    c = (int)data_insert(0, 1);
+    check(c == 1 && nrows == 4 && rows[1].x && rows[1].x[col_named("notes")].s == 0 && rows[1].x[1].v == NOVAL, "a row inserted: its cells empty");
+    data_delete(1);
+    check(nrows == 3 && cell_is(1, col_named("notes"), "say \"hi\""), "... and deleted");
+    col_delete(col_named("notes"));
+    check(ncols == 5 && col_named("notes") < 0 && cell_is(0, col_named("station"), "ST1"), "a column deleted");
+    while (ncols) col_delete(0);
+    check(ncols == 0 && rows[0].x == 0 && cols == 0, "all columns gone: rows hold no cells");
+
+    /* datasets taken and given: the columns go with them */
+    data_load(in, -1, m);
+    memset(&a, 0, sizeof a); memset(&b, 0, sizeof b);
+    data_take(&a);
+    check(ncols == 0 && nrows == 0 && a.ncols == 5 && a.nrows == 3, "taken: the columns go with the dataset");
+    data_load(out, -1, m);
+    data_take(&b);
+    data_give(&a);
+    check(ncols == 5 && nrows == 3 && cell_is(0, col_named("notes"), "wet, mossy"), "given back: the same columns");
+    data_free(&b);
+    check(b.rows == 0 && b.cols == 0, "a dataset freed");
+
+    /* wuffle's own log: its strike is derived from the dip direction, so it isn't kept; its other columns are */
+    f = fopen(in, "w");
+    fputs("type,dip_dir_or_trend,dip_or_plunge,strike,timestamp,lat,lon\n", f);
+    fputs("plane,045,30,315,2026-11-28T10:00:00Z,-30.0346,-51.2177\n", f);
+    fclose(f);
+    check(data_load(in, -1, m) == 1 && nrows == 1 && rows[0].a1 == (45L << 16), "a wuffle log reads");
+    check(col_named("strike") < 0 && col_named("timestamp") >= 0 && cols[col_named("lat")].type == CT_NUM && cols[col_named("lat")].dec == 4, "its strike dropped (derived), timestamp and lat/lon kept");
+
+    printf("%s\n", fails ? "SOME FAILED" : "all passed");
+    return fails ? 1 : 0;
+}
