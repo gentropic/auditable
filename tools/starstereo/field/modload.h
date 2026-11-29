@@ -9,5 +9,6 @@ void mod_init(const char *argv0);
 int  mod_call(const char *name, int op, void __far *arg);
 enum { MOD_NOFILE = -1, MOD_NONE = -2, MOD_NOMEM = -3 };
 const char *mod_why(int r);                              /* a message for one of those */
+void mod_commands(int (*run)(char *line));               /* how the core runs a command line (the `command` service) */
 
 #endif

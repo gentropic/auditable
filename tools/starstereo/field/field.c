@@ -21,6 +21,7 @@
 #include <string.h>
 #include <conio.h>
 #include <dos.h>
+extern unsigned *__get_amblksiz_ptr(void);              /* (the library's: its _amblksiz, which -za hides) */
 #include "video.h"
 #include "export.h"
 #include "cmdline.h"
@@ -38,9 +39,8 @@ static long ticks(void)
     return (((r.h.ch * 60L + r.h.cl) * 60 + r.h.dh) * 100 + r.h.dl) * 182 / 1000;
 }
 /* the keyboard through DOS, on every machine (the C library's getch may ask the IBM BIOS): a key, or 0 and a scan
-   code for an IBM PC's extended keys; is one waiting */
+   code for an IBM PC's extended keys */
 static int key(void) { union REGS r; r.h.ah = 8; intdos(&r, &r); return r.h.al; }
-static int key_ready(void) { union REGS r; r.h.ah = 0x0B; intdos(&r, &r); return r.h.al != 0; }
 
 /* ---------------------------------------------------------------- the picture */
 #define base cl_base                                     /* (the words and the shared verbs: core/cmdline.c) */
@@ -70,9 +70,13 @@ static void draw(const char *cmd)
     if (rx > lim) { rx = lim; ry = (int)((long)rx * scr.asp_den / scr.asp_num); }
     video_canvas(&c);
     c.cx = rx + 16; c.cy = 14 + ry; c.r = rx; c.ry = ry;
-    if (n && contour && cdirty) { strcpy(msg, "counting..."); bottom(cmd); }
+    if (n && contour && cdirty) {
+        strcpy(msg, "counting..."); bottom(cmd);
+        data_count(contour, proj, 0, 0);
+        if (!HAVE_COUNTS) { contour = 0; strcpy(msg, "no memory left for contours (they take 6 KB)"); }   /* (not a legend with nothing under it) */
+    }
     net_draw(&c);
-    if ((scr.mode == V_TEXT || scr.mode == V_TTY) && n && contour) {             /* text mode: the density as shades, cell by cell (the nearest node) */
+    if ((scr.mode == V_TEXT || scr.mode == V_TTY) && n && contour && HAVE_COUNTS) {             /* text mode: the density as shades, cell by cell (the nearest node) */
         int r, col, i, j, lv;
         long dx, dy, cnt;
         s32 thr[4];
@@ -176,42 +180,15 @@ static void dir(void)
 static int run_file(const char *path);
 static int command(char *line);
 
-/* ---- measurements down a cable from a field computer (an HP-48, a Psion, a laptop): COM1 or COM2 at 9600 8N1,
-   one measurement a line as `add` takes them. An 8250 keeps one character, so nothing slow may happen while they
-   arrive: the lines are kept as they come, and only read when the sender is done (Ctrl+Z) or you are (Esc) */
-static char rx[6000];
+/* ---- measurements down a cable from a field computer: a module (MOD_COM.C), with its 6 000-byte buffer ---- */
 static void com_receive(int port)
 {
-    union REGS r;
-    unsigned len = 0, i, from;
-    int k = 0, lines = 0;
-    char cmd[90];
+    int lines, full = 0;
     if (video_machine() != M_IBM) { strcpy(msg, "com: an IBM PC's serial ports only"); return; }
-    r.h.ah = 0; r.h.al = 0xE3; r.w.dx = (unsigned)(port - 1); int86(0x14, &r, &r);   /* 9600, no parity, 1 stop, 8 bits */
     sprintf(msg, "receiving on COM%d, 9600 8N1 -- Esc or Ctrl+Z ends", port);
     bottom("");
-    for (;;) {
-        if (key_ready()) { int c = key(); if (c == 0) key(); else if (c == 27) break; }
-        r.h.ah = 3; r.w.dx = (unsigned)(port - 1); int86(0x14, &r, &r);
-        if (!(r.h.ah & 1)) continue;                       /* no character waiting */
-        r.h.ah = 2; r.w.dx = (unsigned)(port - 1); int86(0x14, &r, &r);
-        if (r.h.ah & 0x80) continue;                       /* (a time-out, or a line error) */
-        if (r.h.al == 26) break;
-        if (len < sizeof rx - 1) rx[len++] = (char)r.h.al;
-        else break;
-    }
-    rx[len] = 0;
-    for (i = from = 0; i <= len; i++) {                    /* now the lines, at leisure */
-        if (i < len && rx[i] != '\r' && rx[i] != '\n') continue;
-        rx[i] = 0;
-        if (i > from && rx[from] != ';' && rx[from] != '#') {
-            sprintf(cmd, "add %.80s", rx + from);
-            if (command(cmd) > 0) lines++;
-        }
-        from = i + 1;
-    }
-    k = (int)(nplanes + nlines);
-    sprintf(msg, "%d lines received%s: %d measurements now", lines, len >= sizeof rx - 1 ? " (the buffer filled)" : "", k);
+    if ((lines = mod_call("COM", port, (void __far *)&full)) < 0) { sprintf(msg, "com: %s", mod_why(lines)); return; }
+    sprintf(msg, "%d lines received%s: %ld measurements now", lines, full ? " (the buffer filled)" : "", nplanes + nlines);
 }
 
 /* one command; 1: the picture changed */
@@ -233,7 +210,7 @@ static int command(char *line)
         int m = !a ? -1 : is(a, "cga") ? V_CGA : is(a, "herc") ? V_HERC : is(a, "ega") ? V_EGA : is(a, "mcga") ? V_MCGA : is(a, "vga") ? V_VGA : is(a, "text") ? V_TEXT : is(a, "pc98") ? V_PC98 : is(a, "tty") ? V_TTY : is(a, "oli") ? V_OLI : is(a, "ams") ? V_AMS : is(a, "jr") ? V_JR : -1;
         if (m < 0) { strcpy(msg, "screen cga|herc|ega|mcga|vga|text|pc98|tty|oli|ams|jr"); return 0; }
         if (screen_on) video_close();
-        if (!video_open(m)) { video_open(want_mode); strcpy(msg, "this card can't"); return 1; }
+        if (!video_open(m)) { video_open(want_mode); strcpy(msg, "this card can't (or no memory: text needs 5 KB)"); return 1; }
         want_mode = m; return 1;
     }
     if (is(w, "com")) { com_receive(a && a[0] == '2' ? 2 : 1); return 1; }
@@ -306,8 +283,12 @@ int main(int argc, char **argv)
 {
     char line[80];
     int i, k, batch = 0, c;
+    /* the heap grows a little at a time: the library's 8 KB steps fail wherever less than 8 KB is left, and on a
+       128 KB PCjr the last few KB are the difference between 130 rows and 200 (measured with RUNIN) */
+    *__get_amblksiz_ptr() = 256;
     as_stub = inside_star93(argv[0]);
     mod_init(argv[0]);
+    mod_commands(command);
     data_new();
     for (i = 1; i < argc; i++) {
         char *a = argv[i];
@@ -340,7 +321,7 @@ int main(int argc, char **argv)
         return 0;
     }
     if (want_mode < 0) want_mode = video_detect();
-    if (!video_open(want_mode)) { printf("no graphics\n"); return 1; }
+    if (!video_open(want_mode)) { printf("no graphics -- or, for the text screen, no memory (5 KB)\n"); return 1; }
     screen_on = 1;
     if (last[0]) {                                        /* /RUN: the script first -- one that quits leaves its picture and goes */
         strcpy(line, last);

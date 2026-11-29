@@ -145,7 +145,7 @@ let dosStub = null;
   const size = fs.statSync(dosStub).size;
   if (size >= 65536) throw new Error(`STAR19.EXE's core is ${size} bytes: over 64 KB, past one small-model segment`);
   // the modules: compact model (near code, far data), SS not DS, no stack checks, no C library -- see field/modapi.h
-  const MODS = [['HELP', 'field/mod_help.c']];
+  const MODS = [['HELP', 'field/mod_help.c'], ['COM', 'field/mod_com.c']];
   const M16 = ['-q', '-bt=dos', '-mc', '-zu', '-s', '-0', '-wx', '-we', '-ox', '-zl', `-i=${path.join(here, 'field')}`];
   const mods = MODS.map(([name, src]) => {
     const obj = path.join(fout, path.basename(src, '.c') + '.obj'), exe = path.join(fout, name + '.MOD');

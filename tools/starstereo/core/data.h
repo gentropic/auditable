@@ -80,7 +80,14 @@ extern st_eigen E;
 extern s32  K, rbar;
 extern int  Kinf;
 extern dvec mean;
+#ifdef FIELD_EDITION
+extern long *counts;                     /* 1.9: made the first time it contours (0 till then: nothing spent on it) */
+#define HAVE_COUNTS (counts != 0)
+#else
 extern long counts[G * G];
+#define HAVE_COUNTS 1
+#endif
+#define COUNTS_SIZE ((size_t)G * G * sizeof(long))
 extern int  dirty, cdirty;               /* the statistics / the counts are stale */
 extern int  cnt_method, cnt_proj;        /* what the counts were last computed for */
 void analyse(void);

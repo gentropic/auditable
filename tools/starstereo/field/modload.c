@@ -60,6 +60,16 @@ static void __far __loadds svc_puts(const char __far *s)
 static int __far __loadds svc_key(void) { union REGS r; r.h.ah = 8; intdos(&r, &r); return r.h.al; }
 
 static mod_svc svc;
+static int (*run_command)(char *line);
+void mod_commands(int (*run)(char *line)) { run_command = run; }
+static int __far __loadds svc_command(const char __far *s)
+{
+    char line[100];
+    int k = 0;
+    while (*s && k < (int)sizeof line - 1) line[k++] = *s++;
+    line[k] = 0;
+    return run_command ? run_command(line) : 0;
+}
 
 static int load(const char *name)                     /* its index in loaded[], or a MOD_ error */
 {
@@ -108,7 +118,7 @@ static int load(const char *name)                     /* its index in loaded[], 
 int mod_call(const char *name, int op, void __far *arg)
 {
     int i;
-    svc.version = MOD_VERSION; svc.puts = svc_puts; svc.key = svc_key;
+    svc.version = MOD_VERSION; svc.puts = svc_puts; svc.key = svc_key; svc.command = svc_command;
     svc.product = "StarStereo 1.9 - Field Edition";
     for (i = 0; i < nloaded; i++) if (!strcmp(loaded[i].name, name)) break;
     if (i == nloaded && (i = load(name)) < 0) return i;

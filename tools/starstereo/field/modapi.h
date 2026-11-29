@@ -32,6 +32,7 @@ typedef struct {
     void (__far *puts)(const char __far *s);                 /* a line of text onto the text screen ("\n" ends it) */
     int  (__far *key)(void);                                 /* a key: its character, or 0 then a scan code */
     const char __far *product;                               /* "StarStereo 1.9 - Field Edition" */
+    int  (__far *command)(const char __far *line);           /* a command line, run by the core: > 0 it did something */
 } mod_svc;
 
 /* a module's entry: op asks for one of its jobs; arg is the job's (a far pointer, or 0). Returns >= 0 done */

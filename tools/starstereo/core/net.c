@@ -178,7 +178,7 @@ void net_draw(canvas *c)
     if (!nlayers && n && contour && cdirty) data_count(contour, proj, 0, 0);
     graticule(c);
     if (nlayers) doc_draw_layers(c);
-    else net_data(c, contour, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
+    else net_data(c, HAVE_COUNTS ? contour : 0, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
 #ifndef FIELD_EDITION
     {
         int i, x, y, u = c->u;

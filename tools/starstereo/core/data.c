@@ -39,7 +39,11 @@ st_eigen E;
 s32  K, rbar;
 int  Kinf;
 dvec mean;
+#ifdef FIELD_EDITION
+long *counts = 0;
+#else
 long counts[G * G];
+#endif
 int  dirty = 1, cdirty = 1;
 int  cnt_method = 0, cnt_proj = 0;               /* what the counts were last computed for */
 
@@ -70,7 +74,9 @@ void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of
     s32 cosc, *q = 0;
     int j;
     cosc = method == 1 ? st_kamb_cos(n) : st_percent_cos(1L << 16);
-#ifndef FIELD_EDITION
+#ifdef FIELD_EDITION
+    if (!counts && !(counts = (long *)malloc(COUNTS_SIZE))) return;   /* (no memory: no contours -- HAVE_COUNTS says so) */
+#else
     if (dw && n > 0 && (q = (s32 *)malloc((size_t)n * sizeof *q)) != 0) {   /* weighted: each weight scaled so they total n */
         acc64 sw;
         s32 mean;
@@ -153,13 +159,13 @@ void data_give(const data_state *s)
     memcpy(fname, s->fname, sizeof fname);
     HIST_GIVE(s);
     data_refresh();                                      /* (the analysed set, nplanes/nlines; dirty, cdirty set) */
-    if (s->counts && s->cvalid) { memcpy(counts, s->counts, sizeof counts); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj; }
+    if (s->counts && s->cvalid && HAVE_COUNTS) { memcpy(counts, s->counts, COUNTS_SIZE); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj; }
 }
 void data_keep_counts(data_state *s, int method, int pj)
 {
-    if (!s->counts) s->counts = (long *)malloc(sizeof counts);
-    if (!s->counts) return;
-    memcpy(s->counts, counts, sizeof counts);
+    if (!s->counts) s->counts = (long *)malloc(COUNTS_SIZE);
+    if (!s->counts || !HAVE_COUNTS) return;
+    memcpy(s->counts, counts, COUNTS_SIZE);
     s->cmethod = method; s->cproj = pj; s->cvalid = 1;
 }
 
@@ -209,13 +215,20 @@ void data_free(data_state *s)
     memset(s, 0, sizeof *s);
 }
 
+/* room for `want` rows. Half again more at a time; 1.9 sixty-four at a time -- growing holds the old table and the
+   new at once, and on a 128 KB PCjr that is the difference between 163 rows and all of them */
+#ifdef FIELD_EDITION
+#define ROOM(w) ((w) + 64)
+#else
+#define ROOM(w) ((w) + (w) / 2 + 64)
+#endif
 static int grow(long want)
 {
     row *r;
     if (want <= cap) return 1;
-    r = (row *)realloc(rows, (size_t)(want + want / 2 + 64) * sizeof *rows);
+    r = (row *)realloc(rows, (size_t)ROOM(want) * sizeof *rows);
     if (!r) return 0;
-    rows = r; cap = want + want / 2 + 64;
+    rows = r; cap = ROOM(want);
     return 1;
 }
 void data_set(long r, s32 a1, s32 a2)
@@ -516,6 +529,16 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
     long skip = 0;
     s32 x, y;
     rows_clear();
+#ifdef FIELD_EDITION
+    {   /* 1.9: the lines counted first and the table made once, at that size -- growing it holds the old table and the
+           new at once, and other blocks sit after it, so it can't grow in place: on a small machine, half the rows */
+        long at = ftell(f), nl = 1;
+        int ch;
+        while ((ch = getc(f)) != EOF) if (ch == '\n') nl++;
+        fseek(f, at, SEEK_SET);
+        if (nl > cap && nl < 1600) { row *r = (row *)realloc(rows, (size_t)nl * sizeof *rows); if (r) { rows = r; cap = nl; } }
+    }
+#endif
     has_back = 0;
     if (stop) stop[0] = 0;
     memset(xmap, -1, sizeof xmap);

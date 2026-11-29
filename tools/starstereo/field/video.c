@@ -31,6 +31,7 @@
 #include <conio.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "video.h"
 
 extern const unsigned char font8x8[95][8];
@@ -42,11 +43,17 @@ void video_band(int y0, unsigned char *buf) { band_y = y0; band_buf = buf; }
 
 /* text and plain DOS: a virtual 640x400 drawn into 80x50 half-character cells -- one bit for each 8x8 block -- and the
    text as real characters over them, 80x25, each over 8x16. Plain DOS also keeps which cells hold measurements */
-static unsigned char tbits[80 * 50 / 8], tdata[80 * 50 / 8];
-static char tch[25][80];
-static unsigned char tshade[25][80];               /* 0..4: the density under a cell, shown where nothing else is */
+/* the text modes' picture, in character cells: 5 000 bytes, made when a text mode opens and given back when a graphics
+   one does (a 128 KB PCjr has none to spare) -- the half-block bits, the data's bits, text, and the density's shade
+   (0..4: shown where nothing else is) */
+static unsigned char *cellmem;
+#define tbits  (cellmem)
+#define tdata  (cellmem + 500)
+#define tch    ((char (*)[80])(cellmem + 1000))
+#define tshade ((unsigned char (*)[80])(cellmem + 3000))
+#define CELLMEM 5000
 static const unsigned char SHADE[5] = { ' ', 176, 177, 178, 219 }, ASHADE[5] = { ' ', ':', '+', '%', '#' };
-void video_shade(int row, int col, int level) { if (row >= 0 && row < 25 && col >= 0 && col < 80) tshade[row][col] = (unsigned char)level; }
+void video_shade(int row, int col, int level) { if (cellmem && row >= 0 && row < 25 && col >= 0 && col < 80) tshade[row][col] = (unsigned char)level; }
 static unsigned tseg;
 static int tmode;
 #define CELLS (scr.mode == V_TEXT || scr.mode == V_TTY)
@@ -203,6 +210,8 @@ static void pc98_call(int ah, int ch) { union REGS r; r.h.ah = (unsigned char)ah
 int video_open(int mode)
 {
     if (mode == V_PC98 ? video_machine() != M_PC98 : mode != V_TTY && video_machine() != M_IBM) return 0;   /* not this machine's */
+    if (mode == V_TEXT || mode == V_TTY) { if (!cellmem && !(cellmem = (unsigned char *)malloc(CELLMEM))) return 0; }
+    else if (cellmem) { free(cellmem); cellmem = 0; }
     scr.mode = mode; scr.colour = 2; scr.asp_num = scr.asp_den = 1;
     switch (mode) {
     case V_CGA: bios_mode(6); scr.w = 640; scr.h = 200; scr.asp_num = 12; scr.asp_den = 5; scr.name = "CGA"; break;
@@ -297,7 +306,7 @@ void video_clear(void)
 {
     unsigned i, n;
     unsigned char __far *p;
-    if (CELLS) { memset(tbits, 0, sizeof tbits); memset(tdata, 0, sizeof tdata); memset(tch, 0, sizeof tch); memset(tshade, 0, sizeof tshade); return; }
+    if (CELLS) { memset(cellmem, 0, CELLMEM); return; }
     if (scr.mode == V_PC98) { for (n = 0; n < 3; n++) { p = at(PLANE98[n], 0); for (i = 0; i < 32000U; i++) p[i] = 0xFF; } return; }   /* white */
     if (scr.colour == 16) {                               /* every byte of every plane: white */
         outpw(0x3CE, (15 << 8) | 0x00); outpw(0x3CE, 0xFF08);
