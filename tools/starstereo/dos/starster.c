@@ -490,6 +490,7 @@ static const char CMDHELP[] =
     "of planes|lines                              which the statistics are of\n"
     "select all|none|invert|EXPR  (dip > 60)      rows\n"
     "report   sets [auto | em N | kmeans N]   cone\n"
+    "compare COLUMN A B                           two groups: same mean? spread?\n"
     "fold   weights terzaghi LINE [CAP] | COLUMN | none\n"
     "rotate axis LINE ANGLE | untilt PLANE | level LINE | north DECL\n"
     "core [top] [lines] [AZI/PLUNGE | SURVEY]     a core log made planes\n"
@@ -607,6 +608,13 @@ static int command(char *line)
             return 0;
         }
         say("sets auto | sets em N | sets kmeans N");
+        return 0;
+    }
+    if (cl_is(w, "compare")) {
+        char *c, *b, *v;
+        c = cl_word(&p); b = cl_word(&p); v = cl_word(&p);
+        if (!c || !b || !v) { say("compare COLUMN A B: compare set 1 2, compare station A B"); return 0; }
+        if (stat_compare_groups(c, b, v, text, "\n")) show_text("Compare", text); else say(text);
         return 0;
     }
     if (cl_is(w, "cone")) { stat_cone_overlays(text); say(text); return 0; }

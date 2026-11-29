@@ -239,6 +239,74 @@ int stat_fisher_fit(const dvec *d, long n, const dvec *mean, st_fisherfit *r)
     return 1;
 }
 
+/* x^(1/3), x > 0, Q16.16 */
+static s32 cbrt16(s32 x)
+{
+    s32 l = log2_frac(x) + FIX(14);                       /* log2 x */
+    l = l / 3;
+    return l <= -FIX(17) ? 0 : l >= FIX(15) ? 0x7FFFFFFFL : fix_exp2(l);
+}
+s32 stat_f_z(s32 F, long d1, long d2)
+{
+    s32 a1 = divsh(2, (s32)(9 * d1), 16), a2 = divsh(2, (s32)(9 * d2), 16), c, num, v;
+    if (F <= 0) return -FIX(10);
+    if (F > FIX(30000)) F = FIX(30000);
+    c = cbrt16(F);
+    num = mulsh(FIX(1) - a2, c, 16) - (FIX(1) - a1);
+    v = a1 + mulsh(mulsh(c, c, 16), a2, 16);              /* the variance, Q16.16 */
+    v = (s32)isqrt32((u32)v) << 8;                       /* its root, Q16.16 (to 1/256) */
+    return v > 0 ? divsh(num, v, 16) : FIX(10);
+}
+
+/* a sample's mean (folded to its principal axis), Q2.30, and R = n Rbar, Q16.16 */
+static int resultant(const dvec *d, long n, dvec *m, s32 *R)
+{
+    s32 T[6];
+    st_eigen E;
+    long cnt;
+    st_tensor(d, n, T);
+    if (!st_eigen3(T, &E) || !wsum(d, n, 0, &E.vec[0], m, &cnt)) return 0;
+    *R = mulsh(FIX(n), frac_sqrt(m30(m->e, m->e) + m30(m->n, m->n) + m30(m->u, m->u)), 30);
+    return 1;
+}
+int stat_compare(const dvec *a, long na, const dvec *b, long nb, st_compare *r)
+{
+    dvec m1, m2, mc;
+    s32 R1, R2, R, f1, f2, num, den, c;
+    long N = na + nb;
+    if (na < 3 || nb < 3 || N > 32000L || !resultant(a, na, &m1, &R1) || !resultant(b, nb, &m2, &R2)) return 0;
+    if (st_dot(&m1, &m2) < 0) { m2.e = -m2.e; m2.n = -m2.n; m2.u = -m2.u; }   /* (the second to the first's side) */
+    f1 = divsh((s32)na, (s32)N, 30); f2 = divsh((s32)nb, (s32)N, 30);
+    mc.e = m30(m1.e, f1) + m30(m2.e, f2); mc.n = m30(m1.n, f1) + m30(m2.n, f2); mc.u = m30(m1.u, f1) + m30(m2.u, f2);
+    R = mulsh(FIX(N), frac_sqrt(m30(mc.e, mc.e) + m30(mc.n, mc.n) + m30(mc.u, mc.u)), 30);
+    r->m1 = m1; r->m2 = m2;
+    st_unit(&r->m1); st_unit(&r->m2);
+    c = st_dot(&r->m1, &r->m2);
+    r->angle = frac_acos(c > FRAC_ONE ? FRAC_ONE : c);
+    st_lower(&r->m1); st_lower(&r->m2);
+    r->k1 = FIX(na) - R1 > 0 ? divsh(FIX(na - 1), FIX(na) - R1, 16) : FIX(32767);
+    r->k2 = FIX(nb) - R2 > 0 ? divsh(FIX(nb - 1), FIX(nb) - R2, 16) : FIX(32767);
+    /* the means */
+    num = R1 + R2 - R; den = FIX(N) - R1 - R2;
+    r->fmean = den > 0 ? mulsh(FIX(N - 2), divsh(num < 0 ? 0 : num, den, 16), 16) : FIX(30000);
+    if (den > 0) {                                       /* small kappa: F / (1 + 3/(8 kappa)), kappa pooled = (N - 2)/(N - R1 - R2);
+                                                            by Monte Carlo it brings the null rate to 5.5-6% from 6.3-6.5 */
+        s32 kp = divsh(FIX(N - 2), den, 16);
+        if (kp > 0) r->fmean = divsh(r->fmean, FIX(1) + divsh(FIX(3), mulsh(FIX(8), kp, 16), 16), 16);
+    }
+    r->dm1 = 2; r->dm2 = 2 * N - 4;
+    c = stat_f_z(r->fmean, r->dm1, r->dm2);
+    r->lmean = c >= 152437L /* 2.326 */ ? 1 : c >= 107807L /* 1.645 */ ? 5 : 0;
+    /* the spreads: the larger ratio, on its degrees of freedom; two-sided, so 2.5% and 0.5% a side */
+    num = FIX(na) - R1 > 0 ? mulsh(FIX(nb - 1), FIX(na) - R1, 16) : 1;     /* (n2 - 1)(n1 - R1) */
+    den = FIX(nb) - R2 > 0 ? mulsh(FIX(na - 1), FIX(nb) - R2, 16) : 1;     /* (n1 - 1)(n2 - R2) */
+    if (num >= den) { r->fdisp = divsh(num, den, 16); r->dd1 = 2 * na - 2; r->dd2 = 2 * nb - 2; }
+    else { r->fdisp = divsh(den, num, 16); r->dd1 = 2 * nb - 2; r->dd2 = 2 * na - 2; }
+    c = stat_f_z(r->fdisp, r->dd1, r->dd2);
+    r->ldisp = c >= 168821L /* 2.576 */ ? 1 : c >= 128451L /* 1.960 */ ? 5 : 0;
+    return 1;
+}
+
 s32 stat_terzaghi(const dvec *pole, const dvec *line, s32 wmax)
 {
     s32 c = st_dot(pole, line), w;

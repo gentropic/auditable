@@ -374,3 +374,42 @@ void tools_split(void)
     app_status(msg);
     app_refresh();
 }
+
+/* ---- two groups compared ---- */
+static char cmp_col[CNAME], cmp_a[24] = "1", cmp_b[24] = "2";
+static BOOL CALLBACK CompareDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    int c, k;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        for (c = k = 0; c < ncols; c++) {
+            SendDlgItemMessage(d, IDC_CMPCOL, CB_ADDSTRING, 0, (LPARAM)cols[c].name);
+            if (lower_eq(cols[c].name, cmp_col[0] ? cmp_col : "set")) k = c;
+        }
+        SendDlgItemMessage(d, IDC_CMPCOL, CB_SETCURSEL, (WPARAM)k, 0);
+        SetDlgItemText(d, IDC_CMPA, cmp_a); SetDlgItemText(d, IDC_CMPB, cmp_b);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            k = (int)SendDlgItemMessage(d, IDC_CMPCOL, CB_GETCURSEL, 0, 0);
+            if (k < 0) { EndDialog(d, 0); return TRUE; }
+            SendDlgItemMessage(d, IDC_CMPCOL, CB_GETLBTEXT, (WPARAM)k, (LPARAM)cmp_col);
+            GetDlgItemText(d, IDC_CMPA, cmp_a, sizeof cmp_a); GetDlgItemText(d, IDC_CMPB, cmp_b, sizeof cmp_b);
+            if (!cmp_a[0] || !cmp_b[0]) { bad(d, cmp_a[0] ? IDC_CMPB : IDC_CMPA, "a value of the column"); return TRUE; }
+            EndDialog(d, 1); return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+void tools_compare(void)
+{
+    char out[900], title[64];
+    if (active < 0 || !ncols) { app_status("two groups are told apart by a column (a set, a station): this layer has none"); return; }
+    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_COMPARE), frame, (DLGPROC)CompareDlg) != 1) return;
+    if (!stat_compare_groups(cmp_col, cmp_a, cmp_b, out, "\r\n")) { app_status(out); return; }
+    sprintf(title, "Compare - %.40s", ds_name[active]);
+    tools_text(title, out);
+}

@@ -174,3 +174,8 @@
 #define IDC_TEXT      341
 #define IDM_SETS      1168
 #define IDM_SPLIT     1169
+#define IDM_COMPARE   1170
+#define IDD_COMPARE   350
+#define IDC_CMPCOL    351
+#define IDC_CMPA      352
+#define IDC_CMPB      353

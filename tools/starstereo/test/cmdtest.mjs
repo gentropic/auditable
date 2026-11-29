@@ -64,6 +64,9 @@ o = run('JOINTS.CSV', `
 check('sets auto: BIC chooses 3', /3\*/.test(o) && /set\s+n\s+plane/.test(o), o);
 check('select by the set column', /\d+ of 195 selected/.test(o), o);
 check('report: the tensor and Fisher', /orientation tensor/.test(o) && /Fisher/.test(o), o);
+o = run('JOINTS.CSV', 'sets auto\ncompare set 1 2\ncompare set 1');
+check('compare set 1 2: told apart at 1%', /same mean direction\?[\s\S]*different at 1%/.test(o), o);
+check('compare with a value missing: explained', /compare COLUMN A B/.test(o), o);
 o = run('JOINTS.CSV', 'sets kmeans 3\nsets em 9\nsets frob');
 check('sets kmeans 3; sets em 9 refused; sets frob explained', /3 sets by k-means/.test(o) && /N from 1 to 6/.test(o) && /sets auto \| sets em N/.test(o), o);
 

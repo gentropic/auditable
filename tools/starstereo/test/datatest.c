@@ -567,6 +567,9 @@ int main(int argc, char **argv)
         check(strstr(big, "090/80") || strstr(big, "091/80") || strstr(big, "089/80"), "... set 1's mean plane about 090/80");
         check(stat_find_sets(1, 2, big, "\n") == 2 && cell_is(0, col_named("set"), "1") && cell_is(29, col_named("set"), "2"), "k-means at 2 agrees");
         check(stat_find_sets(0, 7, big, "\n") == -1, "seven sets: refused (six at most)");
+        check(stat_compare_groups("set", "1", "2", big, "\n") && strstr(big, "same mean direction?") && strstr(big, "different at 1%"),
+              "compare set 1 with set 2: their means differ at 1%");
+        check(!stat_compare_groups("set", "1", "9", big, "\n") && strstr(big, "three each at least"), "... with an empty group: refused");
         lay = nlayers;
         check(stat_split_by("set", m) == 2 && nlayers == lay + 2 && !layers[0].visible && nrows == 18, "split by set: two layers, the source hidden, set 1's 18 rows active");
         check(stat_split_by("nonesuch", m) == -1, "split by a column that isn't there: refused");

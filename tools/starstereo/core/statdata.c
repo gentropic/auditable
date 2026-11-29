@@ -234,3 +234,46 @@ int stat_split_by(const char *name, char *msg)
     sprintf(msg, "%ld layers, one for each value of \"%.20s\" (%.40s hidden)", made, cn, base);
     return (int)made;
 }
+
+/* ---- two groups compared ---- */
+static long group_of(int c, const char *v, dvec *out)
+{
+    long i, k = 0;
+    char t[CNAME];
+    for (i = 0; i < nrows; i++) {
+        if (!data_valid(&rows[i]) || rows[i].kind != akind) continue;
+        cell_text(t, sizeof t, &rows[i], c);
+        if (lower_eq(t, v)) out[k++] = rows[i].d;
+    }
+    return k;
+}
+int stat_compare_groups(const char *name, const char *va, const char *vb, char *out, const char *nl)
+{
+    int c;
+    long na, nb;
+    dvec *a, *b;
+    st_compare r;
+    char s1[16], s2[16], s3[16], s4[16];
+    for (c = 0; c < ncols; c++) if (lower_eq(cols[c].name, name)) break;
+    if (c == ncols) { sprintf(out, "no column \"%.20s\"", name); return 0; }
+    if (!(a = (dvec *)malloc((size_t)(2 * nrows + 2) * sizeof *a))) { strcpy(out, "no memory"); return 0; }
+    b = a + nrows + 1;
+    na = group_of(c, va, a); nb = group_of(c, vb, b);
+    if (!stat_compare(a, na, b, nb, &r)) {
+        free(a);
+        sprintf(out, "%.20s = %.12s has %ld %s, %.12s has %ld: three each at least", cols[c].name, va, na, akind ? "lines" : "planes", vb, nb);
+        return 0;
+    }
+    free(a);
+    out += sprintf(out, "%.20s = %.12s (%ld) against %.20s = %.12s (%ld)%s", cols[c].name, va, na, cols[c].name, vb, nb, nl);
+    fatt(s1, &r.m1, akind == 0); fatt(s2, &r.m2, akind == 0); fdec(s3, r.angle, 16, 1);
+    out += sprintf(out, " mean %s %s and %s, %s apart%s", akind ? "lines" : "planes", s1, s2, s3, nl);
+    fdec(s1, r.fmean, 16, 2);
+    out += sprintf(out, "%ssame mean direction? (Watson; FLE 1987)%s F %s on %ld, %ld: %s%s", nl, nl, s1, r.dm1, r.dm2,
+                   r.lmean == 1 ? "different at 1%" : r.lmean == 5 ? "different at 5%" : "not shown different at 5%", nl);
+    fdec(s1, r.k1, 16, 1); fdec(s2, r.k2, 16, 1); fdec(s4, r.fdisp, 16, 2);
+    out += sprintf(out, "%ssame spread? kappa %s and %s%s F %s on %ld, %ld (two-sided): %s%s", nl, s1, s2, nl, s4, r.dd1, r.dd2,
+                   r.ldisp == 1 ? "different at 1%" : r.ldisp == 5 ? "different at 5%" : "not shown different at 5%", nl);
+    sprintf(out, "%s(approximate tests, for clusters: kappa 3 or more; unweighted)%s", nl, nl);
+    return 1;
+}

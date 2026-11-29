@@ -19,5 +19,8 @@ int  stat_cone_overlays(char *msg);
 int  stat_find_sets(int method, int k, char *out, const char *nl);
 /* one new layer per value of a column (sets, stations ...), the source layer hidden; the layers made, -1 refused */
 int  stat_split_by(const char *colname, char *msg);
+/* the analysed rows whose column holds value a, against those holding b: the same mean direction? the same
+   spread? (stats.c stat_compare). The account in out (holds 900); 0: refused (out says why) */
+int  stat_compare_groups(const char *colname, const char *a, const char *b, char *out, const char *nl);
 
 #endif

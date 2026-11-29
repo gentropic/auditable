@@ -44,4 +44,22 @@ s32  stat_terzaghi(const dvec *pole, const dvec *line, s32 wmax);
 typedef struct { s32 me, mu; int lme, lmu; } st_fisherfit;
 int  stat_fisher_fit(const dvec *d, long n, const dvec *mean, st_fisherfit *r);
 
+/* F's upper tail by Paulson's normal approximation: z (Q16.16) for F on (d1, d2) degrees of freedom; 1.645 is 5%,
+   2.326 1% (one-sided) */
+s32  stat_f_z(s32 F, long d1, long d2);
+
+/* two samples, one population? (Fisher, Lewis & Embleton 1987, 7.2; kappa large, the common case for joints)
+   Each folded to its own principal axis, the second turned to the first's side. Same mean direction: Watson's
+   F = (n - 2)(R1 + R2 - R)/(n - R1 - R2) on (2, 2n - 4). Same spread: f = (n2 - 1)(n1 - R1) / ((n1 - 1)(n2 - R2)) on
+   (2n1 - 2, 2n2 - 2), two-sided. Levels: 1, 5, or 0 (not shown different at 5%). 0: either has fewer than 3 */
+typedef struct {
+    dvec m1, m2;                   /* the two means */
+    s32 angle;                     /* between them, degrees Q16.16 */
+    s32 k1, k2;                    /* their kappas, (n - 1)/(n - R), Q16.16 */
+    s32 fmean, fdisp;              /* the two statistics, Q16.16 (fdisp the larger way round) */
+    long dm1, dm2, dd1, dd2;       /* their degrees of freedom */
+    int lmean, ldisp;
+} st_compare;
+int  stat_compare(const dvec *a, long na, const dvec *b, long nb, st_compare *r);
+
 #endif
