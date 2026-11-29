@@ -121,9 +121,11 @@ BEGIN
     END
     POPUP "&Window"
     BEGIN
-        MENUITEM "&Cascade\tShift+F5",              IDM_CASCADE
-        MENUITEM "&Tile\tShift+F4",                 IDM_TILE
-        MENUITEM "&Arrange Icons",                  IDM_ARRANGE
+        MENUITEM "The &layers",                     IDM_LAYERS
+        MENUITEM "The &net",                        IDM_NET
+        MENUITEM "The &table\tF9",                  IDM_TABLE
+        MENUITEM SEPARATOR
+        MENUITEM "&Reset the layout",               IDM_CASCADE
     END
     POPUP "&Help"
     BEGIN
@@ -143,8 +145,6 @@ BEGIN
     VK_F6,  IDM_CNEXT,   VIRTKEY
     VK_F7,  IDM_STATS,   VIRTKEY
     VK_F8,  IDM_ADD,     VIRTKEY
-    VK_F5,  IDM_CASCADE, VIRTKEY, SHIFT
-    VK_F4,  IDM_TILE,    VIRTKEY, SHIFT
     "^P",   IDM_PRINT
     "^C",   IDM_COPY
     "^O",   IDM_OPEN

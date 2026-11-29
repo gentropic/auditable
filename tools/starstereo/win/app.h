@@ -1,6 +1,6 @@
 /*
  * APP.H -- what the parts of StarStereo 93 for Windows share: the frame and
- * its MDI client, the status line, and "the data changed: redraw what shows it".
+ * its workspace, the status line, and "the data changed: redraw what shows it".
  */
 #ifndef APP_H
 #define APP_H
@@ -8,7 +8,7 @@
 #include <windows.h>
 
 extern HINSTANCE hinst;
-extern HWND frame, mdi;
+extern HWND frame;
 /* the screen's DPI: sizes are written for 96 and scaled (DPX); the toolbar's 16-pixel glyphs scale only by whole
    numbers (KS), so they stay crisp. app_quality: the fonts' quality -- ClearType where Windows has it (XP on) */
 extern int dpi;
@@ -32,9 +32,23 @@ void app_status(const char *s);
 const char *app_dataset_name(void);      /* the active dataset's name, for titles */
 const COLORREF *app_palette(HDC dc);     /* the roles' colours for this device (16-colour safe on a VGA) */
 
+/* the workspace (work.c): the panels in tab stacks, laid out by core/rails (RAILS.H) */
+enum { TAB_TREE = 1, TAB_NET, TAB_TABLE, TAB_TEXT0 = 100 };
+extern HWND workwin;
+int  work_register(void);
+HWND work_create(HWND parent);
+void work_panel(int tab, HWND w, const char *title, int closable);   /* a panel (a child of workwin) known by its tab */
+void work_title(int tab, const char *title);
+void work_show(int tab);                 /* brought to the front -- put back at its usual place if it was closed */
+void work_close(int tab);
+void work_forget(int tab);
+void work_layout(void);                  /* the panels moved where the layout says */
+void work_reset(void);                   /* the arrangement a document starts with */
+
 /* the table (table.c) */
 extern HWND tablewin;
 int  table_register(HICON icon);
+void table_make(void);                   /* the table's panel made, not shown */
 void table_open(void);
 void table_refresh(void);                /* the data changed (or the active dataset did) */
 HWND table_editor(void);                 /* the cell being edited, or 0 (keys then go to it, not the menu) */

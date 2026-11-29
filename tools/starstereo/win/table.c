@@ -533,7 +533,7 @@ static LRESULT CALLBACK TableProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         tablewin = 0; editor = 0;
         break;
     }
-    return DefMDIChildProc(w, m, wp, lp);
+    return DefWindowProc(w, m, wp, lp);
 }
 
 int table_register(HICON icon)
@@ -551,17 +551,21 @@ static void title(void)
     if (!tablewin) return;
     sprintf(t, "Table - %s", app_dataset_name());
     SetWindowText(tablewin, t);
+    work_title(TAB_TABLE, "Table");
+}
+void table_make(void)                                    /* the panel made (a child of the workspace, for good), not shown */
+{
+    if (tablewin) return;
+    tablewin = CreateWindow("StarStereoTable", "Table", WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER | WS_VSCROLL | WS_HSCROLL, 0, 0, 0, 0, workwin, NULL, hinst, NULL);
+    if (tablewin) work_panel(TAB_TABLE, tablewin, "Table", 0);
 }
 void table_open(void)
 {
-    MDICREATESTRUCT mc;
-    if (tablewin) { SendMessage(mdi, WM_MDIACTIVATE, (WPARAM)tablewin, 0); return; }
-    memset(&mc, 0, sizeof mc);
-    mc.szClass = "StarStereoTable"; mc.szTitle = "Table"; mc.hOwner = hinst;
-    mc.x = mc.y = mc.cx = mc.cy = CW_USEDEFAULT;
-    tablewin = (HWND)SendMessage(mdi, WM_MDICREATE, 0, (LPARAM)&mc);
+    table_make();
+    if (!tablewin) return;
+    work_show(TAB_TABLE);
     title();
-    if (tablewin) { scrollbars(); SetFocus(tablewin); }
+    scrollbars(); SetFocus(tablewin);
 }
 void table_refresh(void)
 {

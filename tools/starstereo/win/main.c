@@ -40,7 +40,7 @@
 #define STATUS_H DPX(22)
 
 HINSTANCE hinst;
-HWND frame, mdi;
+HWND frame;
 int dpi = 96;
 /* ClearType on NT 5.1 (XP) and later; elsewhere (3.1 + Win32s, 95, 98) the default -- an unknown quality there is
    left to chance */
@@ -50,7 +50,7 @@ int app_quality(void)
     int major = LOBYTE(LOWORD(v)), minor = HIBYTE(LOWORD(v));
     return !(v & 0x80000000UL) && (major > 5 || (major == 5 && minor >= 1)) ? 5 /* CLEARTYPE_QUALITY */ : DEFAULT_QUALITY;
 }
-static HWND bar, sbar, netwin, list;
+static HWND bar, sbar, netwin, list, treewin;
 static HMENU menu;
 static char status_text[200], hover_text[120];
 static int show_bar = 1, show_status = 1;
@@ -233,12 +233,15 @@ static void net_title(void)
     if (!netwin) return;
     sprintf(t, "Net - %s", base_name());
     SetWindowText(netwin, t);
+    if (!ssd_path[0]) { sprintf(t, "%s - %s", PRODUCT, base_name()); SetWindowText(frame, t); }   /* (a document: frame_title names it) */
 }
 static void list_fill(void);
+static int net_dirty = 1;                /* the net's picture (kept in a bitmap) needs drawing again */
 static void refresh(void)
 {
     list_fill();
     table_refresh();
+    net_dirty = 1;
     if (netwin) InvalidateRect(netwin, NULL, FALSE);
     if (bar) InvalidateRect(bar, NULL, FALSE);
     net_title();
@@ -427,12 +430,64 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_RBUTTONUP: net_menu(w, (short)LOWORD(lp), (short)HIWORD(lp)); return 0;
+    case WM_PAINT: {
+        /* the picture kept in a bitmap: drawn again only when the data, a setting or the size changed (net_dirty);
+           otherwise a copy -- a tab brought forward, a window uncovered cost nothing on any machine */
+        static HBITMAP cache = 0;
+        static int cw = 0, ch = 0;
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(w, &ps), mem;
+        HBITMAP old;
+        RECT rc;
+        GetClientRect(w, &rc);
+        mem = CreateCompatibleDC(dc);
+        if (!cache || cw != rc.right || ch != rc.bottom) {
+            if (cache) DeleteObject(cache);
+            cw = rc.right; ch = rc.bottom;
+            cache = CreateCompatibleBitmap(dc, cw > 0 ? cw : 1, ch > 0 ? ch : 1);
+            net_dirty = 1;
+        }
+        old = (HBITMAP)SelectObject(mem, cache);
+        if (net_dirty) {
+            prepare();
+            if (!smooth_on(mem) || !smooth_picture(mem, &rc, KS, base_name(), "File > Open (F2)", PAL, &last)) picture(mem, &rc, KS, 1, &last);
+            net_dirty = 0;
+        }
+        BitBlt(dc, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);
+        SelectObject(mem, old); DeleteDC(mem);
+        EndPaint(w, &ps);
+        return 0;
+    }
+    case WM_ERASEBKGND: return 1;
+    case WM_SIZE: InvalidateRect(w, NULL, FALSE); break;
+    case WM_MOUSEMOVE: {
+        dvec d;
+        char t1[16], t2[16];
+        if (show_mohr) { hover_text[0] = 0; return 0; }   /* (a Mohr diagram: no attitudes under the mouse) */
+        if (lassoing) lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
+        if (net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) {
+            fatt(t1, &d, 1); fatt(t2, &d, 0);
+            sprintf(hover_text, "plane %s   pole %s   (as a line: %s)", t1, t2, t2);
+        } else hover_text[0] = 0;
+        if (sbar) InvalidateRect(sbar, NULL, FALSE);
+        return 0;
+    }
+    case WM_DESTROY: netwin = 0; break;
+    }
+    return DefWindowProc(w, m, wp, lp);
+}
+/* ---------------------------------------------------------------- the layers' panel: the list, in a window of its own */
+static LRESULT CALLBACK TreeProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    switch (m) {
     case WM_CREATE:
-        list = CreateWindow("LISTBOX", NULL, WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_BORDER | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_NOINTEGRALHEIGHT,
-                            0, 0, LIST_W, 100, w, (HMENU)IDC_LIST, hinst, NULL);
+        list = CreateWindow("LISTBOX", NULL, WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_NOINTEGRALHEIGHT,
+                            0, 0, 100, 100, w, (HMENU)IDC_LIST, hinst, NULL);
         list_old = (WNDPROC)SetWindowLong(list, GWL_WNDPROC, (LONG)ListProc);
         list_fill();
         break;
+    case WM_SIZE: if (list) MoveWindow(list, 0, 0, LOWORD(lp), HIWORD(lp), TRUE); break;
+    case WM_SETFOCUS: if (list) SetFocus(list); return 0;
     case WM_MEASUREITEM: ((MEASUREITEMSTRUCT *)lp)->itemHeight = DPX(20); return TRUE;
     case WM_DRAWITEM: list_draw((const DRAWITEMSTRUCT *)lp); return TRUE;
     case WM_COMMAND:
@@ -453,53 +508,21 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             return 0;
         }
         break;
-    case WM_PAINT: {
-        PAINTSTRUCT ps;
-        HDC dc = BeginPaint(w, &ps), mem;
-        HBITMAP bm, old;
-        RECT rc;
-        GetClientRect(w, &rc);
-        mem = CreateCompatibleDC(dc);                 /* drawn off screen, then copied: no flicker */
-        bm = CreateCompatibleBitmap(dc, rc.right > 0 ? rc.right : 1, rc.bottom > 0 ? rc.bottom : 1);
-        old = (HBITMAP)SelectObject(mem, bm);
-        rc.left = LIST_W;
-        prepare();
-        if (!smooth_on(mem) || !smooth_picture(mem, &rc, KS, base_name(), "File > Open (F2)", PAL, &last)) picture(mem, &rc, KS, 1, &last);
-        BitBlt(dc, LIST_W, 0, rc.right - LIST_W, rc.bottom, mem, LIST_W, 0, SRCCOPY);
-        SelectObject(mem, old); DeleteObject(bm); DeleteDC(mem);
-        EndPaint(w, &ps);
-        return 0;
+    case WM_DESTROY: treewin = 0; list = 0; break;
     }
-    case WM_ERASEBKGND: return 1;
-    case WM_SIZE:
-        if (list) MoveWindow(list, 0, 0, LIST_W, HIWORD(lp), TRUE);
-        InvalidateRect(w, NULL, FALSE);
-        break;
-    case WM_MOUSEMOVE: {
-        dvec d;
-        char t1[16], t2[16];
-        if (show_mohr) { hover_text[0] = 0; return 0; }   /* (a Mohr diagram: no attitudes under the mouse) */
-        if (lassoing) lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
-        if (net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) {
-            fatt(t1, &d, 1); fatt(t2, &d, 0);
-            sprintf(hover_text, "plane %s   pole %s   (as a line: %s)", t1, t2, t2);
-        } else hover_text[0] = 0;
-        if (sbar) InvalidateRect(sbar, NULL, FALSE);
-        return 0;
-    }
-    case WM_DESTROY: netwin = 0; list = 0; break;
-    }
-    return DefMDIChildProc(w, m, wp, lp);
+    return DefWindowProc(w, m, wp, lp);
+}
+/* the panels made (children of the workspace, for good) and known to it by their tabs */
+static void make_panels(void)
+{
+    if (!treewin) { treewin = CreateWindow("StarStereoTree", NULL, WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER, 0, 0, 0, 0, workwin, NULL, hinst, NULL); work_panel(TAB_TREE, treewin, "Layers", 0); }
+    if (!netwin) { netwin = CreateWindow("StarStereoNet", "Net", WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER, 0, 0, 0, 0, workwin, NULL, hinst, NULL); work_panel(TAB_NET, netwin, "Net", 0); }
+    table_make();
 }
 static void open_net(void)
 {
-    MDICREATESTRUCT mc;
-    if (netwin) { SendMessage(mdi, WM_MDIACTIVATE, (WPARAM)netwin, 0); return; }
-    memset(&mc, 0, sizeof mc);
-    mc.szClass = "StarStereoNet"; mc.szTitle = "Net"; mc.hOwner = hinst;
-    mc.x = mc.y = mc.cx = mc.cy = CW_USEDEFAULT;
-    mc.style = WS_MAXIMIZE;
-    netwin = (HWND)SendMessage(mdi, WM_MDICREATE, 0, (LPARAM)&mc);
+    make_panels();
+    work_show(TAB_NET);
     net_title();
 }
 
@@ -1445,9 +1468,8 @@ static void command(int id)
         else set_status(id == IDM_UNDO ? "nothing to undo" : "nothing to redo");
         break;
     }
-    case IDM_CASCADE: SendMessage(mdi, WM_MDICASCADE, 0, 0); break;
-    case IDM_TILE: SendMessage(mdi, WM_MDITILE, MDITILE_VERTICAL, 0); break;
-    case IDM_ARRANGE: SendMessage(mdi, WM_MDIICONARRANGE, 0, 0); break;
+    case IDM_CASCADE: work_reset(); break;               /* Window > Reset the layout */
+    case IDM_LAYERS: make_panels(); work_show(TAB_TREE); break;
     case IDM_KEYS:
         MessageBox(frame,
             "F1\tthese keys\r\nF2\topen a file\r\nF3\tSchmidt / Wulff\r\nF4\tpoints\r\nF5\tgreat circles\r\n"
@@ -1502,11 +1524,7 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         app_title_theme(w);
         break;
     case WM_CREATE: {
-        CLIENTCREATESTRUCT cc;
-        cc.hWindowMenu = GetSubMenu(GetMenu(w), 6);   /* File Edit View Plot Layer Analysis WINDOW Help */
-        cc.idFirstChild = IDM_FIRSTCHILD;
-        mdi = CreateWindow("MDICLIENT", NULL, WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL | WS_HSCROLL | WS_VISIBLE,
-                           0, 0, 0, 0, w, (HMENU)0xCAC, hinst, &cc);
+        work_create(w);                                  /* the workspace: the panels' home (WORK.C) */
         bar = CreateWindow("StarStereoBar", NULL, WS_CHILD | (show_bar ? WS_VISIBLE : 0), 0, 0, 0, 0, w, NULL, hinst, NULL);
         sbar = CreateWindow("StarStereoStatus", NULL, WS_CHILD | (show_status ? WS_VISIBLE : 0), 0, 0, 0, 0, w, NULL, hinst, NULL);
         return 0;
@@ -1518,8 +1536,8 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         top = show_bar ? BAR_H : 0; bottom = rc.bottom - (show_status ? STATUS_H : 0);
         if (bar) MoveWindow(bar, 0, 0, rc.right, BAR_H, TRUE);
         if (sbar) MoveWindow(sbar, 0, rc.bottom - STATUS_H, rc.right, STATUS_H, TRUE);
-        if (mdi) MoveWindow(mdi, 0, top, rc.right, bottom - top, TRUE);
-        return 0;                                    /* (not DefFrameProc: it would size the MDI client over our bars) */
+        if (workwin) MoveWindow(workwin, 0, top, rc.right, bottom - top, TRUE);
+        return 0;
     }
     case WM_INITMENUPOPUP: menu_state(); break;
     case WM_MENUSELECT: hover_text[0] = 0; break;
@@ -1543,7 +1561,7 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     }
     case WM_DESTROY: PostQuitMessage(0); return 0;
     }
-    return DefFrameProc(w, mdi, m, wp, lp);
+    return DefWindowProc(w, m, wp, lp);
 }
 
 static int reg(const char *name, WNDPROC proc, HBRUSH bg, HICON icon)
@@ -1593,7 +1611,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
-        !reg("StarStereoNet", NetProc, NULL, icon) ||
+        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() ||
         !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL) || !table_register(icon)) return 1;
     STAGE(1, "the window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
@@ -1618,6 +1636,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     UpdateWindow(frame);
     STAGE(4, "the frame shown");
     data_new();
+    make_panels();
+    work_reset();                                        /* the layers, the net, the table: where a document starts them */
     /* the command line: files to open, the first as the document, the rest as layers on it (quotes allowed) */
     {   int first = 1;
         for (;;) {
@@ -1638,7 +1658,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         if (stop_at == 6 && mg.message == WM_PAINT) { static int np = 0; if (++np > 20) STAGE(6, "twenty paints"); }
 #endif
         /* (a cell being edited keeps its keys: Ctrl+Z there undoes the typing, not the data) */
-        if (!TranslateMDISysAccel(mdi, &mg) && (GetFocus() == table_editor() && table_editor() || !TranslateAccelerator(frame, acc, &mg))) {
+        if (GetFocus() == table_editor() && table_editor() || !TranslateAccelerator(frame, acc, &mg)) {
             TranslateMessage(&mg);
             DispatchMessage(&mg);
         }
