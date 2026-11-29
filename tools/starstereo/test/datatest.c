@@ -9,8 +9,23 @@
 #include "select.h"
 #include "doc.h"
 #include "ssd.h"
+#include "ocore.h"
 
 static int fails = 0;
+/* a direction read as a plane (pole) or a line, near enough (tol in hundredths of a degree) to want */
+static long dabs(s32 a, s32 b) { s32 d = deg_norm(a - b); if (d > FIX(180)) d = FIX(360) - d; return (long)d; }
+static int plane_is(const dvec *p, long dd100, long dip100, long tol100)
+{
+    s32 dd, dip;
+    st_to_plane(p, &dd, &dip);
+    return dabs(dd, (s32)(dd100 * 16384L / 25)) <= tol100 * 16384L / 25 && dabs(dip, (s32)(dip100 * 16384L / 25)) <= tol100 * 16384L / 25;
+}
+static int line_is(const dvec *p, long tr100, long pl100, long tol100)
+{
+    s32 tr, pl;
+    st_to_line(p, &tr, &pl);
+    return dabs(tr, (s32)(tr100 * 16384L / 25)) <= tol100 * 16384L / 25 && dabs(pl, (s32)(pl100 * 16384L / 25)) <= tol100 * 16384L / 25;
+}
 static void check(int ok, const char *what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
 static int cell_is(long r, int c, const char *want) { char t[64]; cell_text(t, sizeof t, &rows[r], c); return !strcmp(t, want); }
 static int col_named(const char *name) { int c; for (c = 0; c < ncols; c++) if (!strcmp(cols[c].name, name)) return c; return -1; }
@@ -270,6 +285,29 @@ int main(int argc, char **argv)
     {   int map[6] = { 1, 2, -1, 0, 1, 0 };            /* B is a strike (right-hand rule), C the dip, A the label */
         check(data_load(in, -1, m) && nrows == 0 && skipped == 1, "columns it can't place: nothing read");
         check(data_load_map(in, -1, map, m) && nrows == 1 && rows[0].a1 == (225L << 16) && !strcmp(rows[0].label, "x") && col_named("D") >= 0, "... read again with the columns chosen by hand"); }
+
+    /* oriented core: alpha/beta(/gamma) in a hole -> an attitude */
+    {
+        dvec p, q, l;
+        int k, ok;
+        check(oc_plane(FIX(225), FIX(45), FIX(60), FIX(320), OC_BOTTOM, &p) && plane_is(&p, 2500, 7003, 5), "core: hole 225/45, alpha 60 beta 320 -> 025.0/70.0 (structr)");
+        check(oc_plane(FIX(225), FIX(45), FIX(45), FIX(220), OC_BOTTOM, &p) && plane_is(&p, 32943, 2799, 5), "core: hole 225/45, alpha 45 beta 220 -> 329.4/28.0 (structr)");
+        check(oc_plane(FIX(225), FIX(45), FIX(90), FIX(17), OC_BOTTOM, &p) && plane_is(&p, 4500, 4500, 5), "core: alpha 90 -> the plane square to the hole, whatever beta");
+        check(oc_plane(FIX(0), FIX(90), FIX(45), FIX(0), OC_BOTTOM, &p) && plane_is(&p, 0, 4500, 5), "core: a vertical hole, beta from North: alpha 45 beta 0 -> 000/45");
+        check(oc_plane(FIX(0), FIX(90), FIX(45), FIX(90), OC_BOTTOM, &p) && plane_is(&p, 9000, 4500, 5), "core: ... beta 90 (clockwise looking down) -> 090/45");
+        check(oc_line(FIX(0), FIX(90), FIX(45), FIX(0), FIX(0), OC_BOTTOM, &l) && line_is(&l, 0, 4500, 5), "core: gamma 0 -> the dip line, 000/45");
+        check(oc_line(FIX(0), FIX(90), FIX(45), FIX(0), FIX(90), OC_BOTTOM, &l) && (line_is(&l, 27000, 0, 5) || line_is(&l, 9000, 0, 5)), "core: gamma 90 -> the strike, horizontal");
+        check(oc_line(FIX(0), FIX(90), FIX(45), FIX(0), FIX(45), OC_BOTTOM, &l) && line_is(&l, 30526, 3000, 5), "core: gamma 45, clockwise from below -> 305.3/30, on the west side");
+        check(oc_plane(FIX(225), FIX(45), FIX(60), FIX(140), OC_TOP, &q) && plane_is(&q, 2500, 7003, 5), "core: from the top line, beta - 180 -> the same plane");
+        check(oc_plane(FIX(0), -FIX(30), FIX(90), FIX(0), OC_BOTTOM, &p) && plane_is(&p, 0, 6000, 5), "core: an upward hole 000/-30, alpha 90 -> 000/60");
+        check(!oc_plane(FIX(225), FIX(45), FIX(95), FIX(0), OC_BOTTOM, &p) && !oc_plane(FIX(225), FIX(45), FIX(30), FIX(400), OC_BOTTOM, &p), "core: alpha 95 or beta 400: refused");
+        for (ok = 1, k = 0; k < 36; k++) {               /* lines lie in their planes */
+            s32 az = FIX(k * 37 % 360), pl = FIX(20 + k * 7 % 70), al = FIX(5 + k * 11 % 80), be = FIX(k * 53 % 360), ga = FIX(k * 29 % 180 - 90);
+            if (!oc_plane(az, pl, al, be, OC_BOTTOM, &p) || !oc_line(az, pl, al, be, ga, OC_BOTTOM, &l)) ok = 0;
+            else if (st_dot(&p, &l) > FRAC_ONE / 2000 || st_dot(&p, &l) < -FRAC_ONE / 2000) ok = 0;
+        }
+        check(ok, "core: 36 holes, every gamma line lies in its plane");
+    }
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");
     return fails ? 1 : 0;
