@@ -274,6 +274,7 @@ void tools_weights(void)
 void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 void tools_kent(void) { char t[120]; stat_kent_overlays(t); app_status(t); }
 void tools_bingham(void) { char t[120]; stat_bingham_overlays(t); app_status(t); }
+void tools_faults(void) { static char out[1200]; stat_faults(out, "\r\n"); tools_text("Faults", out); }
 
 void tools_clear(void) { ov_clear(); have_fold = 0; app_status("the constructions wiped"); }
 

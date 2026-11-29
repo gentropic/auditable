@@ -637,6 +637,7 @@ static int command(char *line)
     if (cl_is(w, "kent")) { stat_kent_overlays(text); say(text); return 0; }
     if (cl_is(w, "bingham")) { stat_bingham_overlays(text); say(text); return 0; }
     if (cl_is(w, "fold")) { fold_command(); return 0; }
+    if (cl_is(w, "faults")) { stat_faults(text, "\n"); show_text("Faults", text); return 0; }   /* (after fold: f, fo stay fold) */
     if (cl_is(w, "report")) { report(text); show_text("Report", text); return 0; }
     if (cl_is(w, "rotate")) {
         rot_spec R;
@@ -777,6 +778,7 @@ const char *ui_command_of(int cmd)
     case CMD_ROTATE: return "rotate axis|untilt|level|north ...";
     case CMD_CLEAROV: return "clear";        case CMD_WEIGHTS: return "weights terzaghi 90->000 10";
     case CMD_CONE: return "cone";            case CMD_SETS: return "sets auto | em N | kmeans N";
+    case CMD_FAULTS: return "faults";
     case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
@@ -862,6 +864,7 @@ static int run(int cmd)
     case CMD_G0: case CMD_G1: case CMD_G2: case CMD_G3: case CMD_G4: case CMD_G5: case CMD_G6: case CMD_G7: case CMD_G8: case CMD_G9:
         geo_command(cmd - CMD_G0); break;
     case CMD_REPORT: report(text); show_text("Report", text); light = 1; break;
+    case CMD_FAULTS: stat_faults(text, "\n"); show_text("Faults", text); light = 1; break;
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;
     case CMD_CMDLINE: return cmdline();

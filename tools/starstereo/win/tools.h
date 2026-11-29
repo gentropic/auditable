@@ -11,6 +11,7 @@ void tools_weights(void);
 void tools_cone(void);
 void tools_kent(void);
 void tools_bingham(void);
+void tools_faults(void);              /* the faults' slip and kinematic axes, in words */
 void tools_sets(void);
 void tools_split(void);
 void tools_compare(void);

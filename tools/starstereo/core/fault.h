@@ -37,4 +37,23 @@ int fault_of(const row *w, const fault_cols *fc, fault_t *f);
    and the pole) and B (the null axis, in the fault plane, square to the slip). Lower hemisphere. Needs the sense */
 void fault_pt(const fault_t *f, dvec *p, dvec *t, dvec *b);
 
+/* the active dataset's faults, summed up: how many rows are faults, how many have a sense (the rest are left out of
+   what follows), how far their lines lie off their planes; and the kinematic axes of them all -- Marrett &
+   Allmendinger's (1990) moment-tensor summation: M = (1/n) sum (n s + s n)/2 over the faults (n the upward normal,
+   s the slip), its eigenvectors the shortening P (least), the null B, the extension T (greatest) */
+typedef struct {
+    long faults, sensed;                 /* rows that are faults; of those, with a sense */
+    s32  off_mean, off_max;              /* their lines off their planes, degrees Q16.16 */
+    int  ok;                             /* the axes below: at least one fault with a sense */
+    st_eigen M;                          /* the summed tensor: val[0] T's (> 0), val[1] B's, val[2] P's (< 0), Q2.30 */
+    dvec p, b, t;                        /* lower hemisphere */
+} fault_kin;
+int fault_kinematic(fault_kin *k);        /* 0: the dataset has no slip columns */
+
+/* right dihedra (Angelier & Mechler 1977): for each node of the G x G counting grid on projection pj (as the contour
+   counts), how many of the faults put that direction in their compressional quadrant (x.n and x.s of opposite signs:
+   in front of the fault, against the slip) -- whole counts, -1 off the net, as the contour counts are. Returns the
+   faults counted (those with a sense) */
+long fault_dihedra(int pj, long *counts);
+
 #endif

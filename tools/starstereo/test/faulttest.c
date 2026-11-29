@@ -1,10 +1,14 @@
-/* FAULTTEST.C -- for test/faulttest.mjs. `faulttest FILE`: the file read as StarStereo reads one (data_load), then a
-   line per row: "kind a1 a2 | found | line(e n u) off sense slip(e n u) P(e n u) T(e n u) B(e n u)", or "-" for a row
-   that isn't a fault. The first line: the columns found (trend plunge rake sense, -1 none) and the rows read. */
+/* FAULTTEST.C -- for test/faulttest.mjs. The file read as StarStereo reads one (data_load), then:
+     faulttest FILE      a line per row: "kind a1 a2 | line(e n u) off sense slip(e n u) P(e n u) T(e n u) B(e n u)", or
+                         "-" for a row that isn't a fault; the first line: the columns found (trend plunge rake sense)
+     faulttest FILE k    the kinematic summary: faults sensed off_mean off_max ok | values(3) | P B T (e n u each)
+     faulttest FILE d P  the right dihedra on projection P (0 Schmidt, 1 Wulff): the faults counted, then G lines of G */
 #include <stdio.h>
+#include <stdlib.h>
 #include "fault.h"
 
 #define V(v) (v).e / 1073741824.0, (v).n / 1073741824.0, (v).u / 1073741824.0
+static long grid[G * G];
 int main(int argc, char **argv)
 {
     char msg[200];
@@ -13,6 +17,19 @@ int main(int argc, char **argv)
     dvec p, t, b;
     long i;
     if (argc < 2 || !data_load(argv[1], -1, msg)) { printf("load failed: %s\n", msg); return 2; }
+    if (argc > 2 && argv[2][0] == 'k') {
+        fault_kin k;
+        if (!fault_kinematic(&k)) { printf("none\n"); return 0; }
+        printf("%ld %ld %.5f %.5f %d | %.7f %.7f %.7f | %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f\n", k.faults, k.sensed, k.off_mean / 65536.0,
+               k.off_max / 65536.0, k.ok, k.M.val[0] / 1073741824.0, k.M.val[1] / 1073741824.0, k.M.val[2] / 1073741824.0, V(k.p), V(k.b), V(k.t));
+        return 0;
+    }
+    if (argc > 3 && argv[2][0] == 'd') {
+        int j, c;
+        printf("%ld\n", fault_dihedra(atoi(argv[3]), grid));
+        for (j = 0; j < G; j++) { for (c = 0; c < G; c++) printf("%ld ", grid[(long)j * G + c]); printf("\n"); }
+        return 0;
+    }
     fault_find_cols(&fc);
     printf("cols %d %d %d %d rows %ld\n", fc.trend, fc.plunge, fc.rake, fc.sense, nrows);
     for (i = 0; i < nrows; i++) {

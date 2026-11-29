@@ -11,6 +11,7 @@
 #include "net.h"
 #include "doc.h"
 #include "sets.h"
+#include "fault.h"
 
 void stat_report_more(char *out, const char *nl)
 {
@@ -412,5 +413,35 @@ int stat_axis_cone(const dvec *poles, long k, char *s)
     ov_ellipse(&B.E.vec[2], &B.E.vec[0], B.c[2][0], B.c[2][1], C_AXIS, 0);
     fdec(a, B.c[2][0], 16, 1); fdec(b, B.c[2][1], 16, 1);
     sprintf(s, "%s x %s", B.c[2][0] >= FIX(90) ? "-" : a, B.c[2][1] >= FIX(90) ? "-" : b);
+    return 1;
+}
+
+/* ---- faults: the slip and the kinematic axes (FAULT.H) ---- */
+int stat_faults(char *out, const char *nl)
+{
+    fault_kin K;
+    fault_cols fc;
+    char a[16], b[16];
+    if (!fault_kinematic(&K) || !K.faults) {
+        fault_find_cols(&fc);
+        sprintf(out, "No faults here. A fault is a plane with its slip line in two columns named%s"
+                     "trend and plunge (or one named rake: 0-180 from the strike, right-hand%s"
+                     "rule), and its sense in a column named sense (normal, reverse, dextral,%s"
+                     "sinistral -- or N R D S, or 1 2 3 4). Rename a column to make it one.", nl, nl, nl);
+        return 0;
+    }
+    fdec(a, K.off_mean, 16, 1); fdec(b, K.off_max, 16, 1);
+    /* (every line within 78 columns: STARSTER's text screen, STAR93's text window) */
+    out += sprintf(out, "%ld fault%s (planes with their slip lines), %ld with a sense of movement%s", K.faults, K.faults == 1 ? "" : "s", K.sensed, nl);
+    if (K.sensed < K.faults) out += sprintf(out, "(the other %ld are left out below)%s", K.faults - K.sensed, nl);
+    out += sprintf(out, "The slip lines lie off their planes by %s degrees on average, %s at most.%s", a, b, nl);
+    if (!K.ok) { sprintf(out, "%sno kinematic axes: %s%s", nl, K.sensed ? "they cancel out" : "no fault has a sense", nl); return 1; }
+    out += sprintf(out, "%sKinematic axes, the moment tensors summed (Marrett & Allmendinger 1990):%s", nl, nl);
+    fatt(a, &K.p, 0); fdec(b, K.M.val[2], 30, 3);
+    out += sprintf(out, "  P  %-7s %7s   shortening%s", a, b, nl);
+    fatt(a, &K.b, 0); fdec(b, K.M.val[1], 30, 3);
+    out += sprintf(out, "  B  %-7s %7s%s", a, b, nl);
+    fatt(a, &K.t, 0); fdec(b, K.M.val[0], 30, 3);
+    out += sprintf(out, "  T  %-7s %7s   extension%s", a, b, nl);
     return 1;
 }

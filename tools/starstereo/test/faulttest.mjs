@@ -103,6 +103,66 @@ for (let i = 0; i < N; i++) {
   compare('rake', rk, got, 0.01);
 }
 
+// ---- the summary: Marrett & Allmendinger's moment-tensor sum, and the lines off their planes ----
+function jacobi(A) {                                              // symmetric 3x3 -> [[value, vector] x3], largest first
+  const a = A.map((r) => r.slice()), v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sweep = 0; sweep < 60; sweep++) for (let p = 0; p < 2; p++) for (let q = p + 1; q < 3; q++) {
+    if (Math.abs(a[p][q]) < 1e-15) continue;
+    const th = (a[q][q] - a[p][p]) / (2 * a[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+    for (let k = 0; k < 3; k++) { const x = a[k][p], y = a[k][q]; a[k][p] = c * x - s * y; a[k][q] = s * x + c * y; }
+    for (let k = 0; k < 3; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - s * y; a[q][k] = s * x + c * y; }
+    for (let k = 0; k < 3; k++) { const x = v[k][p], y = v[k][q]; v[k][p] = c * x - s * y; v[k][q] = s * x + c * y; }
+  }
+  return [0, 1, 2].map((i) => [a[i][i], [v[0][i], v[1][i], v[2][i]]]).sort((x, y) => y[0] - x[0]);
+}
+{
+  const file = path.join(work, 'tp.csv');
+  const k = execFileSync(exe, [file, 'k'], { encoding: 'utf8' }).trim().split(' | ').map((s) => s.split(' ').map(Number));
+  const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  let sensed = 0, offSum = 0, offMax = 0;
+  for (const f of faults) {
+    const n = conversions.planeToDcos(f.dd, f.dip), nn = norm(n), off = Math.asin(Math.min(1, Math.abs(dot(nn, f.line)))) * D;
+    offSum += off; offMax = Math.max(offMax, off);
+    if (!f.kind) continue;
+    sensed++;
+    const on = norm(f.line.map((x, q) => x - nn[q] * dot(nn, f.line))), s = fault.resolveSense(n, on, f.sense).slip, u = fault.upwardNormal(n);
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) M[a][b] += (u[a] * s[b] + s[a] * u[b]) / 2;
+  }
+  for (const r of M) for (let b = 0; b < 3; b++) r[b] /= sensed;
+  const eig = jacobi(M);
+  check('summary: the faults and those with a sense counted', k[0][0] === faults.length && k[0][1] === sensed && k[0][4] === 1, `${k[0][0]}, ${k[0][1]} vs ${faults.length}, ${sensed}`);
+  check('summary: the lines off their planes (mean, most)', Math.abs(k[0][2] - offSum / faults.length) < 0.01 && Math.abs(k[0][3] - offMax) < 0.01,
+    `${k[0][2]} ${k[0][3]} vs ${(offSum / faults.length).toFixed(5)} ${offMax.toFixed(5)}`);
+  check('summary: the tensor\'s eigenvalues', eig.every(([val], i) => Math.abs(k[1][i] - val) < 2e-5), `${k[1].map((x) => x.toFixed(5))} vs ${eig.map(([x]) => x.toFixed(5))}`);
+  const P = k[2].slice(0, 3), B = k[2].slice(3, 6), T = k[2].slice(6, 9);
+  const worst = Math.max(axial(T, eig[0][1]), axial(B, eig[1][1]), axial(P, eig[2][1]));
+  check('summary: the kinematic P, B, T (moment-tensor summation)', worst < 0.05, `worst ${worst.toFixed(4)} deg`);
+}
+
+// ---- right dihedra (Angelier & Mechler 1977), node by node against bearing's grid, on both nets ----
+{
+  const file = path.join(work, 'tp.csv');
+  const sensedF = faults.filter((f) => f.kind);
+  const planes = sensedF.map((f) => conversions.planeToDcos(f.dd, f.dip));
+  const slips = sensedF.map((f, i) => { const nn = norm(planes[i]); return fault.resolveSense(planes[i], norm(f.line.map((x, q) => x - nn[q] * dot(nn, f.line))), f.sense).slip; });
+  for (const [pj, name] of [[0, 'equal-area'], [1, 'equal-angle']]) {
+    const out = execFileSync(exe, [file, 'd', String(pj)], { encoding: 'utf8' }).trim().split(/\r?\n/);
+    const m = +out.shift(), got = out.map((l) => l.trim().split(' ').map(Number));
+    const want = fault.dihedraCountGrid(planes, slips, { projection: name, gridSize: 40 });
+    let nodes = 0, off = 0, offBy = 0, rim = 0;
+    for (let j = 0; j < 40; j++) for (let i = 0; i < 40; i++) {
+      const w = want.grid[j * 40 + i], g = got[j][i];
+      if (Number.isNaN(w) || g < 0) { if (Number.isNaN(w) !== (g < 0)) rim++; continue; }
+      nodes++;
+      const d = Math.abs(g - Math.round(w * m / 100));
+      if (d) { off++; offBy = Math.max(offBy, d); }
+    }
+    check(`right dihedra (${name}): ${m} faults counted`, m === sensedF.length, `${m} vs ${sensedF.length}`);
+    check(`right dihedra (${name}): ${nodes} nodes as bearing's`, off <= 3 && offBy <= 1, `${off} differ, by at most ${offBy} (a direction on a plane: a sign either way)`);
+    if (rim) console.log(`      (${rim} rim nodes on the net in one and not the other)`);
+  }
+}
+
 // ---- not faults: a plain planes file, and a lines file (trend/plunge ARE the attitude there) ----
 {
   const file = path.join(work, 'lines.csv');

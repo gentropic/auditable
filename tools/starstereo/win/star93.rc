@@ -98,6 +98,7 @@ BEGIN
         MENUITEM "Find &sets...",                   IDM_SETS
         MENUITEM "Co&mpare two groups...",          IDM_COMPARE
         MENUITEM "Set spa&cing...",                 IDM_SPACING
+        MENUITEM "F&aults (P, T, kinematic axes)",  IDM_FAULTS
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END

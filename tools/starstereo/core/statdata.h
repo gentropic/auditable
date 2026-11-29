@@ -42,4 +42,8 @@ int  stat_spacing(const char *setcol, const char *poscol, const dvec *line, st_s
    0 refused */
 int  stat_set_spacing(const char *setcol, const char *poscol, const dvec *line, char *out, const char *nl);
 
+/* the active dataset's faults, in words (FAULT.H): how many, with a sense, how far off their planes, and the kinematic
+   axes of them all. The account in out (holds 900); 0: no faults here (out says how to make them: the columns) */
+int  stat_faults(char *out, const char *nl);
+
 #endif

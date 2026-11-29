@@ -130,5 +130,20 @@ check('gcs 2: refused, saying which it speaks', /speaks GCS 1, not "2"/.test(o),
 o = run(null, 'help');
 check('help: the command list', /run SCRIPT/.test(o) && /any beginning of a command/i.test(o), o);
 
+// faults: a conjugate pair of normal faults (Andersonian: N-S strike, 60 E and 60 W, down the dip) -- P vertical, T E-W,
+// B N-S; a planes file has none (and says how to make them); "fa" is faults, "f" and "fo" still fold
+fs.writeFileSync(path.join(work, 'FAULTS.CSV'), 'dip dir,dip,trend,plunge,sense\r\n090,60,090,60,normal\r\n270,60,270,60,N\r\n090,60,090,60,2\r\n270,60,270,60,normal\r\n');
+o = run('FAULTS.CSV', 'faults');
+check('faults: 4, all with a sense, on their planes', /4 faults \(planes with their slip lines\), 4 with a sense/.test(o) && /0\.0 degrees on average, 0\.0 at most/.test(o), o);
+check('faults: the conjugate normal pair -- P vertical, T E-W, B N-S', /P\s+\d{3}\/90/.test(o) && /T\s+(090|270)\/00/.test(o) && /B\s+(000|180)\/00/.test(o), o);
+o = run('FAULTS.CSV', 'fa');
+check('"fa" is faults', /4 faults/.test(o), o);
+o = run('FAULTS.CSV', 'f');
+check('... and "f" is still fold', /pi girdle/.test(o) && !/faults/.test(o), o);
+o = run(null, `
+  add 045/30 120/60
+  faults`);
+check('a planes file: no faults, and how to make them', /No faults here/.test(o) && /trend and plunge/.test(o), o);
+
 console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
 process.exit(fails ? 1 : 0);
