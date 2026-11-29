@@ -339,6 +339,15 @@ static void report(void)
     printf(" mean %s  R %s\n", s, t);
 }
 
+/* is Windows running under us (a DOS prompt in Windows 3.x enhanced mode, or 9x)? The multiplex interrupt says:
+   AL 0 or 80h -- no; 1 or FFh -- Windows/386 2.x; anything else, its major version */
+static int windows_running(void)
+{
+    union REGS r;
+    r.w.ax = 0x1600; int86(0x2F, &r, &r);
+    return r.h.al != 0 && r.h.al != 0x80;
+}
+
 /* are we STAR93.EXE's DOS part? Then our own file has a Windows program in it: its header points at "PE" */
 static int inside_star93(const char *self)
 {
@@ -395,7 +404,8 @@ int main(int argc, char **argv)
     if (!video_open(want_mode)) { printf("no graphics\n"); return 1; }
     screen_on = 1;
     if (last[0]) { strcpy(line, last); command(line); }
-    if (as_stub) strcpy(msg, "StarStereo 93 needs Windows -- on this PC, 1.9, the field edition (help)");
+    if (as_stub) strcpy(msg, windows_running() ? "StarStereo 93: start it from Windows (3.1x: with Win32s) -- this is 1.9"
+                                               : "StarStereo 93 needs Windows -- on this PC, 1.9, the field edition (help)");
     else if (!msg[0]) strcpy(msg, "help lists the commands");
     line[0] = 0; k = 0;
     draw(line);
