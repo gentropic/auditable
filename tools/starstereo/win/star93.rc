@@ -114,6 +114,7 @@ BEGIN
         MENUITEM "Se&veral stresses (phases)",      IDM_PHASES
         MENUITEM SEPARATOR
         MENUITEM "&Kinematic analysis (a slope)...", IDM_KIN
+        MENUITEM "&Uncertainty (the readings' error)...", IDM_UNC
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END
@@ -396,6 +397,26 @@ BEGIN
     EDITTEXT        IDC_HW, 106, 44, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP
     DEFPUSHBUTTON   "OK", IDOK, 62, 70, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 70, 50, 14
+END
+
+IDD_UNC DIALOG 20, 20, 236, 150
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Uncertainty"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "Each reading moved at random by its error, many times: how far do the answers move? Columns named for the errors (azimuth error, dip error) are used where filled.", -1, 8, 6, 220, 26
+    LTEXT           "&Azimuth error (1 sigma):", -1, 8, 38, 96, 8
+    EDITTEXT        IDC_UAZ, 106, 36, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Dip error (1 sigma):", -1, 8, 54, 96, 8
+    EDITTEXT        IDC_UDIP, 106, 52, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "D&raws:", -1, 8, 70, 96, 8
+    EDITTEXT        IDC_UDR, 106, 68, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    GROUPBOX        "Drawn on the net", -1, 8, 86, 220, 32
+    CONTROL         "&Nothing", IDC_U0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 100, 48, 10
+    CONTROL         "The answers' &clouds", IDC_U1, "Button", BS_AUTORADIOBUTTON, 66, 100, 80, 10
+    CONTROL         "And each r&eading's", IDC_U2, "Button", BS_AUTORADIOBUTTON, 150, 100, 76, 10
+    DEFPUSHBUTTON   "OK", IDOK, 62, 128, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 128, 50, 14
 END
 
 IDD_GNAME DIALOG 20, 20, 180, 62

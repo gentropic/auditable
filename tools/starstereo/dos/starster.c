@@ -569,6 +569,30 @@ static void list_rows(void)                      /* (a batch run's "list") */
     }
 }
 
+/* Analysis > Uncertainty, and "uncertainty AZ DIP [DRAWS] [clouds|all|none]" / "uncertainty off": the readings' error
+   carried into the answers (UNC.H) */
+static unc_spec uspec = { 2L << 16, 3L << 16, 300 };
+static int unc_go(const unc_spec *s, int clouds)
+{
+    static char text[1600];
+    if (stat_uncertainty(text, "\n", s, clouds)) { uspec = *s; show_text("Uncertainty", text); return 1; }
+    say(text);
+    return 0;
+}
+static void unc_menu(void)
+{
+    char in[32], t1[16], t2[16];
+    unc_spec s = uspec;
+    int k;
+    fdec(t1, s.saz, 16, 1); fdec(t2, s.sdip, 16, 1); sprintf(in, "%s %s", t1, t2);
+    if (!ui_input(&scr, &base, "Uncertainty", "Errors, 1 sigma: azimuth and dip (2 3):", in, sizeof in - 1)) { light = 1; return; }
+    {   char *p = in, *a = cl_word(&p), *b = cl_word(&p);
+        if (!a || !b || !st_parse_deg(a, &s.saz) || !st_parse_deg(b, &s.sdip)) { say("the errors: two numbers, azimuth and dip (2 3)"); return; } }
+    k = ui_ask(&scr, &base, "Uncertainty", "Draw on the net the answers' clouds,\nand each reading's too, or nothing?", "Clouds|All|None");
+    if (!k) { light = 1; return; }
+    unc_go(&s, k == 'a' ? 2 : k == 'n' ? 0 : 1);
+}
+
 /* View > Rose diagram, Histogram, and "rose ..." / "histogram ...": in the net's place (ROSE.H) */
 #define rspec rose_spec_of[0]
 #define hspec rose_spec_of[1]
@@ -750,6 +774,23 @@ static int command(char *line)
             else { say(use); return 0; }
         }
         return kin_run(&s, show);
+    }
+    if (cl_is(w, "uncertainty")) {                     /* uncertainty AZ DIP [DRAWS] [clouds|all|none] | off */
+        unc_spec s = uspec;
+        int clouds = 1, nums = 0;
+        s32 v;
+        static const char *const uuse = "uncertainty AZ DIP [DRAWS] [clouds|all|none] -- or off";
+        while ((a = cl_word(&p)) != 0) {
+            if (cl_is(a, "off")) { show_unc = 0; return 1; }
+            if (cl_is(a, "clouds")) clouds = 1;
+            else if (cl_is(a, "all")) clouds = 2;
+            else if (cl_is(a, "none")) clouds = 0;
+            else if (nums < 2 && st_parse_deg(a, &v)) { if (nums++) s.sdip = v; else s.saz = v; }
+            else if (nums == 2 && atoi(a) > 0) { s.draws = atoi(a); nums++; }
+            else { say(uuse); return 0; }
+        }
+        if (nums == 1) { say(uuse); return 0; }
+        return unc_go(&s, clouds);
     }
     if (cl_is(w, "rose") || cl_is(w, "histogram")) {   /* rose [strike|dipdir|trend] [W [OFF]] [both|one] [area|length] [weighted]
                                                           [smooth H] | histogram [dip|plunge|rake] [W] | ... off */
@@ -946,6 +987,7 @@ const char *ui_command_of(int cmd)
     case CMD_KIN: return "kinematic";
     case CMD_ROSE: return "rose";
     case CMD_HIST: return "histogram";
+    case CMD_UNC: return "uncertainty";
     case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
@@ -1042,6 +1084,7 @@ static int run(int cmd)
     case CMD_KIN: kin_menu(); light = 1; break;
     case CMD_ROSE: rose_menu(0); light = 1; break;
     case CMD_HIST: rose_menu(1); light = 1; break;
+    case CMD_UNC: unc_menu(); light = 1; break;
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;
     case CMD_CMDLINE: return cmdline();

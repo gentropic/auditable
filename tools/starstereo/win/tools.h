@@ -16,6 +16,7 @@ void tools_stress(int method);         /* 0 Michael's inversion, 1 the rotationa
 void tools_tendency(void);
 void tools_phases(void);
 void tools_kinematic(void);
+void tools_uncertainty(void);         /* the readings' error carried into the answers, by Monte Carlo */
 void tools_rose(int hist);            /* a rose diagram (0) or a histogram (1) in the net's place; again: the net back */           /* a slope face: the planes that could slide or topple, drawn */              /* several stresses: the faults sorted, a column "phase" */            /* slip and dilation tendency: the magnitudes, the contours, the report */              /* Michael's inversion: in words, s1 s2 s3 drawn */              /* the faults' slip and kinematic axes, in words */
 void tools_sets(void);
 void tools_split(void);

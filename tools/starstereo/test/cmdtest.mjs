@@ -269,5 +269,19 @@ o = run('JOINTS.CSV', `
   check('bins of 7: refused, both ways', (o.match(/the bins: a whole number of degrees dividing/g) || []).length === 2, o);
 }
 
+// uncertainty: the road cut with a compass +/-2, dip +/-3 -- the report in 72 columns, its lines; the same run twice the
+// same (a fixed seed); a lone number refused; "uncertainty off" hides the clouds
+o = run('JOINTS.CSV', `
+  uncertainty 2 3 200
+  uncertainty 2 3 200
+  uncertainty 5
+  uncertainty off`);
+{
+  const reps = o.split(/(?=Uncertainty from)/).filter((x) => x.startsWith('Uncertainty from')).map((x) => x.split('\n').slice(0, 12).join('\n'));
+  check('uncertainty: the report (the mean, S1, alpha95, K, the drift said)', reps.length === 2 && /195 planes, each moved at random 200 times/.test(reps[0]) && /Fisher mean\s+\d{3}\/\d\d\s+95% of the draws within [\d.]+ deg/.test(reps[0]) && /alpha95\s+[\d.]+\s+moved \+\/-[\d.]+/.test(reps[0]) && /read how\nfar they move/.test(o), o);
+  check('uncertainty: the same seed, the same answer', reps[0] === reps[1], reps.join('\n---\n'));
+  check('uncertainty: in 72 columns; "uncertainty 5" refused', o.split('\n').every((l) => l.length <= 72) && /uncertainty AZ DIP \[DRAWS\]/.test(o), o);
+}
+
 console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
 process.exit(fails ? 1 : 0);

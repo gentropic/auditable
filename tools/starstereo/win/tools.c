@@ -276,6 +276,50 @@ void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 void tools_kent(void) { char t[120]; stat_kent_overlays(t); app_status(t); }
 void tools_bingham(void) { char t[120]; stat_bingham_overlays(t); app_status(t); }
 void tools_faults(void) { static char out[1200]; stat_faults(out, "\r\n"); tools_text("Faults", out); }
+/* ---- uncertainty (UNC.H) ---- */
+static unc_spec uspec = { 2L << 16, 3L << 16, 300 };
+static int uclouds = 1;
+static BOOL CALLBACK UncDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    char t[24];
+    s32 v1, v2;
+    int dr;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        fval(t, uspec.saz); SetDlgItemText(d, IDC_UAZ, t);
+        fval(t, uspec.sdip); SetDlgItemText(d, IDC_UDIP, t);
+        sprintf(t, "%d", uspec.draws); SetDlgItemText(d, IDC_UDR, t);
+        CheckRadioButton(d, IDC_U0, IDC_U2, IDC_U0 + uclouds);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            GetDlgItemText(d, IDC_UAZ, t, sizeof t); if (!st_parse_deg(t, &v1)) v1 = -1;
+            GetDlgItemText(d, IDC_UDIP, t, sizeof t); if (!st_parse_deg(t, &v2)) v2 = -1;
+            GetDlgItemText(d, IDC_UDR, t, sizeof t); dr = atoi(t);
+            if (v1 < 0 || v2 < 0 || v1 > FIX(45) || v2 > FIX(45) || dr < 2 || dr > UNC_MAXD) {
+                MessageBox(d, "The errors: 0 to 45 degrees; the draws: 2 to 500.", "Uncertainty", MB_OK | MB_ICONEXCLAMATION);
+                return TRUE;
+            }
+            uspec.saz = v1; uspec.sdip = v2; uspec.draws = dr;
+            uclouds = IsDlgButtonChecked(d, IDC_U1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_U2) == BST_CHECKED ? 2 : 0;
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+    }
+    return FALSE;
+}
+void tools_uncertainty(void)
+{
+    static char out[1600];
+    if (app_dialog(IDD_UNC, (DLGPROC)UncDlg) != 1) return;
+    app_status("Drawing the readings again, many times...");
+    if (!stat_uncertainty(out, "\r\n", &uspec, uclouds)) { app_status(out); return; }
+    app_refresh();
+    tools_text("Uncertainty", out);
+}
+
 /* ---- a rose diagram, a histogram (ROSE.H) ---- */
 static rose_spec rspec, hspec;                           /* (the dialogs' working copies: of rose_spec_of) */
 static BOOL CALLBACK RoseDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)

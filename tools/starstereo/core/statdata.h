@@ -9,6 +9,7 @@
 #include "data.h"
 #include "kin.h"
 #include "rose.h"
+#include "unc.h"
 
 /* the statistics past the tensor, for the report (lines ended by nl: "\n" or "\r\n"); out holds 900 */
 void stat_report_more(char *out, const char *nl);
@@ -59,6 +60,9 @@ int  stat_kinematic(char *out, const char *nl, const kin_spec *s, int show);
 /* the active dataset's rose (hist 0) or histogram (hist 1), computed and put in the net's place (ROSE.H), in words:
    the bins, the mean, Rayleigh's test. The account in out (holds 1600); 0: refused */
 int  stat_rose(char *out, const char *nl, const rose_spec *s, int hist);
+/* the readings' error carried into the answers (UNC.H), in words; clouds: drawn on the net after (show_unc). The account
+   in out (holds 1500); 0: refused */
+int  stat_uncertainty(char *out, const char *nl, const unc_spec *s, int clouds);
 /* several stresses in the faults (FAULT.H fault_separate), want of them (0: as many as hold), in words; draw: each
    one's s1 and s3 on the net. Writes the column "phase". The account in out (holds 1500); 0: refused */
 int  stat_phases(char *out, const char *nl, int want, int draw);

@@ -14,6 +14,7 @@
 #include "fault.h"
 #include "kin.h"
 #include "rose.h"
+#include "unc.h"
 
 void stat_report_more(char *out, const char *nl)
 {
@@ -644,5 +645,46 @@ int stat_rose(char *out, const char *nl, const rose_spec *s, int hist)
         if (k % 4 == 3 || k == r.nb - 1) out += sprintf(out, "%s", nl);
     }
     sprintf(out, "%sThe %s is in the net's place until it is turned off.%s", nl, hist ? "histogram" : "rose", nl);
+    return 1;
+}
+
+/* ---- uncertainty, in words (UNC.H) ---- */
+static void halfw(char *t, s32 lo, s32 hi, int dec) { fdec(t, (hi - lo) / 2, 16, dec); }   /* +/- half the draws' 95% width */
+int stat_uncertainty(char *out, const char *nl, const unc_spec *s, int clouds)
+{
+    static unc_result r;                                 /* (big: the draws' clouds) */
+    char a[16], b[16], c[16], err[120];
+    if (!unc_run(s, &r, err)) { sprintf(out, "No uncertainty: %s.", err); return 0; }
+    unc_ds = active;
+    show_unc = clouds;
+    fdec(a, s->saz, 16, 1); fdec(b, s->sdip, 16, 1);
+    out += sprintf(out, "Uncertainty from the readings' error, by Monte Carlo:%s", nl);
+    out += sprintf(out, "%ld %s, each moved at random %d times%s", r.n, akind ? "lines" : "planes", r.draws, nl);
+    out += sprintf(out, "errors (1 sigma): %s +/-%s, %s +/-%s%s", akind ? "trend" : "dip direction", a, akind ? "plunge" : "dip", b, nl);
+    if (r.caz >= 0 || r.cdip >= 0)
+        out += sprintf(out, "  -- or each row's own, from the column%s %s%s%s%s", r.caz >= 0 && r.cdip >= 0 ? "s" : "",
+                       r.caz >= 0 ? cols[r.caz].name : "", r.caz >= 0 && r.cdip >= 0 ? " and " : "", r.cdip >= 0 ? cols[r.cdip].name : "", nl);
+    out += sprintf(out, "%s", nl);
+    fatt(a, &r.mean0, akind == 0); fdec(b, r.c_mean, 16, 1);
+    out += sprintf(out, "  Fisher mean      %-8s  95%% of the draws within %s deg of it%s", a, b, nl);
+    fatt(a, &r.e1_0, 0); fdec(b, r.c_e1, 16, 1);
+    out += sprintf(out, "  S1 axis          %-8s  within %s deg%s", a, b, nl);
+    if (r.girdle) { fatt(a, &r.e3_0, 0); fdec(b, r.c_e3, 16, 1); out += sprintf(out, "  S3 (the girdle's pole) %-8s  within %s deg%s", a, b, nl); }
+    fdec(a, r.a95_0, 16, 2); halfw(b, r.a95_lo, r.a95_hi, 2);
+    out += sprintf(out, "  alpha95          %-8s  moved +/-%s by the error%s", a, b, nl);
+    fdec(a, r.k0, 16, 2); halfw(b, r.k_lo, r.k_hi, 2);
+    out += sprintf(out, "  K (Woodcock)     %-8s  moved +/-%s%s", a, b, nl);
+    if (r.kin) {
+        fdec(a, r.kin0[0], 16, 1); halfw(b, r.kin_lo[0], r.kin_hi[0], 1);
+        out += sprintf(out, "  planar sliding   %s%%%-*s moved +/-%s%s", a, (int)(7 - strlen(a)), "", b, nl);
+        fdec(a, r.kin0[1], 16, 1); halfw(b, r.kin_lo[1], r.kin_hi[1], 1);
+        out += sprintf(out, "  toppling         %s%%%-*s moved +/-%s%s", a, (int)(7 - strlen(a)), "", b, nl);
+    }
+    fdec(c, r.a95_lo, 16, 2); fdec(a, r.a95_hi, 16, 2);
+    out += sprintf(out, "%sThe mean and the axes move about where they were measured. alpha95,%s", nl, nl);
+    out += sprintf(out, "K and the percentages are spreads: error added to readings that carry%s", nl);
+    out += sprintf(out, "it already widens them (the draws' alpha95: %s to %s), so read how%s", c, a, nl);
+    out += sprintf(out, "far they move, not where the draws sit.%s", nl);
+    if (clouds) sprintf(out, "%sOn the net: the draws' means%s%s", nl, r.girdle ? " and S3 axes" : "", clouds == 2 ? ", and each reading's own cloud." : ".");
     return 1;
 }

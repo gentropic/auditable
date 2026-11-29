@@ -1416,6 +1416,7 @@ static void command(int id)
     case IDM_PHASES: tools_phases(); break;
     case IDM_KIN: tools_kinematic(); break;
     case IDM_ROSE: tools_rose(0); break;
+    case IDM_UNC: tools_uncertainty(); break;
     case IDM_HIST: tools_rose(1); break;
     case IDM_TEND: tools_tendency(); break;
     case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr) show_chart = CH_OFF; if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;

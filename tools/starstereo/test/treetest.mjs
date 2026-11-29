@@ -229,5 +229,24 @@ o = run(`
     (fs.readFileSync(path.join(work, 'T5.SSD'), 'latin1').match(/\[chart\][^[]*/) || ['(none)'])[0]);
 }
 
+// the readings' error (UNC.H): saved in [uncertainty], redone on opening on its dataset -- the same seed, the same cones
+o = run(`
+  csv K.CSV
+  csv F.CSV
+  activate K.CSV
+  unc 3 2 150 2
+  uncheld
+  save T7.SSD
+  activate F.CSV
+  load T7.SSD
+  uncheld
+  load T1.SSD
+  uncheld`);
+{
+  const U = [...o.matchAll(/^uncheld (.*)$/gm)].map((m) => m[1]);
+  check('uncertainty saved and redone on opening, on its own dataset, the same answer', U.length === 3 && U[0] === U[1] && /^3\.00 2\.00 150 clouds 2 n 90 .* of K\.CSV$/.test(U[0]) && U[2] === 'none', U.join('\n'));
+  check('.SSD: the [uncertainty] section', /\[uncertainty\]\r?\nazimuth error=3(\.00)?\r?\ndip error=2(\.00)?\r?\ndraws=150\r?\nclouds=2\r?\ndataset=1/.test(fs.readFileSync(path.join(work, 'T7.SSD'), 'latin1')));
+}
+
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

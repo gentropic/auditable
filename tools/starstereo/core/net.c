@@ -14,6 +14,7 @@
 #ifndef FIELD_EDITION
 #include "kin.h"
 #include "rose.h"
+#include "unc.h"
 #endif
 #endif
 
@@ -378,6 +379,30 @@ static void kin_draw_zones(canvas *c)
     if (kin_show == KM_WEDGE) kin_hatch(c, 2);
     if (c->clip) c->clip(c, 0, 0, 0);
 }
+/* the readings' error drawn (UNC.H): each reading's own cloud (a few of its perturbed copies, dim), the draws' means
+   (and a girdle's S3 axes) as a cloud of dots about the measured one */
+static void unc_draw(canvas *c)
+{
+    const unc_result *R = &unc_last;
+    int u = c->u, x, y, i, k, keep = active, other = nlayers && unc_ds >= 0 && unc_ds < ndocs && unc_ds != active, caz, cdip;
+    if (!unc_have || !show_unc) return;
+    if (other) doc_select(unc_ds);
+    if (show_unc == 2) {
+        dvec pts[12];
+        long r;
+        unc_columns(&caz, &cdip);
+        for (r = 0; r < nrows; r++) {
+            if (!data_valid(&rows[r]) || rows[r].kind != akind) continue;
+            unc_scatter(&rows[r], &R->s, caz, cdip, r, pts, 12);
+            for (k = 0; k < 12; k++) { st_lower(&pts[k]); net_dot(c, &pts[k], &x, &y); c->fill(c, x, y, x + u - 1, y + u - 1, C_DIM); }
+        }
+    }
+    for (i = 0; i < R->draws; i++) {
+        net_dot(c, &R->mean[i], &x, &y); c->fill(c, x - u, y - u, x + u - 1, y + u - 1, C_AXIS);
+        if (R->girdle) { net_dot(c, &R->e3[i], &x, &y); c->fill(c, x - u, y - u, x + u - 1, y + u - 1, C_LINE); }
+    }
+    if (other) doc_select(keep);
+}
 static void kin_draw_marks(canvas *c)
 {
     const kin_spec *k = &kin_last.s;
@@ -582,6 +607,7 @@ void net_draw(canvas *c)
 #ifndef FIELD_EDITION
     if (!nlayers) net_faults(c, show_faults, C_INK);
     kin_draw_marks(c);
+    unc_draw(c);
     {
         int i, x, y, u = c->u;
         dvec pts[73];

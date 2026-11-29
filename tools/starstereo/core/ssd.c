@@ -9,6 +9,7 @@
 #include "fault.h"
 #include "kin.h"
 #include "rose.h"
+#include "unc.h"
 
 char ssd_path[260] = "";
 
@@ -53,6 +54,14 @@ int ssd_save(const char *path, char *msg)
         fdec(a, r->width, 16, 2); fdec(b, r->offset, 16, 2); fdec(c, r->kernel, 16, 2); fdec(d, h->width, 16, 2);
         fprintf(f, "\n[chart]\nshown=%s\nrose=%s\nrose bins=%s\nrose from=%s\nboth ways=%d\nequal area=%d\nweighted=%d\nsmoothed=%s\nhistogram=%s\nhistogram bins=%s\n",
                 CSHOW[rose_have ? show_chart : 0], RWHAT[r->what], a, b, r->bidir, r->area, r->weighted, c, HWHAT[h->what], d);
+        if (dsl) fprintf(f, "dataset=%d\n", dsl);
+    }
+    if (unc_have) {                                      /* the readings' error (UNC.H): redone on opening, the same seed */
+        char a[16], b[16];
+        int dsl = 0;
+        for (L = 0; L < nlayers; L++) if (layers[L].ds == unc_ds) dsl = L + 1;
+        fdec(a, unc_last.s.saz, 16, 2); fdec(b, unc_last.s.sdip, 16, 2);
+        fprintf(f, "\n[uncertainty]\nazimuth error=%s\ndip error=%s\ndraws=%d\nclouds=%d\n", a, b, unc_last.s.draws, show_unc);
         if (dsl) fprintf(f, "dataset=%d\n", dsl);
     }
     for (L = 0; L < nlayers; L++) {
@@ -107,8 +116,11 @@ int ssd_load(const char *path, char *msg)
     kin_spec ks;                                         /* sect 5: the slope analysed (KIN.H) */
     int kface = 0, kshow = KM_OFF, kdsl = 0;
     rose_spec rs = rose_spec_of[0], hs = rose_spec_of[1];    /* sect 6: the chart (ROSE.H) */
+    unc_spec us;                                         /* sect 7: the readings' error (UNC.H) */
+    int uhave = 0, uclouds = 0, udsl = 0;
     int cshow = CH_OFF, cdsl = 0;
     ks.dd = 0; ks.dip = 0; ks.phi = 30L << 16; ks.lat = 20L << 16; ks.nolim = 0;
+    us.saz = 2L << 16; us.sdip = 3L << 16; us.draws = 300;
     if (!f) { sprintf(msg, "can't open %s", path); return 0; }
     if (!fgets(line, sizeof line, f) || !strstr(line, "StarStereo")) { fclose(f); sprintf(msg, "%s isn't a StarStereo document", path); return 0; }
     doc_clear();
@@ -136,6 +148,8 @@ int ssd_load(const char *path, char *msg)
             in_set = 0; sect = 5;
         } else if (!strncmp(line, "[chart]", 7)) {
             in_set = 0; sect = 6;
+        } else if (!strncmp(line, "[uncertainty]", 13)) {
+            in_set = 0; sect = 7; uhave = 1;
         } else if (line[0] == '[' && strncmp(line, "[data ", 6)) {   /* [StarStereo] -- or a section this program doesn't know
                                                                          (another's, wuffle's): its keys skipped, all of them */
             in_set = 0; sect = !strncmp(line, "[StarStereo]", 12) ? 0 : 3;
@@ -203,6 +217,13 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "no lateral limits"))) ks.nolim = atoi(v) != 0;
             else if ((v = val(line, "shown"))) { if ((k = which(v, KSHOW, 4)) >= 0) kshow = k; }
             else if ((v = val(line, "dataset"))) kdsl = atoi(v);
+        } else if (sect == 7) {
+            s32 x;
+            if ((v = val(line, "azimuth error"))) { if (st_parse_deg(v, &x)) us.saz = x; }
+            else if ((v = val(line, "dip error"))) { if (st_parse_deg(v, &x)) us.sdip = x; }
+            else if ((v = val(line, "draws"))) us.draws = atoi(v);
+            else if ((v = val(line, "clouds"))) uclouds = atoi(v);
+            else if ((v = val(line, "dataset"))) udsl = atoi(v);
         } else if (sect == 6) {                           /* the chart: redone once the datasets are in */
             s32 x;
             if ((v = val(line, "shown"))) { if ((k = which(v, CSHOW, 3)) >= 0) cshow = k; }
@@ -244,6 +265,16 @@ int ssd_load(const char *path, char *msg)
         ch = changed;
         if (kin_analyse(&ks, &kr, kerr)) { kin_ds = active; kin_show = kshow; }
         changed = ch;
+        doc_select(keep);
+    }
+    unc_have = 0; show_unc = 0;
+    if (uhave && n) {                                    /* the readings' error, redone on its dataset (after the kinematic
+                                                            analysis: its percentages are drawn again too) */
+        static unc_result ur;
+        char uerr[120];
+        int keep = active;
+        if (udsl >= 1 && udsl <= nlayers) doc_select(layers[udsl - 1].ds);
+        if (unc_run(&us, &ur, uerr)) { unc_ds = active; show_unc = uclouds; }
         doc_select(keep);
     }
     if (!n) { sprintf(msg, "%s holds no data", path); return 0; }

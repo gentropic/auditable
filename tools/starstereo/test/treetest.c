@@ -12,6 +12,7 @@
 #include "statdata.h"
 #include "fault.h"
 #include "rose.h"
+#include "unc.h"
 
 static int layer_named(const char *s) { int i; for (i = 0; i < nlayers; i++) if (!strcmp(ds_name[layers[i].ds], s)) return i; return -1; }
 static int group_named(const char *s) { int i; for (i = 0; i < ngroups; i++) if (!strcmp(groups[i].name, s)) return i; return -1; }
@@ -71,6 +72,19 @@ int main(void)
             printf("chart %d what %d width %.1f smooth %.1f n %ld mean %.3f rbar %.5f of %s\n", show_chart, rose_last.s.what, rose_last.s.width / 65536.0,
                    rose_last.s.kernel / 65536.0, rose_last.n, (show_chart == CH_ROSE ? rose_last.mean : rose_last.hmean) / 65536.0, rose_last.rbar / 1073741824.0,
                    rose_ds >= 0 ? ds_name[rose_ds] : "-");
+        }
+        else if (!strcmp(a, "unc")) {                    /* unc AZ DIP DRAWS CLOUDS: the readings' error, on the active dataset */
+            static char out[1600];
+            unc_spec s;
+            int az = 2, dp = 3, dr = 100, cl = 1;
+            sscanf(line, "%*s %d %d %d %d", &az, &dp, &dr, &cl);
+            s.saz = (s32)az << 16; s.sdip = (s32)dp << 16; s.draws = dr;
+            if (!stat_uncertainty(out, "\n", &s, cl)) printf("unc: %s\n", out);
+        }
+        else if (!strcmp(a, "uncheld")) {
+            if (!unc_have) { printf("uncheld none\n"); continue; }
+            printf("uncheld %.2f %.2f %d clouds %d n %ld cone %.4f %.4f of %s\n", unc_last.s.saz / 65536.0, unc_last.s.sdip / 65536.0, unc_last.s.draws, show_unc,
+                   unc_last.n, unc_last.c_mean / 65536.0, unc_last.c_e1 / 65536.0, unc_ds >= 0 ? ds_name[unc_ds] : "-");
         }
         else if (!strcmp(a, "activate")) { int L = layer_named(b); if (L >= 0) doc_select(layers[L].ds); }
         else if (!strcmp(a, "held")) {                   /* the stress held: s1 s3 as trend/plunge, phi, the magnitudes, the contours */

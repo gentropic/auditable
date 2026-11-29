@@ -203,6 +203,14 @@
 #define IDM_KIN       1189
 #define IDM_ROSE      1190
 #define IDM_HIST      1191
+#define IDM_UNC       1192
+#define IDD_UNC       440
+#define IDC_UAZ       441
+#define IDC_UDIP      442
+#define IDC_UDR       443
+#define IDC_U0        444                 /* (U0..U2 one radio group: drawn -- nothing, the answers' clouds, and each reading's) */
+#define IDC_U1        445
+#define IDC_U2        446
 #define IDD_ROSE      400
 #define IDD_HIST      410
 #define IDC_R0        420                 /* (R0..R2 one radio group: strike, dip direction, trend -- RS_) */
