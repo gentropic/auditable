@@ -92,3 +92,18 @@
 #define IDC_SCOL      251
 #define IDC_SVAL      252
 #define IDM_SMOOTH    1130
+
+#define IDM_NEW       1140
+#define IDM_SAVEDOC   1141
+#define IDM_SAVEDOCAS 1142
+#define IDM_SAVECSV   1143
+#define IDM_RECENT0   1150
+#define IDD_MAP       260
+#define IDC_MDIR      261
+#define IDC_MDIP      262
+#define IDC_MTYPE     263
+#define IDC_MLABEL    264
+#define IDC_MDD       265
+#define IDC_MSTRIKE   266
+#define IDC_MPLANES   267
+#define IDC_MLINES    268

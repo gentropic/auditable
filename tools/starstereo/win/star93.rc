@@ -8,8 +8,13 @@ IDR_MENU MENU
 BEGIN
     POPUP "&File"
     BEGIN
+        MENUITEM "&New\tCtrl+N",                    IDM_NEW
         MENUITEM "&Open...\tF2",                    IDM_OPEN
         MENUITEM "&Add data as a layer...\tF8",     IDM_ADD
+        MENUITEM SEPARATOR
+        MENUITEM "&Save the document\tCtrl+S",      IDM_SAVEDOC
+        MENUITEM "Save the document &as...",        IDM_SAVEDOCAS
+        MENUITEM "Save the &data as CSV...",        IDM_SAVECSV
         MENUITEM SEPARATOR
         MENUITEM "Save the net as a &picture...",    IDM_SAVEBMP
         MENUITEM "&Export the net (EPS, PDF, DXF, HP-GL)...", IDM_EXPORT
@@ -102,6 +107,8 @@ BEGIN
     "^P",   IDM_PRINT
     "^C",   IDM_COPY
     "^O",   IDM_OPEN
+    "^N",   IDM_NEW
+    "^S",   IDM_SAVEDOC
     "^A",   IDM_SELALL
     "^Z",   IDM_UNDO
     "^Y",   IDM_REDO
@@ -174,6 +181,30 @@ BEGIN
     EDITTEXT        IDC_SVAL, 52, 28, 140, 12, ES_AUTOHSCROLL | WS_TABSTOP
     DEFPUSHBUTTON   "OK", IDOK, 44, 56, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 104, 56, 50, 14
+END
+
+IDD_MAP DIALOG 20, 20, 236, 160
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Which Columns?"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "StarStereo can't tell which columns hold the attitudes. Choose them:", -1, 8, 6, 220, 16
+    LTEXT           "&Direction:", -1, 8, 28, 70, 8
+    COMBOBOX        IDC_MDIR, 84, 26, 144, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "D&ip or plunge:", -1, 8, 44, 70, 8
+    COMBOBOX        IDC_MDIP, 84, 42, 144, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Type (plane/line):", -1, 8, 60, 70, 8
+    COMBOBOX        IDC_MTYPE, 84, 58, 144, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Label:", -1, 8, 76, 70, 8
+    COMBOBOX        IDC_MLABEL, 84, 74, 144, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "The direction is:", -1, 8, 94, 70, 8
+    CONTROL         "dip direction / &trend", IDC_MDD, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 84, 93, 80, 10
+    CONTROL         "&strike (right-hand rule)", IDC_MSTRIKE, "Button", BS_AUTORADIOBUTTON, 84, 104, 140, 10
+    LTEXT           "With no type, rows are:", -1, 8, 120, 76, 8
+    CONTROL         "&planes", IDC_MPLANES, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 84, 119, 50, 10
+    CONTROL         "li&nes", IDC_MLINES, "Button", BS_AUTORADIOBUTTON, 140, 119, 50, 10
+    DEFPUSHBUTTON   "OK", IDOK, 62, 138, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 138, 50, 14
 END
 
 STRINGTABLE

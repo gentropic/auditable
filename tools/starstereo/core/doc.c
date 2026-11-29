@@ -38,12 +38,13 @@ void doc_select(int i)
 }
 
 static void adopt(const char *name);
-int doc_add(const char *path, int want, char *msg)
+int doc_add(const char *path, int want, char *msg) { return doc_add_map(path, want, 0, msg); }
+int doc_add_map(const char *path, int want, const int *map, char *msg)
 {
     const char *b;
     if (ndocs >= MAXDS) { strcpy(msg, "a document holds 16 datasets at most"); return 0; }
     stash();                                             /* the globals left empty: the file reads into fresh rows */
-    if (!data_load(path, want, msg)) {                   /* whatever the failed read left: dropped; the active one back */
+    if (!data_load_map(path, want, map, msg)) {                   /* whatever the failed read left: dropped; the active one back */
         data_state junk;
         memset(&junk, 0, sizeof junk); data_take(&junk); data_free(&junk);
         if (active >= 0) data_give(&ds[active]);
@@ -65,6 +66,14 @@ static void adopt(const char *name)
     L.ds = k; L.visible = 1; L.points = 1; L.circles = -1; L.contour = 0; L.stats = nlayers == 0;
     L.pcol = next_colour(); L.gcol = nlayers == 0 ? C_GC : L.pcol;
     layers[nlayers++] = L;
+}
+/* anything not saved: the active dataset's edits, or another's */
+int doc_changed(void)
+{
+    int i;
+    if (changed) return 1;
+    for (i = 0; i < ndocs; i++) if (i != active && ds[i].changed) return 1;
+    return 0;
 }
 /* an empty dataset (with a layer on top), active, to be filled */
 int doc_new(const char *name)

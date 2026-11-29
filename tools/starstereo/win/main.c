@@ -25,6 +25,8 @@
 #include "resource.h"
 #include "app.h"
 #include "smooth.h"
+#include "settings.h"
+#include "ssd.h"
 
 #define PRODUCT  "StarStereo 93"
 #define EDITION  "StarStereo 93 for Windows 1.0"
@@ -584,12 +586,137 @@ static LRESULT CALLBACK StatusProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 
 /* ---------------------------------------------------------------- the commands */
 /* a file as a new layer on top (fresh: a new document first) */
+/* ---- the document: open, save, the files opened last ---- */
+static int is_ssd(const char *p) { const char *d = strrchr(p, '.'); return d && lower_eq(d, ".ssd"); }
+static void frame_title(void)
+{
+    char t[300];
+    const char *b = strrchr(ssd_path, '\\');
+    if (ssd_path[0]) sprintf(t, "%s - %s", PRODUCT, b ? b + 1 : ssd_path); else strcpy(t, PRODUCT);
+    SetWindowText(frame, t);
+}
+/* the recent files, before Exit in the File menu: "&1 FIELD94.DAT" ... and a separator */
+static int recent_shown = 0;
+static void recent_menu(void)
+{
+    HMENU f = GetSubMenu(menu, 0);
+    char p[260], t[300];
+    int k;
+    const char *b;
+    for (k = 0; k < NRECENT; k++) DeleteMenu(f, IDM_RECENT0 + k, MF_BYCOMMAND);
+    if (recent_shown) DeleteMenu(f, GetMenuItemCount(f) - 2, MF_BYPOSITION);   /* (our separator, just before Exit) */
+    recent_shown = 0;
+    for (k = 0; k < NRECENT; k++) {
+        ini_recent(k, p, sizeof p);
+        if (!p[0]) continue;
+        b = strrchr(p, '\\');
+        sprintf(t, "&%d %s", k + 1, b ? b + 1 : p);
+        InsertMenu(f, IDM_EXIT, MF_BYCOMMAND | MF_STRING, IDM_RECENT0 + k, t);
+        recent_shown = 1;
+    }
+    if (recent_shown) InsertMenu(f, IDM_EXIT, MF_BYCOMMAND | MF_SEPARATOR, 0, NULL);
+}
+static int save_doc(int as)
+{
+    OPENFILENAME of;
+    char p[260];
+    int ok;
+    if (!nlayers) { set_status("nothing to save"); return 1; }
+    strcpy(p, ssd_path[0] && !as ? ssd_path : ssd_path[0] ? ssd_path : "FIELD.SSD");
+    if (as || !ssd_path[0]) {
+        memset(&of, 0, sizeof of);
+        of.lStructSize = sizeof of; of.hwndOwner = frame;
+        of.lpstrFilter = "StarStereo documents (*.ssd)\0*.ssd\0";
+        of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "ssd";
+        of.lpstrTitle = "Save the document";
+        of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
+        if (!GetSaveFileName(&of)) return 0;
+        if (!is_ssd(p)) strcat(p, ".ssd");
+    }
+    ok = ssd_save(p, msg);
+    set_status(msg);
+    if (ok) { ini_recent_add(p); recent_menu(); frame_title(); }
+    refresh();
+    return ok;
+}
+static void save_csv(void)
+{
+    OPENFILENAME of;
+    char p[260];
+    if (!nlayers) { set_status("nothing to save"); return; }
+    strcpy(p, fname[0] ? fname : "DATA.CSV");
+    memset(&of, 0, sizeof of);
+    of.lStructSize = sizeof of; of.hwndOwner = frame;
+    of.lpstrFilter = "Field-log CSV (*.csv)\0*.csv\0";
+    of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "csv";
+    of.lpstrTitle = "Save the data (the active layer's) as CSV";
+    of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
+    if (!GetSaveFileName(&of)) return;
+    data_save(p, msg);
+    set_status(msg);
+    refresh();
+}
+/* unsaved changes: saved, dropped or kept (0: the user cancelled) */
+static int keep_changes(void)
+{
+    int r;
+    if (!doc_changed()) return 1;
+    r = MessageBox(frame, "Save the changes to the document?", PRODUCT, MB_YESNOCANCEL | MB_ICONQUESTION);
+    return r == IDCANCEL ? 0 : r == IDYES ? save_doc(0) : 1;
+}
+
+/* the columns, when StarStereo can't tell them: chosen in a dialog from the file's header */
+static char map_names[MAXCOL + 8][CNAME];
+static int map_n, map_cols[6];
+static BOOL CALLBACK MapDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    static const int ids[4] = { IDC_MDIR, IDC_MDIP, IDC_MTYPE, IDC_MLABEL };
+    int k, c;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        for (c = 0; c < 4; c++) {
+            if (c >= 2) SendDlgItemMessage(d, ids[c], CB_ADDSTRING, 0, (LPARAM)"(none)");
+            for (k = 0; k < map_n; k++) SendDlgItemMessage(d, ids[c], CB_ADDSTRING, 0, (LPARAM)map_names[k]);
+            SendDlgItemMessage(d, ids[c], CB_SETCURSEL, (WPARAM)(c == 0 ? 0 : c == 1 ? (map_n > 1) : 0), 0);
+        }
+        CheckRadioButton(d, IDC_MDD, IDC_MSTRIKE, IDC_MDD);
+        CheckRadioButton(d, IDC_MPLANES, IDC_MLINES, IDC_MPLANES);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            for (c = 0; c < 4; c++) map_cols[c] = (int)SendDlgItemMessage(d, ids[c], CB_GETCURSEL, 0, 0) - (c >= 2);
+            map_cols[4] = IsDlgButtonChecked(d, IDC_MSTRIKE) == BST_CHECKED;
+            map_cols[5] = IsDlgButtonChecked(d, IDC_MLINES) == BST_CHECKED;
+            if (map_cols[0] == map_cols[1]) { MessageBox(d, "The direction and the dip can't be the same column.", "Which Columns?", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+/* a file into the document: an .SSD in its place (fresh or not); data as a new layer (fresh: a new document first) */
 static void load(const char *p, int fresh)
 {
-    if (fresh) doc_clear();
-    if (doc_add(p, -1, msg)) sprintf(status_text, "%s: %ld planes, %ld lines", base_name(), nplanes, nlines);
-    else strcpy(status_text, msg);
-    set_status(status_text);
+    if (is_ssd(p)) {
+        if (ssd_load(p, msg)) { ini_recent_add(p); recent_menu(); }
+        set_status(msg);
+    } else {
+        if (fresh) { doc_clear(); ssd_path[0] = 0; }
+        if (doc_add(p, -1, msg)) {
+            ini_recent_add(p); recent_menu();
+            if (!nplanes && !nlines && skipped && (map_n = data_header(p, map_names, MAXCOL + 8)) >= 2 &&
+                DialogBox(hinst, MAKEINTRESOURCE(IDD_MAP), frame, (DLGPROC)MapDlg) == 1) {
+                doc_remove(doc_layer_of(active));        /* the empty try, out: read again by the chosen columns */
+                doc_add_map(p, -1, map_cols, msg);
+            }
+            sprintf(status_text, "%s: %ld planes, %ld lines", base_name(), nplanes, nlines);
+            set_status(status_text);
+        } else set_status(msg);
+    }
+    frame_title();
     open_net();
     refresh();
 }
@@ -597,11 +724,12 @@ static void pick_file(int fresh)
 {
     OPENFILENAME of;
     char p[260] = "";
+    if (fresh && !keep_changes()) return;
     memset(&of, 0, sizeof of);
     of.lStructSize = sizeof of; of.hwndOwner = frame;
-    of.lpstrFilter = "Measurements (*.csv;*.dat;*.txt)\0*.csv;*.dat;*.txt\0All files (*.*)\0*.*\0";
+    of.lpstrFilter = "StarStereo documents and measurements\0*.ssd;*.csv;*.dat;*.txt\0StarStereo documents (*.ssd)\0*.ssd\0Measurements (*.csv;*.dat;*.txt)\0*.csv;*.dat;*.txt\0All files (*.*)\0*.*\0";
     of.lpstrFile = p; of.nMaxFile = sizeof p;
-    of.lpstrTitle = fresh ? "Open a file" : "Add data as a layer";
+    of.lpstrTitle = fresh ? "Open a document or a file of measurements" : "Add data as a layer";
     of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     if (GetOpenFileName(&of)) load(p, fresh);
 }
@@ -942,6 +1070,16 @@ static void command(int id)
 {
     switch (id) {
     case IDM_OPEN: do_open(); break;
+    case IDM_NEW: if (keep_changes()) { doc_clear(); ssd_path[0] = 0; frame_title(); set_status("a new document: F2 opens a file, F8 adds one"); } break;
+    case IDM_SAVEDOC: save_doc(0); break;
+    case IDM_SAVEDOCAS: save_doc(1); break;
+    case IDM_SAVECSV: save_csv(); break;
+    case IDM_RECENT0: case IDM_RECENT0 + 1: case IDM_RECENT0 + 2: case IDM_RECENT0 + 3: {
+        char p[260];
+        ini_recent(id - IDM_RECENT0, p, sizeof p);
+        if (p[0] && keep_changes()) load(p, 1);
+        return;
+    }
     case IDM_SAVEBMP: do_savebmp(); break;
     case IDM_EXPORT: do_export(); break;
     case IDM_PRINT: do_print(); break;
@@ -1035,8 +1173,8 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         cc.idFirstChild = IDM_FIRSTCHILD;
         mdi = CreateWindow("MDICLIENT", NULL, WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL | WS_HSCROLL | WS_VISIBLE,
                            0, 0, 0, 0, w, (HMENU)0xCAC, hinst, &cc);
-        bar = CreateWindow("StarStereoBar", NULL, WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, w, NULL, hinst, NULL);
-        sbar = CreateWindow("StarStereoStatus", NULL, WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, w, NULL, hinst, NULL);
+        bar = CreateWindow("StarStereoBar", NULL, WS_CHILD | (show_bar ? WS_VISIBLE : 0), 0, 0, 0, 0, w, NULL, hinst, NULL);
+        sbar = CreateWindow("StarStereoStatus", NULL, WS_CHILD | (show_status ? WS_VISIBLE : 0), 0, 0, 0, 0, w, NULL, hinst, NULL);
         return 0;
     }
     case WM_SIZE: {
@@ -1054,6 +1192,21 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_COMMAND:
         if (LOWORD(wp) >= IDM_OPEN && LOWORD(wp) < IDM_FIRSTCHILD) { command(LOWORD(wp)); return 0; }
         break;
+    case WM_CLOSE: {                                     /* unsaved changes asked about; what to remember, written down */
+        WINDOWPLACEMENT wp_;
+        if (!keep_changes()) return 0;
+        wp_.length = sizeof wp_;
+        if (GetWindowPlacement(w, &wp_)) {
+            ini_set_int("Maximized", wp_.showCmd == SW_SHOWMAXIMIZED);
+            ini_set_int("X", wp_.rcNormalPosition.left); ini_set_int("Y", wp_.rcNormalPosition.top);
+            ini_set_int("Width", wp_.rcNormalPosition.right - wp_.rcNormalPosition.left);
+            ini_set_int("Height", wp_.rcNormalPosition.bottom - wp_.rcNormalPosition.top);
+        }
+        ini_set_int("Projection", proj); ini_set_int("SmoothLines", smooth_lines);
+        ini_set_int("Toolbar", show_bar); ini_set_int("StatusBar", show_status);
+        DestroyWindow(w);
+        return 0;
+    }
     case WM_DESTROY: PostQuitMessage(0); return 0;
     }
     return DefFrameProc(w, mdi, m, wp, lp);
@@ -1112,8 +1265,17 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     acc = LoadAccelerators(inst, MAKEINTRESOURCE(IDR_ACCEL));
     LoadString(inst, IDS_READY, status_text, sizeof status_text);
     STAGE(2, "the menu and the keys");
-    frame = CreateWindow("StarStereoFrame", PRODUCT, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-                         CW_USEDEFAULT, CW_USEDEFAULT, 820, 600, NULL, menu, inst, NULL);
+    ini_open();                                          /* STAR93.INI: what was there last time */
+    proj = ini_int("Projection", ST_EQUAL_AREA) ? ST_EQUAL_ANGLE : ST_EQUAL_AREA;
+    smooth_lines = ini_int("SmoothLines", -1);
+    show_bar = ini_int("Toolbar", 1) != 0; show_status = ini_int("StatusBar", 1) != 0;
+    {   int x = ini_int("X", -32000), y = ini_int("Y", -32000), wd = ini_int("Width", DPX(820)), ht = ini_int("Height", DPX(600));
+        if (wd < 200 || ht < 150) { wd = DPX(820); ht = DPX(600); }
+        frame = CreateWindow("StarStereoFrame", PRODUCT, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+                             x == -32000 ? CW_USEDEFAULT : x, x == -32000 ? CW_USEDEFAULT : y, wd, ht, NULL, menu, inst, NULL);
+        if (frame && ini_int("Maximized", 0) && show == SW_SHOWNORMAL) show = SW_SHOWMAXIMIZED;
+    }
+    recent_menu();
     if (!frame) return 1;
     STAGE(3, "the frame created");
     ShowWindow(frame, show);
