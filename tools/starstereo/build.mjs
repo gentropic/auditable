@@ -118,7 +118,7 @@ let dosStub = null;
   const fout = path.join(here, 'build', 'field');
   fs.mkdirSync(fout, { recursive: true });
   const F16 = ['-q', '-bt=dos', '-ms', '-0', '-za', '-wx', '-we', '-ox', `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'field')}`, `-i=${path.join(here, 'dos')}`];
-  const objs = ['field/field.c', 'field/video.c', 'core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'dos/font8x8.c'].map((src) => {
+  const objs = ['field/field.c', 'field/video.c', 'field/nodoc.c', 'core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/export.c', 'dos/font8x8.c'].map((src) => {
     const obj = path.join(fout, path.basename(src, '.c') + '.obj');
     run('wcc', [...F16, `-fo=${obj}`, path.join(here, src)]);
     const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));
