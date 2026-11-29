@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "data.h"
+#include "edit.h"
 
 static int fails = 0;
 static void check(int ok, const char *what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
@@ -90,6 +91,67 @@ int main(int argc, char **argv)
     fclose(f);
     check(data_load(in, -1, m) == 1 && nrows == 1 && rows[0].a1 == (45L << 16), "a wuffle log reads");
     check(col_named("strike") < 0 && col_named("timestamp") >= 0 && cols[col_named("lat")].type == CT_NUM && cols[col_named("lat")].dec == 4, "its strike dropped (derived), timestamp and lat/lon kept");
+
+    /* ---- undo and redo (edit.c) ---- */
+    data_load(out, -1, m);                                   /* 3 rows: a b c; station depth date notes empty */
+    cd = col_named("depth"); cn = col_named("notes"); cdt = col_named("date");
+    check(!ed_undo(0) && !ed_undo_name()[0], "a file just read: nothing to undo");
+
+    ed_begin("delete 2 rows"); ed_delete(0); ed_delete(0); ed_end();
+    check(nrows == 1 && !strcmp(rows[0].label, "c") && !strcmp(ed_undo_name(), "delete 2 rows"), "two rows deleted as one step, named");
+    check(ed_undo(m) && !strcmp(m, "delete 2 rows") && nrows == 3, "undone: three rows again");
+    check(!strcmp(rows[0].label, "a") && !strcmp(rows[1].label, "b") && rows[1].kind == 1 && rows[0].a1 == (45L << 16), "... in their places, kinds and attitudes back");
+    check(cell_is(0, cn, "wet, mossy") && rows[0].x[cd].v == 1250 && rows[1].x[cdt].v == 20261128 && cell_is(1, cn, "say \"hi\""), "... with their cells");
+    check(nplanes == 2 && nlines == 1, "... and counted again");
+    check(ed_redo(m) && nrows == 1 && !strcmp(rows[0].label, "c"), "redone");
+    ed_undo(0);
+
+    check(ed_cell(0, cd, "9.999") && rows[0].x[cd].v == 1000, "a cell edited (9.999 in hundredths: 10.00)");
+    check(!ed_cell(0, cd, "deep") && !strcmp(ed_undo_name(), "edit cell"), "a refused edit isn't a step");
+    check(ed_undo(0) && rows[0].x[cd].v == 1250, "undone: 12.50");
+    check(ed_redo(0) && rows[0].x[cd].v == 1000, "redone: 10.00");
+    ed_undo(0);
+
+    ed_attitude(1, 0, 10L << 16, 80L << 16);
+    check(rows[1].kind == 0 && nplanes == 3 && nlines == 0, "a line made a plane, 010/80");
+    check(ed_undo(0) && rows[1].kind == 1 && rows[1].a1 == (200L << 16) && rows[1].a2 == (40L << 16) && nlines == 1, "undone: the line 200/40");
+
+    ed_label(2, "renamed");
+    check(ed_undo(0) && !strcmp(rows[2].label, "c"), "a label, undone");
+
+    c = cn;
+    ed_col_delete(c);
+    check(col_named("notes") < 0 && ncols == 4, "a column deleted");
+    check(ed_undo(0) && col_named("notes") == c && cell_is(0, c, "wet, mossy") && cell_is(1, c, "say \"hi\"") && cols[c].type == CT_TEXT, "undone: back in its place, every cell");
+    ed_col_delete(cd);
+    check(ed_undo(0) && col_named("depth") == cd && cols[cd].type == CT_NUM && cols[cd].dec == 2 && rows[2].x[cd].v == -25, "a number column too, decimals kept");
+
+    check(ed_col_add(0, "set", CT_NUM, 0) && !strcmp(cols[0].name, "set") && ncols == 6, "a column added at the front");
+    check(ed_undo(0) && ncols == 5 && strcmp(cols[0].name, "set"), "undone");
+    ed_col_rename(col_named("station"), "stn");
+    check(col_named("stn") >= 0 && ed_undo(0) && col_named("station") >= 0 && col_named("stn") < 0, "a column renamed, undone");
+
+    c = (int)ed_insert(0, 1);
+    check(c == 1 && nrows == 4 && ed_undo(0) && nrows == 3 && !strcmp(rows[1].label, "b"), "a row inserted, undone");
+
+    ed_label(0, "x");
+    ed_undo(0);
+    ed_label(0, "y");
+    check(!ed_redo(0) && !strcmp(rows[0].label, "y"), "a new change after an undo: nothing left to redo");
+    ed_undo(0);
+
+    for (c = 0; c < ED_STEPS + 5; c++) { sprintf(m, "%d", c); ed_label(0, m); }
+    for (c = 0; ed_undo(0); c++) ;
+    check(c == ED_STEPS && !strcmp(rows[0].label, "4"), "the history keeps the last 100 steps");
+
+    memset(&a, 0, sizeof a);
+    ed_label(0, "mine");
+    data_take(&a);                                           /* another dataset, with its own history */
+    data_load(in, -1, m);
+    check(!ed_undo(0), "another dataset: its own (empty) history");
+    data_new();
+    data_give(&a);
+    check(!strcmp(rows[0].label, "mine") && ed_undo(0) && strcmp(rows[0].label, "mine"), "given back: its history came along");
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");
     return fails ? 1 : 0;
