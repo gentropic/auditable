@@ -154,7 +154,7 @@ let dosStub = null;
     if (hit) throw new Error(`${src} (Windows): an x87 instruction — ${hit.trim()}`);
     return obj;
   };
-  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false)];
+  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false)];
   const { makeIcon } = await import('./win/icon.mjs');
   fs.writeFileSync(path.join(wout, 'star93.ico'), makeIcon());
   const res = path.join(wout, 'star93.res');

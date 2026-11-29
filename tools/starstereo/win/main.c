@@ -28,6 +28,7 @@
 #include "settings.h"
 #include "ssd.h"
 #include "ocdata.h"
+#include "tools.h"
 
 #define PRODUCT  "StarStereo 93"
 #define EDITION  "StarStereo 93 for Windows 1.0"
@@ -1198,6 +1199,11 @@ static void command(int id)
     case IDM_OFLINES: akind = 1; data_refresh(); break;
     case IDM_REPORT: do_report(); break;
     case IDM_CORE: do_core(); break;
+    case IDM_GEOM: tools_geometry(); break;
+    case IDM_FOLD: tools_fold(); break;
+    case IDM_BLIND: tools_blind(); break;
+    case IDM_ROTATE: tools_rotate(); break;
+    case IDM_CLEAROV: tools_clear(); break;
     case IDM_TOOLBAR: show_bar = !show_bar; ShowWindow(bar, show_bar ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_STATUSBAR: show_status = !show_status; ShowWindow(sbar, show_status ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_NET: open_net(); break;

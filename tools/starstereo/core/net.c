@@ -193,7 +193,7 @@ void net_draw(canvas *c)
                 net_dot(c, &w, &x, &y);
                 c->rect(c, x - 3 * u, y - 3 * u, x + 3 * u, y + 3 * u, o->col);
                 c->line(c, x - 4 * u, y, x + 4 * u, y, o->col); c->line(c, x, y - 4 * u, x, y + 4 * u, o->col);
-                if (o->label[0]) c->text(c, x + 5 * u, y - 9 * u, o->label, o->col, 0);
+                if (o->label[0]) c->text(c, x + 6 * u, y + 2 * u, o->label, o->col, 0);
             }
         }
     }

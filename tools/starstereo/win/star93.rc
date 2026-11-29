@@ -59,6 +59,8 @@ BEGIN
         MENUITEM "&No contours",                    IDM_COFF
         MENUITEM "&Kamb (3 sigma cone)",            IDM_KAMB
         MENUITEM "&1% counting",                    IDM_PCT
+        MENUITEM SEPARATOR
+        MENUITEM "&Clear the constructions",        IDM_CLEAROV
     END
     POPUP "&Layer"
     BEGIN
@@ -69,6 +71,8 @@ BEGIN
         MENUITEM "Move &up",                        IDM_LUP
         MENUITEM "Move &down",                      IDM_LDOWN
         MENUITEM SEPARATOR
+        MENUITEM "R&otate (a new layer)...",        IDM_ROTATE
+        MENUITEM SEPARATOR
         MENUITEM "&Remove",                         IDM_LREMOVE
     END
     POPUP "&Analysis"
@@ -77,6 +81,9 @@ BEGIN
         MENUITEM "Statistics of the &lines",        IDM_OFLINES
         MENUITEM SEPARATOR
         MENUITEM "&Oriented core...",               IDM_CORE
+        MENUITEM "&Blind zone of a hole...",        IDM_BLIND
+        MENUITEM "&Fold (pi diagram)",              IDM_FOLD
+        MENUITEM "&Geometry...",                    IDM_GEOM
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END
@@ -183,6 +190,59 @@ BEGIN
     EDITTEXT        IDC_SVAL, 52, 28, 140, 12, ES_AUTOHSCROLL | WS_TABSTOP
     DEFPUSHBUTTON   "OK", IDOK, 44, 56, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 104, 56, 50, 14
+END
+
+IDD_GEOM DIALOG 20, 20, 236, 136
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Geometry"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "&What:", -1, 8, 8, 30, 8
+    COMBOBOX        IDC_GOP, 40, 6, 188, 140, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "", IDC_GL1, 8, 28, 96, 8
+    EDITTEXT        IDC_GE1, 108, 26, 120, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_GL2, 8, 44, 96, 8
+    EDITTEXT        IDC_GE2, 108, 42, 120, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_GL3, 8, 60, 96, 8
+    EDITTEXT        IDC_GE3, 108, 58, 120, 12, ES_AUTOHSCROLL
+    LTEXT           "", IDC_GRES, 8, 80, 220, 24, SS_LEFT
+    DEFPUSHBUTTON   "&Work it out", IDOK, 22, 114, 58, 14
+    PUSHBUTTON      "&Draw it", IDC_GDRAW, 88, 114, 58, 14
+    PUSHBUTTON      "Close", IDCANCEL, 154, 114, 58, 14
+END
+
+IDD_ROT DIALOG 20, 20, 236, 128
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Rotate"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "The active layer, turned, as a new layer (its history says how):", -1, 8, 6, 220, 8
+    CONTROL         "about an &axis", IDC_RAXIS, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 22, 100, 10
+    CONTROL         "&untilt by the bedding", IDC_RUNTILT, "Button", BS_AUTORADIOBUTTON, 14, 34, 100, 10
+    CONTROL         "&level a fold axis", IDC_RLEVEL, "Button", BS_AUTORADIOBUTTON, 120, 22, 100, 10
+    CONTROL         "&declination (to true north)", IDC_RDECL, "Button", BS_AUTORADIOBUTTON, 120, 34, 110, 10
+    LTEXT           "", IDC_RL1, 8, 58, 100, 8
+    EDITTEXT        IDC_RE1, 112, 56, 116, 12, ES_AUTOHSCROLL | WS_GROUP
+    LTEXT           "", IDC_RL2, 8, 76, 100, 8
+    EDITTEXT        IDC_RE2, 112, 74, 116, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 62, 104, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 104, 50, 14
+END
+
+IDD_BLIND DIALOG 20, 20, 212, 104
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Blind Zone of a Hole"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "A hole meets planes nearly parallel to it at small alpha, and few are logged: the band drawn is where they would plot.", -1, 8, 6, 196, 24
+    LTEXT           "Hole &azimuth:", -1, 8, 38, 80, 8
+    EDITTEXT        IDC_BAZI, 120, 36, 40, 12, ES_AUTOHSCROLL
+    LTEXT           "&Plunge (down +):", -1, 8, 54, 80, 8
+    EDITTEXT        IDC_BPL, 120, 52, 40, 12, ES_AUTOHSCROLL
+    LTEXT           "Alpha below:", -1, 8, 70, 80, 8
+    EDITTEXT        IDC_BALPHA, 120, 68, 40, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 50, 86, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 110, 86, 50, 14
 END
 
 IDD_CORE DIALOG 20, 20, 256, 246
