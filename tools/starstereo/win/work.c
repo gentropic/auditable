@@ -20,6 +20,9 @@
 #include "app.h"
 #include "rails.h"
 #include "result.h"
+#include "data.h"
+#include "net.h"
+#include "fault.h"
 
 HWND workwin = 0;
 rl_state ws;                                             /* the layout (saved with the document) */
@@ -113,6 +116,10 @@ static void work_layout_(void)
     InvalidateRect(workwin, NULL, TRUE);
 }
 
+/* ---- the figure last brought forward (Copy, Print, Export act on it) ---- */
+static long last_fig = TAB_NET;
+int work_figure(void) { return find_panel(last_fig) && rl_find_tab(&ws, last_fig, 0) >= 0 ? (int)last_fig : TAB_NET; }
+
 /* ---- where a panel goes when it is shown and isn't in the layout ---- */
 static int stack_of(int tab) { int fid, st = rl_find_tab(&ws, tab, &fid); return st >= 0 ? ws.node[st].id : -1; }
 void work_show(int tab)
@@ -125,9 +132,10 @@ void work_show(int tab)
         else if ((tab == TAB_NET || tab == TAB_TABLE) && stack_of(tab == TAB_NET ? TAB_TABLE : TAB_NET) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(tab == TAB_NET ? TAB_TABLE : TAB_NET); }
         else if ((tab == TAB_NET || tab == TAB_TABLE) && stack_of(TAB_TREE) >= 0) { t.to = RL_TO_SPLIT; t.id = stack_of(TAB_TREE); t.side = RL_RIGHT; }
         else if (tab == TAB_CONSOLE && stack_of(TAB_NET) >= 0) { t.to = RL_TO_SPLIT; t.id = stack_of(TAB_NET); t.side = RL_BOTTOM; }   /* (the console: under the net) */
+        else if (tab >= TAB_CHART0 && stack_of(TAB_NET) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(TAB_NET); }   /* (a chart: a figure, beside the net) */
         else if (tab >= TAB_TEXT0) {                     /* an account: beside the others, or to the right of the net */
             int i;
-            for (i = 0; i < npn; i++) if (pn[i].tab >= TAB_TEXT0 && pn[i].tab != tab && stack_of(pn[i].tab) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(pn[i].tab); break; }
+            for (i = 0; i < npn; i++) if (pn[i].tab >= TAB_TEXT0 && pn[i].tab < TAB_CHART0 && pn[i].tab != tab && stack_of(pn[i].tab) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(pn[i].tab); break; }
             if (i == npn && stack_of(TAB_NET) >= 0) {
                 RECT rc;
                 GetClientRect(workwin, &rc);
@@ -147,6 +155,7 @@ void work_show(int tab)
         }
     }
     rl_activate(&ws, tab);
+    if (tab == TAB_NET || tab >= TAB_CHART0) last_fig = tab;
     work_layout();
     {   panel *p = find_panel(tab); if (p && p->w) SetFocus(p->w); }
 }
@@ -407,6 +416,7 @@ static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             if (!IsRectEmpty(&th[i].x) && PtInRect(&th[i].x, pt)) work_close(th[i].tab);
             else {
                 rl_activate(&ws, th[i].tab); work_layout(); { panel *p = find_panel(th[i].tab); if (p) SetFocus(p->w); }
+                if (th[i].tab == TAB_NET || th[i].tab >= TAB_CHART0) last_fig = th[i].tab;
                 press_tab = th[i].tab; press_pt = pt; tabdrag = 0; SetCapture(w);   /* (and perhaps a drag: once it moves) */
             }
             return 0;
@@ -498,9 +508,10 @@ const char *work_layout_text(void)
     for (i = 0; i < RL_MAXN; i++) if (c.node[i].kind == RL_STACK)
         for (k = c.node[i].ntab - 1; k >= 0; k--) {
             int tab = c.node[i].tab[k], ri;
-            if (tab < TAB_TEXT0) continue;
-            if ((ri = res_index_of_uid(tab - TAB_TEXT0)) < 0) { rl_close(&c, tab); continue; }
-            rl_rename_tab(&c, tab, -(TAB_TEXT0 + 1 + ri));   /* (negative while renaming: no clash with an id not yet done) */
+            long base = tab >= TAB_CHART0 ? TAB_CHART0 : TAB_TEXT0;
+            if (tab < TAB_TEXT0 || tab == TAB_CHART0) continue;   /* (the panels, the Mohr diagram: as they are) */
+            if ((ri = res_index_of_uid((int)(tab - base))) < 0) { rl_close(&c, tab); continue; }
+            rl_rename_tab(&c, tab, -(int)(base + 1 + ri));   /* (negative while renaming: no clash with an id not yet done) */
         }
     for (i = 0; i < RL_MAXN; i++) if (c.node[i].kind == RL_STACK) {
         for (k = 0; k < c.node[i].ntab; k++) if (c.node[i].tab[k] < 0) c.node[i].tab[k] = -c.node[i].tab[k];
@@ -518,7 +529,8 @@ void work_layout_load(const char *t)
         for (k = L.node[i].ntab - 1; k >= 0; k--) {
             int tab = L.node[i].tab[k], id;
             if (tab < TAB_TEXT0) { if (!find_panel(tab)) rl_close(&L, tab); continue; }
-            id = text_make(tab - TAB_TEXT0 - 1);         /* (the result at that place: its tab made, by its new uid) */
+            if (tab == TAB_CHART0) { if (!(show_mohr && fault_have && chart_make(-1))) rl_close(&L, tab); continue; }
+            id = tab > TAB_CHART0 ? chart_make((int)(tab - TAB_CHART0 - 1)) : text_make(tab - TAB_TEXT0 - 1);   /* (the result at that place: its tab made, by its new uid) */
             if (!id) { rl_close(&L, tab); continue; }
             rl_rename_tab(&L, tab, -id);
         }

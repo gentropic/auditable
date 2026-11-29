@@ -56,6 +56,7 @@ void res_detached(int ds);                               /* the document dissolv
 void res_free_pay(int i);
 int  res_latest(int kind);                               /* the newest of a kind (-1: none) */
 int  res_shown(int kind, int from);                      /* the first shown of a kind at or after from (-1: none) */
+extern int res_charts_many;              /* 0: one chart shown at a time, in the net's place (STARSTER); 1: each its own (STAR93's tabs) */
 void res_show_only(int i);                               /* i shown, the others of its kind hidden (a chart: every chart) */
 int  res_chart(void);                                    /* the chart in the net's place: a shown rose or histogram (-1) */
 void res_hide_charts(void);                              /* the net back (the Mohr diagram shown, or the chart turned off) */

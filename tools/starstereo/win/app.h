@@ -28,6 +28,7 @@ int  app_theme_draw(HANDLE t, HDC dc, int part, int state, const RECT *r);
 void app_track_leave(HWND w);            /* WM_MOUSELEAVE when the mouse leaves w (NT 4 / 98 on) */
 
 void app_refresh(void);                  /* the data or a setting changed: the net, the list, the table, the bar */
+int  app_save_doc(const char *p, char *m);   /* the document saved as p (an .SSD); m: what happened */
 void app_open(const char *path);         /* a file opened as the document (an .SSD, or data: a new one) -- the changes asked about */
 void app_status(const char *s);
 const char *app_dataset_name(void);      /* the active dataset's name, for titles */
@@ -35,6 +36,9 @@ const COLORREF *app_palette(HDC dc);     /* the roles' colours for this device (
 
 /* the workspace (work.c): the panels in tab stacks, laid out by core/rails (RAILS.H) */
 enum { TAB_TREE = 1, TAB_NET, TAB_TABLE, TAB_CONSOLE, TAB_TEXT0 = 100 };
+#define TAB_CHART0 0x10000L                     /* a chart's tab: + its result's uid; the Mohr diagram's: itself (chart.c) */
+#define WM_APP_REFRESH (WM_USER + 40)           /* (posted to the frame: refresh, when it's safe) */
+int  work_figure(void);                         /* the figure tab last brought forward: TAB_NET, or a chart's */
 extern HWND workwin;
 int  work_register(void);
 HWND work_create(HWND parent);
@@ -69,6 +73,13 @@ void con_echo(const char *cmd);          /* a menu's action, said as its command
 void con_run(const char *path);          /* STAR93 /RUN SCRIPT: run in the console, as if typed */
 void app_sync(int to_layer);             /* the language's display globals <-> the current layer's settings (STAR93
                                             keeps them per layer; STARSTER's verbs set the globals) */
+
+/* the charts as tabs (chart.c): a rose, a histogram, the Mohr diagram */
+int  chart_register(void);
+int  chart_make(int ri);                 /* result ri's chart tab made (ri -1: the Mohr diagram's): its id, 0 if none */
+void chart_sync(void);                   /* the tabs follow the results (shown = a tab open); all drawn again */
+void chart_news(int what, int uid);      /* RESULT.H's res_hook, for the charts */
+void app_figure(HDC dc, RECT *rc, int kind, int ri);   /* a figure drawn: NET.H's fig_kind / fig_res */
 
 /* the table (table.c) */
 extern HWND tablewin;

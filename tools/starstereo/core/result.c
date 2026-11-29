@@ -104,9 +104,11 @@ int res_for(int kind, const void *spec, const char *title)
 }
 int res_latest(int kind) { int i; for (i = nres - 1; i >= 0; i--) if (results[i].kind == kind) return i; return -1; }
 int res_shown(int kind, int from) { int i; for (i = from < 0 ? 0 : from; i < nres; i++) if (results[i].kind == kind && results[i].shown && results[i].pay) return i; return -1; }
+int res_charts_many = 0;
 void res_show_only(int i)
 {
     int k, chart = results[i].kind == RK_ROSE || results[i].kind == RK_HIST;
+    if (chart && res_charts_many) { results[i].shown = 1; return; }   /* (STAR93: each chart its own tab) */
     for (k = 0; k < nres; k++) {
         int kchart = results[k].kind == RK_ROSE || results[k].kind == RK_HIST;
         if (k != i && (chart ? kchart : results[k].kind == results[i].kind)) results[k].shown = 0;

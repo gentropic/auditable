@@ -20,6 +20,7 @@
 #include "command.h"
 #include "report.h"
 #include "result.h"
+#include "ssd.h"
 
 #define PROMPT "> "
 #define KEEP   20000
@@ -196,6 +197,13 @@ static int host_verb(int stage, const char *w, char **pp)
     if (stage == 0) {
         if (cl_is(w, "open")) { if (!(a = cl_word(&p))) { cmd_say("open FILE"); return 0; } app_open(a); return 0; }
         if (cl_is(w, "list")) { table_open(); return 0; }
+        if (cl_is(w, "save")) {                          /* save X.SSD, or save with a document open: the document (else: the data, CMDLINE.C's) */
+            const char *dot;
+            a = cl_word(&p);
+            dot = a ? strrchr(a, '.') : 0;
+            if (a ? dot && !lstrcmpi(dot, ".ssd") : ssd_path[0] != 0) { app_save_doc(a ? a : ssd_path, cmsg); return 0; }
+            return CMD_NOT;
+        }
         return CMD_NOT;
     }
     if (stage == 1) {
@@ -242,6 +250,7 @@ static int run_line(char *line)
     app_sync(1);
     if (cmsg[0]) con_print(cmsg);
     app_refresh();
+    if (ed && IsWindowVisible(conwin)) SetFocus(ed);     /* (a chart's or an account's new tab took the keyboard: back here) */
     return r;
 }
 

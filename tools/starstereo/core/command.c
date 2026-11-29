@@ -397,7 +397,7 @@ int cmd_run(char *line)
     }
     if (cl_is(w, "mohr")) {                            /* mohr on | off: the stress held's Mohr diagram in the net's place */
         a = cl_word(&p);
-        if (a && cl_is(a, "on")) { show_mohr = 1; res_hide_charts(); } else if (a && cl_is(a, "off")) show_mohr = 0; else { cmd_say("mohr on | off: the Mohr diagram of the stress held"); return 0; }
+        if (a && cl_is(a, "on")) { show_mohr = 1; if (!res_charts_many) res_hide_charts(); } else if (a && cl_is(a, "off")) show_mohr = 0; else { cmd_say("mohr on | off: the Mohr diagram of the stress held"); return 0; }
         if (show_mohr && !fault_have) cmd_say("no stress held: \"stress\" on a dataset of faults first");
         return 1;
     }

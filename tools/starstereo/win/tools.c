@@ -415,7 +415,6 @@ static BOOL CALLBACK HistDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 void tools_rose(int hist)
 {
     static char out[1800];
-    if (!show_mohr && res_chart() >= 0 && results[res_chart()].kind == (hist ? RK_HIST : RK_ROSE)) { res_hide_charts(); app_refresh(); return; }   /* (checked: the net back) */
     rspec = rose_spec_of[0]; hspec = rose_spec_of[1];
     if (app_dialog(hist ? IDD_HIST : IDD_ROSE, hist ? (DLGPROC)HistDlg : (DLGPROC)RoseDlg) != 1) return;
     {   char e[120], a[16], b[16], k[16];

@@ -257,6 +257,7 @@ static void refresh(void)
     if (netwin) InvalidateRect(netwin, NULL, FALSE);
     if (bar) InvalidateRect(bar, NULL, FALSE);
     net_title();
+    chart_sync();                                        /* (the charts' tabs follow the results) */
 }
 static void set_status(const char *s) { strncpy(status_text, s, sizeof status_text - 1); if (sbar) InvalidateRect(sbar, NULL, FALSE); }
 /* app.h: what the table (table.c) needs from here */
@@ -449,7 +450,6 @@ static LRESULT CALLBACK ListProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
                 int ri = trow[i].index;
                 if (m == WM_LBUTTONDOWN && results[ri].pay && x >= x0 && x < x0 + DPX(18)) {
                     if (results[ri].shown) results[ri].shown = 0;
-                    else if (results[ri].kind == RK_ROSE || results[ri].kind == RK_HIST) { res_show_only(ri); show_mohr = 0; }   /* (one chart in the net's place) */
                     else { results[ri].shown = 1; if (results[ri].kind == RK_KIN && !results[ri].mode) results[ri].mode = KM_PLANAR; }
                     refresh();
                     return 0;
@@ -492,7 +492,6 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     switch (m) {
     case WM_LBUTTONDOWN:
-        if (show_mohr) return 0;                         /* (nothing to pick or lasso on a Mohr diagram) */
         SetCapture(w);
         lassoing = 1; nlx = 0;
         lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
@@ -531,6 +530,7 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (net_dirty) {
             DWORD t0 = GetTickCount();
             prepare();
+            fig_kind = 1;                                /* (the net only: the charts have tabs of their own) */
             if (!smooth_on(mem) || !smooth_picture(mem, &rc, KS, base_name(), "File > Open (F2)", PAL, &last)) picture(mem, &rc, KS, 1, &last);
             net_dirty = 0;
             if (measure) { t_net = (long)(GetTickCount() - t0); app_timing(); }
@@ -545,7 +545,6 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_MOUSEMOVE: {
         dvec d;
         char t1[16], t2[16];
-        if (show_mohr) { hover_text[0] = 0; return 0; }   /* (a Mohr diagram: no attitudes under the mouse) */
         if (lassoing) lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
         if (net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) {
             fatt(t1, &d, 1); fatt(t2, &d, 0);
@@ -873,6 +872,14 @@ static void recent_menu(void)
     }
     if (recent_shown) InsertMenu(f, IDM_EXIT, MF_BYCOMMAND | MF_SEPARATOR, 0, NULL);
 }
+int app_save_doc(const char *p, char *m)                /* the console's "save X.SSD" (or "save", a document open) */
+{
+    int ok;
+    if (!nlayers) { strcpy(m, "nothing to save"); return 0; }
+    ok = ssd_save(p, m);
+    if (ok) { ini_recent_add(p); recent_menu(); frame_title(); }
+    return ok;
+}
 static int save_doc(int as)
 {
     OPENFILENAME of;
@@ -1162,7 +1169,6 @@ static void result_command(int id)
     if (id == IDM_RACCOUNT) text_open(ri);
     else if (id == IDM_RSHOW) {
         if (results[ri].shown) results[ri].shown = 0;
-        else if (results[ri].kind == RK_ROSE || results[ri].kind == RK_HIST) { res_show_only(ri); show_mohr = 0; }
         else results[ri].shown = 1;
         refresh();
     } else if (id == IDM_RNOTES) { app_dialog(IDD_NOTES, (DLGPROC)NotesDlg); changed = 1; refresh(); }
@@ -1260,14 +1266,32 @@ static HBITMAP net_bitmap(int w, int h)
     DeleteDC(mem); ReleaseDC(NULL, sc);
     return bm;
 }
+/* Copy, Print, Save picture, Export: the figure last brought forward -- the net, a chart, the Mohr diagram */
+static void fig_current(void)
+{
+    long t = work_figure();
+    int i;
+    fig_kind = 1; fig_res = -1;
+    if (t == TAB_CHART0) { if (show_mohr && fault_have) fig_kind = 3; }
+    else if (t > TAB_CHART0) for (i = 0; i < nres; i++) if (results[i].uid == t - TAB_CHART0 && results[i].pay) { fig_kind = 2; fig_res = i; }
+}
+static void res_news(int what, int uid) { text_news(what, uid); chart_news(what, uid); }
+void app_figure(HDC dc, RECT *rc, int kind, int ri)
+{
+    prepare();
+    fig_kind = kind; fig_res = ri;
+    if (!smooth_on(dc) || !smooth_picture(dc, rc, KS, base_name(), "", PAL, NULL)) picture(dc, rc, KS, 1, NULL);
+    fig_kind = 1;
+}
 static void do_copy(void)
 {
-    HDC mf = CreateMetaFile(NULL);
+    HDC mf;
     HMETAFILE hm;
     HGLOBAL g;
     METAFILEPICT *mp;
     RECT rc;
     int W = 1400, H = 1000;                        /* the metafile's own units: twice a screen's (u = 2) */
+    mf = CreateMetaFile(NULL);
     SetMapMode(mf, MM_ANISOTROPIC);
     SetWindowOrgEx(mf, 0, 0, NULL);
     SetWindowExtEx(mf, W, H, NULL);
@@ -1584,12 +1608,12 @@ static void command_(int id)
         if (p[0] && keep_changes()) load(p, 1);
         return;
     }
-    case IDM_SAVEBMP: do_savebmp(); break;
-    case IDM_EXPORT: do_export(); break;
+    case IDM_SAVEBMP: fig_current(); do_savebmp(); break;
+    case IDM_EXPORT: fig_current(); do_export(); break;
     case IDM_SAVEREP: do_saverep(); break;
-    case IDM_PRINT: do_print(); break;
+    case IDM_PRINT: fig_current(); do_print(); break;
     case IDM_EXIT: PostMessage(frame, WM_CLOSE, 0, 0); break;
-    case IDM_COPY: do_copy(); break;
+    case IDM_COPY: fig_current(); do_copy(); break;
     case IDM_POINTS: if (cur()) cur()->points = !cur()->points; break;
     case IDM_CIRCLES: if (cur()) cur()->circles = circles_on(cur()) ? 0 : 1; break;
     case IDM_STATS: if (cur()) cur()->stats = !cur()->stats; break;
@@ -1643,7 +1667,7 @@ static void command_(int id)
     case IDM_UNC: tools_uncertainty(); break;
     case IDM_HIST: tools_rose(1); break;
     case IDM_TEND: tools_tendency(); break;
-    case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr) res_hide_charts(); if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;
+    case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;
     case IDM_SETS: tools_sets(); break;
     case IDM_SPLIT: tools_split(); break;
     case IDM_COMPARE: tools_compare(); break;
@@ -1715,6 +1739,7 @@ static void menu_state(void)
 /* ---------------------------------------------------------------- the frame */
 static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
+    if (m == WM_APP_REFRESH) { refresh(); return 0; }
     switch (m) {
     case WM_SETTINGCHANGE:                               /* (WM_WININICHANGE: "ImmersiveColorSet" when the theme changes) */
         app_title_theme(w);
@@ -1807,7 +1832,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
-        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() ||
+        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() || !chart_register() ||
         !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL) || !table_register(icon)) return 1;
     STAGE(1, "the window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
@@ -1832,7 +1857,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     UpdateWindow(frame);
     STAGE(4, "the frame shown");
     data_new();
-    res_hook = text_news;                                /* (a result's account changed, or it went: its tab follows) */
+    res_hook = res_news;                                 /* (a result's account changed, or it went: its tabs follow) */
+    res_charts_many = 1;                                 /* (each chart its own tab, beside the net) */
     ssd_layout_out = work_layout_text; ssd_layout_in = work_layout_load;   /* (the workspace kept with the document) */
     make_panels();
     work_reset();                                        /* the layers, the net, the table: where a document starts them */

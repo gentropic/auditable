@@ -622,7 +622,7 @@ int stat_rose(char *out, const char *nl, const rose_spec *s, int hist)
     if (!rp) { strcpy(out, "No chart: out of memory."); return 0; }
     if (!rose_compute(s, hist, rp, err)) { sprintf(out, "No %s: %s.", hist ? "histogram" : "rose", err); free(rp); return 0; }
     if ((ri = res_for(hist ? RK_HIST : RK_ROSE, s, hist ? "Histogram" : "Rose diagram")) < 0) { strcpy(out, "No chart: too many results (remove some)."); free(rp); return 0; }
-    show_mohr = 0;
+    if (!res_charts_many) show_mohr = 0;                 /* (one thing in the net's place; STAR93's are tabs) */
     wd = (int)(s->width >> 16);
     fdec(a, s->offset, 16, 0);
     if (!hist) {
@@ -651,7 +651,8 @@ int stat_rose(char *out, const char *nl, const rose_spec *s, int hist)
         out += sprintf(out, "  %3d-%3d %6s", from, to, c);
         if (k % 4 == 3 || k == rp->nb - 1) out += sprintf(out, "%s", nl);
     }
-    sprintf(out, "%sThe %s is in the net's place until it is turned off.%s", nl, hist ? "histogram" : "rose", nl);
+    if (res_charts_many) sprintf(out, "%sThe %s has a tab of its own; closing it puts the chart away.%s", nl, hist ? "histogram" : "rose", nl);
+    else sprintf(out, "%sThe %s is in the net's place until it is turned off.%s", nl, hist ? "histogram" : "rose", nl);
     results[ri].pay = rp;
     sprintf(results[ri].name, "%s: %s", hist ? "Histogram" : "Rose", hist ? (s->what == HS_DIP ? "dip" : s->what == HS_PLUNGE ? "plunge" : "rake")
             : (s->what == RS_STRIKE ? "strike" : s->what == RS_DIPDIR ? "dip direction" : "trend"));

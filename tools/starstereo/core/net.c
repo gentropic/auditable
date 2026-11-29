@@ -247,6 +247,13 @@ void net_faults(canvas *c, int flags, int col)
    layer's planes inside them in the layer's colour, and -- with magnitudes given -- Byerlee's friction line, 0.6,
    moved by the pore pressure: what lies above it would slip ---- */
 int show_mohr = 0;
+/* what net_figure draws: 0 as the settings say (STARSTER: a shown chart or the Mohr diagram in the net's place),
+   1 the net only (STAR93's Net tab), 2 the chart fig_res, 3 the Mohr diagram (STAR93's chart tabs) */
+int fig_kind = 0, fig_res = -1;
+#ifndef FIELD_EDITION
+static int fig_chart(void) { return fig_kind == 0 ? res_chart() : fig_kind == 2 && fig_res >= 0 && fig_res < nres && results[fig_res].pay ? fig_res : -1; }
+static int fig_mohr(void) { return fig_kind == 0 ? show_mohr : fig_kind == 3; }
+#endif
 static void mohr_xy(const canvas *c, s32 sn, s32 tau, int *x, int *y)   /* (sn, tau) Q2.30 -> the canvas */
 {
     *x = c->cx - c->r + (int)mulsh(sn, 2L * c->r, 30);
@@ -326,7 +333,7 @@ static void mohr_draw(canvas *c)
 #ifdef FIELD_EDITION
 #define MOHR_ON 0                                        /* (no Mohr diagram in the Field Edition) */
 #else
-#define MOHR_ON (show_mohr || res_chart() >= 0)   /* (the net's place taken: the Mohr diagram, a rose, a histogram) */
+#define MOHR_ON (fig_mohr() || fig_chart() >= 0)   /* (the net's place taken: the Mohr diagram, a rose, a histogram) */
 #endif
 
 #ifndef FIELD_EDITION
@@ -623,8 +630,8 @@ void net_draw(canvas *c)
 {
     if (!nlayers && n && contour && cdirty) data_count(contour, proj, 0, 0);
 #ifndef FIELD_EDITION
-    if (show_mohr) { mohr_draw(c); return; }             /* (the Mohr diagram in the net's place) */
-    {   int ch = res_chart();                            /* (a rose, a histogram) */
+    if (fig_mohr()) { mohr_draw(c); return; }            /* (the Mohr diagram in the net's place) */
+    {   int ch = fig_chart();                            /* (a rose, a histogram) */
         if (ch >= 0) { if (results[ch].kind == RK_ROSE) rose_draw(c, (const rose_result *)results[ch].pay); else hist_draw(c, (const rose_result *)results[ch].pay); return; } }
 #endif
     graticule(c);
@@ -848,9 +855,9 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
             c->text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
         }
     }
-    if (res_chart() >= 0 && !show_mohr) {               /* the chart in the net's place: what, its bins, its numbers */
-        const rose_result *R = (const rose_result *)results[res_chart()].pay;
-        int roses = results[res_chart()].kind == RK_ROSE;
+    if (fig_chart() >= 0 && !fig_mohr()) {               /* the chart in the net's place: what, its bins, its numbers */
+        const rose_result *R = (const rose_result *)results[fig_chart()].pay;
+        int roses = results[fig_chart()].kind == RK_ROSE;
         char a[16], b[16];
         blk(c, &x, &y, 8 * u);
         fdec(a, R->s.width, 16, 0);

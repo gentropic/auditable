@@ -25,6 +25,8 @@ extern int proj, show_data, show_gc, contour, show_stats;
 extern int show_faults;                  /* with no layers: 1 the slip arrows, 2 the P and T axes (bits) */
 extern int show_tend;                    /* the stress's tendency contoured beneath the data: 0 off, 1 slip, 2 dilation */
 extern int show_mohr;                    /* the Mohr diagram of the stress held, in the net's place */
+extern int fig_kind, fig_res;            /* what net_figure draws: 0 as the settings say; 1 the net only; 2 the chart
+                                            fig_res (a result); 3 the Mohr diagram -- STAR93's tabs (NET.C) */
 #endif
 
 typedef struct canvas canvas;
