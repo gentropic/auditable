@@ -310,12 +310,15 @@ int stat_set_spacing(const char *setcol, const char *poscol, const dvec *line, c
     if (cp == ncols || cols[cp].type != CT_NUM) { sprintf(out, "\"%.20s\" isn't a column of numbers (distances along the line)", poscol); return 0; }
     dec = cols[cp].dec;
     for (j = 0; j < dec; j++) p10 *= 10;
-    for (i = 0; i < nrows; i++) {                        /* the sets, in order of first appearance */
+    for (i = 0; i < nrows; i++) {                        /* the sets */
         if (!data_valid(&rows[i]) || rows[i].kind != 0) continue;
         cell_text(t, sizeof t, &rows[i], cs);
         if (!t[0] || !strcmp(t, "0")) continue;
         for (j = 0; j < nv && strcmp(vals[j], t); j++) ;
-        if (j == nv && nv < MAXDS) strcpy(vals[nv++], t);
+        if (j == nv && nv < MAXDS) {                     /* in order: numbers by size, text alphabetically */
+            for (j = nv; j > 0 && (cols[cs].type != CT_TEXT ? atol(vals[j - 1]) > atol(t) : strcmp(vals[j - 1], t) > 0); j--) strcpy(vals[j], vals[j - 1]);
+            strcpy(vals[j], t); nv++;
+        }
     }
     if (!nv) { sprintf(out, "no planes with a value in \"%.20s\"", cols[cs].name); return 0; }
     if (!(pos = (long *)malloc((size_t)(nrows + 1) * (sizeof *pos + sizeof *dirs)))) { strcpy(out, "no memory"); return 0; }

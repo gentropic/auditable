@@ -173,7 +173,7 @@ void stat_shape(const st_eigen *E, st_shape *s)
     s->c = E->val[2] > 0 ? mulsh(log2_frac(E->val[0]) - log2_frac(E->val[2]), 45426L /* ln 2 */, 16) : -FIX(1);
     {   s32 sum = 0, d;
         int k;
-        for (k = 0; k < 3; k++) { d = E->val[k] - FRAC_ONE / 3; sum += mulsh(d, d, 44); }   /* Q16.16 */
+        for (k = 0; k < 3; k++) { d = E->val[k] - FRAC_ONE / 3; sum += mulsh(d, d, 30) >> 14; }   /* Q16.16 (not mulsh(d, d, 44): the 386 shifts mod 32) */
         s->i = mulsh(sum, FIX(15) / 2, 16);
     }
 }
