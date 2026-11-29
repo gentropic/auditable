@@ -147,6 +147,17 @@ void geo_level(const dvec *v, const dvec *axis, dvec *out)
 }
 
 /* ---- folds ---- */
+int geo_hinge_surface(const dvec *axes, long n, dvec *pole, s32 *spread)
+{
+    s32 T[6];
+    st_eigen E;
+    if (n < 3) return 0;
+    st_tensor(axes, n, T);
+    if (!st_eigen3(T, &E)) return 0;
+    *pole = E.vec[2]; lower(pole);
+    *spread = FIX(90) - frac_acos(frac_sqrt(E.val[2] < 0 ? 0 : E.val[2]));
+    return 1;
+}
 int geo_fold_of(const dvec *poles, long n, geo_fold *f)
 {
     s32 T[6], sp, tr, pl, add, adip, rake;

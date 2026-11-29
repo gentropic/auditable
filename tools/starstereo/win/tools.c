@@ -95,6 +95,19 @@ void tools_fold(void)
     for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (rows[i].flags & ROW_SEL)) sel++;
     if (!(p = (dvec *)malloc((size_t)(nrows ? nrows : 1) * sizeof *p))) return;
     for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (!sel || (rows[i].flags & ROW_SEL))) p[k++] = rows[i].d;
+    if (k < 3) {                                       /* no planes enough: lines, read as fold axes -> the hinge surface */
+        dvec hs;
+        s32 sp;
+        for (k = 0, i = 0; i < nrows; i++) if (rows[i].kind == 1 && data_valid(&rows[i]) && (!sel || (rows[i].flags & ROW_SEL))) p[k++] = rows[i].d;
+        if (!geo_hinge_surface(p, k, &hs, &sp)) { free(p); app_status("a fold needs three planes or more (or three fold axes, for the hinge surface)"); return; }
+        free(p);
+        ov_add(OV_PLANE, &hs, 0, C_AXIS, 0, "");
+        fatt(a, &hs, 1); fval(s1, sp);
+        sprintf(t, "The hinge surface, from %ld fold axes\r\n\r\nPlane:\t%s\r\nAxes off it:\t%s degrees (rms)", k, a, s1);
+        app_refresh();
+        MessageBox(frame, t, "Hinge Surface", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
     if (!geo_fold_of(p, k, &F)) { free(p); app_status("a fold needs three planes or more (the selection's, when there is one)"); return; }
     free(p);
     fold_axis = F.axis; have_fold = 1;

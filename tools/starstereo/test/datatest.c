@@ -437,6 +437,16 @@ int main(int argc, char **argv)
         doc_clear();
     }
 
+    /* the hinge surface: four fold axes in the plane 090/30 */
+    {
+        dvec ax[4], hs;
+        s32 sp;
+        static const int rk[4] = { 15, 60, 110, 160 };
+        int k;
+        for (k = 0; k < 4; k++) geo_rake_line(FIX(90), FIX(30), FIX(rk[k]), &ax[k]);
+        check(geo_hinge_surface(ax, 4, &hs, &sp) && plane_is(&hs, 9000, 3000, 5) && sp < FIX(1) / 10, "fold: four axes in 090/30 -> that hinge surface, none off it");
+    }
+
     /* the calculator, as typed */
     {
         const char *in[3];

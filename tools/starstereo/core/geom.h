@@ -36,5 +36,8 @@ typedef struct {
     const char *attitude;          /* Fleuty: from the hinge's plunge and the axial plane's dip */
 } geo_fold;
 int  geo_fold_of(const dvec *poles, long n, geo_fold *f);           /* 0: fewer than 3 poles */
+/* the hinge surface: the plane that best holds several fold axes (their S3 its pole); spread: the axes' rms distance
+   from it. 0: fewer than 3 */
+int  geo_hinge_surface(const dvec *axes, long n, dvec *pole, s32 *spread);
 
 #endif
