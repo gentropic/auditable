@@ -611,11 +611,13 @@ static void hist_draw(canvas *c, const rose_result *R)
         }
         c->rect(c, xa + u, yb - h, xz - u, yb, C_INK);
     }
-    for (k = 0; k <= span; k += span > 90 ? 30 : 10) {   /* the axis in degrees */
+    {   int step = span > 90 ? 30 : 10;                  /* the axis in degrees: wider steps when the labels would touch */
+        while (step < span && (long)(x1 - x0) * step / span < 3 * c->cw + 4 * u) step = step == 10 ? 30 : step == 30 ? 90 : span;
+    for (k = 0; k <= span; k += step) {
         int x = x0 + (int)((long)(x1 - x0) * k / span);
         c->line(c, x, yb, x, yb + 4 * u, C_INK);
         sprintf(t, "%d", k); c->text(c, x - 6 * u, yb + 6 * u, t, C_DIM, 0);
-    }
+    } }
     sprintf(t, "%ld", (long)((R->top + 32768L) >> 16)); c->text(c, x0 - 30 * u, yt - c->lh / 2, t, C_DIM, 0);
     c->line(c, x0 - 4 * u, yt, x0, yt, C_INK);
     sprintf(t, "Histogram: %s", R->s.what == HS_DIP ? "dip" : R->s.what == HS_PLUNGE ? "plunge" : "rake");
