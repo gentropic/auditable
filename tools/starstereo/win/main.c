@@ -16,6 +16,7 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "doc.h"
 #include "edit.h"
@@ -23,14 +24,24 @@
 #include "export.h"
 #include "resource.h"
 #include "app.h"
+#include "smooth.h"
 
 #define PRODUCT  "StarStereo 93"
 #define EDITION  "StarStereo 93 for Windows 1.0"
-#define BAR_H    28
-#define STATUS_H 22
+#define BAR_H    (28 * KS)
+#define STATUS_H DPX(22)
 
 HINSTANCE hinst;
 HWND frame, mdi;
+int dpi = 96;
+/* ClearType on NT 5.1 (XP) and later; elsewhere (3.1 + Win32s, 95, 98) the default -- an unknown quality there is
+   left to chance */
+int app_quality(void)
+{
+    DWORD v = GetVersion();
+    int major = LOBYTE(LOWORD(v)), minor = HIBYTE(LOWORD(v));
+    return !(v & 0x80000000UL) && (major > 5 || (major == 5 && minor >= 1)) ? 5 /* CLEARTYPE_QUALITY */ : DEFAULT_QUALITY;
+}
 static HWND bar, sbar, netwin, list;
 static HMENU menu;
 static char status_text[200], hover_text[120];
@@ -138,9 +149,9 @@ static void gdi_open(gdi *g, HDC dc, int u, int clipping)
     g->dc = dc; g->clipping = clipping;
     g->pal = pal_of(dc);
     for (k = 0; k < NCOL; k++) { g->pen[k] = CreatePen(PS_SOLID, u > 1 ? u : 0, g->pal[k]); g->brush[k] = CreateSolidBrush(g->pal[k]); }
-    g->th = 14 * u;
+    g->th = GetDeviceCaps(dc, TECHNOLOGY) == DT_RASDISPLAY ? DPX(14) : 14 * u;   /* (the screen's by its DPI; paper's by u) */
     g->font = CreateFont(-g->th, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                         DEFAULT_QUALITY, VARIABLE_PITCH | FF_SWISS, "Arial");
+                         app_quality(), VARIABLE_PITCH | FF_SWISS, "Arial");
 }
 static void gdi_close(gdi *g)
 {
@@ -154,7 +165,7 @@ static void gdi_close(gdi *g)
 
 /* ---------------------------------------------------------------- the picture: the net and its panel */
 static canvas last;              /* where the net was last drawn on screen (for the mouse) */
-#define LIST_W 190               /* the layer list, left of the net */
+#define LIST_W DPX(190)          /* the layer list, left of the net */
 
 /* the layer showing the active dataset: what the toolbar's toggles and the panel speak of */
 static layer *cur(void) { int i = doc_layer_of(active); return i >= 0 ? &layers[i] : 0; }
@@ -167,6 +178,16 @@ static const char *base_name(void)
     return fname[0] ? (b ? b + 1 : fname) : active >= 0 && ds_name[active][0] ? ds_name[active] : "(untitled)";   /* (a made layer: its name) */
 }
 
+/* the panel's key and statistics: the active layer's */
+static void prepare(void) { if (cur()) { contour = cur()->contour; show_stats = cur()->stats; } }
+/* the net drawn smooth (smooth.c)? -1 by itself: where Windows is of the XP years or later; 0 / 1 as View says. Only on a
+   screen of more than 256 colours, whatever is chosen */
+static int smooth_lines = -1;
+static int smooth_on(HDC dc)
+{
+    if (GetDeviceCaps(dc, BITSPIXEL) * GetDeviceCaps(dc, PLANES) <= 8) return 0;
+    return smooth_lines < 0 ? app_quality() != DEFAULT_QUALITY : smooth_lines;
+}
 /* the net and its panel in a rectangle, at u device units a "pixel" */
 static void picture(HDC dc, const RECT *rc, int u, int clipping, canvas *out)
 {
@@ -175,7 +196,7 @@ static void picture(HDC dc, const RECT *rc, int u, int clipping, canvas *out)
     gdi_open(&g, dc, u, clipping);
     c.ctx = &g;
     {   RECT all = *rc; FillRect(dc, &all, g.brush[C_BG]); }
-    if (cur()) { contour = cur()->contour; show_stats = cur()->stats; }   /* (the panel's key and statistics: the active layer's) */
+    prepare();
     c.u = u; c.mini = 0; c.tall = 0; c.lh = g.th + 4 * u; c.cw = 8 * u;
     c.line = g_line; c.dline = g_dline; c.circle = g_circle; c.fill = g_fill; c.rect = g_rect; c.text = g_text; c.clip = g_clip; c.twidth = g_twidth;
     net_figure(&c, rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top, base_name(), "File > Open (F2)");
@@ -243,7 +264,7 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     /* (a real brush: "COLOR_x + 1" passed as a brush works on 95 and NT, but on 3.1 only as a window class's) */
     br = CreateSolidBrush(GetSysColor(sel ? COLOR_HIGHLIGHT : COLOR_WINDOW)); FillRect(dc, &r, br); DeleteObject(br);
     /* the checkbox: is it shown */
-    b.left = r.left + 5; b.top = cy - 6; b.right = b.left + 12; b.bottom = b.top + 12;
+    b.left = r.left + DPX(5); b.top = cy - DPX(6); b.right = b.left + DPX(12); b.bottom = b.top + DPX(12);
     FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
     FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
     if (L->visible) {
@@ -253,15 +274,15 @@ static void list_draw(const DRAWITEMSTRUCT *di)
         SelectObject(dc, old); DeleteObject(pen);
     }
     /* the swatch: its colour */
-    b.left = r.left + 23; b.right = b.left + 12;
+    b.left = r.left + DPX(23); b.right = b.left + DPX(12);
     br = CreateSolidBrush(pal_of(dc)[L->pcol]); FillRect(dc, &b, br); DeleteObject(br);
     FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
     /* the name, the count */
-    f = CreateFont(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, VARIABLE_PITCH | FF_SWISS, "Arial");
+    f = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, "Arial");
     of = (HFONT)SelectObject(dc, f);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : (L->visible ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT)));
-    b = r; b.left += 41; b.right -= 4;
+    b = r; b.left += DPX(41); b.right -= DPX(4);
     doc_count(L->ds, &pl, &ln);
     if (ln && pl) sprintf(t, "%ldP %ldL", pl, ln); else sprintf(t, "%ld", pl + ln);
     DrawText(dc, t, -1, &b, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
@@ -281,7 +302,7 @@ static LRESULT CALLBACK ListProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         int i = top + (short)HIWORD(lp) / (h > 0 ? h : 1), x = (short)LOWORD(lp);
         if (i >= 0 && i < nlayers) {
             int li = nlayers - 1 - i;
-            if (m == WM_LBUTTONDOWN && x < 20) { layers[li].visible = !layers[li].visible; refresh(); return 0; }
+            if (m == WM_LBUTTONDOWN && x < DPX(20)) { layers[li].visible = !layers[li].visible; refresh(); return 0; }
             if (m == WM_RBUTTONDOWN) { doc_select(layers[li].ds); refresh(); layer_menu(w, lp); return 0; }
         }
     }
@@ -333,7 +354,7 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         list_old = (WNDPROC)SetWindowLong(list, GWL_WNDPROC, (LONG)ListProc);
         list_fill();
         break;
-    case WM_MEASUREITEM: ((MEASUREITEMSTRUCT *)lp)->itemHeight = 20; return TRUE;
+    case WM_MEASUREITEM: ((MEASUREITEMSTRUCT *)lp)->itemHeight = DPX(20); return TRUE;
     case WM_DRAWITEM: list_draw((const DRAWITEMSTRUCT *)lp); return TRUE;
     case WM_COMMAND:
         if (LOWORD(wp) == IDC_LIST) {
@@ -356,7 +377,8 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         bm = CreateCompatibleBitmap(dc, rc.right > 0 ? rc.right : 1, rc.bottom > 0 ? rc.bottom : 1);
         old = (HBITMAP)SelectObject(mem, bm);
         rc.left = LIST_W;
-        picture(mem, &rc, 1, 1, &last);
+        prepare();
+        if (!smooth_on(mem) || !smooth_picture(mem, &rc, KS, base_name(), "File > Open (F2)", PAL, &last)) picture(mem, &rc, KS, 1, &last);
         BitBlt(dc, LIST_W, 0, rc.right - LIST_W, rc.bottom, mem, LIST_W, 0, SRCCOPY);
         SelectObject(mem, old); DeleteObject(bm); DeleteDC(mem);
         EndPaint(w, &ps);
@@ -408,12 +430,12 @@ static const button BTN[] = {
 #define NBTN (int)(sizeof BTN / sizeof BTN[0])
 static int pressed = -1, hot = -1;
 
-static int btn_x(int i) { int x = 4, k; for (k = 0; k < i; k++) x += BTN[k].glyph == GL_GAP ? 8 : 25; return x; }
+static int btn_x(int i) { int x = 4 * KS, k; for (k = 0; k < i; k++) x += (BTN[k].glyph == GL_GAP ? 8 : 25) * KS; return x; }
 static int btn_at(int x, int y)
 {
     int i;
-    if (y < 3 || y > 3 + 22) return -1;
-    for (i = 0; i < NBTN; i++) if (BTN[i].glyph != GL_GAP && x >= btn_x(i) && x < btn_x(i) + 23) return i;
+    if (y < 3 * KS || y > 25 * KS) return -1;
+    for (i = 0; i < NBTN; i++) if (BTN[i].glyph != GL_GAP && x >= btn_x(i) && x < btn_x(i) + 23 * KS) return i;
     return -1;
 }
 static int btn_down(int i)       /* shown pushed in: a toggle that is on */
@@ -499,10 +521,19 @@ static LRESULT CALLBACK BarProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             if (BTN[i].glyph == GL_GAP) continue;
             x = btn_x(i);
             in = (i == pressed && i == hot) || btn_down(i);
-            {   RECT b; b.left = x; b.top = 3; b.right = x + 23; b.bottom = 25;
+            {   RECT b; b.left = x; b.top = 3 * KS; b.right = x + 23 * KS; b.bottom = 25 * KS;
                 FillRect(dc, &b, (HBRUSH)GetStockObject(in && btn_down(i) ? WHITE_BRUSH : LTGRAY_BRUSH)); }
-            bevel(dc, x, 3, x + 23, 25, in);
-            glyph(dc, BTN[i].glyph, x + 3 + in, 6 + in);
+            bevel(dc, x, 3 * KS, x + 23 * KS, 25 * KS, in);
+            if (KS == 1) glyph(dc, BTN[i].glyph, x + 3 + in, 6 + in);
+            else {                                       /* a high-DPI screen: drawn at 16, enlarged by a whole number */
+                HDC mem = CreateCompatibleDC(dc);
+                HBITMAP bm = CreateCompatibleBitmap(dc, 16, 16), ob = (HBITMAP)SelectObject(mem, bm);
+                RECT g16; g16.left = g16.top = 0; g16.right = g16.bottom = 16;
+                FillRect(mem, &g16, (HBRUSH)GetStockObject(in && btn_down(i) ? WHITE_BRUSH : LTGRAY_BRUSH));
+                glyph(mem, BTN[i].glyph, 0, 0);
+                StretchBlt(dc, x + 3 * KS + in, 6 * KS + in, 16 * KS, 16 * KS, mem, 0, 0, 16, 16, SRCCOPY);
+                SelectObject(mem, ob); DeleteObject(bm); DeleteDC(mem);
+            }
         }
         EndPaint(w, &ps);
         return 0;
@@ -534,7 +565,7 @@ static LRESULT CALLBACK StatusProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(w, &ps);
         RECT rc, in;
-        HFONT f = CreateFont(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, VARIABLE_PITCH | FF_SWISS, "Arial"), old;
+        HFONT f = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, "Arial"), old;
         GetClientRect(w, &rc);
         FillRect(dc, &rc, (HBRUSH)GetStockObject(LTGRAY_BRUSH));
         in.left = 3; in.top = 3; in.right = rc.right - 3; in.bottom = rc.bottom - 2;
@@ -939,6 +970,7 @@ static void command(int id)
     case IDM_STATUSBAR: show_status = !show_status; ShowWindow(sbar, show_status ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_NET: open_net(); break;
     case IDM_TABLE: table_open(); break;
+    case IDM_SMOOTH: { HDC sc = GetDC(NULL); smooth_lines = !smooth_on(sc); ReleaseDC(NULL, sc); break; }
     case IDM_SELALL: case IDM_SELNONE: case IDM_SELINV: case IDM_SELEXPR: case IDM_SELLAYER: case IDM_SELSET: case IDM_SELDEL:
     case IDM_CONE5: case IDM_CONE10: case IDM_CONE15: case IDM_CONE20: case IDM_CONE30: case IDM_BAND10: case IDM_BAND20:
         select_command(id); break;
@@ -978,6 +1010,7 @@ static void menu_state(void)
     check(IDM_POINTS, cur() && cur()->points); check(IDM_CIRCLES, cur() && circles_on(cur())); check(IDM_STATS, cur() && cur()->stats);
     check(IDM_LVIS, cur() && cur()->visible);
     check(IDM_TOOLBAR, show_bar); check(IDM_STATUSBAR, show_status);
+    {   HDC sc = GetDC(NULL); check(IDM_SMOOTH, smooth_on(sc)); ReleaseDC(NULL, sc); }
     check(IDM_SCHMIDT, proj == ST_EQUAL_AREA); check(IDM_WULFF, proj == ST_EQUAL_ANGLE);
     check(IDM_COFF, !cur() || cur()->contour == 0); check(IDM_KAMB, cur() && cur()->contour == 1); check(IDM_PCT, cur() && cur()->contour == 2);
     check(IDM_OFPLANES, akind == 0); check(IDM_OFLINES, akind == 1);
@@ -1058,6 +1091,17 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     if ((cmd[0] == '/' || cmd[0] == '-') && (cmd[1] == 'T' || cmd[1] == 't')) { stop_at = cmd[2] - '0'; cmd += 3; }
 #endif
     STAGE(7, "WinMain");
+    {   /* high-DPI screens: say we draw for the DPI ourselves (looked up: Vista on; Win32s and the rest lack it), and read it */
+        typedef BOOL (WINAPI *aware_fn)(void);
+        HMODULE user = GetModuleHandle("USER32.DLL");
+        aware_fn aware = user ? (aware_fn)GetProcAddress(user, "SetProcessDPIAware") : 0;
+        HDC sc;
+        if (aware) aware();
+        sc = GetDC(NULL); dpi = GetDeviceCaps(sc, LOGPIXELSY); ReleaseDC(NULL, sc);
+        {   char t[8];                                   /* STAR93_DPI=144: laid out as for that DPI (for trying it) */
+            if (GetEnvironmentVariable("STAR93_DPI", t, sizeof t) && atoi(t) >= 96 && atoi(t) <= 480) dpi = atoi(t); }
+        if (dpi < 96) dpi = 96;
+    }
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||

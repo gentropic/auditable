@@ -9,6 +9,12 @@
 
 extern HINSTANCE hinst;
 extern HWND frame, mdi;
+/* the screen's DPI: sizes are written for 96 and scaled (DPX); the toolbar's 16-pixel glyphs scale only by whole
+   numbers (KS), so they stay crisp. app_quality: the fonts' quality -- ClearType where Windows has it (XP on) */
+extern int dpi;
+#define DPX(v) ((int)((long)(v) * dpi / 96))
+#define KS (dpi >= 192 ? dpi / 96 : 1)
+int app_quality(void);
 
 void app_refresh(void);                  /* the data or a setting changed: the net, the list, the table, the bar */
 void app_status(const char *s);

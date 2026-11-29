@@ -91,3 +91,4 @@
 #define IDD_SETCOL    250
 #define IDC_SCOL      251
 #define IDC_SVAL      252
+#define IDM_SMOOTH    1130

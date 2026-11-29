@@ -31,18 +31,18 @@ static int fh = 14;                      /* the font's height */
 
 #define ROW_H  (fh + 5)
 #define HDR_H  (fh + 8)
-#define NUM_W  48                        /* the row numbers */
+#define NUM_W  DPX(48)                   /* the row numbers */
 #define FIXED  4                         /* type, dip direction, dip, label */
 
 static int ncol(void) { return FIXED + ncols; }
 static long nline(void) { return nrows + 1; }          /* the rows, and the line for a new one */
 static int col_w(int c)
 {
-    if (c == 0) return 52;
-    if (c == 1) return 78;
-    if (c == 2) return 64;
-    if (c == 3) return 110;
-    switch (cols[c - FIXED].type) { case CT_NUM: return 84; case CT_DATE: return 92; default: return 120; }
+    if (c == 0) return DPX(52);
+    if (c == 1) return DPX(78);
+    if (c == 2) return DPX(64);
+    if (c == 3) return DPX(110);
+    switch (cols[c - FIXED].type) { case CT_NUM: return DPX(84); case CT_DATE: return DPX(92); default: return DPX(120); }
 }
 static const char *col_name(int c)
 {
@@ -432,8 +432,8 @@ static LRESULT CALLBACK TableProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_CREATE: {
         HDC dc = GetDC(w);
         TEXTMETRIC tm;
-        font = CreateFont(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, VARIABLE_PITCH | FF_SWISS, "Arial");
-        bold = CreateFont(-12, 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, VARIABLE_PITCH | FF_SWISS, "Arial");
+        font = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, "Arial");
+        bold = CreateFont(-DPX(12), 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, "Arial");
         SelectObject(dc, font); GetTextMetrics(dc, &tm); fh = tm.tmHeight;
         ReleaseDC(w, dc);
         crow = top = 0; ccol = left = 0;

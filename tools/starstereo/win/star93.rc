@@ -41,6 +41,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Toolbar",                        IDM_TOOLBAR
         MENUITEM "Status &bar",                     IDM_STATUSBAR
+        MENUITEM "S&mooth lines",                   IDM_SMOOTH
         MENUITEM SEPARATOR
         MENUITEM "The &net window",                 IDM_NET
         MENUITEM "The t&able\tF9",                  IDM_TABLE
