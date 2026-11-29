@@ -89,6 +89,7 @@ BEGIN
         MENUITEM "&Weights...",                     IDM_WEIGHTS
         MENUITEM "Find &sets...",                   IDM_SETS
         MENUITEM "Co&mpare two groups...",          IDM_COMPARE
+        MENUITEM "Set spa&cing...",                 IDM_SPACING
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END
@@ -272,6 +273,21 @@ BEGIN
     EDITTEXT        IDC_CMPA, 114, 28, 60, 12, ES_AUTOHSCROLL
     LTEXT           "... against &another:", -1, 8, 48, 104, 8
     EDITTEXT        IDC_CMPB, 114, 46, 60, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 62, 80, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 80, 50, 14
+END
+
+IDD_SPACING DIALOG 20, 20, 236, 104
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Set Spacing"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "The &sets, in the column:", -1, 8, 10, 104, 8
+    COMBOBOX        IDC_SPSET, 114, 8, 114, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Distances along the line:", -1, 8, 30, 104, 8
+    COMBOBOX        IDC_SPPOS, 114, 28, 114, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "The scanline or hole (a &line):", -1, 8, 50, 104, 8
+    EDITTEXT        IDC_SPLINE, 114, 48, 60, 12, ES_AUTOHSCROLL
     DEFPUSHBUTTON   "OK", IDOK, 62, 80, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 80, 50, 14
 END

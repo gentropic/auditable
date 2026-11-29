@@ -413,3 +413,50 @@ void tools_compare(void)
     sprintf(title, "Compare - %.40s", ds_name[active]);
     tools_text(title, out);
 }
+
+/* ---- set spacing ---- */
+static char sp_set[CNAME], sp_pos[CNAME], sp_line[24] = "0->090";
+static dvec sp_dir;
+static BOOL CALLBACK SpacingDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    int c, ks = 0, kp = 0, k, np = 0;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        for (c = 0; c < ncols; c++) {
+            SendDlgItemMessage(d, IDC_SPSET, CB_ADDSTRING, 0, (LPARAM)cols[c].name);
+            if (lower_eq(cols[c].name, sp_set[0] ? sp_set : "set")) ks = c;
+            if (cols[c].type == CT_NUM) {
+                SendDlgItemMessage(d, IDC_SPPOS, CB_ADDSTRING, 0, (LPARAM)cols[c].name);
+                if (lower_eq(cols[c].name, sp_pos[0] ? sp_pos : "distance") || lower_eq(cols[c].name, "depth") || lower_eq(cols[c].name, "chainage")) kp = np;
+                np++;
+            }
+        }
+        SendDlgItemMessage(d, IDC_SPSET, CB_SETCURSEL, (WPARAM)ks, 0);
+        SendDlgItemMessage(d, IDC_SPPOS, CB_SETCURSEL, (WPARAM)kp, 0);
+        SetDlgItemText(d, IDC_SPLINE, sp_line);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            if ((k = (int)SendDlgItemMessage(d, IDC_SPSET, CB_GETCURSEL, 0, 0)) < 0) { bad(d, IDC_SPSET, "the column holding the sets"); return TRUE; }
+            SendDlgItemMessage(d, IDC_SPSET, CB_GETLBTEXT, (WPARAM)k, (LPARAM)sp_set);
+            if ((k = (int)SendDlgItemMessage(d, IDC_SPPOS, CB_GETCURSEL, 0, 0)) < 0) { bad(d, IDC_SPPOS, "a column of distances (numbers)"); return TRUE; }
+            SendDlgItemMessage(d, IDC_SPPOS, CB_GETLBTEXT, (WPARAM)k, (LPARAM)sp_pos);
+            if (!typed_dir(d, IDC_SPLINE, 1, &sp_dir, &k) || !k) { bad(d, IDC_SPLINE, "the scanline or hole as a line (0->090, or 60->045)"); return TRUE; }
+            GetDlgItemText(d, IDC_SPLINE, sp_line, sizeof sp_line);
+            EndDialog(d, 1); return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+void tools_spacing(void)
+{
+    char out[1200], title[64];
+    if (active < 0 || !ncols) { app_status("set spacing needs a column of sets and one of distances along the line"); return; }
+    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_SPACING), frame, (DLGPROC)SpacingDlg) != 1) return;
+    if (!stat_set_spacing(sp_set, sp_pos, &sp_dir, out, "\r\n")) { app_status(out); return; }
+    sprintf(title, "Set Spacing - %.40s", ds_name[active]);
+    tools_text(title, out);
+}

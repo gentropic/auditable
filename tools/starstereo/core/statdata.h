@@ -22,5 +22,10 @@ int  stat_split_by(const char *colname, char *msg);
 /* the analysed rows whose column holds value a, against those holding b: the same mean direction? the same
    spread? (stats.c stat_compare). The account in out (holds 900); 0: refused (out says why) */
 int  stat_compare_groups(const char *colname, const char *a, const char *b, char *out, const char *nl);
+/* set spacing along a scanline or a hole (Priest & Hudson 1976): the planes of each value of setcol (0 and empty
+   left out) ordered by poscol, a number column of distances along the line; the apparent spacings, and the normal
+   ones (times |cos| of the angle between the set's mean pole and the line). The account in out (holds 1200);
+   0 refused */
+int  stat_set_spacing(const char *setcol, const char *poscol, const dvec *line, char *out, const char *nl);
 
 #endif

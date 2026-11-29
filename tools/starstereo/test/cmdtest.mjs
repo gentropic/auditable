@@ -67,6 +67,11 @@ check('report: the tensor and Fisher', /orientation tensor/.test(o) && /Fisher/.
 o = run('JOINTS.CSV', 'sets auto\ncompare set 1 2\ncompare set 1');
 check('compare set 1 2: told apart at 1%', /same mean direction\?[\s\S]*different at 1%/.test(o), o);
 check('compare with a value missing: explained', /compare COLUMN A B/.test(o), o);
+fs.writeFileSync(path.join(work, 'SCAN.CSV'), 'dipdir,dip,set,distance\r\n' +
+  [0, 2, 4, 6, 8].map((d) => `090,90,1,${d}.0`).join('\r\n') + '\r\n' + [1, 5, 9, 13].map((d) => `030,90,2,${d}.0`).join('\r\n') + '\r\n');
+o = run('SCAN.CSV', 'spacing set distance 0->090\nspacing set distance');
+check('spacing on a scanline: 2.00 normal for both sets, 4.00 apparent for the slanted one', /\n 1 .*2\.00\s+2\.00/.test(o) && /\n 2 .*4\.00\s+2\.00/.test(o), o);
+check('spacing without its line: explained', /spacing SETCOL DISTCOL LINE/.test(o), o);
 o = run('JOINTS.CSV', 'sets kmeans 3\nsets em 9\nsets frob');
 check('sets kmeans 3; sets em 9 refused; sets frob explained', /3 sets by k-means/.test(o) && /N from 1 to 6/.test(o) && /sets auto \| sets em N/.test(o), o);
 

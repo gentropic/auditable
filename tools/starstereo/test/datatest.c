@@ -544,6 +544,30 @@ int main(int argc, char **argv)
         doc_clear();
     }
 
+    /* set spacing on a scanline trending 090: set 1's poles along it (2 m apart), set 2's at 60 degrees (4 m apart
+       on the line: 2 m normal) */
+    {
+        long r = -1;
+        int k;
+        char big[1200], t[16];
+        dvec sl;
+        doc_clear();
+        doc_new("scan");
+        col_add(0, "set", CT_NUM, 0); col_add(1, "distance", CT_NUM, 1);
+        for (k = 0; k < 5; k++) { r = data_insert(r, 0); data_set(r, FIX(90), FIX(90)); cell_put(&rows[r], 0, "1"); sprintf(t, "%d.0", 2 * k); cell_put(&rows[r], 1, t); }
+        for (k = 0; k < 4; k++) { r = data_insert(r, 0); data_set(r, FIX(30), FIX(90)); cell_put(&rows[r], 0, "2"); sprintf(t, "%d.0", 1 + 4 * k); cell_put(&rows[r], 1, t); }
+        r = data_insert(r, 0); data_set(r, FIX(200), FIX(10)); cell_put(&rows[r], 0, "0"); cell_put(&rows[r], 1, "3.3");
+        data_refresh();
+        st_line(FIX(90), 0, &sl);
+        check(stat_set_spacing("set", "distance", &sl, big, "\n"), "set spacing: made");
+        {   char *l1 = strstr(big, "\n 1 "), *l2 = strstr(big, "\n 2 ");
+            check(l1 && l2 && strstr(l1, "2.00") && strstr(l2, "4.00") && strstr(l2, "2.00") && !strstr(big, "\n 0 "),
+                  "... set 1: 2.00 apart; set 2: 4.00 on the line, 2.00 normal; set 0 left out");
+        }
+        check(!stat_set_spacing("set", "nonesuch", &sl, big, "\n"), "... without a distance column: refused");
+        doc_clear();
+    }
+
     /* sets: two families found, a column of them, drawn, split into layers */
     {
         long r = -1;

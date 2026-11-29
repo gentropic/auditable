@@ -12,6 +12,7 @@ void tools_cone(void);
 void tools_sets(void);
 void tools_split(void);
 void tools_compare(void);
+void tools_spacing(void);
 void tools_text(const char *title, const char *text);   /* a page of text in a fixed font (tables line up) */
 
 #endif

@@ -179,3 +179,8 @@
 #define IDC_CMPCOL    351
 #define IDC_CMPA      352
 #define IDC_CMPB      353
+#define IDM_SPACING   1171
+#define IDD_SPACING   360
+#define IDC_SPSET     361
+#define IDC_SPPOS     362
+#define IDC_SPLINE    363

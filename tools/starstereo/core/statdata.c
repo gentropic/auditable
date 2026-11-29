@@ -277,3 +277,62 @@ int stat_compare_groups(const char *name, const char *va, const char *vb, char *
     sprintf(out, "%s(approximate tests, for clusters: kappa 3 or more; unweighted)%s", nl, nl);
     return 1;
 }
+
+/* ---- set spacing ---- */
+static int cmp_long(const void *a, const void *b) { long x = *(const long *)a, y = *(const long *)b; return x < y ? -1 : x > y; }
+int stat_set_spacing(const char *setcol, const char *poscol, const dvec *line, char *out, const char *nl)
+{
+    int cs, cp, nv = 0, j, dec;
+    char vals[MAXDS][CNAME], t[CNAME], a[16], b[16], c[16], d[16], e[16];
+    long i, k, *pos, p10 = 1, made = 0;
+    dvec *dirs;
+    for (cs = 0; cs < ncols && !lower_eq(cols[cs].name, setcol); cs++) ;
+    for (cp = 0; cp < ncols && !lower_eq(cols[cp].name, poscol); cp++) ;
+    if (cs == ncols) { sprintf(out, "no column \"%.20s\"", setcol); return 0; }
+    if (cp == ncols || cols[cp].type != CT_NUM) { sprintf(out, "\"%.20s\" isn't a column of numbers (distances along the line)", poscol); return 0; }
+    dec = cols[cp].dec;
+    for (j = 0; j < dec; j++) p10 *= 10;
+    for (i = 0; i < nrows; i++) {                        /* the sets, in order of first appearance */
+        if (!data_valid(&rows[i]) || rows[i].kind != 0) continue;
+        cell_text(t, sizeof t, &rows[i], cs);
+        if (!t[0] || !strcmp(t, "0")) continue;
+        for (j = 0; j < nv && strcmp(vals[j], t); j++) ;
+        if (j == nv && nv < MAXDS) strcpy(vals[nv++], t);
+    }
+    if (!nv) { sprintf(out, "no planes with a value in \"%.20s\"", cols[cs].name); return 0; }
+    if (!(pos = (long *)malloc((size_t)(nrows + 1) * (sizeof *pos + sizeof *dirs)))) { strcpy(out, "no memory"); return 0; }
+    dirs = (dvec *)(pos + nrows + 1);
+    fatt(a, line, 0);
+    out += sprintf(out, "set spacing along %s (Priest & Hudson 1976), in the units of \"%.20s\"%s%s", a, cols[cp].name, nl, nl);
+    out += sprintf(out, " set   n  pole     delta  apparent    normal    median  per unit%s", nl);
+    for (j = 0; j < nv; j++) {
+        st_fisher F;
+        s32 cd;
+        long sum = 0, app, *sp;
+        for (i = k = 0; i < nrows; i++) {
+            if (!data_valid(&rows[i]) || rows[i].kind != 0) continue;
+            cell_text(t, sizeof t, &rows[i], cs);
+            if (strcmp(t, vals[j]) || rows[i].x[cp].v == NOVAL) continue;
+            pos[k] = rows[i].x[cp].v; dirs[k] = rows[i].d; k++;
+        }
+        if (k < 3 || !stat_fisher(dirs, k, 0, &F)) { out += sprintf(out, " %-4.4s %3ld  (too few with a distance)%s", vals[j], k, nl); continue; }
+        qsort(pos, (size_t)k, sizeof *pos, cmp_long);
+        cd = st_dot(&F.mean, line); if (cd < 0) cd = -cd;           /* |cos delta| */
+        app = pos[k - 1] - pos[0];                                 /* the apparent spacings' sum */
+        sp = pos;                                                  /* the spacings, in place: normal ones, 1/256ths of a column unit */
+        for (i = 0; i + 1 < k; i++) { sp[i] = mulsh((s32)(pos[i + 1] - pos[i]), cd, 22); sum += sp[i]; }
+        qsort(sp, (size_t)(k - 1), sizeof *sp, cmp_long);
+        fatt(a, &F.mean, 0);
+        fdec(b, frac_acos(cd), 16, 0);
+        fdec(c, divsh((s32)app, (s32)((k - 1) * p10), 16), 16, 2);                               /* apparent mean */
+        fdec(d, divsh((s32)sum, (s32)((k - 1) * p10), 8), 16, 2);                                /* normal mean */
+        fdec(e, divsh((s32)((k - 1) % 2 ? sp[(k - 1) / 2] : (sp[(k - 1) / 2 - 1] + sp[(k - 1) / 2]) / 2), (s32)p10, 8), 16, 2);
+        out += sprintf(out, " %-4.4s %3ld  %-7s %5s %9s %9s %9s", vals[j], k, a, b, c, d, e);
+        if (sum > 0) { fdec(a, divsh((s32)((k - 1) * p10), (s32)sum, 24), 16, 3); out += sprintf(out, " %9s", a); }
+        out += sprintf(out, "%s", nl);
+        made++;
+    }
+    sprintf(out, "%snormal = apparent x cos(delta): delta between the set's mean pole and the line%s", nl, nl);
+    free(pos);
+    return made > 0;
+}

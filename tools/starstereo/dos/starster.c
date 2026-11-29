@@ -491,6 +491,7 @@ static const char CMDHELP[] =
     "select all|none|invert|EXPR  (dip > 60)      rows\n"
     "report   sets [auto | em N | kmeans N]   cone\n"
     "compare COLUMN A B                           two groups: same mean? spread?\n"
+    "spacing SETCOL DISTCOL LINE                  set spacing on a scanline\n"
     "fold   weights terzaghi LINE [CAP] | COLUMN | none\n"
     "rotate axis LINE ANGLE | untilt PLANE | level LINE | north DECL\n"
     "core [top] [lines] [AZI/PLUNGE | SURVEY]     a core log made planes\n"
@@ -615,6 +616,14 @@ static int command(char *line)
         c = cl_word(&p); b = cl_word(&p); v = cl_word(&p);
         if (!c || !b || !v) { say("compare COLUMN A B: compare set 1 2, compare station A B"); return 0; }
         if (stat_compare_groups(c, b, v, text, "\n")) show_text("Compare", text); else say(text);
+        return 0;
+    }
+    if (cl_is(w, "spacing")) {
+        char *c, *b, *v;
+        dvec sl;
+        c = cl_word(&p); b = cl_word(&p); v = cl_word(&p);
+        if (!c || !b || !typed_dir(v, 1, &sl, 0, 0)) { say("spacing SETCOL DISTCOL LINE: spacing set distance 0->090"); return 0; }
+        if (stat_set_spacing(c, b, &sl, text, "\n")) show_text("Set spacing", text); else say(text);
         return 0;
     }
     if (cl_is(w, "cone")) { stat_cone_overlays(text); say(text); return 0; }
