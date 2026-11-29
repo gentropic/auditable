@@ -204,6 +204,7 @@
 #define IDM_ROSE      1190
 #define IDM_HIST      1191
 #define IDM_UNC       1192
+#define IDM_SAVEREP   1193
 #define IDD_UNC       440
 #define IDC_UAZ       441
 #define IDC_UDIP      442

@@ -688,3 +688,24 @@ int stat_uncertainty(char *out, const char *nl, const unc_spec *s, int clouds)
     if (clouds) sprintf(out, "%sOn the net: the draws' means%s%s", nl, r.girdle ? " and S3 axes" : "", clouds == 2 ? ", and each reading's own cloud." : ".");
     return 1;
 }
+
+/* ---- the statistics report, whole (both editions' Analysis > Report) ---- */
+void stat_report(char *out, const char *nl)
+{
+    char s[40], t[16];
+    int k;
+    const char *base = strrchr(fname, '\\');
+    base = base ? base + 1 : fname;
+    analyse();
+    out += sprintf(out, "%s%s%ld planes, %ld lines%s", base[0] ? base : "(untitled)", nl, nplanes, nlines, nl);
+    if (skipped) out += sprintf(out, "%ld rows skipped%s", skipped, nl);
+    if (n < 2) { sprintf(out, "%stoo few %s for statistics%s", nl, akind ? "lines" : "planes", nl); return; }
+    out += sprintf(out, "%sorientation tensor of the %s%s", nl, akind ? "lines" : "poles", nl);
+    for (k = 0; k < 3; k++) { fdec(t, E.val[k], 30, 4); fatt(s, &E.vec[k], 0); out += sprintf(out, " S%d %s  axis %s%s", k + 1, t, s, nl); }
+    if (Kinf) strcpy(t, "inf"); else fdec(t, K, 16, 3);
+    out += sprintf(out, " K  %s  %s%s", t, E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "no preferred orientation", nl);
+    if (E.shape == ST_GIRDLE) { fatt(s, &E.vec[2], 0); out += sprintf(out, " girdle axis (beta) %s%s", s, nl); }
+    fatt(s, &mean, akind == 0); fdec(t, rbar, 30, 4);
+    out += sprintf(out, " mean %s %s  R %s%s", akind ? "line" : "plane", s, t, nl);
+    stat_report_more(out, nl);
+}

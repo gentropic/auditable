@@ -14,7 +14,7 @@ static const mi m_cont[] = { { "~Off", "", CMD_COFF, 0, 1 }, { "~Kamb (3 sigma c
 static const mi m_of[] = { { "~Planes (their poles)", "", CMD_OFPLANES, 0, 1 }, { "~Lines", "", CMD_OFLINES, 0, 1 }, { 0, 0, 0, 0, 0 } };
 static const mi m_file[] = {
     { "~Open...", "F2", CMD_OPEN, 0, 0 }, { "~Save", "Ctrl-S", CMD_SAVE, 0, 0 }, { "Save ~as...", "", CMD_SAVEAS, 0, 0 },
-    { "~New", "", CMD_NEW, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Export picture (PCX)...", "F8", CMD_PCX, 0, 0 },
+    { "~New", "", CMD_NEW, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Export picture (PCX)...", "F8", CMD_PCX, 0, 0 }, { "Save ~report...", "", CMD_SAVEREP, 0, 0 },
     { "-", 0, 0, 0, 0 }, { "E~xit", "Alt-X", CMD_EXIT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_edit[] = {
     { "~Undo", "Ctrl-Z", CMD_UNDO, 0, 0 }, { "~Redo", "Ctrl-Y", CMD_REDO, 0, 0 }, { "-", 0, 0, 0, 0 },

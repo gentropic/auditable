@@ -1,0 +1,24 @@
+/*
+ * REPORT.H -- the report: everything computed, written down so a reader can redo it (the GCU thread: auditable results).
+ * Every account the program shows passes through report_add (STARSTER's show_text, STAR93's tools_text): the latest of
+ * each kind is kept, in the order they first came, each stamped with the data it was computed on -- a fingerprint
+ * (CRC-32 of the dataset's rows: kind, attitude) and the count. report_write puts them in a file, plain text or RTF
+ * (Word for Windows 2.0 reads it), after a header -- the program, its version, the date, the data file and its
+ * fingerprint, the conventions -- and before the methods and their references, for the methods that appear. An
+ * account computed on other data than the dataset now is marked so, not passed off as current.
+ */
+#ifndef REPORT_H
+#define REPORT_H
+
+#include "data.h"
+
+#define MAXREP 24
+
+void report_add(const char *title, const char *text);    /* the latest account of this title (its text copied) */
+void report_clear(void);
+int  report_count(void);
+unsigned long report_fingerprint(void);                  /* the active dataset's (CRC-32) */
+/* the report into path: rtf 1 RTF, 0 text; who: "StarStereo 93 for Windows 1.0" and the like. 1 written; 0 (msg why) */
+int  report_write(const char *path, int rtf, const char *who, char *msg);
+
+#endif

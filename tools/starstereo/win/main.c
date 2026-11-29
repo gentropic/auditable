@@ -28,6 +28,7 @@
 #include "settings.h"
 #include "ssd.h"
 #include "ocdata.h"
+#include "report.h"
 #include "tools.h"
 #include "statdata.h"
 #include "fault.h"
@@ -1145,6 +1146,24 @@ static void do_savebmp(void)
     set_status(write_bmp(p, bm, 1000, 700) ? "the net is saved as a bitmap" : "couldn't write the picture");
     DeleteObject(bm);
 }
+/* the report: everything computed, with the methods and their references (core/report.c); RTF or text by the type */
+static void do_saverep(void)
+{
+    OPENFILENAME of;
+    char p[260] = "REPORT.RTF", msg[300], *dot;
+    if (!report_count()) { set_status("Nothing computed yet: run an analysis first"); return; }
+    memset(&of, 0, sizeof of);
+    of.lStructSize = sizeof of; of.hwndOwner = frame;
+    of.lpstrFilter = "Rich Text, for Word (*.rtf)\0*.rtf\0Text (*.txt)\0*.txt\0";
+    of.nFilterIndex = 1;
+    of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "rtf";
+    of.lpstrTitle = "Save the report";
+    of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
+    if (!GetSaveFileName(&of)) return;
+    dot = strrchr(p, '.');
+    report_write(p, dot ? lstrcmpi(dot, ".txt") != 0 : of.nFilterIndex != 2, PRODUCT " for Windows", msg);
+    set_status(msg);
+}
 /* the net as a figure file: the dialog's file type picks the format (the engine writes it: core/export.c) */
 static void do_export(void)
 {
@@ -1200,22 +1219,8 @@ static void do_print(void)
 }
 static void do_report(void)
 {
-    char out[1600], s[40], t[16], *o = out;
-    int k;
-    analyse();
-    o += sprintf(o, "%s\r\n%ld planes, %ld lines\r\n", base_name(), nplanes, nlines);
-    if (skipped) o += sprintf(o, "%ld rows skipped\r\n", skipped);
-    if (n < 2) sprintf(o, "\r\ntoo few %s for statistics\r\n", akind ? "lines" : "planes");
-    else {
-        o += sprintf(o, "\r\norientation tensor of the %s\r\n", akind ? "lines" : "poles");
-        for (k = 0; k < 3; k++) { fdec(t, E.val[k], 30, 4); fatt(s, &E.vec[k], 0); o += sprintf(o, "  S%d  %s   axis %s\r\n", k + 1, t, s); }
-        if (Kinf) strcpy(t, "inf"); else fdec(t, K, 16, 3);
-        o += sprintf(o, "  K  %s   %s\r\n", t, E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "no preferred orientation");
-        if (E.shape == ST_GIRDLE) { fatt(s, &E.vec[2], 0); o += sprintf(o, "  girdle axis (beta) %s\r\n", s); }
-        fatt(s, &mean, akind == 0); fdec(t, rbar, 30, 4);
-        o += sprintf(o, "  mean %s %s   R %s\r\n", akind ? "line" : "plane", s, t);
-        stat_report_more(o, "\r\n");
-    }
+    char out[1600];
+    stat_report(out, "\r\n");                       /* (the core's, as STARSTER's) */
     tools_text("Report - " PRODUCT, out);
 }
 /* ---------------------------------------------------------------- choosing rows (core/select.c) */
@@ -1363,6 +1368,7 @@ static void command(int id)
     }
     case IDM_SAVEBMP: do_savebmp(); break;
     case IDM_EXPORT: do_export(); break;
+    case IDM_SAVEREP: do_saverep(); break;
     case IDM_PRINT: do_print(); break;
     case IDM_EXIT: PostMessage(frame, WM_CLOSE, 0, 0); break;
     case IDM_COPY: do_copy(); break;

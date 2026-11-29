@@ -16,6 +16,7 @@
 #include "fault.h"
 #include "resource.h"
 #include "tools.h"
+#include "report.h"
 
 /* ---- what is typed ---- */
 static int typed_dir(HWND d, int id, int kind, dvec *v, int *k_out)   /* a plane (its pole) or a line */
@@ -549,6 +550,7 @@ static BOOL CALLBACK TextDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 }
 void tools_text(const char *title, const char *text)
 {
+    report_add(title, text);                             /* (everything shown, kept for File > Save report) */
     tx_title = title; tx_text = text;
     app_dialog(IDD_TEXT, (DLGPROC)TextDlg);
 }

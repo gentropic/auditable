@@ -28,29 +28,15 @@
 #include "export.h"
 #include "cmdline.h"
 #include "ui.h"
+#include "report.h"
 
 #define CFG "STARSTER.CFG"
 
 /* ---- the report: the analysis in words (the batch run prints it; Analysis > Report shows it) ---- */
 static void report(char *out)
 {
-    char s[40], t[16];
-    int k;
-    const char *base = strrchr(fname, '\\');
-    base = base ? base + 1 : fname;
-    analyse();
     out += sprintf(out, "%s\n%s\n\n", PRODUCT, ENGINE);
-    out += sprintf(out, "%s\n%ld planes, %ld lines\n", base[0] ? base : "(untitled)", nplanes, nlines);
-    if (skipped) out += sprintf(out, "%ld rows skipped\n", skipped);
-    if (n < 2) { sprintf(out, "\ntoo few %s for statistics\n", akind ? "lines" : "planes"); return; }
-    out += sprintf(out, "\norientation tensor of the %s\n", akind ? "lines" : "poles");
-    for (k = 0; k < 3; k++) { fdec(t, E.val[k], 30, 4); fatt(s, &E.vec[k], 0); out += sprintf(out, " S%d %s  axis %s\n", k + 1, t, s); }
-    if (Kinf) strcpy(t, "inf"); else fdec(t, K, 16, 3);
-    out += sprintf(out, " K  %s  %s\n", t, E.shape == ST_GIRDLE ? "girdle" : E.shape == ST_CLUSTER ? "cluster" : "no preferred orientation");
-    if (E.shape == ST_GIRDLE) { fatt(s, &E.vec[2], 0); out += sprintf(out, " girdle axis (beta) %s\n", s); }
-    fatt(s, &mean, akind == 0); fdec(t, rbar, 30, 4);
-    out += sprintf(out, " mean %s %s  R %s\n", akind ? "line" : "plane", s, t);
-    stat_report_more(out, "\n");
+    stat_report(out, "\n");                          /* (the core's, as STAR93's) */
 }
 
 /* ---- STARSTER.CFG: what was shown last time ---- */
@@ -246,6 +232,7 @@ static int in_batch = 0;                                  /* a /BATCH run: no sc
 static void show_text(const char *title, const char *text)
 {
     size_t k = strlen(text);
+    report_add(title, text);                           /* (everything shown, kept for File > Save report) */
     if (!in_batch) { ui_textbox(&scr, &base, title, text); return; }
     fputs(text, stdout);
     if (k && text[k - 1] != '\n') putchar('\n');
@@ -838,7 +825,17 @@ static int command(char *line)
         else { say(bit == 1 ? "slip on | off: the faults' slip arrows" : "pt on | off: the faults' P and T axes"); return 0; }
         return 1;
     }
-    if (cl_is(w, "report")) { report(text); show_text("Report", text); return 0; }
+    if (cl_is(w, "report")) {                          /* report | report save FILE (FILE.RTF: RTF; else text) */
+        a = cl_word(&p);
+        if (a && cl_is(a, "save")) {
+            char *f = cl_word(&p), *dot;
+            if (!f) { say("report save FILE: everything computed, with the methods and their references"); return 0; }
+            dot = strrchr(f, '.');
+            report_write(f, dot && lower_eq(dot, ".rtf"), PRODUCT ", " ENGINE, msg);
+            return 0;
+        }
+        report(text); show_text("Report", text); return 0;
+    }
     if (cl_is(w, "rotate")) {
         rot_spec R;
         char *b;
@@ -988,6 +985,7 @@ const char *ui_command_of(int cmd)
     case CMD_ROSE: return "rose";
     case CMD_HIST: return "histogram";
     case CMD_UNC: return "uncertainty";
+    case CMD_SAVEREP: return "report save";
     case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
@@ -1085,6 +1083,14 @@ static int run(int cmd)
     case CMD_ROSE: rose_menu(0); light = 1; break;
     case CMD_HIST: rose_menu(1); light = 1; break;
     case CMD_UNC: unc_menu(); light = 1; break;
+    case CMD_SAVEREP: {
+        char f[80] = "REPORT.TXT", *dot;
+        if (!ui_input(&scr, &base, "Save the report", "Everything computed, into (.TXT, or .RTF for Word):", f, sizeof f - 1)) { light = 1; break; }
+        dot = strrchr(f, '.');
+        report_write(f, dot && lower_eq(dot, ".rtf"), PRODUCT ", " ENGINE, msg);
+        light = 1;
+        break;
+    }
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;
     case CMD_CMDLINE: return cmdline();

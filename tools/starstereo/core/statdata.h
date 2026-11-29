@@ -13,6 +13,8 @@
 
 /* the statistics past the tensor, for the report (lines ended by nl: "\n" or "\r\n"); out holds 900 */
 void stat_report_more(char *out, const char *nl);
+/* the statistics in words, whole: the file, the counts, the tensor, K, the mean -- then stat_report_more. out holds 1500 */
+void stat_report(char *out, const char *nl);
 /* Terzaghi weights for a scanline or a hole along `line`, capped at wmax, into the column "terzaghi" (made, or
    filled again), which then weights the statistics; the rows weighted, or -1: no room for a column */
 long stat_terzaghi_column(const dvec *line, s32 wmax, char *msg);
