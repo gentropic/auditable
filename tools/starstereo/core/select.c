@@ -240,38 +240,18 @@ long sel_delete(void)
 /* the selected rows copied into a new dataset (with their columns), its layer on top and active */
 long sel_to_layer(const char *name)
 {
-    typedef struct { char kind; s32 a1, a2; char label[LBL]; char **cells; } held;
-    held *h;
+    held_row *h;
     coldef *cd = 0;
-    long i, k = sel_count(), nh = k, j = 0, made;
-    int c, nc = ncols;
-    char t[256];
+    long i, k = sel_count(), j = 0, made;
+    int nc = ncols;
     if (!k) return 0;
-    if (!(h = (held *)calloc((size_t)k, sizeof *h))) return -1;
+    if (!(h = (held_row *)calloc((size_t)k, sizeof *h))) return -1;
     if (nc && !(cd = (coldef *)malloc(nc * sizeof *cd))) { free(h); return -1; }
     if (nc) memcpy(cd, cols, nc * sizeof *cd);
-    for (i = 0; i < nrows; i++) {                        /* held as values and text: the source goes out of reach next */
-        if (!(rows[i].flags & ROW_SEL)) continue;
-        h[j].kind = rows[i].kind; h[j].a1 = rows[i].a1; h[j].a2 = rows[i].a2;
-        memcpy(h[j].label, rows[i].label, LBL);
-        if (nc && (h[j].cells = (char **)calloc((size_t)nc, sizeof(char *))) != 0)
-            for (c = 0; c < nc; c++) { cell_text(t, sizeof t, &rows[i], c); if (t[0] && (h[j].cells[c] = (char *)malloc(strlen(t) + 1)) != 0) strcpy(h[j].cells[c], t); }
-        j++;
-    }
-    made = -1;                                           /* (-1: no room for another dataset) */
-    if (doc_new(name)) {
-        for (c = 0; c < nc; c++) col_add(c, cd[c].name, cd[c].type, cd[c].dec);
-        for (made = 0; made < nh; made++) {
-            long r = data_insert(nrows - 1, h[made].kind);
-            if (r < 0) break;
-            memcpy(rows[r].label, h[made].label, LBL);
-            data_set(r, h[made].a1, h[made].a2);
-            if (h[made].cells) for (c = 0; c < nc; c++) if (h[made].cells[c]) cell_put(&rows[r], c, h[made].cells[c]);
-        }
-        changed = 1;
-        data_refresh();
-    }
-    for (j = 0; j < nh; j++) if (h[j].cells) { for (c = 0; c < nc; c++) free(h[j].cells[c]); free(h[j].cells); }
+    for (i = 0; i < nrows; i++)                          /* held as values and text: the source goes out of reach next */
+        if (rows[i].flags & ROW_SEL) held_take(&h[j++], &rows[i], nc);
+    made = doc_from_held(name, h, j, cd, nc);            /* (-1: no room for another dataset) */
+    held_free(h, j, nc);
     free(h); free(cd);
     return made;
 }

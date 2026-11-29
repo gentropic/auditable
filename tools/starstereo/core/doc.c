@@ -85,6 +85,42 @@ int doc_new(const char *name)
     return 1;
 }
 
+int held_take(held_row *h, const row *w, int nc)
+{
+    char t[256];
+    int c;
+    h->kind = w->kind; h->a1 = w->a1; h->a2 = w->a2;
+    memcpy(h->label, w->label, LBL);
+    h->cells = 0;
+    if (!nc) return 1;
+    if (!(h->cells = (char **)calloc((size_t)nc, sizeof(char *)))) return 0;
+    for (c = 0; c < nc; c++) { cell_text(t, sizeof t, w, c); if (t[0] && (h->cells[c] = (char *)malloc(strlen(t) + 1)) != 0) strcpy(h->cells[c], t); }
+    return 1;
+}
+void held_free(held_row *h, long nh, int nc)
+{
+    long j;
+    int c;
+    for (j = 0; j < nh; j++) if (h[j].cells) { for (c = 0; c < nc; c++) free(h[j].cells[c]); free(h[j].cells); h[j].cells = 0; }
+}
+long doc_from_held(const char *name, const held_row *h, long nh, const coldef *cd, int nc)
+{
+    long made;
+    int c;
+    if (!doc_new(name)) return -1;
+    for (c = 0; c < nc; c++) col_add(c, cd[c].name, cd[c].type, cd[c].dec);
+    for (made = 0; made < nh; made++) {
+        long r = data_insert(nrows - 1, h[made].kind);
+        if (r < 0) break;
+        memcpy(rows[r].label, h[made].label, LBL);
+        data_set(r, h[made].a1, h[made].a2);
+        if (h[made].cells) for (c = 0; c < nc; c++) if (h[made].cells[c]) cell_put(&rows[r], c, h[made].cells[c]);
+    }
+    changed = 1;
+    data_refresh();
+    return made;
+}
+
 long doc_count(int d, long *pl, long *ln)
 {
     long a = d == active ? nplanes : ds[d].nplanes, b = d == active ? nlines : ds[d].nlines;

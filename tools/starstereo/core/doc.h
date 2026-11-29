@@ -41,4 +41,11 @@ long doc_count(int ds, long *planes, long *lines);     /* a dataset's measuremen
 /* draw every visible layer onto the net (the graticule drawn by net_draw first); the active dataset restored */
 void doc_draw_layers(canvas *c);
 
+/* rows held as values and text while datasets change hands (a new layer made from the active one's rows) */
+typedef struct { char kind; s32 a1, a2; char label[LBL]; char **cells; } held_row;
+int  held_take(held_row *h, const row *w, int nc);     /* w's attitude, label and cells (as text) into h; 0: no memory */
+void held_free(held_row *h, long nh, int nc);          /* the cells' text */
+/* a new dataset of them (columns cd), with a layer on top, active; the rows made, or -1: no room */
+long doc_from_held(const char *name, const held_row *h, long nh, const coldef *cd, int nc);
+
 #endif

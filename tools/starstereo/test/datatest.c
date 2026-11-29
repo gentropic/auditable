@@ -9,7 +9,7 @@
 #include "select.h"
 #include "doc.h"
 #include "ssd.h"
-#include "ocore.h"
+#include "ocdata.h"
 
 static int fails = 0;
 /* a direction read as a plane (pole) or a line, near enough (tol in hundredths of a degree) to want */
@@ -307,6 +307,43 @@ int main(int argc, char **argv)
             else if (st_dot(&p, &l) > FRAC_ONE / 2000 || st_dot(&p, &l) < -FRAC_ONE / 2000) ok = 0;
         }
         check(ok, "core: 36 holes, every gamma line lies in its plane");
+    }
+
+    /* a core log and a survey: the log read as rows waiting for their attitudes, the converted planes a new layer */
+    {
+        oc_spec sp;
+        s32 az, pl;
+        long made;
+        int la, lb, lg, lh, ld;
+        doc_clear();
+        f = fopen("survey.csv", "w");
+        fputs("Hole,Depth,Azimuth,Dip\nDH1,0,225,-45\nDH1,100,225,-45\nDH2,0,0,-90\ndh3,0,0,-60\nDH3,100,90,-60\n", f);
+        fclose(f);
+        f = fopen("corelog.csv", "w");
+        fputs("hole,depth,alpha,beta,gamma,notes\nDH1,10,60,320,,a\nDH1,50,45,220,20,b\nDH2,5,45,0,,c\nDH1,60,,100,,no alpha\nDH9,10,45,0,,no survey\n", f);
+        fclose(f);
+        check(sv_load("survey.csv", m) && sv_stations() == 5 && sv_holes() == 3 && sv_down_negative(), "survey: 5 stations, 3 holes, dips down negative");
+        check(sv_at("DH1", 5000, &az, &pl) && dabs(az, FIX(225)) < 66 && dabs(pl, FIX(45)) < 66, "survey: DH1 at 50 m is 225/45");
+        check(sv_at("DH3", 5000, &az, &pl) && dabs(az, FIX(45)) < 660 && dabs(pl, (s32)(6779L * 16384 / 25)) < 660, "survey: DH3 halfway, turning evenly: 045/67.8 (the name case-blind)");
+        check(sv_at("DH3", 99999, &az, &pl) && dabs(az, FIX(90)) < 66 && !sv_at("DH9", 100, &az, &pl), "survey: below the last station it holds; DH9 isn't there");
+        check(doc_add("corelog.csv", -1, m) && nrows == 5 && n == 0 && ncols == 6, "a core log reads: 5 rows, 6 columns of its own, no attitudes yet");
+        la = col_named("alpha"); lb = col_named("beta"); lg = col_named("gamma"); lh = col_named("hole"); ld = col_named("depth");
+        memset(&sp, 0, sizeof sp);
+        sp.alpha = la; sp.beta = lb; sp.gamma = lg; sp.ref = OC_BOTTOM; sp.src = OC_SURVEY; sp.hole = lh; sp.depth = ld;
+        made = oc_to_layer(&sp, "core planes", m);
+        check(made == 3 && ndocs == 2 && nplanes == 3 && ncols == 6, "converted: 3 planes, a new layer of them with the log's columns");
+        check(strstr(m, "1 without alpha/beta") && strstr(m, "1 without the hole's direction"), "... and it says what it left out");
+        check(plane_is(&rows[0].d, 2500, 7003, 5) && plane_is(&rows[1].d, 32943, 2799, 5) && plane_is(&rows[2].d, 0, 4500, 5), "... 025/70, 329.4/28.0, 000/45");
+        check(cell_is(1, col_named("notes"), "b") && cell_is(2, col_named("hole"), "DH2"), "... each with its own notes and hole");
+        doc_select(0);
+        sp.lines = 1;
+        made = oc_to_layer(&sp, "core lines", m);
+        check(made == 1 && nlines == 1 && strstr(m, "without gamma"), "lines: only the row with a gamma, a third layer");
+        doc_select(0);
+        sp.lines = 0; sp.src = OC_CONST; sp.azi = FIX(225); sp.plunge = FIX(45);
+        check(oc_to_layer(&sp, "straight", m) == 4 && plane_is(&rows[0].d, 2500, 7003, 5), "a straight hole typed once: every row with alpha/beta");
+        doc_clear();
+        sv_clear();
     }
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");

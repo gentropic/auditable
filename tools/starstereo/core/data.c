@@ -386,6 +386,9 @@ static int split(char *line, char **f, int max)
     }
     return k;
 }
+#ifndef FIELD_EDITION
+int data_split(char *line, char **f, int max) { return split(line, f, max); }
+#endif
 static int has_letter(const char *s) { for (; *s; s++) if ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')) return 1; return 0; }
 static int is_any(const char *s, const char *const *names) { for (; *names; names++) if (lower_eq(s, *names)) return 1; return 0; }
 
@@ -446,6 +449,9 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
     char line[1024], *fld[MAXF];
     signed char xmap[MAXF];
     int c1 = 0, c2 = 1, ct = -1, cl = -1, cs = -1, nf, k, hdr = 0, deflt = want < 0 ? -1 : want, rhr = 0, kd, first = 1;
+#ifndef FIELD_EDITION
+    int corelog = 0;
+#endif
     long skip = 0;
     s32 x, y;
     rows_clear();
@@ -482,6 +488,13 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
                 else if (lower_eq(fld[k], "plunge")) { c2 = k; if (deflt < 0) deflt = 1; }
                 else if (cl < 0 && is_any(fld[k], LB)) cl = k;
             }
+#ifndef FIELD_EDITION
+            {                                            /* a core log (alpha, beta): every column its own, attitudes to come */
+                int ka = 0, kb = 0;
+                for (k = 0; k < nf; k++) { if (lower_eq(fld[k], "alpha")) ka = 1; if (lower_eq(fld[k], "beta")) kb = 1; }
+                if (ka && kb && !map) { corelog = 1; c1 = c2 = ct = cs = -1; }
+            }
+#endif
             if (map) { c1 = map[0]; c2 = map[1]; ct = map[2]; cl = map[3]; rhr = map[4]; deflt = map[5]; cs = -1; }   /* by hand */
             /* the rest: the dataset's own -- but not a strike beside a dip direction (wuffle's logs carry both): it is
                derived, and kept it would go stale the first time the dip direction is edited */
@@ -494,6 +507,17 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
         hdr = 1;
         nf = split(line, fld, MAXF);
         if (!nf) continue;
+#ifndef FIELD_EDITION
+        if (corelog) {                                   /* (a row of the log: no attitude yet) */
+            if (!grow(nrows + 1) || !cells_new(&rows[nrows])) { sprintf(m, "out of memory at %ld rows", nrows); return 0; }
+            rows[nrows].kind = 0; rows[nrows].flags = 0; rows[nrows].a1 = rows[nrows].a2 = NOVAL;
+            rows[nrows].label[0] = 0;
+            if (cl >= 0 && nf > cl) { strncpy(rows[nrows].label, fld[cl], LBL - 1); rows[nrows].label[LBL - 1] = 0; }
+            for (k = 0; k < nf; k++) if (xmap[k] >= 0) cell_put(&rows[nrows], xmap[k], fld[k]);
+            nrows++;
+            continue;
+        }
+#endif
         if (nf <= c1 || nf <= c2) { skip++; continue; }
         kd = deflt < 0 ? 0 : deflt;
         if (ct >= 0 && nf > ct) kd = (lower_eq(fld[ct], "line") || lower_eq(fld[ct], "l") || lower_eq(fld[ct], "lineation")) ? 1 : 0;
@@ -513,6 +537,10 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
     akind = 0;
     data_refresh();
     if (nplanes < nlines) { akind = 1; data_refresh(); }
+#ifndef FIELD_EDITION
+    if (corelog) sprintf(m, "%ld rows of a core log (alpha, beta): Oriented core makes them planes", nrows);
+    else
+#endif
     sprintf(m, "%ld plane%s, %ld line%s%s", nplanes, nplanes == 1 ? "" : "s", nlines, nlines == 1 ? "" : "s", skip ? " (rows skipped)" : "");
     return 1;
 }

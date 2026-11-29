@@ -107,5 +107,6 @@ void fdec(char *s, s32 v, int shift, int dec);       /* "0.5883" */
 void fval(char *s, s32 q16);                         /* "147.7", "64.85" -- as few decimals as it needs */
 void fatt(char *s, const dvec *v, int plane);        /* "047/53" */
 int  lower_eq(const char *a, const char *b);
+int  data_split(char *line, char **f, int max);      /* a line's fields, as the reader splits them (in place) */
 
 #endif
