@@ -746,6 +746,7 @@ static int pf_end;
 static int pf_mode = 0;                  /* 0 one column, 1 measuring, 2 placing */
 static int pf_n, pf_s[PF_MAX], pf_e[PF_MAX], pf_k, pf_end;
 static int pf_bx[PF_MAX], pf_by[PF_MAX];
+static int pf_maxw;                      /* measuring: the widest line's right end (from the panel's left) */
 static void blk(canvas *c, int *x, int *y, int gap)
 {
     (void)c;
@@ -763,13 +764,18 @@ static void blk(canvas *c, int *x, int *y, int gap)
 static void no_line(canvas *c, int x0, int y0, int x1, int y1, int col) { (void)c; (void)x0; (void)y0; (void)x1; (void)y1; (void)col; }
 static void no_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off) { (void)c; (void)x0; (void)y0; (void)x1; (void)y1; (void)col; (void)on; (void)off; }
 static void no_circle(canvas *c, int x, int y, int r, int col) { (void)c; (void)x; (void)y; (void)r; (void)col; }
-static void no_text(canvas *c, int x, int y, const char *s, int col, int tall) { (void)c; (void)x; (void)y; (void)s; (void)col; (void)tall; }
+static void no_text(canvas *c, int x, int y, const char *s, int col, int tall)   /* (measuring: how far it reaches) */
+{
+    int w = c->twidth ? c->twidth(c, s) : c->cw * (int)strlen(s);
+    (void)y; (void)col; (void)tall;
+    if (x + w > pf_maxw) pf_maxw = x + w;
+}
 /* the blocks measured: pf_n of them, their heights; the panel's widest line is not measured -- a column is pw wide */
 static void pf_measure(canvas *c, const char *name, const char *hint)
 {
     canvas d = *c;
     d.line = no_line; d.dline = no_dline; d.circle = no_circle; d.fill = no_line; d.rect = no_line; d.text = no_text; d.poly = 0; d.clip = 0;
-    pf_mode = 1; pf_n = 1; pf_s[0] = 0;
+    pf_mode = 1; pf_n = 1; pf_s[0] = 0; pf_maxw = 0;
     net_panel(&d, 0, 0, name, hint);
     if (pf_n <= PF_MAX) pf_e[pf_n - 1] = pf_end;
     if (pf_n > PF_MAX) pf_n = PF_MAX;
@@ -919,6 +925,15 @@ void net_figure(canvas *c, int x, int y, int w, int h, const char *name, const c
     }
 #endif
     if (w < 2 * pw) pw = w / 3;
+#ifndef FIELD_EDITION
+    {   /* a narrow place: the panel as wide as its widest line, up to half the width -- not clipped (the net gives way).
+           A wide one is as ever (the exports unchanged to the byte) */
+        int need;
+        pf_measure(c, name, hint);
+        need = pf_maxw + 12 * u;
+        if (need > pw) pw = need < w / 2 ? need : w / 2;
+    }
+#endif
     nw = w - pw;
     r = (nw < h ? nw : h) / 2 - 30 * u;
     if (r < 20 * u) r = 20 * u;
