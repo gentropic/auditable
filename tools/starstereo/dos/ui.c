@@ -17,6 +17,7 @@ static const mi m_file[] = {
     { "~New", "", CMD_NEW, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Export picture (PCX)...", "F8", CMD_PCX, 0, 0 },
     { "-", 0, 0, 0, 0 }, { "E~xit", "Alt-X", CMD_EXIT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_edit[] = {
+    { "~Undo", "Ctrl-Z", CMD_UNDO, 0, 0 }, { "~Redo", "Ctrl-Y", CMD_REDO, 0, 0 }, { "-", 0, 0, 0, 0 },
     { "~Table", "Tab", CMD_TABLE, 0, 0 }, { "~Insert row", "Ins", CMD_INSROW, 0, 0 }, { "~Delete row", "Del", CMD_DELROW, 0, 0 },
     { "-", 0, 0, 0, 0 }, { "Cursor ~mode", "Space", CMD_CURMODE, 0, 0 }, { "~Add at the cursor", "Enter", CMD_CURADD, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_view[] = {

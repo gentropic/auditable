@@ -14,7 +14,7 @@ enum {
     CMD_TABLE, CMD_INSROW, CMD_DELROW, CMD_CURMODE, CMD_CURADD,
     CMD_POINTS, CMD_CIRCLES, CMD_STATS, CMD_SCR12, CMD_SCRX,
     CMD_SCHMIDT, CMD_WULFF, CMD_COFF, CMD_CKAMB, CMD_CPCT,
-    CMD_OFPLANES, CMD_OFLINES, CMD_REPORT, CMD_KEYS, CMD_ABOUT
+    CMD_OFPLANES, CMD_OFLINES, CMD_REPORT, CMD_KEYS, CMD_ABOUT, CMD_UNDO, CMD_REDO
 };
 
 void ui_menubar(gfx *g, int open);                     /* the bar, with menu `open` highlighted (-1 none) */

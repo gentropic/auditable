@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "app.h"
+#include "edit.h"
 #include "export.h"
 #include "ui.h"
 
@@ -231,6 +232,12 @@ static int run(int cmd)
     case CMD_NEW: if (keep_changes()) { data_new(); view_table = 1; table_reset(); cur_on = 0; strcpy(msg, "a new, empty data set: Ins adds a row"); } break;
     case CMD_PCX: export_pcx(); light = 1; break;
     case CMD_EXIT: return keep_changes();
+    case CMD_UNDO: case CMD_REDO: {
+        char what[40];
+        if (cmd == CMD_UNDO ? ed_undo(what) : ed_redo(what)) sprintf(msg, "%s: %s", cmd == CMD_UNDO ? "undone" : "redone", what);
+        else strcpy(msg, cmd == CMD_UNDO ? "nothing to undo" : "nothing to redo");
+        break;
+    }
     case CMD_TABLE: view_table = !view_table; break;
     case CMD_INSROW: view_table = 1; table_key(&scr, K_INS); break;
     case CMD_DELROW: view_table = 1; table_key(&scr, K_DEL); break;
@@ -373,6 +380,7 @@ int main(int argc, char **argv)
         else if (c == K_F8) cmd = CMD_PCX;
         else if (c == K_F9) cmd = vmode == VM_X ? CMD_SCR12 : CMD_SCRX;
         else if (c == K_CTRL('S')) cmd = CMD_SAVE;
+        else if ((c == K_CTRL('Z') || c == K_CTRL('Y')) && !table_editing()) cmd = c == K_CTRL('Z') ? CMD_UNDO : CMD_REDO;
         else if (c == K_TAB && !view_table) cmd = CMD_TABLE;
         else if (view_table) {
             int t = table_key(&scr, c), y0[6], y1[6], k, nb, ry0, ry1, rx0, rx1, dy;

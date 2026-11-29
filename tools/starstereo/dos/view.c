@@ -5,6 +5,7 @@
 #include <string.h>
 #include "app.h"
 #include "ui.h"
+#include "edit.h"
 
 int vmode = VM_12, view_table = 0;
 char msg[120] = "";
@@ -202,11 +203,12 @@ void cursor_add(void)
     if (akind) st_to_line(&d, &a1, &a2); else st_to_plane(&d, &a1, &a2);
     a1 = ((a1 + 3277) / 6554) * 6554;                    /* to a tenth of a degree, as a compass is read */
     a2 = ((a2 + 3277) / 6554) * 6554;
-    r = data_insert(nrows - 1, akind);
-    if (r < 0) { strcpy(msg, "out of memory"); return; }
-    data_set(r, a1, a2);
-    strcpy(rows[r].label, "cursor");
-    data_refresh();
+    ed_begin("add at the cursor");                       /* (one step: Ctrl+Z takes it back) */
+    r = ed_insert(nrows - 1, akind);
+    if (r < 0) { ed_end(); strcpy(msg, "out of memory"); return; }
+    ed_attitude(r, akind, a1, a2);
+    ed_label(r, "cursor");
+    ed_end();
     fatt(t, &rows[r].d, akind == 0);
     sprintf(msg, "row %ld: %s %s, from the cursor", r + 1, akind ? "line" : "plane", t);
 }
