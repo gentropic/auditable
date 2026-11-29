@@ -599,7 +599,12 @@ void tools_text(const char *title, const char *text)
 {
     int i;
     report_add(title, text);                             /* (everything shown, kept: a result -- RESULT.H) */
-    for (i = nres - 1; i >= 0; i--) if (results[i].text && !strcmp(results[i].text, text)) { app_refresh(); text_open(i); return; }   /* (in its tab) */
+    for (i = nres - 1; i >= 0; i--) if (results[i].text && !strcmp(results[i].text, text)) {
+        app_refresh();
+        if (!results[i].pay) text_open(i);               /* (the account is all it is: its tab) */
+        else { char t[120]; sprintf(t, "%.60s: its account is a double-click on its row in the layers", results[i].name); app_status(t); }
+        return;
+    }
     tx_title = title; tx_text = text;
     app_dialog(IDD_TEXT, (DLGPROC)TextDlg);
 }

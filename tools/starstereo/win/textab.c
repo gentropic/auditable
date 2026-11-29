@@ -46,6 +46,14 @@ int text_register(void)
     return RegisterClass(&wc) != 0;
 }
 
+/* its tab's name: the result's, said to be the account where the result has a figure of its own too */
+static const char *tab_name(int ri)
+{
+    static char t[64];
+    if (!results[ri].pay) return results[ri].name;
+    sprintf(t, "%.48s (account)", results[ri].name);
+    return t;
+}
 static void fill(textab *t, int ri)
 {
     const char *s = results[ri].text ? results[ri].text : "";
@@ -57,7 +65,7 @@ static void fill(textab *t, int ri)
         SetWindowText(t->edit, o);
         free(o);
     } else SetWindowText(t->edit, s);
-    work_title(TAB_TEXT0 + t->uid, results[ri].name);
+    work_title(TAB_TEXT0 + t->uid, tab_name(ri));
 }
 
 /* the result's account in its tab, made if need be (not shown): the tab's id, or 0 */
@@ -78,7 +86,7 @@ int text_make(int ri)
                                0, 0, 100, 100, t->w, (HMENU)1, hinst, NULL);
         SendMessage(t->edit, WM_SETFONT, (WPARAM)mono, 0);
         ntx++;
-        work_panel(TAB_TEXT0 + uid, t->w, results[ri].name, 1);
+        work_panel(TAB_TEXT0 + uid, t->w, tab_name(ri), 1);
     }
     fill(t, ri);
     return TAB_TEXT0 + uid;

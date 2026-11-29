@@ -121,17 +121,8 @@ static void prompt(void)
 /* ---- the host's part (COMMAND.H): an account to its tab, the program's own verbs ---- */
 static void host_text(const char *title, const char *text)
 {
-    int i;
-    char t[120];
-    report_add(title, text);                             /* (kept: a result -- RESULT.H) */
-    for (i = nres - 1; i >= 0; i--) if (results[i].text && !strcmp(results[i].text, text)) {
-        app_refresh(); text_open(i);
-        sprintf(t, "%.60s: in its tab", results[i].name);
-        con_print(t);
-        if (conwin) SetFocus(ed);                        /* (the typing stays here) */
-        return;
-    }
-    con_print(text);                                     /* (not a result: here) */
+    report_add(title, text);                             /* (kept: a result -- RESULT.H; its tab a double-click on its row) */
+    con_print(text);                                     /* (the record has it all: diary writes the session whole) */
 }
 static void host_columns(void) { table_refresh(); }
 static void host_replaced(void) { app_refresh(); }
