@@ -35,10 +35,11 @@ const char *app_dataset_name(void);      /* the active dataset's name, for title
 const COLORREF *app_palette(HDC dc);     /* the roles' colours for this device (16-colour safe on a VGA) */
 
 /* the workspace (work.c): the panels in tab stacks, laid out by core/rails (RAILS.H) */
-enum { TAB_TREE = 1, TAB_NET, TAB_TABLE, TAB_CONSOLE, TAB_TEXT0 = 100 };
+enum { TAB_TREE = 1, TAB_NET, TAB_TABLE, TAB_CONSOLE, TAB_PROPS, TAB_TEXT0 = 100 };
 #define TAB_CHART0 0x10000L                     /* a chart's tab: + its result's uid; the Mohr diagram's: itself (chart.c) */
 #define WM_APP_REFRESH (WM_USER + 40)           /* (posted to the frame: refresh, when it's safe) */
-int  work_figure(void);                         /* the figure tab last brought forward: TAB_NET, or a chart's */
+int  work_figure(void);
+int  work_small(void);                          /* a short workspace (640 x 480): the properties a tab beside the layers */                         /* the figure tab last brought forward: TAB_NET, or a chart's */
 extern HWND workwin;
 int  work_register(void);
 HWND work_create(HWND parent);
@@ -80,6 +81,19 @@ int  chart_make(int ri);                 /* result ri's chart tab made (ri -1: t
 void chart_sync(void);                   /* the tabs follow the results (shown = a tab open); all drawn again */
 void chart_news(int what, int uid);      /* RESULT.H's res_hook, for the charts */
 void app_figure(HDC dc, RECT *rc, int kind, int ri);   /* a figure drawn: NET.H's fig_kind / fig_res */
+
+/* the Properties panel (props.c): the selected result's settings and notes; Apply computes it again */
+extern HWND propswin;
+int  props_register(void);
+void props_make(void);
+void props_show(int ri);                 /* result ri's (-1: nothing selected) */
+void props_new(int kind);                /* a new analysis's form (RESULT.H's RK_), brought forward */
+void props_open(void);
+void props_notes(int ri);                /* result ri's, the typing in its notes */
+void props_apply(void);                  /* the form's Apply / Compute (TOOLS.C's procedures call it) */
+void props_news(int what, int uid);      /* RESULT.H's res_hook, for the panel */
+HWND props_form(void);                   /* the form showing (for IsDialogMessage), or 0 */
+void app_tree_refresh(void);             /* the layers' list drawn again (a result's notes marker) */
 
 /* the table (table.c) */
 extern HWND tablewin;

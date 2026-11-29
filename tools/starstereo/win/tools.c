@@ -320,6 +320,7 @@ static BOOL CALLBACK UncDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             }
             uspec.saz = v1; uspec.sdip = v2; uspec.draws = dr;
             uclouds = IsDlgButtonChecked(d, IDC_U1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_U2) == BST_CHECKED ? 2 : 0;
+            if (GetWindowLong(d, GWL_STYLE) & WS_CHILD) { props_apply(); return TRUE; }   /* (the Properties panel's) */
             EndDialog(d, 1);
             return TRUE;
         }
@@ -327,10 +328,10 @@ static BOOL CALLBACK UncDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
-void tools_uncertainty(void)
+void tools_uncertainty(void) { if (app_dialog(IDD_UNC, (DLGPROC)UncDlg) == 1) tools_unc_go(); }
+void tools_unc_go(void)
 {
     static char out[1600];
-    if (app_dialog(IDD_UNC, (DLGPROC)UncDlg) != 1) return;
     {   char e[80], a[16], b[16];
         fval(a, uspec.saz); fval(b, uspec.sdip);
         sprintf(e, "uncertainty %s %s %d %s", a, b, uspec.draws, uclouds == 2 ? "all" : uclouds ? "clouds" : "none");
@@ -380,6 +381,7 @@ static BOOL CALLBACK RoseDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             s.weighted = IsDlgButtonChecked(d, IDC_RWT) == BST_CHECKED;
             s.fill = IsDlgButtonChecked(d, IDC_RF1) == BST_CHECKED ? RF_HATCHED : IsDlgButtonChecked(d, IDC_RF2) == BST_CHECKED ? RF_OUTLINE : RF_SOLID;
             rspec = s;
+            if (GetWindowLong(d, GWL_STYLE) & WS_CHILD) { props_apply(); return TRUE; }
             EndDialog(d, 1);
             return TRUE;
         }
@@ -405,6 +407,7 @@ static BOOL CALLBACK HistDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             if (!st_parse_deg(t, &v) || v < FIX(1)) { MessageBox(d, "The bins: whole degrees (10).", "Histogram", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             hspec.width = v;
             hspec.fill = IsDlgButtonChecked(d, IDC_HF1) == BST_CHECKED ? RF_HATCHED : IsDlgButtonChecked(d, IDC_HF2) == BST_CHECKED ? RF_OUTLINE : RF_SOLID;
+            if (GetWindowLong(d, GWL_STYLE) & WS_CHILD) { props_apply(); return TRUE; }
             EndDialog(d, 1);
             return TRUE;
         }
@@ -414,9 +417,12 @@ static BOOL CALLBACK HistDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 }
 void tools_rose(int hist)
 {
-    static char out[1800];
     rspec = rose_spec_of[0]; hspec = rose_spec_of[1];
-    if (app_dialog(hist ? IDD_HIST : IDD_ROSE, hist ? (DLGPROC)HistDlg : (DLGPROC)RoseDlg) != 1) return;
+    if (app_dialog(hist ? IDD_HIST : IDD_ROSE, hist ? (DLGPROC)HistDlg : (DLGPROC)RoseDlg) == 1) tools_rose_go(hist);
+}
+void tools_rose_go(int hist)
+{
+    static char out[1800];
     {   char e[120], a[16], b[16], k[16];
         static const char *const F[3] = { "solid", "hatched", "outline" };
         const rose_spec *S = hist ? &hspec : &rspec;
@@ -468,6 +474,7 @@ static BOOL CALLBACK KinDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             kmode = IsDlgButtonChecked(d, IDC_K1) == BST_CHECKED ? KM_PLANAR : IsDlgButtonChecked(d, IDC_K2) == BST_CHECKED ? KM_WEDGE :
                     IsDlgButtonChecked(d, IDC_K3) == BST_CHECKED ? KM_TOPPLE : KM_OFF;
             kspec = s;
+            if (GetWindowLong(d, GWL_STYLE) & WS_CHILD) { props_apply(); return TRUE; }
             EndDialog(d, 1);
             return TRUE;
         }
@@ -475,10 +482,10 @@ static BOOL CALLBACK KinDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
-void tools_kinematic(void)
+void tools_kinematic(void) { if (app_dialog(IDD_KIN, (DLGPROC)KinDlg) == 1) tools_kin_go(); }
+void tools_kin_go(void)
 {
     static char out[1400];
-    if (app_dialog(IDD_KIN, (DLGPROC)KinDlg) != 1) return;
     {   char e[100], a[16], b[16], c[16], d[16];
         fdeg(a, kspec.dd, 3); fval(b, kspec.dip); fval(c, kspec.phi); fval(d, kspec.lat);
         sprintf(e, "kinematic %s/%s %s %s%s %s", a, b, c, d, kspec.nolim ? " nolimits" : "",
@@ -775,4 +782,31 @@ void tools_spacing(void)
     if (!stat_set_spacing(sp_set, sp_pos, &sp_dir, out, "\r\n")) { app_status(out); return; }
     sprintf(title, "Set Spacing - %.40s", ds_name[active]);
     tools_text(title, out);
+}
+
+/* ---- the Properties panel's forms (PROPS.C): made here, where their procedures are; filled from result ri (its
+   settings, its mode) or, for a new one (ri -1), from the last used ---- */
+HWND tools_form(int kind, int ri, HWND parent)
+{
+    if (ri >= 0) {
+        if (kind == RK_KIN) { kspec = results[ri].spec.kin; kmode = results[ri].shown ? results[ri].mode : KM_OFF; }
+        else if (kind == RK_ROSE) rspec = results[ri].spec.rose;
+        else if (kind == RK_HIST) hspec = results[ri].spec.rose;
+        else if (kind == RK_UNC) { uspec = results[ri].spec.unc; uclouds = results[ri].shown ? results[ri].mode : 0; }
+    } else if (kind == RK_ROSE || kind == RK_HIST) { rspec = rose_spec_of[0]; hspec = rose_spec_of[1]; }
+    if (kind == RK_KIN) return CreateDialog(hinst, MAKEINTRESOURCE(IDD_PKIN), parent, (DLGPROC)KinDlg);
+    if (kind == RK_ROSE) return CreateDialog(hinst, MAKEINTRESOURCE(IDD_PROSE), parent, (DLGPROC)RoseDlg);
+    if (kind == RK_HIST) return CreateDialog(hinst, MAKEINTRESOURCE(IDD_PHIST), parent, (DLGPROC)HistDlg);
+    if (kind == RK_UNC) return CreateDialog(hinst, MAKEINTRESOURCE(IDD_PUNC), parent, (DLGPROC)UncDlg);
+    return 0;
+}
+/* the form's settings computed: into result ri (its dataset made the active one), or a new result (ri -1) */
+void tools_form_go(int kind, int ri)
+{
+    if (ri >= 0) { if (results[ri].ds >= 0 && results[ri].ds != active) doc_select(results[ri].ds); res_into = ri; }
+    if (kind == RK_KIN) tools_kin_go();
+    else if (kind == RK_ROSE) tools_rose_go(0);
+    else if (kind == RK_HIST) tools_rose_go(1);
+    else if (kind == RK_UNC) tools_unc_go();
+    res_into = -1;
 }

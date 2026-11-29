@@ -262,6 +262,7 @@ static void refresh(void)
 static void set_status(const char *s) { strncpy(status_text, s, sizeof status_text - 1); if (sbar) InvalidateRect(sbar, NULL, FALSE); }
 /* app.h: what the table (table.c) needs from here */
 void app_refresh(void) { refresh(); }
+void app_tree_refresh(void) { list_fill(); }
 void app_status(const char *s) { set_status(s); }
 int measure = 0;
 long t_net = 0;
@@ -575,8 +576,13 @@ static LRESULT CALLBACK TreeProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (LOWORD(wp) == IDC_LIST) {
             int sel = (int)SendMessage(list, LB_GETCURSEL, 0, 0);
             if (sel >= 0 && sel < ntrow && (HIWORD(wp) == LBN_SELCHANGE || HIWORD(wp) == LBN_DBLCLK)) {
-                if (trow[sel].isgroup == 2) {            /* a result: double-clicked, its account in its tab */
+                if (trow[sel].isgroup == 2) {            /* a result: selected, its properties; double-clicked, its account in its tab */
                     if (HIWORD(wp) == LBN_DBLCLK) text_open(trow[sel].index);
+                    else {
+                        HWND lb = (HWND)lp;
+                        if ((!propswin || !IsWindowVisible(propswin)) && !work_small()) { props_open(); SetFocus(lb); }   /* (the panel shown, unless it would cover the list; the keys stay in it) */
+                        props_show(trow[sel].index);
+                    }
                     return 0;
                 }
                 if (trow[sel].isgroup) {                 /* a group: it's the selection; a double click opens or shuts it */
@@ -604,6 +610,7 @@ static void make_panels(void)
     if (!netwin) { netwin = CreateWindow("StarStereoNet", "Net", WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER, 0, 0, 0, 0, workwin, NULL, hinst, NULL); work_panel(TAB_NET, netwin, "Net", 0); }
     table_make();
     con_make();
+    props_make();
 }
 static void open_net(void)
 {
@@ -1133,30 +1140,6 @@ static void result_menu(HWND w, LPARAM lp, int ri)
     TrackPopupMenu(m, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, frame, NULL);   /* (its choice: WM_COMMAND to the frame) */
     DestroyMenu(m);
 }
-static BOOL CALLBACK NotesDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
-{
-    (void)lp;
-    switch (m) {
-    case WM_INITDIALOG:
-        if (menu_res >= 0 && menu_res < nres) {
-            char t[100];
-            sprintf(t, "Notes: %s", results[menu_res].name);
-            SetWindowText(d, t);
-            SetDlgItemText(d, IDC_NOTES, results[menu_res].notes ? results[menu_res].notes : "");
-        }
-        return TRUE;
-    case WM_COMMAND:
-        if (LOWORD(wp) == IDOK) {
-            static char t[2000];
-            GetDlgItemText(d, IDC_NOTES, t, sizeof t);
-            if (menu_res >= 0 && menu_res < nres) res_notes(menu_res, t);
-            EndDialog(d, 1);
-            return TRUE;
-        }
-        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
-    }
-    return FALSE;
-}
 static void result_command(int id)
 {
     int ri = menu_res;
@@ -1171,7 +1154,7 @@ static void result_command(int id)
         if (results[ri].shown) results[ri].shown = 0;
         else results[ri].shown = 1;
         refresh();
-    } else if (id == IDM_RNOTES) { app_dialog(IDD_NOTES, (DLGPROC)NotesDlg); changed = 1; refresh(); }
+    } else if (id == IDM_RNOTES) props_notes(ri);       /* (in the Properties panel: no dialog) */
     else if (id == IDM_RREMOVE) { res_remove(ri); refresh(); }
     menu_res = -1;
 }
@@ -1275,7 +1258,7 @@ static void fig_current(void)
     if (t == TAB_CHART0) { if (show_mohr && fault_have) fig_kind = 3; }
     else if (t > TAB_CHART0) for (i = 0; i < nres; i++) if (results[i].uid == t - TAB_CHART0 && results[i].pay) { fig_kind = 2; fig_res = i; }
 }
-static void res_news(int what, int uid) { text_news(what, uid); chart_news(what, uid); }
+static void res_news(int what, int uid) { text_news(what, uid); chart_news(what, uid); props_news(what, uid); }
 void app_figure(HDC dc, RECT *rc, int kind, int ri)
 {
     prepare();
@@ -1662,10 +1645,10 @@ static void command_(int id)
     case IDM_STRESS: tools_stress(0); break;
     case IDM_STRESSOPT: tools_stress(1); break;
     case IDM_PHASES: tools_phases(); break;
-    case IDM_KIN: tools_kinematic(); break;
-    case IDM_ROSE: tools_rose(0); break;
-    case IDM_UNC: tools_uncertainty(); break;
-    case IDM_HIST: tools_rose(1); break;
+    case IDM_KIN: props_new(RK_KIN); break;              /* (the analyses with settings: a form in the Properties panel) */
+    case IDM_ROSE: props_new(RK_ROSE); break;
+    case IDM_UNC: props_new(RK_UNC); break;
+    case IDM_HIST: props_new(RK_HIST); break;
     case IDM_TEND: tools_tendency(); break;
     case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;
     case IDM_SETS: tools_sets(); break;
@@ -1832,7 +1815,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
-        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() || !chart_register() ||
+        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() || !chart_register() || !props_register() ||
         !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL) || !table_register(icon)) return 1;
     STAGE(1, "the window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
@@ -1891,6 +1874,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             HWND f = GetFocus();
             if (!f || !GetClassName(f, cls, sizeof cls) || lstrcmpi(cls, "Edit")) { con_open(); continue; }
         }
+        {   HWND pf = props_form();                      /* the Properties form: Tab and Enter, as a modeless dialog's */
+            if (pf && (mg.hwnd == pf || IsChild(pf, mg.hwnd)) && IsDialogMessage(pf, &mg)) continue; }
         /* (a cell being edited keeps its keys: Ctrl+Z there undoes the typing, not the data) */
         if (GetFocus() == table_editor() && table_editor() || !TranslateAccelerator(frame, acc, &mg)) {
             TranslateMessage(&mg);

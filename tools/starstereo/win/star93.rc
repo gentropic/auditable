@@ -429,15 +429,80 @@ BEGIN
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 128, 50, 14
 END
 
-IDD_NOTES DIALOG 20, 20, 260, 120
-STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Notes"
+/* the Properties panel's forms (PROPS.C): the analyses' settings, narrow enough for the layers' column; Apply
+   (or Compute, for a new one) is their default button */
+IDD_PKIN DIALOG 0, 0, 118, 140
+STYLE WS_CHILD
 FONT 8, "MS Sans Serif"
 BEGIN
-    LTEXT           "Your notes on this result -- saved with the document, written in the report under it.", -1, 8, 6, 244, 18
-    EDITTEXT        IDC_NOTES, 8, 26, 244, 66, ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP
-    DEFPUSHBUTTON   "OK", IDOK, 74, 100, 50, 14, WS_GROUP
-    PUSHBUTTON      "Cancel", IDCANCEL, 134, 100, 50, 14
+    LTEXT           "Slope &face (dip dir/dip):", -1, 4, 4, 110, 8
+    EDITTEXT        IDC_KFACE, 4, 14, 50, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Friction angle:", -1, 4, 32, 62, 8
+    EDITTEXT        IDC_KPHI, 70, 30, 30, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Lateral limits (+/-):", -1, 4, 48, 64, 8
+    EDITTEXT        IDC_KLAT, 70, 46, 30, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    CONTROL         "&No lateral limits", IDC_KNOLIM, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 4, 62, 110, 10
+    GROUPBOX        "Drawn on the net", -1, 4, 76, 110, 38
+    CONTROL         "&Planar", IDC_K1, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 10, 88, 46, 10
+    CONTROL         "&Wedge", IDC_K2, "Button", BS_AUTORADIOBUTTON, 60, 88, 46, 10
+    CONTROL         "&Toppling", IDC_K3, "Button", BS_AUTORADIOBUTTON, 10, 100, 46, 10
+    CONTROL         "N&one", IDC_K0, "Button", BS_AUTORADIOBUTTON, 60, 100, 46, 10
+    DEFPUSHBUTTON   "&Apply", IDOK, 4, 120, 50, 14, WS_GROUP
+END
+IDD_PROSE DIALOG 0, 0, 118, 186
+STYLE WS_CHILD
+FONT 8, "MS Sans Serif"
+BEGIN
+    GROUPBOX        "A rose of", -1, 4, 2, 110, 46
+    CONTROL         "&Strike", IDC_R0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 10, 13, 90, 10
+    CONTROL         "&Dip direction", IDC_R1, "Button", BS_AUTORADIOBUTTON, 10, 24, 90, 10
+    CONTROL         "T&rend (lines)", IDC_R2, "Button", BS_AUTORADIOBUTTON, 10, 35, 90, 10
+    LTEXT           "&Bins of (deg):", -1, 4, 56, 62, 8
+    EDITTEXT        IDC_RW, 70, 54, 30, 12, ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP
+    LTEXT           "Starting &at:", -1, 4, 72, 62, 8
+    EDITTEXT        IDC_RO, 70, 70, 30, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    CONTROL         "B&oth ways", IDC_RBI, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 4, 86, 110, 10
+    CONTROL         "&Equal area", IDC_RAR, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 4, 98, 110, 10
+    CONTROL         "&Weighted", IDC_RWT, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 4, 110, 110, 10
+    LTEXT           "Smoot&hed within:", -1, 4, 126, 62, 8
+    EDITTEXT        IDC_RSM, 70, 124, 30, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    GROUPBOX        "Petals", -1, 4, 140, 104, 24
+    CONTROL         "So&lid", IDC_RF0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 7, 151, 28, 10
+    CONTROL         "Hat&ch", IDC_RF1, "Button", BS_AUTORADIOBUTTON, 36, 151, 31, 10
+    CONTROL         "O&utline", IDC_RF2, "Button", BS_AUTORADIOBUTTON, 68, 151, 36, 10
+    DEFPUSHBUTTON   "&Apply", IDOK, 4, 168, 50, 14, WS_GROUP
+END
+IDD_PHIST DIALOG 0, 0, 118, 118
+STYLE WS_CHILD
+FONT 8, "MS Sans Serif"
+BEGIN
+    GROUPBOX        "A histogram of", -1, 4, 2, 110, 46
+    CONTROL         "&Dip (planes)", IDC_H0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 10, 13, 90, 10
+    CONTROL         "&Plunge (lines)", IDC_H1, "Button", BS_AUTORADIOBUTTON, 10, 24, 90, 10
+    CONTROL         "&Rake (faults)", IDC_H2, "Button", BS_AUTORADIOBUTTON, 10, 35, 90, 10
+    LTEXT           "&Bins of (deg):", -1, 4, 56, 62, 8
+    EDITTEXT        IDC_HW, 70, 54, 30, 12, ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP
+    GROUPBOX        "Bars", -1, 4, 70, 104, 24
+    CONTROL         "So&lid", IDC_HF0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 7, 81, 28, 10
+    CONTROL         "Hat&ch", IDC_HF1, "Button", BS_AUTORADIOBUTTON, 36, 81, 31, 10
+    CONTROL         "O&utline", IDC_HF2, "Button", BS_AUTORADIOBUTTON, 68, 81, 36, 10
+    DEFPUSHBUTTON   "&Apply", IDOK, 4, 100, 50, 14, WS_GROUP
+END
+IDD_PUNC DIALOG 0, 0, 118, 124
+STYLE WS_CHILD
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "&Azimuth error:", -1, 4, 6, 62, 8
+    EDITTEXT        IDC_UAZ, 70, 4, 30, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Dip error:", -1, 4, 22, 62, 8
+    EDITTEXT        IDC_UDIP, 70, 20, 30, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "D&raws:", -1, 4, 38, 62, 8
+    EDITTEXT        IDC_UDR, 70, 36, 30, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    GROUPBOX        "Drawn on the net", -1, 4, 54, 110, 46
+    CONTROL         "&Nothing", IDC_U0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 10, 65, 96, 10
+    CONTROL         "The answers' &clouds", IDC_U1, "Button", BS_AUTORADIOBUTTON, 10, 76, 96, 10
+    CONTROL         "And each r&eading's", IDC_U2, "Button", BS_AUTORADIOBUTTON, 10, 87, 96, 10
+    DEFPUSHBUTTON   "&Apply", IDOK, 4, 106, 50, 14, WS_GROUP
 END
 
 IDD_GNAME DIALOG 20, 20, 180, 62

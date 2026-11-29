@@ -88,9 +88,20 @@ static int same_spec(int kind, const void *a, const void *b)
     if (kind == RK_UNC) { const unc_spec *x = (const unc_spec *)a, *y = (const unc_spec *)b; return x->saz == y->saz && x->sdip == y->sdip && x->draws == y->draws; }
     return 0;
 }
+int res_into = -1;
 int res_for(int kind, const void *spec, const char *title)
 {
     int i, ds = ndocs ? active : -1;
+    if (res_into >= 0 && res_into < nres && results[res_into].kind == kind) {   /* (STAR93's Apply: that result, its settings changed) */
+        i = res_into; res_into = -1;
+        res_free_pay(i);
+        results[i].fp = report_fingerprint(); results[i].rows = nrows;
+        if (kind == RK_KIN) results[i].spec.kin = *(const kin_spec *)spec;
+        else if (kind == RK_UNC) results[i].spec.unc = *(const unc_spec *)spec;
+        else results[i].spec.rose = *(const rose_spec *)spec;
+        return i;
+    }
+    res_into = -1;
     for (i = 0; i < nres; i++) if (results[i].kind == kind && results[i].ds == ds && same_spec(kind, &results[i].spec, spec)) {
         res_free_pay(i);
         results[i].fp = report_fingerprint(); results[i].rows = nrows;

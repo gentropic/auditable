@@ -211,6 +211,10 @@
 #define IDM_RNOTES    1197
 #define IDM_RREMOVE   1198
 #define IDM_CONSOLE   1199
+#define IDD_PKIN      460
+#define IDD_PROSE     461
+#define IDD_PHIST     462
+#define IDD_PUNC      463
 #define IDD_NOTES     450
 #define IDC_NOTES     451
 #define IDD_UNC       440

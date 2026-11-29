@@ -116,6 +116,9 @@ static void work_layout_(void)
     InvalidateRect(workwin, NULL, TRUE);
 }
 
+/* a short workspace (640 x 480): too low for the layers and a form one above the other */
+int work_small(void) { RECT rc; if (!workwin) return 0; GetClientRect(workwin, &rc); return rc.bottom < DPX(600); }
+
 /* ---- the figure last brought forward (Copy, Print, Export act on it) ---- */
 static long last_fig = TAB_NET;
 int work_figure(void) { return find_panel(last_fig) && rl_find_tab(&ws, last_fig, 0) >= 0 ? (int)last_fig : TAB_NET; }
@@ -131,6 +134,10 @@ void work_show(int tab)
         if (tab == TAB_TREE && ws.root >= 0) { t.to = RL_TO_SPLIT; t.id = -1; t.side = RL_LEFT; }
         else if ((tab == TAB_NET || tab == TAB_TABLE) && stack_of(tab == TAB_NET ? TAB_TABLE : TAB_NET) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(tab == TAB_NET ? TAB_TABLE : TAB_NET); }
         else if ((tab == TAB_NET || tab == TAB_TABLE) && stack_of(TAB_TREE) >= 0) { t.to = RL_TO_SPLIT; t.id = stack_of(TAB_TREE); t.side = RL_RIGHT; }
+        else if (tab == TAB_PROPS && stack_of(TAB_TREE) >= 0) {   /* (the properties: under the layers -- beside them, a tab, on a short screen) */
+            t.id = stack_of(TAB_TREE);
+            if (work_small()) t.to = RL_TO_STACK; else { t.to = RL_TO_SPLIT; t.side = RL_BOTTOM; }
+        }
         else if (tab == TAB_CONSOLE && stack_of(TAB_NET) >= 0) { t.to = RL_TO_SPLIT; t.id = stack_of(TAB_NET); t.side = RL_BOTTOM; }   /* (the console: under the net) */
         else if (tab >= TAB_CHART0 && stack_of(TAB_NET) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(TAB_NET); }   /* (a chart: a figure, beside the net) */
         else if (tab >= TAB_TEXT0) {                     /* an account: beside the others, or to the right of the net */
@@ -145,6 +152,11 @@ void work_show(int tab)
             }
         }
         rl_add(&ws, tab, &t);
+        if (tab == TAB_PROPS) {                          /* (the layers above it a fixed height -- a few rows; the properties the rest:
+                                                            the tallest form and its notes) */
+            int st = rl_find_tab(&ws, TAB_TREE, 0), sp = rl_find_tab(&ws, TAB_PROPS, 0);
+            if (st >= 0 && sp >= 0 && st != sp) ws.node[st].size = DPX(170);
+        }
         if (tab == TAB_CONSOLE) {                        /* (the console: a few lines high) */
             int st = rl_find_tab(&ws, TAB_CONSOLE, 0);
             if (st >= 0 && ws.node[st].ntab == 1) ws.node[st].size = DPX(150);

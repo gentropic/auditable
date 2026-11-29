@@ -45,6 +45,8 @@ extern void (*res_hook)(int what, int uid);                     /* the result th
 /* the result for these settings on the active dataset: the one there is (its payload freed, to be computed again),
    or a new one. -1: no room */
 int  res_for(int kind, const void *spec, const char *title);
+extern int res_into;                     /* set: the next res_for of its kind computes into that result, whatever the settings
+                                            (STAR93's Properties > Apply); taken once */
 
 int  res_new(int kind, const char *title);               /* appended, of the active dataset, stamped; the index, or -1 */
 void res_text(int i, const char *text);                  /* its account (copied) */
