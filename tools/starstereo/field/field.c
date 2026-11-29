@@ -27,7 +27,18 @@
 #define PRODUCT "StarStereo 1.9 - Field Edition"
 static char msg[120], last[80];
 static int screen_on = 0, want_mode = -1, as_stub = 0, timing = 0;
-static long ticks(void) { return *(volatile long __far *)MK_FP(0x40, 0x6C); }   /* the BIOS clock: 18.2 a second */
+/* the clock in 18.2ths of a second: the IBM BIOS's own count, or (another machine) DOS's time of day, so converted */
+static long ticks(void)
+{
+    union REGS r;
+    if (video_machine() == M_IBM) return *(volatile long __far *)MK_FP(0x40, 0x6C);
+    r.h.ah = 0x2C; intdos(&r, &r);
+    return (((r.h.ch * 60L + r.h.cl) * 60 + r.h.dh) * 100 + r.h.dl) * 182 / 1000;
+}
+/* the keyboard through DOS, on every machine (the C library's getch may ask the IBM BIOS): a key, or 0 and a scan
+   code for an IBM PC's extended keys; is one waiting */
+static int key(void) { union REGS r; r.h.ah = 8; intdos(&r, &r); return r.h.al; }
+static int key_ready(void) { union REGS r; r.h.ah = 0x0B; intdos(&r, &r); return r.h.al != 0; }
 
 /* ---------------------------------------------------------------- the picture */
 static const char *base(void)
@@ -44,7 +55,7 @@ static void bottom(const char *cmd)
 {
     char t[90];
     video_fill(0, scr.h - 19, scr.w - 1, scr.h - 1, C_BG);
-    if (scr.mode != V_TEXT) video_fill(0, scr.h - 20, scr.w - 1, scr.h - 20, C_INK);
+    if (scr.mode != V_TEXT && scr.mode != V_TTY) video_fill(0, scr.h - 20, scr.w - 1, scr.h - 20, C_INK);
     video_text(4, scr.h - 18, msg[0] ? msg : HINT, msg[0] ? C_POLE : C_DIM);
     sprintf(t, "Command: %s_", cmd);
     video_text(4, scr.h - 9, t, C_INK);
@@ -62,7 +73,7 @@ static void draw(const char *cmd)
     c.cx = rx + 16; c.cy = 14 + ry; c.r = rx; c.ry = ry;
     if (n && contour && cdirty) { strcpy(msg, "counting..."); bottom(cmd); }
     net_draw(&c);
-    if (scr.mode == V_TEXT && n && contour) {             /* text mode: the density as shades, cell by cell (the nearest node) */
+    if ((scr.mode == V_TEXT || scr.mode == V_TTY) && n && contour) {             /* text mode: the density as shades, cell by cell (the nearest node) */
         int r, col, i, j, lv;
         long dx, dy, cnt;
         s32 thr[4];
@@ -77,7 +88,7 @@ static void draw(const char *cmd)
             video_shade(r, col, lv);
         }
     }
-    net_panel(&c, 2 * rx + 40, scr.mode == V_TEXT ? 0 : 10, base(), "type: open FILE");   /* (text: on the character rows) */
+    net_panel(&c, 2 * rx + 40, scr.mode == V_TEXT || scr.mode == V_TTY ? 0 : 10, base(), "type: open FILE");   /* (text: on the character rows) */
     {   char t[60]; sprintf(t, "%s  %s", PRODUCT, scr.name); video_text(scr.w - 8 * (int)strlen(t) - 4, scr.h - 21 - c.lh, t, C_DIM); }
     if (!strcmp(msg, "counting...")) msg[0] = 0;
     bottom(cmd);
@@ -99,6 +110,7 @@ static int print_net(const char *dest)
     canvas c;
     FILE *f;
     int y, k, last, rx = 330, ry = 198, h;
+    if (!dest && video_machine() != M_IBM) { strcpy(msg, "here: print FILE (Epson codes), then COPY /B it to the printer"); return 0; }
     if (!dest && !printer_ready()) { strcpy(msg, "the printer isn't ready (LPT1) -- or: print FILE"); return 0; }
     if (!(f = fopen(dest ? dest : "PRN", "wb"))) { sprintf(msg, "can't write %s", dest ? dest : "PRN"); return 0; }
     if (n && contour && cdirty) data_count(contour, proj, 0, 0);          /* (once, not once a band) */
@@ -126,7 +138,7 @@ static int print_net(const char *dest)
 
 /* ---------------------------------------------------------------- text screens (list, help, dir) */
 static void text_screen(void) { if (screen_on) video_close(); screen_on = 0; }
-static void wait_key(void) { printf("\n  -- press a key --"); if (getch() == 0) getch(); }
+static void wait_key(void) { printf("\n  -- press a key --"); if (key() == 0) key(); }
 static void back(void) { if (!video_open(want_mode)) { want_mode = video_detect(); video_open(want_mode); } screen_on = 1; }
 
 static void list(void)
@@ -139,7 +151,7 @@ static void list(void)
         if (!data_valid(&rows[i])) continue;
         fval(t1, rows[i].a1); fval(t2, rows[i].a2);
         printf("  %4ld  %-5s %6s/%-5s %s\n", i + 1, rows[i].kind ? "line" : "plane", t1, t2, rows[i].label);
-        if ((i + 1) % 20 == 0 && i + 1 < nrows) { printf("  -- more: a key --"); if (getch() == 0) getch(); printf("\r                  \r"); }
+        if ((i + 1) % 20 == 0 && i + 1 < nrows) { printf("  -- more: a key --"); if (key() == 0) key(); printf("\r                  \r"); }
     }
     wait_key();
 }
@@ -208,7 +220,7 @@ static int onoff(const char *w, int *v, int autov)
     if (is(w, "on")) *v = 1; else if (is(w, "off")) *v = 0; else if (autov && is(w, "auto")) { *v = -1; auto_circles(); } else return 0;
     return 1;
 }
-static void run_file(const char *path);
+static int run_file(const char *path);
 static int command(char *line);
 
 /* ---- measurements down a cable from a field computer (an HP-48, a Psion, a laptop): COM1 or COM2 at 9600 8N1,
@@ -221,11 +233,12 @@ static void com_receive(int port)
     unsigned len = 0, i, from;
     int k = 0, lines = 0;
     char cmd[90];
+    if (video_machine() != M_IBM) { strcpy(msg, "com: an IBM PC's serial ports only"); return; }
     r.h.ah = 0; r.h.al = 0xE3; r.w.dx = (unsigned)(port - 1); int86(0x14, &r, &r);   /* 9600, no parity, 1 stop, 8 bits */
     sprintf(msg, "receiving on COM%d, 9600 8N1 -- Esc or Ctrl+Z ends", port);
     bottom("");
     for (;;) {
-        if (kbhit()) { int c = getch(); if (c == 0) getch(); else if (c == 27) break; }
+        if (key_ready()) { int c = key(); if (c == 0) key(); else if (c == 27) break; }
         r.h.ah = 3; r.w.dx = (unsigned)(port - 1); int86(0x14, &r, &r);
         if (!(r.h.ah & 1)) continue;                       /* no character waiting */
         r.h.ah = 2; r.w.dx = (unsigned)(port - 1); int86(0x14, &r, &r);
@@ -290,8 +303,8 @@ static int command(char *line)
         cdirty = 1; return 1;
     }
     if (is(w, "screen")) {
-        int m = !a ? -1 : is(a, "cga") ? V_CGA : is(a, "herc") ? V_HERC : is(a, "ega") ? V_EGA : is(a, "mcga") ? V_MCGA : is(a, "vga") ? V_VGA : is(a, "text") ? V_TEXT : -1;
-        if (m < 0) { strcpy(msg, "screen cga | herc | ega | mcga | vga | text"); return 0; }
+        int m = !a ? -1 : is(a, "cga") ? V_CGA : is(a, "herc") ? V_HERC : is(a, "ega") ? V_EGA : is(a, "mcga") ? V_MCGA : is(a, "vga") ? V_VGA : is(a, "text") ? V_TEXT : is(a, "pc98") ? V_PC98 : is(a, "tty") ? V_TTY : -1;
+        if (m < 0) { strcpy(msg, "screen cga | herc | ega | mcga | vga | text | pc98 | tty"); return 0; }
         if (screen_on) video_close();
         if (!video_open(m)) { video_open(want_mode); strcpy(msg, "this card can't"); return 1; }
         want_mode = m; return 1;
@@ -304,24 +317,26 @@ static int command(char *line)
     }
     if (is(w, "com")) { com_receive(a && a[0] == '2' ? 2 : 1); return 1; }
     if (is(w, "print")) { print_net(a); return 0; }
-    if (is(w, "run")) { if (a) run_file(a); else strcpy(msg, "run SCRIPT"); return 1; }
+    if (is(w, "run")) { if (!a) strcpy(msg, "run SCRIPT"); else if (run_file(a) < 0) return -1; return 1; }   /* (a script may end with quit) */
     if (is(w, "dir")) { dir(); back(); return 1; }
     if (is(w, "help") || !strcmp(w, "?")) { help(); back(); return 1; }
     if (is(w, "quit") || is(w, "exit")) return -1;
     sprintf(msg, "%s? -- help lists the commands", w);
     return 0;
 }
-static void run_file(const char *path)
+static int run_file(const char *path)                    /* -1: the script said quit */
 {
     FILE *f = fopen(path, "r");
     char line[128];
-    if (!f) { sprintf(msg, "can't open %s", path); return; }
+    int r = 0;
+    if (!f) { sprintf(msg, "can't open %s", path); return 0; }
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         if (line[0] == ';' || line[0] == '#') continue;
-        if (command(line) < 0) break;
+        if ((r = command(line)) < 0) break;
     }
     fclose(f);
+    return r < 0 ? -1 : 0;
 }
 
 /* ---------------------------------------------------------------- the report (batch) */
@@ -367,7 +382,7 @@ static int inside_star93(const char *self)
 int main(int argc, char **argv)
 {
     char line[80];
-    int i, k, batch = 0, c, x;
+    int i, k, batch = 0, c;
     as_stub = inside_star93(argv[0]);
     data_new();
     for (i = 1; i < argc; i++) {
@@ -381,7 +396,7 @@ int main(int argc, char **argv)
             else if (!strcmp(a, "kamb")) contour = 1;
             else if (!strcmp(a, "pct")) contour = 2;
             else if (!strcmp(a, "cga")) want_mode = V_CGA; else if (!strcmp(a, "herc")) want_mode = V_HERC;
-            else if (!strcmp(a, "ega")) want_mode = V_EGA; else if (!strcmp(a, "mcga")) want_mode = V_MCGA; else if (!strcmp(a, "vga")) want_mode = V_VGA; else if (!strcmp(a, "text")) want_mode = V_TEXT;
+            else if (!strcmp(a, "ega")) want_mode = V_EGA; else if (!strcmp(a, "mcga")) want_mode = V_MCGA; else if (!strcmp(a, "vga")) want_mode = V_VGA; else if (!strcmp(a, "text")) want_mode = V_TEXT; else if (!strcmp(a, "pc98")) want_mode = V_PC98; else if (!strcmp(a, "tty")) want_mode = V_TTY;
             else if ((!strcmp(a, "eps") || !strcmp(a, "pdf") || !strcmp(a, "dxf") || !strcmp(a, "hpgl") || !strcmp(a, "print") || !strcmp(a, "run")) && i + 1 < argc) {
                 batch = batch || strcmp(a, "run");
                 sprintf(line, "%s %s", a, argv[++i]);
@@ -403,15 +418,36 @@ int main(int argc, char **argv)
     if (want_mode < 0) want_mode = video_detect();
     if (!video_open(want_mode)) { printf("no graphics\n"); return 1; }
     screen_on = 1;
-    if (last[0]) { strcpy(line, last); command(line); }
+    if (last[0]) {                                        /* /RUN: the script first -- one that quits leaves its picture and goes */
+        strcpy(line, last);
+        if (command(line) < 0) { draw(""); if (scr.mode == V_TTY) video_tty_show(scr.h / 16 - 2); video_close(); return 0; }
+    }
     if (as_stub) strcpy(msg, windows_running() ? "StarStereo 93: start it from Windows (3.1x: with Win32s) -- this is 1.9"
                                                : "StarStereo 93 needs Windows -- on this PC, 1.9, the field edition (help)");
     else if (!msg[0]) strcpy(msg, "help lists the commands");
     line[0] = 0; k = 0;
+    if (scr.mode == V_TTY) {                              /* plain DOS: the picture printed, a command a line, like a teletype */
+        for (;;) {
+            draw("");
+            video_tty_show(scr.h / 16 - 2);
+            printf("%s\nCommand: ", msg[0] ? msg : HINT);
+            if (!fgets(line, sizeof line, stdin)) break;
+            line[strcspn(line, "\r\n")] = 0;
+            msg[0] = 0;
+            if (!line[0]) continue;
+            strcpy(last, line);
+            if (command(line) < 0) break;
+        }
+        printf("%s\n", PRODUCT);
+        return 0;
+    }
     draw(line);
     for (;;) {
-        c = getch();
-        if (c == 0) { x = getch(); if (x == 72) { strcpy(line, last); k = (int)strlen(line); bottom(line); } continue; }   /* up: the last command */
+        c = key();
+        if (c == 0 || c == 0x0B) {                       /* up: the last command (IBM: 0 then 72; PC-98: 0Bh) */
+            if (c == 0x0B || key() == 72) { strcpy(line, last); k = (int)strlen(line); bottom(line); }
+            continue;
+        }
         if (c == 27) { line[0] = 0; k = 0; msg[0] = 0; bottom(line); continue; }
         if (c == 8) { if (k) line[--k] = 0; bottom(line); continue; }
         if (c == 13) {

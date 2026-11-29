@@ -8,7 +8,12 @@
 
 #include "net.h"
 
-enum { V_TEXT, V_CGA, V_HERC, V_EGA, V_MCGA, V_VGA, V_PRN };
+enum { V_TEXT, V_CGA, V_HERC, V_EGA, V_MCGA, V_VGA, V_PRN, V_PC98, V_TTY };
+
+/* the machine: an IBM PC or a clone, an NEC PC-98, or some other MS-DOS machine (plain DOS: V_TTY, the net in
+   characters through DOS -- no BIOS, no ports, no video memory) */
+enum { M_IBM, M_PC98, M_DOS };
+int  video_machine(void);
 
 typedef struct {
     int mode;                    /* V_... */
@@ -27,7 +32,7 @@ void video_clear(void);          /* paper white */
 void video_fill(int x0, int y0, int x1, int y1, int col);
 void video_text(int x, int y, const char *s, int col);   /* 8x8 font, top-left at x, y */
 void video_canvas(canvas *c);    /* the engine's canvas over the screen (cx, cy, r, ry left to the caller) */
-const char *video_name(int mode);
+void video_tty_show(int rows);   /* plain DOS: the first rows of the picture, printed through DOS */
 
 /* the printer: scr set to the page (V_PRN), and the drawing goes into one band of 8 rows at a time --
    buf[x], bit 7 the top row (an Epson 9-pin's top pin) */

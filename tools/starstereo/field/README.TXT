@@ -10,8 +10,8 @@
 
   WHAT IT NEEDS
 
-    An 8086 or better, DOS 2.0 or later, 256 KB. Any of these displays -- the
-    best one the PC has is found by itself:
+    An 8086 or better, DOS 2.0 or later, 256 KB. Not only an IBM PC: any
+    machine that runs MS-DOS. The best display there is is found by itself:
 
       CGA        640 x 200, two colours
       Hercules   720 x 348, two colours
@@ -19,6 +19,10 @@
       MCGA       640 x 480, two colours
       VGA        640 x 480, sixteen colours
       text       no graphics at all: the net in half blocks, the density shaded
+      PC-98      NEC's PC-9801 and its kin: 640 x 400, eight colours
+      plain DOS  any other MS-DOS machine (a Rainbow, a Tandy 2000, an
+                 Apricot...): the net in letters, printed as on a teletype,
+                 a command a line. Nothing used but DOS itself.
 
     The net stays round on every one of them (a CGA pixel is 2.4 times as tall
     as it is wide; the net is drawn narrower by the same amount). If it looks
@@ -27,8 +31,9 @@
 
   STARTING
 
-      STAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA|/TEXT] [/WULFF] [/KAMB|/PCT]
-             [/RUN script] [/EPS|/PDF|/DXF|/HPGL|/PRINT out] [/BATCH] [/?]
+      STAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA|/TEXT|/PC98|/TTY]
+             [/WULFF] [/KAMB|/PCT] [/RUN script]
+             [/EPS|/PDF|/DXF|/HPGL|/PRINT out] [/BATCH] [/?]
 
       STAR19 QUARRY.DAT                the net, on the best screen there is
       STAR19 QUARRY.DAT /KAMB /CGA     contoured, on the CGA
@@ -59,7 +64,8 @@
       contour 1%         1 per cent counting: 1, 2, 4 and 8 per cent
       contour off
       stats on|off       eigenvalues and axes, the fabric, the mean
-      screen MODE        cga, herc, ega, mcga, vga or text, if the card can
+      screen MODE        cga, herc, ega, mcga, vga, text, pc98 or tty (plain
+                         DOS), if the machine can
       eps FILE           the figure as Encapsulated PostScript
       pdf FILE           ... as a PDF
       dxf FILE           ... as a DXF drawing, a layer for each kind of line
@@ -93,6 +99,9 @@
     The printer is asked first whether it is ready; if it isn't, nothing is
     sent and the message line says so. print FILE writes the same codes to a
     file, to copy to the printer later (COPY /B FILE PRN).
+    The printer port is an IBM PC's: on a PC-98 or another machine, print
+    FILE writes the same Epson codes into a file, for a printer that knows
+    them.
 
 
   THE CABLE
@@ -103,14 +112,18 @@
     line, written as for add; lines beginning ; or # are notes and are
     skipped. The sender ends with Ctrl+Z, or you end with Esc; then the
     lines are read, and the net is drawn again.
+    The serial ports are an IBM PC's: on another machine, send the file over
+    with its own program, and open it.
 
 
   SCRIPTS
 
     A script is a text file of commands, one a line (; or # for notes). run
-    reads one at the Command: line; /RUN at the start. With /BATCH and an
-    output (/EPS, /PRINT ...), StarStereo draws the figure and stops, without
-    a screen -- for a whole field season of stations, from a batch file.
+    reads one at the Command: line; /RUN at the start (a script that ends
+    with quit leaves its picture on the screen and returns to DOS). With
+    /BATCH and an output (/EPS, /PRINT ...), StarStereo draws the figure and
+    stops, without a screen -- for a whole field season of stations, from a
+    batch file.
 
 
   STARSTEREO 1.9 AND STARSTEREO 93
