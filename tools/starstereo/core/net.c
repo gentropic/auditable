@@ -819,9 +819,18 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
     y += lh;
     sprintf(s, "%ld plane%s, %ld line%s", nplanes, nplanes == 1 ? "" : "s", nlines, nlines == 1 ? "" : "s");
     c->text(c, x, y, s, C_INK, 0); y += lh;
+#ifndef FIELD_EDITION
+    if (fig_kind >= 2) y += 8 * u; else                  /* (the projection: the net's -- not on a chart's own tab) */
+#endif
+    {
     c->text(c, x, y, proj ? "equal-angle (Wulff)" : "equal-area (Schmidt)", C_DIM, 0); y += lh;
     c->text(c, x, y, "lower hemisphere", C_DIM, 0); y += lh + 8 * u;
+    }
+#ifdef FIELD_EDITION
     if (n > 1 && show_stats) {
+#else
+    if (n > 1 && show_stats && fig_kind < 2) {          /* (the poles' statistics: the net's -- not on a chart's own tab) */
+#endif
         blk(c, &x, &y, 0);
         analyse();
         c->text(c, x, y, akind ? "of the lines:" : "of the poles:", C_DIM, 0); y += lh;
