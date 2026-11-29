@@ -303,8 +303,8 @@ static int command(char *line)
         cdirty = 1; return 1;
     }
     if (is(w, "screen")) {
-        int m = !a ? -1 : is(a, "cga") ? V_CGA : is(a, "herc") ? V_HERC : is(a, "ega") ? V_EGA : is(a, "mcga") ? V_MCGA : is(a, "vga") ? V_VGA : is(a, "text") ? V_TEXT : is(a, "pc98") ? V_PC98 : is(a, "tty") ? V_TTY : -1;
-        if (m < 0) { strcpy(msg, "screen cga | herc | ega | mcga | vga | text | pc98 | tty"); return 0; }
+        int m = !a ? -1 : is(a, "cga") ? V_CGA : is(a, "herc") ? V_HERC : is(a, "ega") ? V_EGA : is(a, "mcga") ? V_MCGA : is(a, "vga") ? V_VGA : is(a, "text") ? V_TEXT : is(a, "pc98") ? V_PC98 : is(a, "tty") ? V_TTY : is(a, "oli") ? V_OLI : is(a, "ams") ? V_AMS : is(a, "jr") ? V_JR : -1;
+        if (m < 0) { strcpy(msg, "screen cga|herc|ega|mcga|vga|text|pc98|tty|oli|ams|jr"); return 0; }
         if (screen_on) video_close();
         if (!video_open(m)) { video_open(want_mode); strcpy(msg, "this card can't"); return 1; }
         want_mode = m; return 1;
@@ -396,7 +396,7 @@ int main(int argc, char **argv)
             else if (!strcmp(a, "kamb")) contour = 1;
             else if (!strcmp(a, "pct")) contour = 2;
             else if (!strcmp(a, "cga")) want_mode = V_CGA; else if (!strcmp(a, "herc")) want_mode = V_HERC;
-            else if (!strcmp(a, "ega")) want_mode = V_EGA; else if (!strcmp(a, "mcga")) want_mode = V_MCGA; else if (!strcmp(a, "vga")) want_mode = V_VGA; else if (!strcmp(a, "text")) want_mode = V_TEXT; else if (!strcmp(a, "pc98")) want_mode = V_PC98; else if (!strcmp(a, "tty")) want_mode = V_TTY;
+            else if (!strcmp(a, "ega")) want_mode = V_EGA; else if (!strcmp(a, "mcga")) want_mode = V_MCGA; else if (!strcmp(a, "vga")) want_mode = V_VGA; else if (!strcmp(a, "text")) want_mode = V_TEXT; else if (!strcmp(a, "pc98")) want_mode = V_PC98; else if (!strcmp(a, "tty")) want_mode = V_TTY; else if (!strcmp(a, "oli")) want_mode = V_OLI; else if (!strcmp(a, "ams")) want_mode = V_AMS; else if (!strcmp(a, "jr")) want_mode = V_JR;
             else if ((!strcmp(a, "eps") || !strcmp(a, "pdf") || !strcmp(a, "dxf") || !strcmp(a, "hpgl") || !strcmp(a, "print") || !strcmp(a, "run")) && i + 1 < argc) {
                 batch = batch || strcmp(a, "run");
                 sprintf(line, "%s %s", a, argv[++i]);

@@ -19,6 +19,10 @@
       MCGA       640 x 480, two colours
       VGA        640 x 480, sixteen colours
       text       no graphics at all: the net in half blocks, the density shaded
+      Olivetti   M24, AT&T 6300: 640 x 400, two colours (twice CGA's lines)
+      Amstrad    PC1512: 640 x 200, sixteen colours
+      PCjr       IBM PCjr (128 KB) and the Tandy 1000s that have it:
+                 640 x 200, four colours
       PC-98      NEC's PC-9801 and its kin: 640 x 400, eight colours
       plain DOS  any other MS-DOS machine (a Rainbow, a Tandy 2000, an
                  Apricot...): the net in letters, printed as on a teletype,
@@ -31,7 +35,7 @@
 
   STARTING
 
-      STAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA|/TEXT|/PC98|/TTY]
+      STAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA|/TEXT|/PC98|/TTY|/OLI|/AMS|/JR]
              [/WULFF] [/KAMB|/PCT] [/RUN script]
              [/EPS|/PDF|/DXF|/HPGL|/PRINT out] [/BATCH] [/?]
 
@@ -64,8 +68,8 @@
       contour 1%         1 per cent counting: 1, 2, 4 and 8 per cent
       contour off
       stats on|off       eigenvalues and axes, the fabric, the mean
-      screen MODE        cga, herc, ega, mcga, vga, text, pc98 or tty (plain
-                         DOS), if the machine can
+      screen MODE        cga, herc, ega, mcga, vga, text, pc98, tty (plain
+                         DOS), oli, ams or jr, if the machine can
       eps FILE           the figure as Encapsulated PostScript
       pdf FILE           ... as a PDF
       dxf FILE           ... as a DXF drawing, a layer for each kind of line

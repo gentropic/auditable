@@ -60,6 +60,11 @@ static const unsigned char EGA16[NCOL] = { 15, 0, 7, 4, 1, 2, 5, 1, 15, 14, 3, 9
 static const unsigned char C98[NCOL] = { 7, 0, 5, 2, 1, 4, 3, 1, 7, 6, 5, 1, 4, 2, 0, 6,
                                          2, 1, 4, 3, 0, 5, 0, 1 };
 static const unsigned PLANE98[3] = { 0xA800, 0xB000, 0xB800 };   /* blue, red, green */
+/* ... in a PCjr's or Tandy's four, as programmed here: 0 white paper, 1 black ink, 2 red (the data), 3 blue (lines,
+   contours -- told apart by the two-colour patterns) */
+static const unsigned char JR4[NCOL] = { 0, 1, 1, 2, 3, 3, 3, 3, 0, 2, 3, 3, 3, 3, 1, 2,
+                                         2, 3, 1, 2, 3, 1, 2, 3 };
+static unsigned jrseg = 0xB800;                   /* where the PCjr's 32 KB really are (B800 shows only 16 of it) */
 
 /* ---- what machine, what card ---- */
 int video_machine(void)
@@ -91,6 +96,16 @@ int video_detect(void)
     }
     r.h.ah = 0x12; r.h.bl = 0x10; int86(0x10, &r, &r);   /* EGA: it answers with its memory (BL changes) */
     if (r.h.bl != 0x10) return V_EGA;
+    /* no EGA or better: is it one of the machines whose own graphics beat CGA? (memory reads, and one BIOS call an
+       IBM BIOS answers with BX untouched) */
+    r.h.ah = 6; r.w.bx = 0; int86(0x15, &r, &r);          /* Amstrad PC1512: its ROS version (BX 0 elsewhere) */
+    if (r.w.bx) return V_AMS;
+    if (*(unsigned char __far *)MK_FP(0xF000, 0xFFFE) == 0xFD) return V_JR;      /* PCjr: its model byte */
+    if (*(unsigned char __far *)MK_FP(0xFFFF, 0x000E) == 0xFF && *(unsigned char __far *)MK_FP(0xF000, 0xC000) == 0x21) return V_JR;   /* Tandy 1000 */
+    {   const char __far *o = (const char __far *)MK_FP(0xF000, 0xC050);         /* Olivetti M24, AT&T 6300: "OLIVETTI 1984" */
+        int k;
+        for (k = 0; k < 8 && o[k] == "OLIVETTI"[k]; k++) ;
+        if (k == 8) return V_OLI; }
     int86(0x11, &r, &r);                                  /* the equipment word: a monochrome display? */
     if (((r.w.ax >> 4) & 3) == 3) return hercules() ? V_HERC : V_TEXT;
     return V_CGA;
@@ -122,6 +137,18 @@ static void pset(int x, int y, int col)
         for (k = 0; k < 3; k++) { p = at(PLANE98[k], off); if ((C98[col] >> k) & 1) *p |= m; else *p &= (unsigned char)~m; }
         return;
     }
+    if (scr.mode == V_AMS) {                              /* Amstrad: four planes, one read back at a time (3DEh), written by mask (3DDh) */
+        off = ((unsigned)(y & 1) << 13) + (unsigned)(y >> 1) * 80 + (x >> 3);
+        p = at(0xB800, off);
+        for (k = 0; k < 4; k++) {
+            unsigned char b;
+            outp(0x3DE, k); b = *(volatile unsigned char __far *)p;
+            if ((EGA16[col] >> k) & 1) b |= m; else b &= (unsigned char)~m;
+            outp(0x3DD, 1 << k); *p = b;
+        }
+        outp(0x3DD, 0x0F);
+        return;
+    }
     if (CELLS) {                                          /* no graticule: at 80x50 it would fill the net */
         k = (y >> 3) * 80 + (x >> 3);
         if (col == C_GRID || (col >= C_C1 && col <= C_C4)) return;   /* (and the contours: shaded instead) */
@@ -136,9 +163,17 @@ static void pset(int x, int y, int col)
     case C_GRID: if ((x + y) % 3) return; break;
     case C_C1: if ((x + y) & 1) return; break;
     case C_C2: if (((x + y) & 7) >= 5) return; break;
-    case C_C4: if (y + 1 < scr.h) pset(x, y + 1, C_INK); break;
+    case C_C4: if (y + 1 < scr.h) pset(x, y + 1, C_C3); break;   /* (thick: the next level's colour below) */
     }
     on = col == C_BG || col == C_BARTXT;                  /* white paper; ink black */
+    if (scr.mode == V_JR) {                               /* PCjr / Tandy: 2 bits a pixel, an even byte and an odd byte */
+        unsigned char c = JR4[col];
+        off = ((unsigned)(y & 3) << 13) + (unsigned)(y >> 2) * 160 + (x >> 3) * 2;
+        p = at(jrseg, off);
+        if (c & 1) p[0] |= m; else p[0] &= (unsigned char)~m;
+        if (c & 2) p[1] |= m; else p[1] &= (unsigned char)~m;
+        return;
+    }
     if (scr.mode == V_PRN) {                              /* the printer: a dot in this band, or nothing */
         if (!on && (unsigned)(y - band_y) < 8) band_buf[x] |= (unsigned char)(0x80 >> (y - band_y));
         return;
@@ -146,6 +181,7 @@ static void pset(int x, int y, int col)
     switch (scr.mode) {
     case V_CGA: off = ((unsigned)(y & 1) << 13) + (unsigned)(y >> 1) * 80 + (x >> 3); p = at(0xB800, off); break;
     case V_HERC: off = ((unsigned)(y & 3) << 13) + (unsigned)(y >> 2) * 90 + (x >> 3); p = at(0xB000, off); break;
+    case V_OLI: off = ((unsigned)(y & 3) << 13) + (unsigned)(y >> 2) * 80 + (x >> 3); p = at(0xB800, off); break;
     default: off = (unsigned)y * 80 + (x >> 3); p = at(0xA000, off); break;          /* MCGA */
     }
     if (on) *p |= m; else *p &= (unsigned char)~m;
@@ -188,6 +224,20 @@ int video_open(int mode)
     case V_PC98: pc98_call(0x42, 0xC0); pc98_call(0x40, 0); pc98_call(0x0D, 0); scr.w = 640; scr.h = 400; scr.asp_num = 6; scr.asp_den = 5; scr.name = "PC-98"; break;
     /* plain DOS: 80x24 characters, each 8x16 of the virtual picture; on a 4:3 screen a pixel is 1.25 as tall as wide */
     case V_TTY: scr.w = 640; scr.h = 384; scr.asp_num = 5; scr.asp_den = 4; scr.name = "plain DOS"; break;
+    /* the IBM family's own: Olivetti M24 / AT&T 6300 (BIOS mode 40h, 3DEh bit 0), Amstrad PC1512 (mode 6, then all four
+       planes shown), PCjr / Tandy 1000 (mode 0Ah -- a Tandy without it stays in mode 6: CGA it is then) */
+    case V_OLI: bios_mode(0x40); scr.w = 640; scr.h = 400; scr.asp_num = 6; scr.asp_den = 5; scr.name = "Olivetti"; break;
+    case V_AMS: bios_mode(6); outp(0x3D9, 0x0F); scr.w = 640; scr.h = 200; scr.asp_num = 12; scr.asp_den = 5; scr.name = "Amstrad"; break;
+    case V_JR: {
+        union REGS r;
+        static const unsigned char PAL4[4] = { 15, 0, 4, 1 };   /* white, black, red, blue */
+        int k;
+        bios_mode(0x0A);
+        if (*(unsigned char __far *)MK_FP(0x40, 0x49) != 0x0A) return video_open(V_CGA);
+        for (k = 0; k < 4; k++) { r.w.ax = 0x1000; r.h.bl = (unsigned char)k; r.h.bh = PAL4[k]; int86(0x10, &r, &r); }
+        jrseg = *(unsigned char __far *)MK_FP(0xF000, 0xFFFE) == 0xFD ? (unsigned)(((*(unsigned char __far *)MK_FP(0x40, 0x8A) >> 3) & 6) * 0x400) : 0xB800;
+        scr.w = 640; scr.h = 200; scr.asp_num = 12; scr.asp_den = 5; scr.name = jrseg == 0xB800 ? "Tandy" : "PCjr"; break;
+    }
     default: return 0;
     }
     if (scr.colour == 16) { outpw(0x3CE, 0x0F01); outpw(0x3CE, 0x0003); outpw(0x3CE, 0x0005); }   /* set/reset on, replace, mode 0 */
@@ -199,6 +249,8 @@ void video_close(void)
     if (scr.mode == V_TTY) return;
     if (scr.mode == V_PC98) { pc98_call(0x41, 0); pc98_call(0x0C, 0); return; }   /* graphics off, the text back */
     if (scr.colour == 16) { outpw(0x3CE, 0x0001); outpw(0x3CE, 0xFF08); }
+    if (scr.mode == V_OLI) outp(0x3DE, 0);                /* 640x400 off, or the next graphics mode keeps it */
+    if (scr.mode == V_AMS) { outp(0x3DD, 0x0F); outp(0x3DE, 0); outp(0x3D9, 7); }
     if (scr.mode == V_HERC) { herc_graphics(0); bios_mode(7); }
     else if (scr.mode == V_TEXT) bios_mode(tmode);        /* (a mode set brings the cursor back) */
     else bios_mode(3);
@@ -254,8 +306,10 @@ void video_clear(void)
         for (i = 0; i < n; i++) p[i] = 0xFF;
         return;
     }
-    p = at(scr.mode == V_CGA ? 0xB800 : scr.mode == V_HERC ? 0xB000 : 0xA000, 0);
-    n = scr.mode == V_CGA ? 16384U : scr.mode == V_HERC ? 32768U : 38400U;
+    if (scr.mode == V_JR) { p = at(jrseg, 0); for (i = 0; i < 32768U; i++) p[i] = 0; return; }   /* colour 0, the paper */
+    if (scr.mode == V_AMS) outp(0x3DD, 0x0F);             /* (white into all four planes at once) */
+    p = at(scr.mode == V_HERC ? 0xB000 : scr.mode == V_MCGA ? 0xA000 : 0xB800, 0);
+    n = scr.mode == V_CGA || scr.mode == V_AMS ? 16384U : scr.mode == V_MCGA ? 38400U : 32768U;
     for (i = 0; i < n; i++) p[i] = 0xFF;
 }
 void video_fill(int x0, int y0, int x1, int y1, int col)

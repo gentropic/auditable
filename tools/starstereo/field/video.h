@@ -8,7 +8,7 @@
 
 #include "net.h"
 
-enum { V_TEXT, V_CGA, V_HERC, V_EGA, V_MCGA, V_VGA, V_PRN, V_PC98, V_TTY };
+enum { V_TEXT, V_CGA, V_HERC, V_EGA, V_MCGA, V_VGA, V_PRN, V_PC98, V_TTY, V_OLI, V_AMS, V_JR };   /* OLI: Olivetti M24 / AT&T 6300 640x400; AMS: Amstrad PC1512 640x200x16; JR: PCjr / Tandy 1000 640x200x4 */
 
 /* the machine: an IBM PC or a clone, an NEC PC-98, or some other MS-DOS machine (plain DOS: V_TTY, the net in
    characters through DOS -- no BIOS, no ports, no video memory) */
