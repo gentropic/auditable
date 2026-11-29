@@ -25,6 +25,7 @@ static const mi m_edit[] = {
 static const mi m_view[] = {
     { "~Points", "F4", CMD_POINTS, 0, 0 }, { "~Great circles", "F5", CMD_CIRCLES, 0, 0 }, { "~Statistics", "F7", CMD_STATS, 0, 0 },
     { "Slip a~rrows (faults)", "", CMD_SLIP, 0, 1 }, { "P and ~T axes (faults)", "", CMD_PTAX, 0, 1 }, { "~Mohr diagram", "", CMD_MOHR, 0, 1 },
+    { "R~ose diagram...", "", CMD_ROSE, 0, 1 }, { "~Histogram...", "", CMD_HIST, 0, 1 },
     { "-", 0, 0, 0, 0 }, { "S~creen", "F9", 0, m_screen, 0 }, { "Command ~line", ":", CMD_CMDLINE, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_plot[] = { { "~Net", "F3", 0, m_net, 0 }, { "~Contours", "F6", 0, m_cont, 0 }, { "-", 0, 0, 0, 0 },
     { "~Fisher cone", "", CMD_CONE, 0, 0 }, { "~Kent cone", "", CMD_KENT, 0, 0 }, { "~Bingham cones", "", CMD_BINGHAM, 0, 0 },
@@ -37,7 +38,7 @@ static const mi m_geo[] = {
     { "~Cone through three", "", CMD_G8, 0, 0 }, { "Three po~ints: plane", "", CMD_G9, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_anal[] = { { "Statistics ~of", "", 0, m_of, 0 }, { "-", 0, 0, 0, 0 }, { "Oriented ~core...", "", CMD_CORE, 0, 0 },
     { "~Blind zone of a hole...", "", CMD_BLIND, 0, 0 }, { "~Fold (pi diagram)", "", CMD_FOLD, 0, 0 }, { "~Geometry", "", 0, m_geo, 0 },
-    { "Ro~tate the data...", "", CMD_ROTATE, 0, 0 }, { "~Weights...", "", CMD_WEIGHTS, 0, 0 }, { "Find ~sets...", "", CMD_SETS, 0, 0 }, { "F~aults", "", CMD_FAULTS, 0, 0 }, { "Stress ~inversion", "", CMD_STRESS, 0, 0 }, { "Te~ndency (slip, dilation)", "", CMD_TEND, 0, 0 }, { "~Phases (several stresses)", "", CMD_PHASES, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Report...", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
+    { "Ro~tate the data...", "", CMD_ROTATE, 0, 0 }, { "~Weights...", "", CMD_WEIGHTS, 0, 0 }, { "Find ~sets...", "", CMD_SETS, 0, 0 }, { "F~aults", "", CMD_FAULTS, 0, 0 }, { "Stress ~inversion", "", CMD_STRESS, 0, 0 }, { "Te~ndency (slip, dilation)", "", CMD_TEND, 0, 0 }, { "~Phases (several stresses)", "", CMD_PHASES, 0, 0 }, { "~Kinematic (a slope)...", "", CMD_KIN, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Report...", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_help[] = { { "~Keys...", "F1", CMD_KEYS, 0, 0 }, { "~About StarStereo...", "", CMD_ABOUT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const char *const tops[] = { "~File", "~Edit", "~View", "~Plot", "~Analysis", "~Help" };
 static const mi *const menus[] = { m_file, m_edit, m_view, m_plot, m_anal, m_help };

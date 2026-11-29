@@ -229,5 +229,45 @@ o = run(null, `
   faults`);
 check('a planes file: no faults, and how to make them', /No faults here/.test(o) && /trend and plunge/.test(o), o);
 
+// kinematic: the road cut against a slope face -- the report (in 72 columns), the mode switched without redoing it, the
+// "kinematic" column saved with the data and agreeing with the counts; a mode before any analysis refused; a bad face
+o = run('JOINTS.CSV', `
+  kinematic planar
+  kinematic 135/60 30 20 wedge
+  kinematic toppling
+  save KIN.CSV
+  kinematic 135/95`);
+{
+  const saved = fs.readFileSync(path.join(work, 'KIN.CSV'), 'latin1').trim().split(/\r?\n/), hd = saved[0].split(','), kc = hd.indexOf('kinematic');
+  const cells = saved.slice(1).map((l) => l.split(',')[kc] || '');
+  const words = (w) => cells.filter((c) => c.split(' ').includes(w)).length;
+  const m = o.match(/planar sliding\s+(\d+) of\s+(\d+) planes[\s\S]*?flexural toppling\s+(\d+) of[\s\S]*?wedge sliding\s+(\d+) of\s+(\d+) intersections[\s\S]*?on one plane only\s+(\d+)/);
+  check('kinematic: a mode before any analysis refused, saying what to do', /no analysis yet: kinematic FACE first/.test(o), o);
+  check('kinematic: the report -- the face, phi, the limits, the four counts', /slope face 135\/60, friction angle 30(\.0)?, lateral limits \+\/-20/.test(o) && !!m && m[2] === '195', o);
+  check('kinematic: the report in 72 columns', o.split('\n').every((l) => l.length <= 72), o);
+  check('kinematic: the column saved, its words agreeing with the counts (planar, toppling)', kc >= 0 && !!m && words('planar') === +m[1] && words('toppling') === +m[3], `${kc} ${m && m.slice(1).join(' ')} planar ${words('planar')} toppling ${words('toppling')}`);
+  check('kinematic 135/95: refused, saying the form', /kinematic FACE \[PHI \[LAT\]\]/.test(o), o);
+}
+
+// rose / histogram: the road cut's strikes as a rose (both ways), its dips as a histogram -- the reports in 72 columns,
+// the bins summing to what was counted; "rose off" gives the net back; a bad bin width refused
+o = run('JOINTS.CSV', `
+  rose
+  rose dipdir 15 smooth 20 one
+  histogram dip
+  histogram 7
+  rose 7
+  rose off`);
+{
+  const bins = (txt) => [...txt.matchAll(/\d+-\s*\d+\s+(\d+(?:\.\d+)?)/g)].map((m) => +m[1]);
+  const parts = o.split(/(?=Rose of|Histogram of)/);
+  const rs = parts.find((x) => x.startsWith('Rose of the strike')), rd = parts.find((x) => x.startsWith('Rose of the dip')), hd = parts.find((x) => x.startsWith('Histogram of'));
+  check('rose: strike, both ways -- each joint counted twice; Rayleigh reported', !!rs && /195 measured/.test(rs) && bins(rs).reduce((s, v) => s + v, 0) === 390 && /Rayleigh's test: Z [\d.]+, p/.test(rs), rs);
+  check('rose dipdir 15 smooth 20 one: 24 bins summing to 195, the smoothed rose said', !!rd && bins(rd).length === 24 && bins(rd).reduce((s, v) => s + v, 0) === 195 && /smoothed rose: within 20 deg/.test(rd), rd);
+  check('histogram dip: 9 bins summing to 195, the mean', !!hd && bins(hd).length === 9 && bins(hd).reduce((s, v) => s + v, 0) === 195 && /the mean \d+\.\d/.test(hd), hd);
+  check('the reports in 72 columns', o.split('\n').every((l) => l.length <= 72), o);
+  check('bins of 7: refused, both ways', (o.match(/the bins: a whole number of degrees dividing/g) || []).length === 2, o);
+}
+
 console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
 process.exit(fails ? 1 : 0);

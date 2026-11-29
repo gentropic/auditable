@@ -13,8 +13,11 @@
 
 /* the colours, by role: each edition maps them to its own palette */
 enum { C_BG, C_INK, C_GRID, C_POLE, C_LINE, C_GC, C_AXIS, C_BAR, C_BARTXT, C_KEY, C_C1, C_C2, C_C3, C_C4, C_DIM, C_HI,
-       C_L1, C_L2, C_L3, C_L4, C_L5, C_L6, C_L7, C_L8 };   /* L1..L8: the layers' colours (the Windows edition, the exports) */
-#define NCOL 24
+       C_L1, C_L2, C_L3, C_L4, C_L5, C_L6, C_L7, C_L8,      /* L1..L8: the layers' colours (the Windows edition, the exports) */
+       C_KFACE, C_KFRIC, C_KDAY, C_KLAT, C_KCRIT, C_KSEC };  /* the kinematic analysis (KIN.H): the slope face, the friction
+                                                               cone, the daylight envelope / slip limit, the lateral limits,
+                                                               the critical zone, the secondary zone -- each its own DXF layer */
+#define NCOL 30
 
 /* what the net shows (both editions' settings) */
 extern int proj, show_data, show_gc, contour, show_stats;
@@ -42,9 +45,16 @@ struct canvas {
     void (*text)(canvas *c, int x, int y, const char *s, int col, int tall);
     int  (*twidth)(canvas *c, const char *s);   /* a text's width, for a proportional font; 0: cw a character */
     void (*clip)(canvas *c, int cx, int cy, int r);   /* draw only inside this circle (r 0: anywhere); null: the engine cuts at the rim itself */
+    void (*poly)(canvas *c, const int *xy, int k, int col);   /* a CONVEX polygon filled solid (k x,y pairs, k up to 64); null: the
+                                                                 engine fills another way (lines). Not in the Field Edition */
 };
 
 void net_draw(canvas *c);
+#ifndef FIELD_EDITION
+/* a convex polygon's horizontal spans, every step rows: span(ctx, y, xa, xb) -- for a canvas that fills by rows (a
+   framebuffer, a pen plotter) */
+void net_spans(const int *xy, int k, int step, void (*span)(void *ctx, int y, int xa, int xb), void *ctx);
+#endif
 #ifndef FIELD_EDITION
 void net_faults(canvas *c, int flags, int col);   /* a fault dataset's arrows and axes (FAULT.H) */
 #endif

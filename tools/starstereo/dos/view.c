@@ -7,6 +7,8 @@
 #include "ui.h"
 #include "edit.h"
 #include "select.h"
+#include "kin.h"
+#include "rose.h"
 
 int vmode = VM_12, view_table = 0;
 char msg[120] = "";
@@ -28,20 +30,29 @@ layout lay_of(const gfx *g)
     return L;
 }
 
-/* ---- the net, through the shared engine's canvas: a framebuffer's calls ---- */
-static void cv_line(canvas *c, int x0, int y0, int x1, int y1, int col) { g_line((gfx *)c->ctx, x0, y0, x1, y1, col); }
-static void cv_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off) { g_dline((gfx *)c->ctx, x0, y0, x1, y1, col, on, off); }
-static void cv_circle(canvas *c, int x, int y, int r, int col) { g_circle((gfx *)c->ctx, x, y, r, col); }
-static void cv_fill(canvas *c, int x0, int y0, int x1, int y1, int col) { g_fill((gfx *)c->ctx, x0, y0, x1, y1, col); }
-static void cv_rect(canvas *c, int x0, int y0, int x1, int y1, int col) { g_rect((gfx *)c->ctx, x0, y0, x1, y1, col); }
-static void cv_text(canvas *c, int x, int y, const char *s, int col, int tall) { g_text((gfx *)c->ctx, x, y, s, col, tall); }
+/* ---- the net, through the shared engine's canvas: a framebuffer's calls. The screen's sixteen colours are roles 0..15
+   themselves (pal12, palx); the roles past them -- the layers', the kinematic analysis' -- borrow one of those ---- */
+static const unsigned char DAC[NCOL] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                                         3, 4, 5, 6, 12, 10, 6, 7,      /* the layers' */
+                                         1, 4, 5, 14, 13, 12 };         /* face black, friction blue, daylight green, lateral grey, critical red, secondary orange */
+#define DC(col) DAC[(unsigned)(col) < NCOL ? (col) : 1]
+static void cv_line(canvas *c, int x0, int y0, int x1, int y1, int col) { g_line((gfx *)c->ctx, x0, y0, x1, y1, DC(col)); }
+static void cv_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off) { g_dline((gfx *)c->ctx, x0, y0, x1, y1, DC(col), on, off); }
+static void cv_circle(canvas *c, int x, int y, int r, int col) { g_circle((gfx *)c->ctx, x, y, r, DC(col)); }
+static void cv_fill(canvas *c, int x0, int y0, int x1, int y1, int col) { g_fill((gfx *)c->ctx, x0, y0, x1, y1, DC(col)); }
+static void cv_rect(canvas *c, int x0, int y0, int x1, int y1, int col) { g_rect((gfx *)c->ctx, x0, y0, x1, y1, DC(col)); }
+static void cv_text(canvas *c, int x, int y, const char *s, int col, int tall) { g_text((gfx *)c->ctx, x, y, s, DC(col), tall); }
 static void cv_clip(canvas *c, int cx, int cy, int r) { g_clip((gfx *)c->ctx, cx, cy, r); }
+static int poly_col;
+static void cv_span(void *ctx, int y, int xa, int xb) { g_fill((gfx *)ctx, xa, y, xb, y, poly_col); }
+static void cv_poly(canvas *c, const int *xy, int k, int col) { poly_col = DC(col); net_spans(xy, k, 1, cv_span, c->ctx); }
 static void canvas_of(canvas *c, gfx *g, const layout *L)
 {
     c->ctx = g; c->cx = L->cx; c->cy = L->cy; c->r = L->r; c->ry = 0; c->u = 1; c->mini = L->small; c->tall = L->tall;
     c->north_dy = L->tall ? 24 : 15;
     c->lh = L->lh; c->cw = 8;
     c->line = cv_line; c->dline = cv_dline; c->circle = cv_circle; c->fill = cv_fill; c->rect = cv_rect; c->text = cv_text; c->clip = cv_clip; c->twidth = 0;
+    c->poly = cv_poly;
 }
 static void dot_at(const layout *L, const dvec *d, int *sx, int *sy)
 {
@@ -106,6 +117,43 @@ static void panel(gfx *g, const layout *L)
         for (k = 0; k < 4; k++) {
             g_fill(g, L->px, ty + (L->tall ? 6 : 2), L->px + 14, ty + (L->tall ? 9 : 4), lc[k]);
             if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else if (contour == 3) sprintf(s, L->small ? "%d %%" : "%d %% compr.", 25 * k + 25); else sprintf(s, "%d %%", 1 << k);
+            g_text(g, L->px + 20, ty, s, C_INK, L->tall); ty += L->lh;
+        }
+    }
+    if (show_chart && rose_have && !show_mohr && !view_table) {   /* the chart in the net's place: its numbers */
+        const rose_result *R = &rose_last;
+        char a[16], b[16];
+        ty += L->small ? 2 : 8;
+        fdec(a, R->s.width, 16, 0);
+        if (show_chart == CH_ROSE) {
+            g_text(g, L->px, ty, R->s.what == RS_STRIKE ? "Rose: strike" : R->s.what == RS_DIPDIR ? "Rose: dip dir." : "Rose: trend", C_INK, L->tall); ty += L->lh;
+            if (!L->small) { sprintf(s, "%s deg, %s", a, R->s.bidir ? "both ways" : "one way"); g_text(g, L->px, ty, s, C_DIM, 1); ty += L->lh; }
+            fdec(a, R->mean, 16, 1); fdec(b, R->rbar, 30, 2);
+            sprintf(s, L->small ? "m %s R %s" : "mean %s R %s", a, b); g_text(g, L->px, ty, s, DC(C_AXIS), L->tall); ty += L->lh;
+            if (R->p < 66) strcpy(b, "<.001"); else fdec(b, R->p, 16, 3);
+            sprintf(s, "Rayleigh p %s", b); g_text(g, L->px, ty, s, C_INK, L->tall); ty += L->lh;
+        } else {
+            g_text(g, L->px, ty, R->s.what == HS_DIP ? "Histogram: dip" : R->s.what == HS_PLUNGE ? "Hist.: plunge" : "Histogram: rake", C_INK, L->tall); ty += L->lh;
+            fdec(b, R->hmean, 16, 1);
+            sprintf(s, "%s deg, mean %s", a, b); g_text(g, L->px, ty, s, C_DIM, L->tall); ty += L->lh;
+        }
+    }
+    if (kin_have && kin_show && !show_mohr && !view_table) {   /* the kinematic analysis drawn: its mode and its count */
+        const kin_result *K = &kin_last;
+        long num = kin_show == KM_PLANAR ? K->planar : kin_show == KM_TOPPLE ? K->topple : K->wedge1;
+        long of = kin_show == KM_WEDGE ? K->pairs : K->planes;
+        char p1[16];
+        ty += L->small ? 2 : 8;
+        g_text(g, L->px, ty, kin_show == KM_PLANAR ? "Planar sliding" : kin_show == KM_WEDGE ? "Wedge sliding" : (L->small ? "Toppling" : "Flexural toppling"), C_INK, L->tall); ty += L->lh;
+        if (!L->small) { sprintf(s, kin_show == KM_WEDGE ? "of %ld lines" : "of %ld planes", of); g_text(g, L->px, ty, s, C_DIM, 1); ty += L->lh; }
+        fdec(p1, of ? divsh((s32)num * 100L, (s32)of, 16) : 0, 16, 1);
+        g_line(g, L->px, ty + (L->tall ? 12 : 6), L->px + 8, ty + 2, DC(C_KCRIT)); g_line(g, L->px + 5, ty + (L->tall ? 12 : 6), L->px + 13, ty + 2, DC(C_KCRIT));
+        sprintf(s, "%ld  %s%%", num, p1);
+        g_text(g, L->px + 20, ty, s, C_INK, L->tall); ty += L->lh;
+        if (kin_show == KM_WEDGE && !L->small) {
+            fdec(p1, of ? divsh((s32)K->wedge2 * 100L, (s32)of, 16) : 0, 16, 1);
+            g_line(g, L->px, ty + 2, L->px + 8, ty + 12, DC(C_KSEC)); g_line(g, L->px + 5, ty + 2, L->px + 13, ty + 12, DC(C_KSEC));
+            sprintf(s, "%ld second. %s%%", K->wedge2, p1);
             g_text(g, L->px + 20, ty, s, C_INK, L->tall); ty += L->lh;
         }
     }

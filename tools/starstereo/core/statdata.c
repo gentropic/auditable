@@ -12,6 +12,8 @@
 #include "doc.h"
 #include "sets.h"
 #include "fault.h"
+#include "kin.h"
+#include "rose.h"
 
 void stat_report_more(char *out, const char *nl)
 {
@@ -568,5 +570,79 @@ int stat_phases(char *out, const char *nl, int want, int draw)
     out += sprintf(out, "%s  %ld fault%s explained by none of them (past 30 degrees)%s", nl, P.none, P.none == 1 ? "" : "s", nl);
     out += sprintf(out, "%sEach fault's phase is in the column \"phase\": split by it for layers.%s", nl, nl);
     sprintf(out, "The stress held now is phase 1's.%s", nl);
+    return 1;
+}
+
+/* ---- kinematic analysis of a slope, in words (KIN.H) ---- */
+static void pct(char *t, long num, long of) { fdec(t, of ? divsh((s32)num * 100L, (s32)of, 16) : 0, 16, 1); }
+int stat_kinematic(char *out, const char *nl, const kin_spec *s, int show)
+{
+    kin_result r;
+    char err[120], a[16], b[16], c[16], p[16];
+    dvec fp;
+    if (!kin_analyse(s, &r, err)) { sprintf(out, "No analysis: %s.", err); return 0; }
+    kin_ds = active;
+    kin_show = show;
+    st_pole(s->dd, s->dip, &fp); fatt(a, &fp, 1); fdec(b, s->phi, 16, 1); fdec(c, s->lat, 16, 1);
+    out += sprintf(out, "Kinematic analysis of %ld planes against a slope face%s", r.planes, nl);
+    out += sprintf(out, "(Markland 1972; Hoek & Bray 1981; Goodman 1976)%s%s", nl, nl);
+    out += sprintf(out, "  slope face %s, friction angle %s, lateral limits +/-%s%s%s", a, b, c, s->nolim ? " (planar: none)" : "", nl);
+    out += sprintf(out, "%s", nl);
+    pct(p, r.planar, r.planes);
+    out += sprintf(out, "  planar sliding       %6ld of %6ld planes        %5s%%%s", r.planar, r.planes, p, nl);
+    pct(p, r.topple, r.planes);
+    if (r.topple_ok) out += sprintf(out, "  flexural toppling    %6ld of %6ld planes        %5s%%%s", r.topple, r.planes, p, nl);
+    else out += sprintf(out, "  flexural toppling    none: the face is no steeper than phi%s", nl);
+    pct(p, r.wedge1, r.pairs);
+    out += sprintf(out, "  wedge sliding        %6ld of %6ld intersections %5s%%%s", r.wedge1, r.pairs, p, nl);
+    pct(p, r.wedge2, r.pairs);
+    out += sprintf(out, "    on one plane only  %6ld (the secondary zone)    %5s%%%s", r.wedge2, p, nl);
+    if (r.s.dip <= r.s.phi) out += sprintf(out, "%s  The face is no steeper than the friction angle: nothing can slide.%s", nl, nl);
+    out += sprintf(out, "%sEach plane's modes are in the column \"kinematic\".%s", nl, nl);
+    sprintf(out, "(Direct toppling is not analysed.)%s", nl);
+    return 1;
+}
+
+/* ---- a rose, a histogram, in words (ROSE.H) ---- */
+int stat_rose(char *out, const char *nl, const rose_spec *s, int hist)
+{
+    static const char *const RWHAT[3] = { "strike (planes, right-hand rule)", "dip direction (planes)", "trend (lines)" };
+    static const char *const HWHAT[3] = { "dip (planes)", "plunge (lines)", "rake (the faults' slip)" };
+    rose_result r;
+    char err[120], a[16], b[16], c[16];
+    int k, wd;
+    if (!rose_compute(s, hist, &r, err)) { sprintf(out, "No %s: %s.", hist ? "histogram" : "rose", err); return 0; }
+    show_chart = hist ? CH_HIST : CH_ROSE;
+    show_mohr = 0;
+    rose_ds = active;
+    wd = (int)(s->width >> 16);
+    fdec(a, s->offset, 16, 0);
+    if (!hist) {
+        out += sprintf(out, "Rose of the %s: %ld measured%s", RWHAT[s->what], r.n, nl);
+        out += sprintf(out, "%d deg bins from %s, %s; petals by %s%s%s", wd, a, s->bidir ? "both ways" : "one way",
+                       s->area ? "area (the square root)" : "length", s->weighted && data_wcol >= 0 ? ", weighted" : "", nl);
+        fdec(a, r.mean, 16, 1); fdec(b, r.rbar, 30, 3);
+        out += sprintf(out, "%s  mean %s%s, resultant R %s%s", nl, a, s->bidir ? " (an axis: doubled angles)" : "", b, nl);
+        fdec(a, r.z, 16, 2);
+        if (r.p < 66) strcpy(b, "< 0.001"); else fdec(b, r.p, 16, 4);
+        out += sprintf(out, "  Rayleigh's test: Z %s, p %s%s    %s%s", a, b, nl,
+                       r.p < FIX(1) / 100 ? "not uniform at 1%: a preferred direction" : r.p < FIX(1) / 20 ? "not uniform at 5%" : "could be uniform", nl);
+        if (s->weighted && data_wcol >= 0) out += sprintf(out, "  (weighted: the test is approximate, made for counts)%s", nl);
+        if (s->kernel > 0) { fdec(c, s->kernel, 16, 0); out += sprintf(out, "  the smoothed rose: within %s deg of each, 1 - (d/h)^2%s", c, nl); }
+    } else {
+        out += sprintf(out, "Histogram of the %s: %ld measured%s", HWHAT[s->what], r.n, nl);
+        fdec(b, r.hmean, 16, 1);
+        out += sprintf(out, "%d deg bins; the mean %s%s", wd, b, nl);
+    }
+    out += sprintf(out, "%s", nl);
+    for (k = 0; k < r.nb; k++) {                         /* the bins, four to a line */
+        int from = (int)((hist ? 0 : s->offset >> 16) + k * wd) % 360;
+        int to;
+        fdec(c, r.bin[k], 16, s->weighted && data_wcol >= 0 ? 1 : 0);
+        to = hist ? from + wd : (from + wd) % 360 ? (from + wd) % 360 : 360;   /* (a rose's last bin may wrap: 355-5) */
+        out += sprintf(out, "  %3d-%3d %6s", from, to, c);
+        if (k % 4 == 3 || k == r.nb - 1) out += sprintf(out, "%s", nl);
+    }
+    sprintf(out, "%sThe %s is in the net's place until it is turned off.%s", nl, hist ? "histogram" : "rose", nl);
     return 1;
 }

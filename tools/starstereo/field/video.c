@@ -61,16 +61,16 @@ static int tmode;
 /* the roles' colours in the EGA/VGA default palette (0 black 1 blue 2 green 3 cyan 4 red 5 magenta 6 brown 7 light
    grey 8 dark grey 9 light blue 10 light green 11 light cyan 12 light red 13 light magenta 14 yellow 15 white) */
 static const unsigned char EGA16[NCOL] = { 15, 0, 7, 4, 1, 2, 5, 1, 15, 14, 3, 9, 6, 12, 8, 14,
-                                           4, 1, 2, 5, 6, 3, 6, 1 };
+                                           4, 1, 2, 5, 6, 3, 6, 1, 0, 1, 2, 8, 4, 6 };
 /* ... in the PC-98's eight (bits G R B: 0 black 1 blue 2 red 3 magenta 4 green 5 cyan 6 yellow 7 white; no grey, so
    the graticule is a dotted cyan, and nothing is yellow on the white paper) */
 static const unsigned char C98[NCOL] = { 7, 0, 5, 2, 1, 4, 3, 1, 7, 6, 5, 1, 4, 2, 0, 6,
-                                         2, 1, 4, 3, 0, 5, 0, 1 };
+                                         2, 1, 4, 3, 0, 5, 0, 1, 0, 1, 4, 5, 2, 6 };
 static const unsigned PLANE98[3] = { 0xA800, 0xB000, 0xB800 };   /* blue, red, green */
 /* ... in a PCjr's or Tandy's four, as programmed here: 0 white paper, 1 black ink, 2 red (the data), 3 blue (lines,
    contours -- told apart by the two-colour patterns) */
 static const unsigned char JR4[NCOL] = { 0, 1, 1, 2, 3, 3, 3, 3, 0, 2, 3, 3, 3, 3, 1, 2,
-                                         2, 3, 1, 2, 3, 1, 2, 3 };
+                                         2, 3, 1, 2, 3, 1, 2, 3, 1, 3, 3, 1, 2, 2 };
 static unsigned jrseg = 0xB800;                   /* where the PCjr's 32 KB really are (B800 shows only 16 of it) */
 
 /* ---- what machine, what card ---- */
@@ -419,4 +419,5 @@ void video_canvas(canvas *c)
     c->ctx = 0; c->u = 1; c->mini = 0; c->tall = 0; c->lh = CELLS ? 16 : 9; c->cw = 8; c->north_dy = CELLS ? 16 : 11; c->ry = 0;
     c->line = cv_line; c->dline = cv_dline; c->circle = cv_circle; c->fill = cv_fill; c->rect = cv_rect; c->text = cv_text; c->twidth = 0;
     c->clip = 0;                                          /* the engine cuts the contours at the rim itself */
+    c->poly = 0;
 }

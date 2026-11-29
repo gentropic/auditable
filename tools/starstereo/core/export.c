@@ -35,14 +35,16 @@
 static const unsigned char RGB[NCOL][3] = {
     { 255, 255, 255 }, { 0, 0, 0 }, { 190, 190, 190 }, { 200, 0, 0 }, { 0, 70, 200 }, { 0, 130, 60 }, { 150, 0, 150 }, { 0, 0, 128 },
     { 255, 255, 255 }, { 255, 255, 0 }, { 0, 160, 160 }, { 0, 120, 200 }, { 230, 130, 0 }, { 200, 0, 0 }, { 110, 110, 110 }, { 0, 0, 160 },
-    /* the layers' */ { 200, 0, 0 }, { 0, 70, 200 }, { 0, 130, 60 }, { 150, 0, 150 }, { 230, 130, 0 }, { 0, 160, 160 }, { 140, 80, 20 }, { 0, 0, 128 } };
+    /* the layers' */ { 200, 0, 0 }, { 0, 70, 200 }, { 0, 130, 60 }, { 150, 0, 150 }, { 230, 130, 0 }, { 0, 160, 160 }, { 140, 80, 20 }, { 0, 0, 128 },
+    /* the kinematic analysis' */ { 0, 0, 0 }, { 0, 70, 200 }, { 0, 130, 60 }, { 110, 110, 110 }, { 200, 0, 0 }, { 230, 130, 0 } };
 /* DXF: a layer per role, coloured with the nearest of AutoCAD's colour index */
 static const char *const LAYER[NCOL] = { "BACKGROUND", "NET", "GRATICULE", "POLES", "LINES", "GREAT_CIRCLES", "EIGENVECTORS", "BAR",
     "BAR_TEXT", "KEY", "CONTOUR_1", "CONTOUR_2", "CONTOUR_3", "CONTOUR_4", "NOTES", "HIGHLIGHT",
-    "DATA_1", "DATA_2", "DATA_3", "DATA_4", "DATA_5", "DATA_6", "DATA_7", "DATA_8" };
-static const int ACI[NCOL] = { 7, 7, 8, 1, 5, 3, 6, 5, 7, 2, 4, 150, 30, 1, 8, 5, 1, 5, 3, 6, 30, 4, 34, 170 };
+    "DATA_1", "DATA_2", "DATA_3", "DATA_4", "DATA_5", "DATA_6", "DATA_7", "DATA_8",
+    "SLOPE_FACE", "FRICTION", "DAYLIGHT", "LATERAL_LIMITS", "CRITICAL", "CRITICAL_SECONDARY" };
+static const int ACI[NCOL] = { 7, 7, 8, 1, 5, 3, 6, 5, 7, 2, 4, 150, 30, 1, 8, 5, 1, 5, 3, 6, 30, 4, 34, 170, 7, 5, 3, 8, 1, 30 };
 /* HP-GL: a pen per role (1 black, 2 red, 3 green, 4 blue, 5 cyan, 6 magenta, 7 orange, 8 grey) */
-static const int PEN[NCOL] = { 1, 1, 8, 2, 4, 3, 6, 4, 1, 7, 5, 4, 7, 2, 8, 4, 2, 4, 3, 6, 7, 5, 8, 1 };
+static const int PEN[NCOL] = { 1, 1, 8, 2, 4, 3, 6, 4, 1, 7, 5, 4, 7, 2, 8, 4, 2, 4, 3, 6, 7, 5, 8, 1, 1, 4, 3, 8, 2, 7 };
 
 typedef struct vx vx;
 struct vx {
@@ -284,6 +286,39 @@ static void tail(vx *v)
     }
 }
 
+#ifndef FIELD_EDITION
+/* a convex polygon filled: EPS and PDF their own fill; DXF a fan of SOLID triangles; HP-GL strokes across, a pen apart
+   (plain HP-GL has no fill, as w_fill) */
+static void w_span(void *ctx, int y, int xa, int xb) { vx *v = (vx *)ctx; put(v, "PU%d,%ld;PD%d,%ld;", xa, v->H - y, xb, v->H - y); }
+static void w_poly(vx *v, const int *xy, int k, int col)
+{
+    int i;
+    char a[16], b[16], d[16], e[16], f[16], g[16];
+    if (k < 3) return;
+    colour(v, col);
+    switch (v->fmt) {
+    case EXP_EPS:
+        put(v, "newpath %d %ld moveto\n", xy[0], v->H - xy[1]);
+        for (i = 1; i < k; i++) put(v, "%d %ld lineto\n", xy[2 * i], v->H - xy[2 * i + 1]);
+        put(v, "closepath fill\n");
+        break;
+    case EXP_PDF:
+        put(v, "%d %ld m\n", xy[0], v->H - xy[1]);
+        for (i = 1; i < k; i++) put(v, "%d %ld l\n", xy[2 * i], v->H - xy[2 * i + 1]);
+        put(v, "h f\n");
+        break;
+    case EXP_HPGL: net_spans(xy, k, 8, w_span, v); put(v, "\n"); break;
+    case EXP_DXF:
+        for (i = 1; i + 1 < k; i++) {                    /* SOLID: three corners, the third twice (1 2 4 3) */
+            cent(a, xy[0]); cent(b, v->H - xy[1]); cent(d, xy[2 * i]); cent(e, v->H - xy[2 * i + 1]); cent(f, xy[2 * i + 2]); cent(g, v->H - xy[2 * i + 3]);
+            put(v, "0\nSOLID\n8\n%s\n10\n%s\n20\n%s\n30\n0.0\n11\n%s\n21\n%s\n31\n0.0\n", LAYER[col], a, b, d, e);
+            put(v, "12\n%s\n22\n%s\n32\n0.0\n13\n%s\n23\n%s\n33\n0.0\n", f, g, f, g);
+        }
+        break;
+    }
+}
+#endif
+
 #ifndef EXPORT_MODULE
 /* ---- STARSTER and STAR93: a canvas over the writer, and the file through stdio ---- */
 static void x_line(canvas *c, int x0, int y0, int x1, int y1, int col) { w_line((vx *)c->ctx, x0, y0, x1, y1, col); }
@@ -292,6 +327,9 @@ static void x_circle(canvas *c, int x, int y, int r, int col) { w_circle((vx *)c
 static void x_fill(canvas *c, int x0, int y0, int x1, int y1, int col) { w_fill((vx *)c->ctx, x0, y0, x1, y1, col); }
 static void x_rect(canvas *c, int x0, int y0, int x1, int y1, int col) { w_rect((vx *)c->ctx, x0, y0, x1, y1, col); }
 static void x_text(canvas *c, int x, int y, const char *s, int col, int tall) { (void)tall; w_text((vx *)c->ctx, x, y, s, col); }
+#ifndef FIELD_EDITION
+static void x_poly(canvas *c, const int *xy, int k, int col) { w_poly((vx *)c->ctx, xy, k, col); }
+#endif
 static void f_out(vx *v, const char *s, unsigned n) { fwrite(s, 1, n, (FILE *)v->f); }
 static long f_tell(vx *v) { return ftell((FILE *)v->f); }
 
@@ -309,6 +347,9 @@ int net_export(const char *path, int fmt, const char *name, char *msg)
     memset(&c, 0, sizeof c);
     c.ctx = &v; c.u = u; c.lh = v.th + 4 * u; c.cw = 8 * u;
     c.line = x_line; c.dline = x_dline; c.circle = x_circle; c.fill = x_fill; c.rect = x_rect; c.text = x_text;
+#ifndef FIELD_EDITION
+    c.poly = x_poly;
+#endif
     head(&v, W, H, u, name);
     net_figure(&c, 0, 0, (int)W, (int)H, name, 0);
     tail(&v);

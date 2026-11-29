@@ -11,6 +11,7 @@
 #include "ssd.h"
 #include "statdata.h"
 #include "fault.h"
+#include "rose.h"
 
 static int layer_named(const char *s) { int i; for (i = 0; i < nlayers; i++) if (!strcmp(ds_name[layers[i].ds], s)) return i; return -1; }
 static int group_named(const char *s) { int i; for (i = 0; i < ngroups; i++) if (!strcmp(groups[i].name, s)) return i; return -1; }
@@ -42,6 +43,36 @@ int main(void)
         else if (!strcmp(a, "invert")) { fault_stress S; if (!fault_invert(&S, 0, msg)) printf("invert: %s\n", msg); }
         else if (!strcmp(a, "mags")) { double x = 0, y = 0, z = 0; sscanf(line, "%*s %lf %lf %lf", &x, &y, &z); fault_s1mag = (s32)(x * 65536); fault_s3mag = (s32)(y * 65536); fault_pf = (s32)(z * 65536); fault_mags = 1; }
         else if (!strcmp(a, "tend")) show_tend = b[0] - '0';
+        else if (!strcmp(a, "kin")) {                    /* kin DD/DIP PHI LAT SHOW: the active dataset against a slope (KIN.H) */
+            static char out[1400];
+            kin_spec s;
+            double dd = 0, dip = 0, ph = 30, la = 20;
+            int show = 1;
+            sscanf(line, "%*s %lf/%lf %lf %lf %d", &dd, &dip, &ph, &la, &show);
+            s.dd = (s32)(dd * 65536); s.dip = (s32)(dip * 65536); s.phi = (s32)(ph * 65536); s.lat = (s32)(la * 65536); s.nolim = 0;
+            if (!stat_kinematic(out, "\n", &s, show)) printf("kin: %s\n", out);
+        }
+        else if (!strcmp(a, "kinheld")) {                /* the analysis held: the slope, the mode drawn, the counts, its dataset */
+            if (!kin_have) { printf("kinheld none\n"); continue; }
+            printf("kinheld %.2f/%.2f %.2f %.2f show %d planes %ld planar %ld topple %ld pairs %ld wedge %ld %ld of %s changed %d\n",
+                   kin_last.s.dd / 65536.0, kin_last.s.dip / 65536.0, kin_last.s.phi / 65536.0, kin_last.s.lat / 65536.0, kin_show, kin_last.planes,
+                   kin_last.planar, kin_last.topple, kin_last.pairs, kin_last.wedge1, kin_last.wedge2, kin_ds >= 0 ? ds_name[kin_ds] : "-", changed);
+        }
+        else if (!strcmp(a, "rose") || !strcmp(a, "hist")) {   /* rose WHAT WIDTH SMOOTH | hist WHAT WIDTH: a chart of the active dataset */
+            static char out[1800];
+            rose_spec s = rose_spec_of[a[0] == 'h'];
+            int what = 0, w = 10, sm = 0;
+            sscanf(line, "%*s %d %d %d", &what, &w, &sm);
+            s.what = what; s.width = (s32)w << 16; s.kernel = (s32)sm << 16;
+            if (!stat_rose(out, "\n", &s, a[0] == 'h')) printf("rose: %s\n", out);
+        }
+        else if (!strcmp(a, "chart")) {                  /* the chart shown: what, of which dataset, its numbers */
+            if (!show_chart || !rose_have) { printf("chart none\n"); continue; }
+            printf("chart %d what %d width %.1f smooth %.1f n %ld mean %.3f rbar %.5f of %s\n", show_chart, rose_last.s.what, rose_last.s.width / 65536.0,
+                   rose_last.s.kernel / 65536.0, rose_last.n, (show_chart == CH_ROSE ? rose_last.mean : rose_last.hmean) / 65536.0, rose_last.rbar / 1073741824.0,
+                   rose_ds >= 0 ? ds_name[rose_ds] : "-");
+        }
+        else if (!strcmp(a, "activate")) { int L = layer_named(b); if (L >= 0) doc_select(layers[L].ds); }
         else if (!strcmp(a, "held")) {                   /* the stress held: s1 s3 as trend/plunge, phi, the magnitudes, the contours */
             s32 t1, p1, t3, p3;
             if (!fault_have) { printf("held none\n"); continue; }

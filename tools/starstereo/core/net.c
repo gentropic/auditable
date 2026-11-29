@@ -11,6 +11,10 @@
 #include "doc.h"
 #ifndef FIELD_EDITION
 #include "fault.h"
+#ifndef FIELD_EDITION
+#include "kin.h"
+#include "rose.h"
+#endif
 #endif
 
 int proj = ST_EQUAL_AREA, show_data = 1, show_gc = -1, contour = 0, show_stats = 1;
@@ -320,7 +324,235 @@ static void mohr_draw(canvas *c)
 #ifdef FIELD_EDITION
 #define MOHR_ON 0                                        /* (no Mohr diagram in the Field Edition) */
 #else
-#define MOHR_ON show_mohr
+#define MOHR_ON (show_mohr || (show_chart && rose_have))   /* (the net's place taken: the Mohr diagram, a rose, a histogram) */
+#endif
+
+#ifndef FIELD_EDITION
+/* ---- the kinematic analysis drawn (KIN.H), as Hoek & Bray draw it: the critical zone hatched one way, the
+   secondary the other (so a grey print still tells them apart, and a pen plotter can draw it), beneath the data;
+   then the slope face, the friction cone, the daylight envelope or slip limit plane, the lateral limits, and what
+   fell in a zone marked. Each in its own colour role -- each its own layer in a DXF ---- */
+static void kin_hatch(canvas *c, int pass)                /* pass 1: zone 1, "/" lines; pass 2: zone 2, "\" lines */
+{
+    int u = c->u, sp = 5 * u, ry = c->ry ? c->ry : c->r, k, x, y, x0 = 0, y0 = 0, on, z;
+    dvec d;
+    for (k = -(c->r + ry); k <= c->r + ry; k += sp) {
+        on = 0;
+        for (x = c->cx - c->r; x <= c->cx + c->r + u; x += u) {
+            y = pass == 1 ? c->cy + k - (x - c->cx) : c->cy + k + (x - c->cx);
+            z = x <= c->cx + c->r && net_dir(c, x, y, &d) ? kin_zone(&kin_last, kin_show, &d) : 0;
+            if (z == pass) { if (!on) { x0 = x; y0 = y; on = 1; } }
+            else if (on) { c->line(c, x0, y0, x - u, pass == 1 ? y + u : y - u, pass == 1 ? C_KCRIT : C_KSEC); on = 0; }
+        }
+    }
+}
+static void kin_plane(canvas *c, s32 dd, s32 dip, int col, int dash)   /* a plane's great circle */
+{
+    dvec p, pts[MAXGC];
+    st_pole(dd, dip, &p);
+    st_gcircle(&p, pts, MAXGC);
+    path(c, pts, MAXGC, col, dash);
+}
+static void kin_cone(canvas *c, s32 half, int col)        /* a small circle about the vertical */
+{
+    dvec v, pts[73];
+    v.e = v.n = 0; v.u = -(1L << 30);
+    st_scircle(&v, half, pts, 73);
+    path(c, pts, 73, col, 0);
+}
+static void kin_radial(canvas *c, s32 trend)               /* a lateral limit: centre to rim (the rim point placed
+                                                                    directly: a horizontal line projected can land on its
+                                                                    antipode, a rounding either side of the horizon) */
+{
+    s32 cs, sn;
+    int x, y;
+    cordic_rot(trend, &cs, &sn);
+    net_at(c, sn, cs, &x, &y);
+    c->dline(c, c->cx, c->cy, x, y, C_KLAT, 4 * c->u, 3 * c->u);
+}
+static void kin_draw_zones(canvas *c)
+{
+    if (!kin_have || !kin_show) return;
+    if (c->clip) c->clip(c, c->cx, c->cy, c->r);
+    kin_hatch(c, 1);
+    if (kin_show == KM_WEDGE) kin_hatch(c, 2);
+    if (c->clip) c->clip(c, 0, 0, 0);
+}
+static void kin_draw_marks(canvas *c)
+{
+    const kin_spec *k = &kin_last.s;
+    int u = c->u, x, y, i;
+    if (!kin_have || !kin_show) return;
+    kin_plane(c, k->dd, k->dip, C_KFACE, 0);                     /* the slope face */
+    if (kin_show == KM_PLANAR) {
+        dvec pts[61], n;
+        s32 ca, sa, rel, a;
+        kin_cone(c, k->phi, C_KFRIC);                            /* the poles' friction cone: phi about the vertical */
+        for (i = 0; i <= 60; i++) {                              /* the daylight envelope: the poles of the planes that */
+            rel = (s32)(((long)(i - 30) * 3L) << 16);            /* dip as steeply as the face does their way */
+            cordic_rot(rel, &ca, &sa);
+            {   s32 cf, sf;
+                cordic_rot(k->dip, &cf, &sf);
+                a = cordic_atan2(mulsh(sf, ca, 30), cf); }
+            st_pole(deg_norm(k->dd + rel), a, &n);
+            pts[i] = n;
+        }
+        path(c, pts, 61, C_KDAY, 0);
+        if (!k->nolim) { kin_radial(c, deg_norm(k->dd + (180L << 16) - k->lat)); kin_radial(c, deg_norm(k->dd + (180L << 16) + k->lat)); }
+    } else if (kin_show == KM_WEDGE) {
+        kin_cone(c, (90L << 16) - k->phi, C_KFRIC);              /* the lines' friction cone: plunging phi */
+        kin_plane(c, k->dd, k->phi, C_KDAY, 1);                  /* the plane dipping phi toward the face: the secondary zone's edge */
+        for (i = 0; i < kin_nx; i++) {
+            net_dot(c, &kin_x[i], &x, &y);
+            c->line(c, x - 2 * u, y - 2 * u, x + 2 * u, y + 2 * u, kin_xz[i] == 1 ? C_KCRIT : C_KSEC);
+            c->line(c, x - 2 * u, y + 2 * u, x + 2 * u, y - 2 * u, kin_xz[i] == 1 ? C_KCRIT : C_KSEC);
+        }
+    } else {
+        if (kin_last.topple_ok) kin_plane(c, k->dd, k->dip - k->phi, C_KDAY, 0);   /* the slip limit plane */
+        kin_radial(c, deg_norm(k->dd - k->lat)); kin_radial(c, deg_norm(k->dd + k->lat));
+    }
+    if (kin_show != KM_WEDGE) {                                  /* the planes whose poles fell in the zone: ringed --
+                                                                    the analysed dataset's, whichever layer is active */
+        long r;
+        int keep = active, other = nlayers && kin_ds >= 0 && kin_ds < ndocs && kin_ds != active;
+        if (other) doc_select(kin_ds);
+        for (r = 0; r < nrows; r++) {
+            if (rows[r].kind != 0 || !data_valid(&rows[r]) || !kin_zone(&kin_last, kin_show, &rows[r].d)) continue;
+            net_dot(c, &rows[r].d, &x, &y);
+            c->circle(c, x, y, 4 * u, C_KCRIT);
+        }
+        if (other) doc_select(keep);
+    }
+}
+#endif
+
+#ifndef FIELD_EDITION
+/* ---- a rose diagram or a histogram in the net's place (ROSE.H): the rose on the net's circle, its rings at a quarter,
+   a half, three quarters and all of the largest petal (by area, rings at the square roots: what a ring means is still
+   its count); each petal outlined and filled with lines from the centre (a pen plotter fills it the same way); the
+   smoothed rose a curve over them; the mean direction from the centre, as long as its resultant. The histogram: bars
+   in the same square, the axis below in degrees ---- */
+void net_spans(const int *xy, int k, int step, void (*span)(void *ctx, int y, int xa, int xb), void *ctx)
+{
+    int i, y, y0, y1;
+    if (k < 3) return;
+    y0 = y1 = xy[1];
+    for (i = 1; i < k; i++) { if (xy[2 * i + 1] < y0) y0 = xy[2 * i + 1]; if (xy[2 * i + 1] > y1) y1 = xy[2 * i + 1]; }
+    for (y = y0; y <= y1; y += step) {
+        int xa = 32767, xb = -32768, have = 0;
+        for (i = 0; i < k; i++) {                        /* each edge the row crosses (convex: the outermost two) */
+            int ax = xy[2 * i], ay = xy[2 * i + 1], bx = xy[2 * ((i + 1) % k)], by = xy[2 * ((i + 1) % k) + 1], x;
+            if (ay == by) { if (ay == y) { if (ax < xa) xa = ax; if (bx < xa) xa = bx; if (ax > xb) xb = ax; if (bx > xb) xb = bx; have = 1; } continue; }
+            if ((y < ay && y < by) || (y > ay && y > by)) continue;
+            x = ax + (int)((long)(y - ay) * (bx - ax) / (by - ay));
+            if (x < xa) xa = x;
+            if (x > xb) xb = x;
+            have = 1;
+        }
+        if (have && xa <= xb) span(ctx, y, xa, xb);
+    }
+}
+static s32 rose_len(const rose_result *R, s32 v, s32 top)   /* a count -> a fraction of the radius (Q2.30) */
+{
+    s32 f;
+    if (top <= 0 || v <= 0) return 0;
+    f = divsh(v, top, 30);
+    return R->s.area ? frac_sqrt(f) : f;
+}
+static void rose_xy(const canvas *c, s32 az, s32 len, int *x, int *y)   /* azimuth (Q16 deg), a fraction of r */
+{
+    s32 cs, sn;
+    cordic_rot(az, &cs, &sn);
+    net_at(c, mulsh(sn, len, 30), mulsh(cs, len, 30), x, y);
+}
+static void rose_draw(canvas *c)
+{
+    const rose_result *R = &rose_last;
+    int u = c->u, k, x0, y0, x1, y1, i;
+    char t[48];
+    for (k = 1; k <= 4; k++) {                           /* the rings, and the circle itself */
+        s32 len = R->s.area ? frac_sqrt((s32)(k * (1L << 28))) : (s32)(k * (1L << 28));
+        int rr = (int)mulsh(len, c->r, 30);
+        c->circle(c, c->cx, c->cy, rr, k == 4 ? C_INK : C_GRID);
+    }
+    for (k = 0; k < 360; k += 30) {                      /* the spokes every 30, the labels every 90 */
+        rose_xy(c, FIX(k), FRAC_ONE, &x1, &y1);
+        c->line(c, c->cx, c->cy, x1, y1, C_GRID);
+    }
+    c->text(c, c->cx - 4 * u, c->cy - c->r - c->lh - 2 * u, "N", C_INK, 0);
+    c->text(c, c->cx + c->r + 4 * u, c->cy - c->lh / 2, "90", C_DIM, 0);
+    c->text(c, c->cx - 12 * u, c->cy + c->r + 2 * u, "180", C_DIM, 0);
+    c->text(c, c->cx - c->r - 22 * u, c->cy - c->lh / 2, "270", C_DIM, 0);
+    for (k = 0; k < R->nb; k++) {                        /* the petals */
+        s32 a0 = R->s.offset + (s32)k * R->s.width, len = rose_len(R, R->bin[k], R->top), st;
+        int steps;
+        if (!len) continue;
+        if (c->poly && R->s.width <= FIX(90)) {          /* solid: the centre and the arc, a convex polygon */
+            int xy[2 * 14];
+            xy[0] = c->cx; xy[1] = c->cy;
+            for (i = 0; i <= 12; i++) rose_xy(c, a0 + (R->s.width * i) / 12, len, &xy[2 + 2 * i], &xy[3 + 2 * i]);
+            c->poly(c, xy, 14, C_POLE);
+        } else {                                         /* (a canvas without polygons: lines from the centre, close) */
+            steps = (int)(mulsh(len, c->r, 30) * (R->s.width >> 16) / 30 / u) + 2;
+            if (steps > 400) steps = 400;
+            st = R->s.width / steps;
+            for (i = 0; i <= steps; i++) {
+                rose_xy(c, a0 + i * st, len, &x1, &y1);
+                c->line(c, c->cx, c->cy, x1, y1, C_POLE);
+            }
+        }
+        rose_xy(c, a0, len, &x0, &y0);
+        for (i = 1; i <= 12; i++) {                      /* the outline: the arc */
+            rose_xy(c, a0 + (R->s.width * i) / 12, len, &x1, &y1);
+            c->line(c, x0, y0, x1, y1, C_INK);
+            x0 = x1; y0 = y1;
+        }
+        rose_xy(c, a0, len, &x1, &y1); c->line(c, c->cx, c->cy, x1, y1, C_INK);
+        rose_xy(c, a0 + R->s.width, len, &x1, &y1); c->line(c, c->cx, c->cy, x1, y1, C_INK);
+    }
+    if (R->s.kernel > 0 && R->stop > 0) {                /* the smoothed rose */
+        rose_xy(c, 0, rose_len(R, R->smooth[0], R->stop), &x0, &y0);
+        for (k = 1; k <= 360; k++) {
+            rose_xy(c, FIX(k % 360), rose_len(R, R->smooth[k % 360], R->stop), &x1, &y1);
+            c->line(c, x0, y0, x1, y1, C_LINE);
+            x0 = x1; y0 = y1;
+        }
+    }
+    {   int sides;                                       /* the mean: from the centre, its resultant's length (an axis: both ways) */
+        for (sides = 0; sides < (R->s.bidir ? 2 : 1); sides++) {
+            rose_xy(c, R->mean + (sides ? FIX(180) : 0), R->rbar, &x1, &y1);
+            c->line(c, c->cx, c->cy, x1, y1, C_AXIS);
+            c->circle(c, x1, y1, 3 * u, C_AXIS);
+        }
+    }
+    sprintf(t, "Rose: %s", R->s.what == RS_STRIKE ? "strike" : R->s.what == RS_DIPDIR ? "dip direction" : "trend");
+    c->text(c, c->cx - c->r, c->cy - c->r - c->lh, t, C_INK, 0);
+}
+static void hist_draw(canvas *c)
+{
+    const rose_result *R = &rose_last;
+    int u = c->u, k, x0 = c->cx - c->r, x1 = c->cx + c->r, yb = c->cy + c->r * 3 / 4, yt = c->cy - c->r * 3 / 4, span = (int)(R->nb * (R->s.width >> 16));
+    char t[48];
+    c->line(c, x0, yb, x1, yb, C_INK);
+    c->line(c, x0, yb, x0, yt, C_INK);
+    for (k = 0; k < R->nb; k++) {
+        int xa = x0 + (int)((long)(x1 - x0) * k / R->nb), xz = x0 + (int)((long)(x1 - x0) * (k + 1) / R->nb), h;
+        if (R->top <= 0 || R->bin[k] <= 0) continue;
+        h = (int)mulsh(divsh(R->bin[k], R->top, 30), yb - yt, 30);
+        c->fill(c, xa + u, yb - h, xz - u, yb, C_POLE);
+        c->rect(c, xa + u, yb - h, xz - u, yb, C_INK);
+    }
+    for (k = 0; k <= span; k += span > 90 ? 30 : 10) {   /* the axis in degrees */
+        int x = x0 + (int)((long)(x1 - x0) * k / span);
+        c->line(c, x, yb, x, yb + 4 * u, C_INK);
+        sprintf(t, "%d", k); c->text(c, x - 6 * u, yb + 6 * u, t, C_DIM, 0);
+    }
+    sprintf(t, "%ld", (long)((R->top + 32768L) >> 16)); c->text(c, x0 - 30 * u, yt - c->lh / 2, t, C_DIM, 0);
+    c->line(c, x0 - 4 * u, yt, x0, yt, C_INK);
+    sprintf(t, "Histogram: %s", R->s.what == HS_DIP ? "dip" : R->s.what == HS_PLUNGE ? "plunge" : "rake");
+    c->text(c, x0, yt - 2 * c->lh, t, C_INK, 0);
+    c->text(c, c->cx - 30 * u, yb + 6 * u + c->lh, "degrees", C_DIM, 0);
+}
 #endif
 
 /* the net: the graticule, then the document's layers -- or, with none (the DOS edition), the one dataset as the
@@ -330,6 +562,7 @@ void net_draw(canvas *c)
     if (!nlayers && n && contour && cdirty) data_count(contour, proj, 0, 0);
 #ifndef FIELD_EDITION
     if (show_mohr) { mohr_draw(c); return; }             /* (the Mohr diagram in the net's place) */
+    if (show_chart && rose_have) { if (show_chart == CH_ROSE) rose_draw(c); else hist_draw(c); return; }   /* (a rose, a histogram) */
 #endif
     graticule(c);
 #ifndef FIELD_EDITION
@@ -342,11 +575,13 @@ void net_draw(canvas *c)
         for (k = 0; k < 4; k++) level(c, tgrid, (s32)((200L * (k + 1)) << 16), lc[k]);   /* 0.2 0.4 0.6 0.8 */
         if (c->clip) c->clip(c, 0, 0, 0);
     }
+    kin_draw_zones(c);                                   /* the kinematic analysis' zones, beneath the data */
 #endif
     if (nlayers) doc_draw_layers(c);
     else net_data(c, HAVE_COUNTS ? contour : 0, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
 #ifndef FIELD_EDITION
     if (!nlayers) net_faults(c, show_faults, C_INK);
+    kin_draw_marks(c);
     {
         int i, x, y, u = c->u;
         dvec pts[73];
@@ -472,7 +707,7 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
         }
     }
 #ifndef FIELD_EDITION
-    if (show_tend && fault_have && (show_tend == 2 || fault_mags) && !show_mohr) {   /* (the tendency's own block: it shares the colours) */
+    if (show_tend && fault_have && (show_tend == 2 || fault_mags) && !MOHR_ON) {   /* (the tendency's own block: it shares the colours) */
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         y += 8 * u;
         c->text(c, x, y, show_tend == 1 ? "Slip tendency (of its most)" : "Dilation tendency", C_INK, 0); y += lh;
@@ -480,6 +715,50 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
             c->fill(c, x, y + lh / 2 - 2 * u, x + 16 * u, y + lh / 2 + u, lc[k]);
             sprintf(s, "0.%d", 2 * k + 2);
             c->text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
+        }
+    }
+    if (show_chart && rose_have && !show_mohr) {        /* the chart in the net's place: what, its bins, its numbers */
+        const rose_result *R = &rose_last;
+        char a[16], b[16];
+        y += 8 * u;
+        fdec(a, R->s.width, 16, 0);
+        if (show_chart == CH_ROSE) {
+            sprintf(s, "%s deg bins, %s%s", a, R->s.bidir ? "both ways" : "one way", R->s.area ? ", area" : "");
+            c->text(c, x, y, s, C_INK, 0); y += lh;
+            sprintf(s, "n %ld  largest %ld", R->n, (long)((R->top + 32768L) >> 16)); c->text(c, x, y, s, C_INK, 0); y += lh;
+            fdec(a, R->mean, 16, 1); fdec(b, R->rbar, 30, 3);
+            sprintf(s, "mean %s%s  R %s", a, R->s.bidir ? " (axis)" : "", b); c->text(c, x, y, s, C_AXIS, 0); y += lh;
+            fdec(a, R->z, 16, 2);
+            if (R->p < 66) sprintf(s, "Rayleigh Z %s  p < 0.001", a); else { fdec(b, R->p, 16, 3); sprintf(s, "Rayleigh Z %s  p %s", a, b); }
+            c->text(c, x, y, s, C_INK, 0); y += lh;
+            if (R->s.kernel > 0) { fdec(a, R->s.kernel, 16, 0); sprintf(s, "smoothed, h %s deg", a); c->text(c, x, y, s, C_LINE, 0); y += lh; }
+        } else {
+            sprintf(s, "%s deg bins  n %ld", a, R->n); c->text(c, x, y, s, C_INK, 0); y += lh;
+            fdec(a, R->hmean, 16, 1); sprintf(s, "mean %s", a); c->text(c, x, y, s, C_INK, 0); y += lh;
+        }
+    }
+    if (kin_have && kin_show && !MOHR_ON) {           /* the kinematic analysis: the mode, the slope, the counts */
+        const kin_result *K = &kin_last;
+        char a[16], b[16], p1[16];
+        long num = kin_show == KM_PLANAR ? K->planar : kin_show == KM_TOPPLE ? K->topple : K->wedge1;
+        long of = kin_show == KM_WEDGE ? K->pairs : K->planes;
+        y += 8 * u;
+        c->text(c, x, y, kin_show == KM_PLANAR ? "Planar sliding" : kin_show == KM_WEDGE ? "Wedge sliding" : "Flexural toppling", C_INK, 0); y += lh;
+        {   dvec fp; st_pole(K->s.dd, K->s.dip, &fp); fatt(a, &fp, 1); }
+        fdec(b, K->s.phi, 16, 0);
+        sprintf(s, "face %s  phi %s", a, b); c->text(c, x, y, s, C_INK, 0); y += lh;
+        if (kin_show != KM_WEDGE) {
+            fdec(b, K->s.lat, 16, 0);
+            sprintf(s, kin_show == KM_PLANAR && K->s.nolim ? "no lateral limits" : "lateral limits +/-%s", b);
+            c->text(c, x, y, s, C_DIM, 0); y += lh;
+        }
+        fdec(p1, of ? divsh((s32)num * 100L, (s32)of, 16) : 0, 16, 1);
+        c->line(c, x, y + lh - 3 * u, x + 10 * u, y + 3 * u, C_KCRIT); c->line(c, x + 5 * u, y + lh - 3 * u, x + 15 * u, y + 3 * u, C_KCRIT);
+        sprintf(s, "%ld of %ld  %s%%", num, of, p1); c->text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
+        if (kin_show == KM_WEDGE) {
+            fdec(p1, of ? divsh((s32)K->wedge2 * 100L, (s32)of, 16) : 0, 16, 1);
+            c->line(c, x, y + 3 * u, x + 10 * u, y + lh - 3 * u, C_KSEC); c->line(c, x + 5 * u, y + 3 * u, x + 15 * u, y + lh - 3 * u, C_KSEC);
+            sprintf(s, "%ld secondary  %s%%", K->wedge2, p1); c->text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
         }
     }
 #endif

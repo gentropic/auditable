@@ -7,12 +7,18 @@
 #include "doc.h"
 #include "ssd.h"
 #include "fault.h"
+#include "kin.h"
+#include "rose.h"
 
 char ssd_path[260] = "";
 
 static const char *const CIRC[3] = { "auto", "off", "on" };          /* layer.circles -1 0 1 */
 static const char *const CONT[4] = { "off", "kamb", "1%", "dihedra" };
 static const char *const TEND[3] = { "off", "slip", "dilation" };   /* show_tend */
+static const char *const KSHOW[4] = { "off", "planar", "wedge", "toppling" };   /* kin_show */
+static const char *const CSHOW[3] = { "off", "rose", "histogram" };              /* show_chart */
+static const char *const RWHAT[3] = { "strike", "dip direction", "trend" };
+static const char *const HWHAT[3] = { "dip", "plunge", "rake" };
 static void att2(char *s, const dvec *d) { s32 tr, pl; char a[16], b[16]; st_to_line(d, &tr, &pl); fdec(a, tr, 16, 2); fdec(b, pl, 16, 2); sprintf(s, "%s/%s", a, b); }
 
 int ssd_save(const char *path, char *msg)
@@ -30,6 +36,24 @@ int ssd_save(const char *path, char *msg)
         fdec(a, fault_last.phi, 16, 4); fprintf(f, "phi=%s\n", a);
         if (fault_mags) { fdec(a, fault_s1mag, 16, 3); fdec(b, fault_s3mag, 16, 3); fdec(c, fault_pf, 16, 3); fprintf(f, "s1 magnitude=%s\ns3 magnitude=%s\npore pressure=%s\n", a, b, c); }
         fprintf(f, "tendency=%s\nmohr=%d\n", TEND[show_tend], show_mohr);
+    }
+    if (kin_have) {                                      /* the slope analysed (KIN.H): redone on opening, not stored */
+        char a[16], b[16], c[16], d[16];
+        int dsl = 0;
+        for (L = 0; L < nlayers; L++) if (layers[L].ds == kin_ds) dsl = L + 1;
+        fdec(a, kin_last.s.dd, 16, 2); fdec(b, kin_last.s.dip, 16, 2); fdec(c, kin_last.s.phi, 16, 2); fdec(d, kin_last.s.lat, 16, 2);
+        fprintf(f, "\n[kinematic]\nface=%s/%s\nfriction=%s\nlateral=%s\nno lateral limits=%d\nshown=%s\n", a, b, c, d, kin_last.s.nolim, KSHOW[kin_show]);
+        if (dsl) fprintf(f, "dataset=%d\n", dsl);
+    }
+    {   /* the chart (ROSE.H): the rose's and the histogram's settings, which is shown, of which dataset -- redone on opening */
+        const rose_spec *r = &rose_spec_of[0], *h = &rose_spec_of[1];
+        char a[16], b[16], c[16], d[16];
+        int dsl = 0;
+        for (L = 0; L < nlayers; L++) if (layers[L].ds == rose_ds) dsl = L + 1;
+        fdec(a, r->width, 16, 2); fdec(b, r->offset, 16, 2); fdec(c, r->kernel, 16, 2); fdec(d, h->width, 16, 2);
+        fprintf(f, "\n[chart]\nshown=%s\nrose=%s\nrose bins=%s\nrose from=%s\nboth ways=%d\nequal area=%d\nweighted=%d\nsmoothed=%s\nhistogram=%s\nhistogram bins=%s\n",
+                CSHOW[rose_have ? show_chart : 0], RWHAT[r->what], a, b, r->bidir, r->area, r->weighted, c, HWHAT[h->what], d);
+        if (dsl) fprintf(f, "dataset=%d\n", dsl);
     }
     for (L = 0; L < nlayers; L++) {
         const layer *y = &layers[L];
@@ -80,6 +104,11 @@ int ssd_load(const char *path, char *msg)
     int in_set = 0, conv = 0, of = -1, k, n = 0, sect = 0, g = -1, axes = 0;   /* sect: 0 [StarStereo], 1 a dataset, 2 a group,
                                                                                     3 not known, 4 the stress */
     layer props;
+    kin_spec ks;                                         /* sect 5: the slope analysed (KIN.H) */
+    int kface = 0, kshow = KM_OFF, kdsl = 0;
+    rose_spec rs = rose_spec_of[0], hs = rose_spec_of[1];    /* sect 6: the chart (ROSE.H) */
+    int cshow = CH_OFF, cdsl = 0;
+    ks.dd = 0; ks.dip = 0; ks.phi = 30L << 16; ks.lat = 20L << 16; ks.nolim = 0;
     if (!f) { sprintf(msg, "can't open %s", path); return 0; }
     if (!fgets(line, sizeof line, f) || !strstr(line, "StarStereo")) { fclose(f); sprintf(msg, "%s isn't a StarStereo document", path); return 0; }
     doc_clear();
@@ -103,6 +132,10 @@ int ssd_load(const char *path, char *msg)
             }
         } else if (!strncmp(line, "[stress]", 8)) {
             in_set = 0; sect = 4;
+        } else if (!strncmp(line, "[kinematic]", 11)) {
+            in_set = 0; sect = 5;
+        } else if (!strncmp(line, "[chart]", 7)) {
+            in_set = 0; sect = 6;
         } else if (line[0] == '[' && strncmp(line, "[data ", 6)) {   /* [StarStereo] -- or a section this program doesn't know
                                                                          (another's, wuffle's): its keys skipped, all of them */
             in_set = 0; sect = !strncmp(line, "[StarStereo]", 12) ? 0 : 3;
@@ -158,6 +191,31 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "pore pressure"))) { if (st_parse_deg(v, &tr)) fault_pf = tr; }
             else if ((v = val(line, "tendency"))) { if ((k = which(v, TEND, 3)) >= 0) show_tend = k; }
             else if ((v = val(line, "mohr"))) show_mohr = atoi(v) != 0;
+        } else if (sect == 5) {                           /* the slope: redone once the datasets are in */
+            s32 x;
+            char *sl;
+            if ((v = val(line, "face")) && (sl = strchr(v, '/')) != 0) {
+                *sl = 0;
+                if (st_parse_deg(v, &x)) ks.dd = x;
+                if (st_parse_deg(sl + 1, &x)) { ks.dip = x; kface = 1; }
+            } else if ((v = val(line, "friction"))) { if (st_parse_deg(v, &x)) ks.phi = x; }
+            else if ((v = val(line, "lateral"))) { if (st_parse_deg(v, &x)) ks.lat = x; }
+            else if ((v = val(line, "no lateral limits"))) ks.nolim = atoi(v) != 0;
+            else if ((v = val(line, "shown"))) { if ((k = which(v, KSHOW, 4)) >= 0) kshow = k; }
+            else if ((v = val(line, "dataset"))) kdsl = atoi(v);
+        } else if (sect == 6) {                           /* the chart: redone once the datasets are in */
+            s32 x;
+            if ((v = val(line, "shown"))) { if ((k = which(v, CSHOW, 3)) >= 0) cshow = k; }
+            else if ((v = val(line, "rose bins"))) { if (st_parse_deg(v, &x)) rs.width = x; }
+            else if ((v = val(line, "rose from"))) { if (st_parse_deg(v, &x)) rs.offset = x; }
+            else if ((v = val(line, "rose"))) { if ((k = which(v, RWHAT, 3)) >= 0) rs.what = k; }
+            else if ((v = val(line, "both ways"))) rs.bidir = atoi(v) != 0;
+            else if ((v = val(line, "equal area"))) rs.area = atoi(v) != 0;
+            else if ((v = val(line, "weighted"))) rs.weighted = atoi(v) != 0;
+            else if ((v = val(line, "smoothed"))) { if (st_parse_deg(v, &x)) rs.kernel = x; }
+            else if ((v = val(line, "histogram bins"))) { if (st_parse_deg(v, &x)) hs.width = x; }
+            else if ((v = val(line, "histogram"))) { if ((k = which(v, HWHAT, 3)) >= 0) hs.what = k; }
+            else if ((v = val(line, "dataset"))) cdsl = atoi(v);
         } else if (sect == 0 && (v = val(line, "projection"))) { proj = lower_eq(v, "wulff") ? ST_EQUAL_ANGLE : ST_EQUAL_AREA; cdirty = 1; }
         line[0] = 0;
     }
@@ -167,6 +225,27 @@ int ssd_load(const char *path, char *msg)
     if (!fault_have) show_tend = show_mohr = 0;
     doc_tidy();                                          /* (groups: bad parents and loops to the top, empty ones gone; the
                                                             layers in the tree's order) */
+    rose_spec_of[0] = rs; rose_spec_of[1] = hs; rose_have = 0; show_chart = CH_OFF;
+    if (cshow && n) {                                    /* the chart, redone on its dataset */
+        rose_result rr;
+        char rerr[120];
+        int keep = active;
+        if (cdsl >= 1 && cdsl <= nlayers) doc_select(layers[cdsl - 1].ds);
+        if (rose_compute(cshow == CH_HIST ? &hs : &rs, cshow == CH_HIST, &rr, rerr)) { show_chart = cshow; rose_ds = active; }
+        doc_select(keep);
+    }
+    kin_have = 0; kin_show = KM_OFF;
+    if (kface && n) {                                    /* the slope analysis, redone on its dataset (it rewrites the column
+                                                            "kinematic" to what it held: nothing changes, nothing to save) */
+        kin_result kr;
+        char kerr[120];
+        int keep = active, ch;
+        if (kdsl >= 1 && kdsl <= nlayers) doc_select(layers[kdsl - 1].ds);
+        ch = changed;
+        if (kin_analyse(&ks, &kr, kerr)) { kin_ds = active; kin_show = kshow; }
+        changed = ch;
+        doc_select(keep);
+    }
     if (!n) { sprintf(msg, "%s holds no data", path); return 0; }
     strncpy(ssd_path, path, sizeof ssd_path - 1); ssd_path[sizeof ssd_path - 1] = 0;
     sprintf(msg, "%s: %d dataset%s", path, n, n == 1 ? "" : "s");

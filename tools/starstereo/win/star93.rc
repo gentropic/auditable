@@ -54,6 +54,8 @@ BEGIN
         MENUITEM "Status &bar",                     IDM_STATUSBAR
         MENUITEM "S&mooth lines",                   IDM_SMOOTH
         MENUITEM "M&ohr diagram (the stress held)", IDM_MOHR
+        MENUITEM "&Rose diagram...",                IDM_ROSE
+        MENUITEM "&Histogram...",                   IDM_HIST
         MENUITEM SEPARATOR
         MENUITEM "The &net window",                 IDM_NET
         MENUITEM "The t&able\tF9",                  IDM_TABLE
@@ -110,6 +112,8 @@ BEGIN
         MENUITEM "Stress, optimis&ed (Delvaux)",    IDM_STRESSOPT
         MENUITEM "Slip and dilation te&ndency...",  IDM_TEND
         MENUITEM "Se&veral stresses (phases)",      IDM_PHASES
+        MENUITEM SEPARATOR
+        MENUITEM "&Kinematic analysis (a slope)...", IDM_KIN
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END
@@ -333,6 +337,65 @@ BEGIN
     CONTROL         "&Dilation tendency", IDC_T2, "Button", BS_AUTORADIOBUTTON, 138, 70, 84, 10
     DEFPUSHBUTTON   "OK", IDOK, 62, 128, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 128, 50, 14
+END
+
+IDD_KIN DIALOG 20, 20, 236, 160
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Kinematic Analysis"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "The active dataset's planes against a slope face: what could slide, or topple.", -1, 8, 6, 220, 18
+    LTEXT           "Slope &face (dip dir/dip):", -1, 8, 30, 96, 8
+    EDITTEXT        IDC_KFACE, 106, 28, 50, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Friction angle:", -1, 8, 46, 96, 8
+    EDITTEXT        IDC_KPHI, 106, 44, 50, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Lateral limits (+/-):", -1, 8, 62, 96, 8
+    EDITTEXT        IDC_KLAT, 106, 60, 50, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    CONTROL         "&No lateral limits for planar sliding", IDC_KNOLIM, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 78, 150, 10
+    GROUPBOX        "Drawn on the net", -1, 8, 92, 220, 32
+    CONTROL         "&Planar", IDC_K1, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 106, 44, 10
+    CONTROL         "&Wedge", IDC_K2, "Button", BS_AUTORADIOBUTTON, 62, 106, 44, 10
+    CONTROL         "&Toppling", IDC_K3, "Button", BS_AUTORADIOBUTTON, 110, 106, 50, 10
+    CONTROL         "N&one", IDC_K0, "Button", BS_AUTORADIOBUTTON, 166, 106, 50, 10
+    DEFPUSHBUTTON   "OK", IDOK, 62, 136, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 136, 50, 14
+END
+
+IDD_ROSE DIALOG 20, 20, 236, 170
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Rose Diagram"
+FONT 8, "MS Sans Serif"
+BEGIN
+    GROUPBOX        "A rose of", -1, 8, 6, 220, 30
+    CONTROL         "&Strike", IDC_R0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 19, 56, 10
+    CONTROL         "&Dip direction", IDC_R1, "Button", BS_AUTORADIOBUTTON, 76, 19, 70, 10
+    CONTROL         "T&rend (lines)", IDC_R2, "Button", BS_AUTORADIOBUTTON, 152, 19, 70, 10
+    LTEXT           "&Bins of (degrees):", -1, 8, 46, 90, 8
+    EDITTEXT        IDC_RW, 106, 44, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP
+    LTEXT           "Starting &at:", -1, 8, 62, 90, 8
+    EDITTEXT        IDC_RO, 106, 60, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    CONTROL         "B&oth ways (each also at its opposite)", IDC_RBI, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 78, 200, 10
+    CONTROL         "&Equal area (petals by the square root)", IDC_RAR, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 92, 200, 10
+    CONTROL         "&Weighted (by the statistics' weights)", IDC_RWT, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 106, 200, 10
+    LTEXT           "Smoot&hed rose, within (0: none):", -1, 8, 124, 120, 8
+    EDITTEXT        IDC_RSM, 130, 122, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 62, 148, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 148, 50, 14
+END
+
+IDD_HIST DIALOG 20, 20, 236, 92
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Histogram"
+FONT 8, "MS Sans Serif"
+BEGIN
+    GROUPBOX        "A histogram of", -1, 8, 6, 220, 30
+    CONTROL         "&Dip (planes)", IDC_H0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 19, 64, 10
+    CONTROL         "&Plunge (lines)", IDC_H1, "Button", BS_AUTORADIOBUTTON, 82, 19, 66, 10
+    CONTROL         "&Rake (faults)", IDC_H2, "Button", BS_AUTORADIOBUTTON, 152, 19, 70, 10
+    LTEXT           "&Bins of (degrees):", -1, 8, 46, 90, 8
+    EDITTEXT        IDC_HW, 106, 44, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP
+    DEFPUSHBUTTON   "OK", IDOK, 62, 70, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 70, 50, 14
 END
 
 IDD_GNAME DIALOG 20, 20, 180, 62

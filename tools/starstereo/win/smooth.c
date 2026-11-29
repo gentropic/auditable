@@ -87,6 +87,10 @@ static void s_fill(canvas *c, int x0, int y0, int x1, int y1, int col)
     int x, y;
     for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) blend(S_(c), x, y, S_(c)->pal[col], 256);
 }
+static canvas *poly_c;                                   /* (the span callback's canvas and colour) */
+static int poly_col;
+static void s_span(void *ctx, int y, int xa, int xb) { (void)ctx; s_fill(poly_c, xa, y, xb, y, poly_col); }
+static void s_poly(canvas *c, const int *xy, int k, int col) { poly_c = c; poly_col = col; net_spans(xy, k, 1, s_span, 0); }
 static void s_rect(canvas *c, int x0, int y0, int x1, int y1, int col)
 {
     s_line(c, x0, y0, x1, y0, col); s_line(c, x1, y0, x1, y1, col); s_line(c, x1, y1, x0, y1, col); s_line(c, x0, y1, x0, y0, col);
@@ -130,6 +134,7 @@ int smooth_picture(HDC dc, const RECT *rc, int u, const char *name, const char *
     c.ctx = s; c.u = u; c.lh = tm.tmHeight + 4 * u; c.cw = 8 * u;
     c.line = s_line; c.dline = s_dline; c.circle = s_circle; c.fill = s_fill; c.rect = s_rect; c.text = s_text; c.twidth = s_twidth;
     c.clip = 0;                                          /* the engine cuts the contours at the rim itself */
+    c.poly = s_poly;
     net_figure(&c, rc->left, rc->top, s->w, s->h, name, hint);
     memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = s->w; bi.bmiHeader.biHeight = -s->h;   /* top-down */

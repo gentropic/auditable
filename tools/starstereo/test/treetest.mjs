@@ -170,5 +170,64 @@ check('the stress held: saved and read back (axes to 0.01 deg, phi, magnitudes, 
 check('... and a document without one clears it', H[2] === 'none', H[2]);
 check('.SSD: the [stress] section', /\[stress\]\r?\nfrom=60 faults \(Michael 1984\)\r?\ns1=[\d.]+\/[\d.]+/.test(fs.readFileSync(path.join(work, 'T3.SSD'), 'latin1')));
 
+// the kinematic analysis (KIN.H): saved in the .SSD's [kinematic] -- the slope, what's drawn, which dataset -- and
+// redone on opening, on that dataset even when another is active; nothing changed by the redoing; a document without
+// one clears it
+{
+  const pl = [];
+  let st = 7;
+  const rnd = () => { st = (st * 1103515245 + 12345) & 0x7fffffff; return st / 0x7fffffff; };
+  for (let i = 0; i < 90; i++) pl.push(`${(rnd() * 360).toFixed(1)},${(Math.acos(rnd()) * 180 / Math.PI).toFixed(1)}`);
+  fs.writeFileSync(path.join(work, 'K.CSV'), 'dip dir,dip\r\n' + pl.join('\r\n') + '\r\n');
+}
+o = run(`
+  csv K.CSV
+  csv F.CSV
+  activate K.CSV
+  kin 135/60 30 20 2
+  kinheld
+  activate F.CSV
+  save T4.SSD
+  load T4.SSD
+  kinheld
+  load T1.SSD
+  kinheld`);
+{
+  const K = [...o.matchAll(/^kinheld (.*)$/gm)].map((m) => m[1]);
+  const strip = (x) => (x || '').replace(/ changed \d$/, '');
+  check('kinematic analysis held: saved, redone on opening on its own dataset (not the active one), the same counts', K.length === 3 && strip(K[0]) === strip(K[1]) && /show 2 planes 90 .* of K\.CSV/.test(K[1]), K.join('\n'));
+  check('... the redoing changes nothing (the document not marked changed)', / changed 0$/.test(K[1] || ''), K[1]);
+  check('... and a document without one clears it', K[2] === 'none', K[2]);
+  check('.SSD: the [kinematic] section', /\[kinematic\]\r?\nface=135(\.00)?\/60(\.00)?\r?\nfriction=30(\.00)?\r?\nlateral=20(\.00)?\r?\nno lateral limits=0\r?\nshown=wedge\r?\ndataset=1/.test(fs.readFileSync(path.join(work, 'T4.SSD'), 'latin1')),
+    (fs.readFileSync(path.join(work, 'T4.SSD'), 'latin1').match(/\[kinematic\][^[]*/) || ['(none)'])[0]);
+}
+
+// the chart (ROSE.H): a rose, then a histogram, saved in the .SSD's [chart] -- shown, its settings, its dataset -- and
+// redone on opening on that dataset; a document without one shows the net
+o = run(`
+  csv K.CSV
+  csv F.CSV
+  activate K.CSV
+  rose 1 15 20
+  chart
+  save T5.SSD
+  activate F.CSV
+  load T5.SSD
+  chart
+  hist 0 10
+  chart
+  save T6.SSD
+  load T1.SSD
+  chart
+  load T6.SSD
+  chart`);
+{
+  const C = [...o.matchAll(/^chart (.*)$/gm)].map((m) => m[1]);
+  check('a rose saved and redone on opening, on its own dataset', C.length === 5 && C[0] === C[1] && /^1 what 1 width 15\.0 smooth 20\.0 n 90 .* of K\.CSV$/.test(C[0]), C.join('\n'));
+  check('a histogram likewise; a document without a chart shows the net', /^2 what 0 width 10\.0/.test(C[2]) && C[3] === 'none' && C[4] === C[2], C.join('\n'));
+  check('.SSD: the [chart] section', /\[chart\]\r?\nshown=rose\r?\nrose=dip direction\r?\nrose bins=15(\.00)?\r?\nrose from=0(\.00)?\r?\nboth ways=1\r?\nequal area=1\r?\nweighted=0\r?\nsmoothed=20(\.00)?\r?\nhistogram=dip/.test(fs.readFileSync(path.join(work, 'T5.SSD'), 'latin1')),
+    (fs.readFileSync(path.join(work, 'T5.SSD'), 'latin1').match(/\[chart\][^[]*/) || ['(none)'])[0]);
+}
+
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

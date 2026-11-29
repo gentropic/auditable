@@ -123,7 +123,8 @@ void fdec(char *s, s32 v, int shift, int dec)
     whole = (s32)(a >> shift);
     frac = (mulsh((s32)(a & ((1UL << shift) - 1)), 2 * scale, shift) + 1) / 2;
     if (frac >= scale) { whole++; frac -= scale; }
-    sprintf(s, "%s%ld.%0*ld", neg ? "-" : "", (long)whole, dec, (long)frac);
+    if (!dec) sprintf(s, "%s%ld", neg && whole ? "-" : "", (long)whole);   /* (no decimals asked: none printed -- "30", not "30.0") */
+    else sprintf(s, "%s%ld.%0*ld", neg ? "-" : "", (long)whole, dec, (long)frac);
 }
 void fval(char *s, s32 q16)
 {

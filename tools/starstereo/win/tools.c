@@ -276,6 +276,130 @@ void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 void tools_kent(void) { char t[120]; stat_kent_overlays(t); app_status(t); }
 void tools_bingham(void) { char t[120]; stat_bingham_overlays(t); app_status(t); }
 void tools_faults(void) { static char out[1200]; stat_faults(out, "\r\n"); tools_text("Faults", out); }
+/* ---- a rose diagram, a histogram (ROSE.H) ---- */
+static rose_spec rspec, hspec;                           /* (the dialogs' working copies: of rose_spec_of) */
+static BOOL CALLBACK RoseDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    char t[24];
+    s32 v;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        CheckRadioButton(d, IDC_R0, IDC_R2, IDC_R0 + rspec.what);
+        fval(t, rspec.width); SetDlgItemText(d, IDC_RW, t);
+        fval(t, rspec.offset); SetDlgItemText(d, IDC_RO, t);
+        fval(t, rspec.kernel); SetDlgItemText(d, IDC_RSM, t);
+        CheckDlgButton(d, IDC_RBI, rspec.bidir ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(d, IDC_RAR, rspec.area ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(d, IDC_RWT, rspec.weighted ? BST_CHECKED : BST_UNCHECKED);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDC_R0 || LOWORD(wp) == IDC_R1 || LOWORD(wp) == IDC_R2) {   /* (a strike is an axis: both ways; the others one) */
+            CheckDlgButton(d, IDC_RBI, LOWORD(wp) == IDC_R0 ? BST_CHECKED : BST_UNCHECKED);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDOK) {
+            rose_spec s = rspec;
+            s.what = IsDlgButtonChecked(d, IDC_R1) == BST_CHECKED ? RS_DIPDIR : IsDlgButtonChecked(d, IDC_R2) == BST_CHECKED ? RS_TREND : RS_STRIKE;
+            GetDlgItemText(d, IDC_RW, t, sizeof t); if (!st_parse_deg(t, &v) || v < FIX(1)) { MessageBox(d, "The bins: whole degrees, dividing 360 (10).", "Rose Diagram", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            s.width = v;
+            GetDlgItemText(d, IDC_RO, t, sizeof t); s.offset = t[0] && st_parse_deg(t, &v) ? v : 0;
+            GetDlgItemText(d, IDC_RSM, t, sizeof t); s.kernel = t[0] && st_parse_deg(t, &v) && v > 0 ? v : 0;
+            s.bidir = IsDlgButtonChecked(d, IDC_RBI) == BST_CHECKED;
+            s.area = IsDlgButtonChecked(d, IDC_RAR) == BST_CHECKED;
+            s.weighted = IsDlgButtonChecked(d, IDC_RWT) == BST_CHECKED;
+            rspec = s;
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+    }
+    return FALSE;
+}
+static BOOL CALLBACK HistDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    char t[24];
+    s32 v;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        CheckRadioButton(d, IDC_H0, IDC_H2, IDC_H0 + hspec.what);
+        fval(t, hspec.width); SetDlgItemText(d, IDC_HW, t);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            hspec.what = IsDlgButtonChecked(d, IDC_H1) == BST_CHECKED ? HS_PLUNGE : IsDlgButtonChecked(d, IDC_H2) == BST_CHECKED ? HS_RAKE : HS_DIP;
+            GetDlgItemText(d, IDC_HW, t, sizeof t);
+            if (!st_parse_deg(t, &v) || v < FIX(1)) { MessageBox(d, "The bins: whole degrees (10).", "Histogram", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            hspec.width = v;
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+    }
+    return FALSE;
+}
+void tools_rose(int hist)
+{
+    static char out[1800];
+    if (!show_mohr && show_chart == (hist ? CH_HIST : CH_ROSE) && rose_have) { show_chart = CH_OFF; app_refresh(); return; }   /* (checked: the net back) */
+    rspec = rose_spec_of[0]; hspec = rose_spec_of[1];
+    if (app_dialog(hist ? IDD_HIST : IDD_ROSE, hist ? (DLGPROC)HistDlg : (DLGPROC)RoseDlg) != 1) return;
+    if (!stat_rose(out, "\r\n", hist ? &hspec : &rspec, hist)) { app_status(out); return; }
+    app_refresh();
+    tools_text(hist ? "Histogram" : "Rose Diagram", out);
+}
+
+/* ---- kinematic analysis of a slope (KIN.H) ---- */
+static kin_spec kspec = { 0, 0, 30L << 16, 20L << 16, 0 };
+static int kmode = KM_PLANAR;
+static BOOL CALLBACK KinDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    char t[32];
+    int kd;
+    s32 a1, a2;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        if (kspec.dip) { char a[16], b[16]; fdec(a, kspec.dd, 16, 0); fdec(b, kspec.dip, 16, 0); sprintf(t, "%s/%s", a, b); SetDlgItemText(d, IDC_KFACE, t); }
+        fval(t, kspec.phi); SetDlgItemText(d, IDC_KPHI, t);
+        fval(t, kspec.lat); SetDlgItemText(d, IDC_KLAT, t);
+        CheckDlgButton(d, IDC_KNOLIM, kspec.nolim ? BST_CHECKED : BST_UNCHECKED);
+        CheckRadioButton(d, IDC_K0, IDC_K3, IDC_K0 + kmode);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            kin_spec s = kspec;
+            GetDlgItemText(d, IDC_KFACE, t, sizeof t);
+            if (!att_parse(t, data_conv, 0, &kd, &a1, &a2) || kd != 0) {
+                MessageBox(d, "The slope face: a plane, as dip direction/dip (135/60).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION);
+                return TRUE;
+            }
+            s.dd = a1; s.dip = a2;
+            GetDlgItemText(d, IDC_KPHI, t, sizeof t);
+            if (!st_parse_deg(t, &s.phi)) { MessageBox(d, "The friction angle: degrees (30).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            GetDlgItemText(d, IDC_KLAT, t, sizeof t);
+            if (!st_parse_deg(t, &s.lat)) { MessageBox(d, "The lateral limits: degrees either side (20).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            s.nolim = IsDlgButtonChecked(d, IDC_KNOLIM) == BST_CHECKED;
+            kmode = IsDlgButtonChecked(d, IDC_K1) == BST_CHECKED ? KM_PLANAR : IsDlgButtonChecked(d, IDC_K2) == BST_CHECKED ? KM_WEDGE :
+                    IsDlgButtonChecked(d, IDC_K3) == BST_CHECKED ? KM_TOPPLE : KM_OFF;
+            kspec = s;
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+    }
+    return FALSE;
+}
+void tools_kinematic(void)
+{
+    static char out[1400];
+    if (app_dialog(IDD_KIN, (DLGPROC)KinDlg) != 1) return;
+    if (!stat_kinematic(out, "\r\n", &kspec, kmode)) { app_status(out); return; }
+    app_refresh();                                       /* (the zones beneath the data; the new column in the table) */
+    tools_text("Kinematic analysis", out);
+}
+
 /* ---- several stresses ---- */
 void tools_phases(void)
 {

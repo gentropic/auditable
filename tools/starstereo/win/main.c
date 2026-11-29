@@ -59,7 +59,8 @@ static const COLORREF PAL[NCOL] = {
     RGB(255, 255, 255), RGB(0, 0, 0), RGB(190, 190, 190), RGB(200, 0, 0), RGB(0, 70, 200), RGB(0, 130, 60),
     RGB(150, 0, 150), RGB(0, 0, 128), RGB(255, 255, 255), RGB(255, 255, 0), RGB(0, 160, 160), RGB(0, 120, 200),
     RGB(230, 130, 0), RGB(200, 0, 0), RGB(110, 110, 110), RGB(0, 0, 160),
-    /* the layers' */ RGB(200, 0, 0), RGB(0, 70, 200), RGB(0, 130, 60), RGB(150, 0, 150), RGB(230, 130, 0), RGB(0, 160, 160), RGB(140, 80, 20), RGB(0, 0, 128) };
+    /* the layers' */ RGB(200, 0, 0), RGB(0, 70, 200), RGB(0, 130, 60), RGB(150, 0, 150), RGB(230, 130, 0), RGB(0, 160, 160), RGB(140, 80, 20), RGB(0, 0, 128),
+    /* the kinematic analysis' */ RGB(0, 0, 0), RGB(0, 70, 200), RGB(0, 130, 60), RGB(110, 110, 110), RGB(200, 0, 0), RGB(230, 130, 0) };
 
 /* the same roles in the sixteen colours a VGA card shows without dithering: a 16-colour display (Windows 3.1's own,
    and many a 1993 PC's) dithers a brush of any other colour into a speckle -- chosen per device, never on paper */
@@ -67,7 +68,8 @@ static const COLORREF PAL16[NCOL] = {
     RGB(255, 255, 255), RGB(0, 0, 0), RGB(192, 192, 192), RGB(255, 0, 0), RGB(0, 0, 255), RGB(0, 128, 0),
     RGB(128, 0, 128), RGB(0, 0, 128), RGB(255, 255, 255), RGB(255, 255, 0), RGB(0, 128, 128), RGB(0, 0, 255),
     RGB(128, 128, 0), RGB(255, 0, 0), RGB(128, 128, 128), RGB(0, 0, 128),
-    RGB(255, 0, 0), RGB(0, 0, 255), RGB(0, 128, 0), RGB(128, 0, 128), RGB(128, 128, 0), RGB(0, 128, 128), RGB(128, 0, 0), RGB(0, 0, 128) };
+    RGB(255, 0, 0), RGB(0, 0, 255), RGB(0, 128, 0), RGB(128, 0, 128), RGB(128, 128, 0), RGB(0, 128, 128), RGB(128, 0, 0), RGB(0, 0, 128),
+    RGB(0, 0, 0), RGB(0, 0, 255), RGB(0, 128, 0), RGB(128, 128, 128), RGB(255, 0, 0), RGB(128, 128, 0) };
 static const COLORREF *pal_of(HDC dc)
 {
     return GetDeviceCaps(dc, TECHNOLOGY) == DT_RASDISPLAY && GetDeviceCaps(dc, BITSPIXEL) * GetDeviceCaps(dc, PLANES) <= 4 ? PAL16 : PAL;
@@ -114,6 +116,17 @@ static void g_fill(canvas *c, int x0, int y0, int x1, int y1, int col)
     RECT rc;
     rc.left = x0; rc.top = y0; rc.right = x1 + 1; rc.bottom = y1 + 1;
     FillRect(g->dc, &rc, g->brush[col]);
+}
+static void g_poly(canvas *c, const int *xy, int k, int col)
+{
+    gdi *g = (gdi *)c->ctx;
+    POINT p[64];
+    int i;
+    if (k > 64) k = 64;
+    for (i = 0; i < k; i++) { p[i].x = xy[2 * i]; p[i].y = xy[2 * i + 1]; }
+    SelectObject(g->dc, g->pen[col]);
+    SelectObject(g->dc, g->brush[col]);
+    Polygon(g->dc, p, k);
 }
 static void g_rect(canvas *c, int x0, int y0, int x1, int y1, int col)
 {
@@ -205,6 +218,7 @@ static void picture(HDC dc, const RECT *rc, int u, int clipping, canvas *out)
     prepare();
     c.u = u; c.mini = 0; c.tall = 0; c.lh = g.th + 4 * u; c.cw = 8 * u;
     c.line = g_line; c.dline = g_dline; c.circle = g_circle; c.fill = g_fill; c.rect = g_rect; c.text = g_text; c.clip = g_clip; c.twidth = g_twidth;
+    c.poly = g_poly;
     net_figure(&c, rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top, base_name(), "File > Open (F2)");
     if (out) *out = c;
     gdi_close(&g);
@@ -1400,8 +1414,11 @@ static void command(int id)
     case IDM_STRESS: tools_stress(0); break;
     case IDM_STRESSOPT: tools_stress(1); break;
     case IDM_PHASES: tools_phases(); break;
+    case IDM_KIN: tools_kinematic(); break;
+    case IDM_ROSE: tools_rose(0); break;
+    case IDM_HIST: tools_rose(1); break;
     case IDM_TEND: tools_tendency(); break;
-    case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;
+    case IDM_MOHR: show_mohr = !show_mohr; if (show_mohr) show_chart = CH_OFF; if (show_mohr && !fault_have) app_status("No stress held: Analysis > Stress inversion first"); break;
     case IDM_SETS: tools_sets(); break;
     case IDM_SPLIT: tools_split(); break;
     case IDM_COMPARE: tools_compare(); break;
@@ -1454,6 +1471,7 @@ static void menu_state(void)
     check(IDM_SCHMIDT, proj == ST_EQUAL_AREA); check(IDM_WULFF, proj == ST_EQUAL_ANGLE);
     check(IDM_COFF, !cur() || cur()->contour == 0); check(IDM_KAMB, cur() && cur()->contour == 1); check(IDM_PCT, cur() && cur()->contour == 2);
     check(IDM_MOHR, show_mohr);
+    check(IDM_ROSE, !show_mohr && show_chart == CH_ROSE && rose_have); check(IDM_HIST, !show_mohr && show_chart == CH_HIST && rose_have);
     check(IDM_DIHEDRA, cur() && cur()->contour == 3); check(IDM_SLIP, cur() && (cur()->faults & 1)); check(IDM_PTAXES, cur() && (cur()->faults & 2));
     check(IDM_OFPLANES, akind == 0); check(IDM_OFLINES, akind == 1);
     {   /* Undo and Redo say what they would do */

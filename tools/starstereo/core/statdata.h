@@ -7,6 +7,8 @@
 
 #include "stats.h"
 #include "data.h"
+#include "kin.h"
+#include "rose.h"
 
 /* the statistics past the tensor, for the report (lines ended by nl: "\n" or "\r\n"); out holds 900 */
 void stat_report_more(char *out, const char *nl);
@@ -51,6 +53,12 @@ int  stat_stress(char *out, const char *nl, int boot, int draw, int method);   /
 /* the active dataset's planes read against the stress held (FAULT.H): slip tendency (with magnitudes given) and
    dilation tendency, the ten planes likeliest to slip (or to open). The account in out (holds 2000); 0: refused */
 int  stat_tendency(char *out, const char *nl);
+/* the active dataset's planes against a slope face (KIN.H), in words; show: the mode drawn on the net after (KM_).
+   Writes the column "kinematic". The account in out (holds 1200); 0: refused */
+int  stat_kinematic(char *out, const char *nl, const kin_spec *s, int show);
+/* the active dataset's rose (hist 0) or histogram (hist 1), computed and put in the net's place (ROSE.H), in words:
+   the bins, the mean, Rayleigh's test. The account in out (holds 1600); 0: refused */
+int  stat_rose(char *out, const char *nl, const rose_spec *s, int hist);
 /* several stresses in the faults (FAULT.H fault_separate), want of them (0: as many as hold), in words; draw: each
    one's s1 and s3 on the net. Writes the column "phase". The account in out (holds 1500); 0: refused */
 int  stat_phases(char *out, const char *nl, int want, int draw);

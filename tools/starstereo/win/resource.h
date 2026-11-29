@@ -200,6 +200,33 @@
 #define IDM_MOHR      1186
 #define IDM_STRESSOPT 1187
 #define IDM_PHASES    1188
+#define IDM_KIN       1189
+#define IDM_ROSE      1190
+#define IDM_HIST      1191
+#define IDD_ROSE      400
+#define IDD_HIST      410
+#define IDC_R0        420                 /* (R0..R2 one radio group: strike, dip direction, trend -- RS_) */
+#define IDC_R1        421
+#define IDC_R2        422
+#define IDC_RW        423
+#define IDC_RO        424
+#define IDC_RBI       425
+#define IDC_RAR       426
+#define IDC_RWT       427
+#define IDC_RSM       428
+#define IDC_H0        429                 /* (H0..H2: dip, plunge, rake -- HS_) */
+#define IDC_H1        430
+#define IDC_H2        431
+#define IDC_HW        432
+#define IDD_KIN       390
+#define IDC_KFACE     372
+#define IDC_KPHI      373
+#define IDC_KLAT      374
+#define IDC_KNOLIM    375
+#define IDC_K0        376                 /* (K0..K3 one radio group: what's drawn -- none, planar, wedge, toppling: KM_) */
+#define IDC_K1        377
+#define IDC_K2        378
+#define IDC_K3        379
 #define IDD_TEND      380
 #define IDC_S1MAG     366
 #define IDC_S3MAG     367

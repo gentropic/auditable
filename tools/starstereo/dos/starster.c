@@ -138,6 +138,8 @@ int ui_checked(int cmd)
     case CMD_SLIP: return (show_faults & 1) != 0;
     case CMD_PTAX: return (show_faults & 2) != 0;
     case CMD_MOHR: return show_mohr;
+    case CMD_ROSE: return show_chart == CH_ROSE;
+    case CMD_HIST: return show_chart == CH_HIST;
     case CMD_OFPLANES: return akind == 0;
     case CMD_OFLINES: return akind == 1;
     }
@@ -567,6 +569,61 @@ static void list_rows(void)                      /* (a batch run's "list") */
     }
 }
 
+/* View > Rose diagram, Histogram, and "rose ..." / "histogram ...": in the net's place (ROSE.H) */
+#define rspec rose_spec_of[0]
+#define hspec rose_spec_of[1]
+static int rose_run(const rose_spec *s, int hist)
+{
+    static char text[1700];
+    if (stat_rose(text, "\n", s, hist)) { show_text(hist ? "Histogram" : "Rose diagram", text); return 1; }
+    say(text);
+    return 0;
+}
+static void rose_menu(int hist)
+{
+    rose_spec s = hist ? hspec : rspec;
+    int k;
+    if (show_chart == (hist ? CH_HIST : CH_ROSE)) { show_chart = CH_OFF; return; }   /* (checked: the net back) */
+    k = hist ? ui_ask(&scr, &base, "Histogram", "A histogram of ...", "Dip|Plunge|Rake") : ui_ask(&scr, &base, "Rose diagram", "A rose of ...", "Strike|Dip direction|Trend");
+    if (!k) { light = 1; return; }
+    if (hist) s.what = k == 'p' ? HS_PLUNGE : k == 'r' ? HS_RAKE : HS_DIP;
+    else { s.what = k == 'd' ? RS_DIPDIR : k == 't' ? RS_TREND : RS_STRIKE; s.bidir = s.what == RS_STRIKE; }
+    rose_run(&s, hist);
+}
+
+/* Analysis > Kinematic, and "kinematic FACE [PHI [LAT]] [nolimits] [planar|wedge|toppling]": the active dataset's
+   planes against a slope face (KIN.H); the analysis kept, one mode drawn */
+static kin_spec kspec = { 0, 0, 30L << 16, 20L << 16, 0 };
+static int kin_run(const kin_spec *s, int show)
+{
+    static char text[1400];
+    if (stat_kinematic(text, "\n", s, show)) { kspec = *s; table_reset(); show_text("Kinematic analysis", text); return 1; }
+    say(text);
+    return 0;
+}
+static int kin_mode(const char *a)
+{
+    return cl_is(a, "planar") ? KM_PLANAR : cl_is(a, "wedge") ? KM_WEDGE : cl_is(a, "toppling") ? KM_TOPPLE : cl_is(a, "off") ? KM_OFF : -1;
+}
+static void kin_menu(void)
+{
+    char face[24] = "", fl[24] = "", t1[16], t2[16];
+    kin_spec s = kspec;
+    int k, kd;
+    s32 a1, a2;
+    if (kspec.dip) { fdec(t1, kspec.dd, 16, 0); fdec(t2, kspec.dip, 16, 0); sprintf(face, "%s/%s", t1, t2); }
+    if (!ui_input(&scr, &base, "Kinematic analysis", "The slope face, dip direction/dip (135/60):", face, sizeof face - 1)) { light = 1; return; }
+    if (!att_parse(face, data_conv, 0, &kd, &a1, &a2) || kd != 0) { say("the slope face: a plane, dip direction/dip (135/60)"); return; }
+    s.dd = a1; s.dip = a2;
+    fdec(t1, s.phi, 16, 0); fdec(t2, s.lat, 16, 0); sprintf(fl, "%s %s", t1, t2);
+    if (!ui_input(&scr, &base, "Kinematic analysis", "Friction angle and lateral limits (30 20):", fl, sizeof fl - 1)) { light = 1; return; }
+    {   char *p = fl, *a = cl_word(&p), *b = cl_word(&p);
+        if (!a || !st_parse_deg(a, &s.phi) || (b && !st_parse_deg(b, &s.lat))) { say("friction angle and lateral limits: two numbers (30 20)"); return; } }
+    k = ui_ask(&scr, &base, "Kinematic analysis", "Draw which on the net?", "Planar|Wedge|Toppling");
+    if (!k) { light = 1; return; }
+    kin_run(&s, k == 'w' ? KM_WEDGE : k == 't' ? KM_TOPPLE : KM_PLANAR);
+}
+
 /* one command line; -1 to quit */
 static int command(char *line)
 {
@@ -672,6 +729,54 @@ static int command(char *line)
         if (stat_tendency(text, "\n")) show_text("Tendency", text); else say(text);
         return 1;
     }
+    if (cl_is(w, "kinematic")) {                       /* kinematic FACE [PHI [LAT]] [nolimits] [MODE] | kinematic MODE | off */
+        kin_spec s = kspec;
+        int show = kin_show ? kin_show : KM_PLANAR, kd, m, nums = 0;
+        s32 a1, a2, v;
+        static const char *const use = "kinematic FACE [PHI [LAT]] [nolimits] [planar|wedge|toppling|off]";
+        a = cl_word(&p);
+        if (!a) { say(use); return 0; }
+        if ((m = kin_mode(a)) >= 0) {                  /* the mode drawn, the analysis kept */
+            if (m && !kin_have) { say("no analysis yet: kinematic FACE first (kinematic 135/60)"); return 0; }
+            kin_show = m;
+            return 1;
+        }
+        if (!att_parse(a, data_conv, 0, &kd, &a1, &a2) || kd != 0) { say(use); return 0; }
+        s.dd = a1; s.dip = a2; s.nolim = 0;
+        while ((a = cl_word(&p)) != 0) {
+            if ((m = kin_mode(a)) > 0) show = m;
+            else if (cl_is(a, "nolimits")) s.nolim = 1;
+            else if (nums < 2 && st_parse_deg(a, &v)) { if (nums++) s.lat = v; else s.phi = v; }
+            else { say(use); return 0; }
+        }
+        return kin_run(&s, show);
+    }
+    if (cl_is(w, "rose") || cl_is(w, "histogram")) {   /* rose [strike|dipdir|trend] [W [OFF]] [both|one] [area|length] [weighted]
+                                                          [smooth H] | histogram [dip|plunge|rake] [W] | ... off */
+        int hist = cl_is(w, "histogram"), nums = 0;
+        rose_spec s = hist ? hspec : rspec;
+        s32 v;
+        static const char *const ruse = "rose [strike|dipdir|trend] [W [OFFSET]] [both|one] [area|length] [weighted] [smooth H] | off";
+        static const char *const huse = "histogram [dip|plunge|rake] [W] | off";
+        while ((a = cl_word(&p)) != 0) {
+            if (cl_is(a, "off")) { if (show_chart == (hist ? CH_HIST : CH_ROSE)) show_chart = CH_OFF; return 1; }
+            if (!hist && cl_is(a, "strike")) { s.what = RS_STRIKE; s.bidir = 1; }
+            else if (!hist && cl_is(a, "dipdir")) { s.what = RS_DIPDIR; s.bidir = 0; }
+            else if (!hist && cl_is(a, "trend")) { s.what = RS_TREND; s.bidir = 0; }
+            else if (!hist && cl_is(a, "both")) s.bidir = 1;
+            else if (!hist && cl_is(a, "one")) s.bidir = 0;
+            else if (!hist && cl_is(a, "area")) s.area = 1;
+            else if (!hist && cl_is(a, "length")) s.area = 0;
+            else if (!hist && cl_is(a, "weighted")) s.weighted = 1;
+            else if (!hist && cl_is(a, "smooth")) { if (!(a = cl_word(&p)) || !st_parse_deg(a, &s.kernel) || s.kernel <= 0) { say(ruse); return 0; } }
+            else if (hist && cl_is(a, "dip")) s.what = HS_DIP;
+            else if (hist && cl_is(a, "plunge")) s.what = HS_PLUNGE;
+            else if (hist && cl_is(a, "rake")) s.what = HS_RAKE;
+            else if (nums < (hist ? 1 : 2) && st_parse_deg(a, &v)) { if (nums++) s.offset = v; else s.width = v; }
+            else { say(hist ? huse : ruse); return 0; }
+        }
+        return rose_run(&s, hist);
+    }
     if (cl_is(w, "phases")) {                          /* phases [K]: several stresses, the faults sorted into them ("p" stays poles) */
         int want = 0;
         a = cl_word(&p);
@@ -681,7 +786,7 @@ static int command(char *line)
     }
     if (cl_is(w, "mohr")) {                            /* mohr on | off: the stress held's Mohr diagram in the net's place */
         a = cl_word(&p);
-        if (a && cl_is(a, "on")) show_mohr = 1; else if (a && cl_is(a, "off")) show_mohr = 0; else { say("mohr on | off: the Mohr diagram of the stress held"); return 0; }
+        if (a && cl_is(a, "on")) { show_mohr = 1; show_chart = CH_OFF; } else if (a && cl_is(a, "off")) show_mohr = 0; else { say("mohr on | off: the Mohr diagram of the stress held"); return 0; }
         if (show_mohr && !fault_have) say("no stress held: \"stress\" on a dataset of faults first");
         return 1;
     }
@@ -838,6 +943,9 @@ const char *ui_command_of(int cmd)
     case CMD_TEND: return "tendency";
     case CMD_MOHR: return "mohr";
     case CMD_PHASES: return "phases";
+    case CMD_KIN: return "kinematic";
+    case CMD_ROSE: return "rose";
+    case CMD_HIST: return "histogram";
     case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
@@ -908,7 +1016,7 @@ static int run(int cmd)
     case CMD_CDIH: contour = 3; cdirty = 1; break;
     case CMD_SLIP: show_faults ^= 1; break;
     case CMD_PTAX: show_faults ^= 2; break;
-    case CMD_MOHR: show_mohr = !show_mohr; if (show_mohr && !fault_have) say("no stress held: \"stress\" on a dataset of faults first"); break;
+    case CMD_MOHR: show_mohr = !show_mohr; if (show_mohr) show_chart = CH_OFF; if (show_mohr && !fault_have) say("no stress held: \"stress\" on a dataset of faults first"); break;
     case CMD_OFPLANES: case CMD_OFLINES:
         akind = cmd == CMD_OFLINES;
         data_refresh();
@@ -931,6 +1039,9 @@ static int run(int cmd)
     case CMD_STRESS: if (stat_stress(text, "\n", 500, 1, 0)) show_text("Stress", text); else say(text); light = 1; break;
     case CMD_TEND: if (stat_tendency(text, "\n")) show_text("Tendency", text); else say(text); light = 1; break;
     case CMD_PHASES: if (stat_phases(text, "\n", 0, 1)) { table_reset(); show_text("Phases", text); } else say(text); light = 1; break;
+    case CMD_KIN: kin_menu(); light = 1; break;
+    case CMD_ROSE: rose_menu(0); light = 1; break;
+    case CMD_HIST: rose_menu(1); light = 1; break;
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;
     case CMD_CMDLINE: return cmdline();
