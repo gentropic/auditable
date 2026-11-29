@@ -38,7 +38,7 @@ static const char *base(void)
 }
 static void auto_circles(void) { if (show_gc < 0 || show_gc == 2) show_gc = nplanes && nplanes <= 60 ? 2 : -1; }
 
-static const char *HINT = "open add list del save net poles circles contour stats screen eps run help quit";
+static const char *HINT = "open add list del save net poles circles contour screen eps print help (all)";
 
 static void bottom(const char *cmd)
 {
@@ -65,6 +65,47 @@ static void draw(const char *cmd)
     {   char t[60]; sprintf(t, "%s  %s", PRODUCT, scr.name); video_text(scr.w - 8 * (int)strlen(t) - 4, scr.h - 30, t, C_DIM); }
     if (!strcmp(msg, "counting...")) msg[0] = 0;
     bottom(cmd);
+}
+
+/* ---------------------------------------------------------------- the printer (an Epson 9-pin, or any that speaks ESC/P)
+   120 dots an inch across (ESC L), 72 down: dots 5/3 as tall as wide, so the net is drawn 5/3 as wide in dots
+   to come out round. No page in memory: the picture is drawn again for each band of 8 rows, into 960 bytes */
+static unsigned char band[960];
+static int printer_ready(void)                    /* LPT1, by the BIOS: selected, and no error, no paper-out, no time-out */
+{
+    union REGS r;
+    r.h.ah = 2; r.w.dx = 0; int86(0x17, &r, &r);
+    return (r.h.ah & 0x10) && !(r.h.ah & 0x29);
+}
+static int print_net(const char *dest)
+{
+    screen keep = scr;
+    canvas c;
+    FILE *f;
+    int y, k, last, rx = 330, ry = 198, h;
+    if (!dest && !printer_ready()) { strcpy(msg, "the printer isn't ready (LPT1) -- or: print FILE"); return 0; }
+    if (!(f = fopen(dest ? dest : "PRN", "wb"))) { sprintf(msg, "can't write %s", dest ? dest : "PRN"); return 0; }
+    if (n && contour && cdirty) data_count(contour, proj, 0, 0);          /* (once, not once a band) */
+    scr.mode = V_PRN; scr.w = 960; scr.h = h = 2 * ry + 40; scr.asp_num = 5; scr.asp_den = 3; scr.colour = 2; scr.name = "Epson";
+    fputs("\x1B@\x1B" "3\x18", f);                                     /* reset; lines 24/216 inch apart = 8 dots */
+    for (y = 0; y < h; y += 8) {
+        memset(band, 0, sizeof band);
+        video_band(y, band);
+        video_canvas(&c);
+        c.cx = rx + 20; c.cy = 16 + ry; c.r = rx; c.ry = ry;
+        net_draw(&c);
+        net_panel(&c, 2 * rx + 60, 12, base(), "");
+        for (last = 960; last > 0 && !band[last - 1]; last--) ;
+        if (last) { fputs("\x1BL", f); fputc(last & 255, f); fputc(last >> 8, f); for (k = 0; k < last; k++) fputc(band[k], f); }
+        fputs("\r\n", f);
+    }
+    fprintf(f, "\x1B" "2\r\n%s -- %s\r\n\r\n", PRODUCT, base());
+    k = ferror(f);
+    fclose(f);
+    scr = keep;
+    if (k) { strcpy(msg, "the printer stopped"); return 0; }
+    sprintf(msg, "printed%s%s", dest ? " to " : "", dest ? dest : "");
+    return 1;
 }
 
 /* ---------------------------------------------------------------- text screens (list, help, dir) */
@@ -98,6 +139,7 @@ static void help(void)
     printf("  contour kamb|1%%|off        contours (counting takes a while on an 8086)\n");
     printf("  screen cga|herc|ega|mcga|vga   another mode, if the card has it\n");
     printf("  eps|pdf|dxf|hpgl FILE      the figure for a journal, a CAD drawing, a plotter\n");
+    printf("  print [FILE]               on the dot-matrix printer (LPT1, Epson codes), or into FILE\n");
     printf("  run SCRIPT                 these commands from a file, one a line\n");
     printf("  dir   help   quit          any beginning of a command will do; up-arrow repeats\n\n");
     printf("  On a 386, STARSTER.EXE is the full DOS program; under Windows, STAR93.EXE.\n");
@@ -205,6 +247,7 @@ static int command(char *line)
         net_export(a, f, base(), msg);
         return 0;
     }
+    if (is(w, "print")) { print_net(a); return 0; }
     if (is(w, "run")) { if (a) run_file(a); else strcpy(msg, "run SCRIPT"); return 1; }
     if (is(w, "dir")) { dir(); back(); return 1; }
     if (is(w, "help") || !strcmp(w, "?")) { help(); back(); return 1; }
@@ -274,13 +317,13 @@ int main(int argc, char **argv)
             else if (!strcmp(a, "pct")) contour = 2;
             else if (!strcmp(a, "cga")) want_mode = V_CGA; else if (!strcmp(a, "herc")) want_mode = V_HERC;
             else if (!strcmp(a, "ega")) want_mode = V_EGA; else if (!strcmp(a, "mcga")) want_mode = V_MCGA; else if (!strcmp(a, "vga")) want_mode = V_VGA;
-            else if ((!strcmp(a, "eps") || !strcmp(a, "pdf") || !strcmp(a, "dxf") || !strcmp(a, "hpgl") || !strcmp(a, "run")) && i + 1 < argc) {
+            else if ((!strcmp(a, "eps") || !strcmp(a, "pdf") || !strcmp(a, "dxf") || !strcmp(a, "hpgl") || !strcmp(a, "print") || !strcmp(a, "run")) && i + 1 < argc) {
                 batch = batch || strcmp(a, "run");
                 sprintf(line, "%s %s", a, argv[++i]);
                 if (batch) { command(line); if (msg[0]) printf("%s\n", msg); }
                 else strcpy(last, line);
             }
-            else if (!strcmp(a, "?")) { printf("%s\nSTAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA] [/WULFF] [/KAMB|/PCT] [/RUN script] [/EPS|/PDF|/DXF|/HPGL out /BATCH]\n", PRODUCT); return 0; }
+            else if (!strcmp(a, "?")) { printf("%s\nSTAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA] [/WULFF] [/KAMB|/PCT] [/RUN script] [/EPS|/PDF|/DXF|/HPGL|/PRINT out /BATCH]\n", PRODUCT); return 0; }
         } else {
             if (!data_load(argv[i], -1, msg)) { printf("%s\n", msg); return 1; }
             auto_circles();

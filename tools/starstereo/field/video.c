@@ -20,6 +20,9 @@
 extern const unsigned char font8x8[95][8];
 
 screen scr;
+static int band_y;
+static unsigned char *band_buf;
+void video_band(int y0, unsigned char *buf) { band_y = y0; band_buf = buf; }
 
 /* the roles' colours in the EGA/VGA default palette (0 black 1 blue 2 green 3 cyan 4 red 5 magenta 6 brown 7 light
    grey 8 dark grey 9 light blue 10 light green 11 light cyan 12 light red 13 light magenta 14 yellow 15 white) */
@@ -73,8 +76,19 @@ static void pset(int x, int y, int col)
         (void)on;
         return;
     }
-    if (col == C_GRID && ((x + y) & 1)) return;           /* two colours: the graticule dotted */
+    /* two colours: what colour told apart, a pattern does -- tied to the position, not the line, so the contours'
+       short segments keep it. The graticule lightest (a dot in three), the contour levels from dotted to thick */
+    switch (col) {
+    case C_GRID: if ((x + y) % 3) return; break;
+    case C_C1: if ((x + y) & 1) return; break;
+    case C_C2: if (((x + y) & 7) >= 5) return; break;
+    case C_C4: if (y + 1 < scr.h) pset(x, y + 1, C_INK); break;
+    }
     on = col == C_BG || col == C_BARTXT;                  /* white paper; ink black */
+    if (scr.mode == V_PRN) {                              /* the printer: a dot in this band, or nothing */
+        if (!on && (unsigned)(y - band_y) < 8) band_buf[x] |= (unsigned char)(0x80 >> (y - band_y));
+        return;
+    }
     switch (scr.mode) {
     case V_CGA: off = ((unsigned)(y & 1) << 13) + (unsigned)(y >> 1) * 80 + (x >> 3); p = at(0xB800, off); break;
     case V_HERC: off = ((unsigned)(y & 3) << 13) + (unsigned)(y >> 2) * 90 + (x >> 3); p = at(0xB000, off); break;
@@ -134,6 +148,11 @@ void video_clear(void)
 void video_fill(int x0, int y0, int x1, int y1, int col)
 {
     int x, y;
+    if (scr.mode == V_PRN) {                              /* only this band's rows; and paper needs no painting */
+        if (col == C_BG) return;
+        if (y0 < band_y) y0 = band_y;
+        if (y1 > band_y + 7) y1 = band_y + 7;
+    }
     for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) pset(x, y, col);
 }
 void video_text(int x, int y, const char *s, int col)
@@ -143,6 +162,7 @@ void video_text(int x, int y, const char *s, int col)
     for (i = 0; s[i]; i++) {
         ch = (unsigned char)s[i];
         if (ch < 32 || ch > 126) ch = '?';
+        if (scr.mode == V_PRN && (y + 8 <= band_y || y >= band_y + 8)) return;
         for (r = 0; r < 8; r++) {
             bits = font8x8[ch - 32][r];
             for (b = 0; bits; b++, bits >>= 1) if (bits & 1) pset(x + i * 8 + b, y + r, col);
@@ -156,6 +176,7 @@ static void line_(int x0, int y0, int x1, int y1, int col, int on, int off)
     int dx = x1 > x0 ? x1 - x0 : x0 - x1, sx = x0 < x1 ? 1 : -1;
     int dy = y1 > y0 ? y0 - y1 : y1 - y0, sy = y0 < y1 ? 1 : -1;
     int err = dx + dy, e2, k = 0;
+    if (scr.mode == V_PRN && ((y0 < band_y && y1 < band_y) || (y0 >= band_y + 8 && y1 >= band_y + 8))) return;   /* not in this band */
     for (;;) {
         if (!off || k % (on + off) < on) pset(x0, y0, col);
         k++;
