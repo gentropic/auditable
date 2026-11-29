@@ -12,7 +12,7 @@ const asan = process.argv.includes('--asan');
 const work = path.join(root, 'build', 'datatest');
 fs.mkdirSync(work, { recursive: true });
 const core = path.join(root, 'core');
-const sources = ['fixmath.c', 'stereo.c', 'data.c', 'edit.c'].map((f) => path.join(core, f));
+const sources = ['fixmath.c', 'stereo.c', 'data.c', 'edit.c', 'entry.c'].map((f) => path.join(core, f));
 const exe = path.join(work, (asan ? 'datatest-asan' : 'datatest') + (process.platform === 'win32' ? '.exe' : ''));
 execFileSync('clang', ['-std=c89', asan ? '-O1' : '-O2', ...(asan ? ['-g', '-fsanitize=address'] : []), '-Wall', '-Wno-deprecated-declarations', '-Wno-long-long',
   '-I' + core, '-o', exe, path.join(here, 'datatest.c'), ...sources], { stdio: 'inherit' });

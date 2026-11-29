@@ -5,11 +5,20 @@
 #include <string.h>
 #include "data.h"
 #include "edit.h"
+#include "entry.h"
 
 static int fails = 0;
 static void check(int ok, const char *what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
 static int cell_is(long r, int c, const char *want) { char t[64]; cell_text(t, sizeof t, &rows[r], c); return !strcmp(t, want); }
 static int col_named(const char *name) { int c; for (c = 0; c < ncols; c++) if (!strcmp(cols[c].name, name)) return c; return -1; }
+/* an attitude typed: understood as kind wk with whole degrees w1/w2 -- or refused, when w1 is -1 */
+static int att_is(const char *s, int conv, int kind, int wk, long w1, long w2)
+{
+    int k;
+    s32 a, b;
+    if (!att_parse(s, conv, kind, &k, &a, &b)) return w1 < 0;
+    return w1 >= 0 && k == wk && a == (s32)(w1 << 16) && b == (s32)(w2 << 16);
+}
 
 int main(int argc, char **argv)
 {
@@ -152,6 +161,24 @@ int main(int argc, char **argv)
     data_new();
     data_give(&a);
     check(!strcmp(rows[0].label, "mine") && ed_undo(0) && strcmp(rows[0].label, "mine"), "given back: its history came along");
+
+    /* ---- attitudes as typed (entry.c) ---- */
+    check(att_is("045/30", CONV_DIPDIR, 0, 0, 45, 30) && att_is("045 30", CONV_DIPDIR, 0, 0, 45, 30) && att_is("045;30", CONV_DIPDIR, 0, 0, 45, 30), "045/30, 045 30, 045;30: dip direction/dip");
+    check(att_is("045,30", CONV_DIPDIR, 0, 0, 45, 30), "045,30: a lone comma separates");
+    check(att_is("045/30", CONV_RHR, 0, 0, 135, 30), "... or a right-hand-rule strike, by the dataset's convention");
+    check(att_is("135/30SW", CONV_DIPDIR, 0, 0, 225, 30) && att_is("135/30NE", CONV_DIPDIR, 0, 0, 45, 30), "135/30SW, 135/30NE: the dip's quadrant picks the side");
+    check(att_is("N45E 30SE", CONV_DIPDIR, 0, 0, 135, 30) && att_is("N45W 60NE", CONV_DIPDIR, 0, 0, 45, 60) && att_is("S30W/20NW", CONV_DIPDIR, 0, 0, 300, 20), "N45E 30SE, N45W 60NE, S30W/20NW: quadrant strikes");
+    check(att_is("n45e 30se", CONV_DIPDIR, 0, 0, 135, 30), "... in any case");
+    check(att_is("N45E 30", CONV_DIPDIR, 0, 0, 135, 30), "N45E 30: no dip quadrant, the right-hand rule");
+    check(att_is("30->045", CONV_DIPDIR, 0, 1, 45, 30) && att_is("30>045", CONV_DIPDIR, 0, 1, 45, 30) && att_is("30\xE2\x86\x92" "045", CONV_DIPDIR, 0, 1, 45, 30), "30->045, 30>045, 30(arrow)045: plunge to trend, a line");
+    check(att_is("200/40", CONV_DIPDIR, 1, 1, 200, 40) && att_is("S30E/20", CONV_DIPDIR, 1, 1, 150, 20), "lines: 200/40, a quadrant trend S30E/20");
+    check(att_is("200/40", CONV_RHR, 1, 1, 200, 40), "a line's trend isn't a strike, whatever the convention");
+    {   int k; s32 a, b, want;
+        st_parse_deg("45.5", &want);
+        check(att_parse("45,5/30", CONV_DIPDIR, 0, &k, &a, &b) && a == want && b == (30L << 16), "45,5/30: with a slash there, the comma is a decimal one"); }
+    check(att_is("045/95", 0, 0, 0, -1, 0) && att_is("400/30", 0, 0, 0, -1, 0) && att_is("045", 0, 0, 0, -1, 0) && att_is("45/30/10", 0, 0, 0, -1, 0) && att_is("abc", 0, 0, 0, -1, 0), "refused: a dip over 90, over 360, one number, three, words");
+    check(att_is("N0E 30E", 0, 0, 0, 90, 30) && att_is("N0E 30N", 0, 0, 0, -1, 0), "a quadrant along the strike says no side: refused");
+    check(att_is("N95E 30SE", 0, 0, 0, -1, 0) && att_is("30SE/045", 0, 0, 0, -1, 0), "refused: a quadrant bearing past 90, a quadrant on the first number");
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");
     return fails ? 1 : 0;
