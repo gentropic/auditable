@@ -10,7 +10,7 @@
 char ssd_path[260] = "";
 
 static const char *const CIRC[3] = { "auto", "off", "on" };          /* layer.circles -1 0 1 */
-static const char *const CONT[3] = { "off", "kamb", "1%" };
+static const char *const CONT[4] = { "off", "kamb", "1%", "dihedra" };
 
 int ssd_save(const char *path, char *msg)
 {
@@ -25,8 +25,8 @@ int ssd_save(const char *path, char *msg)
                 data_conv ? "strike" : "dipdir", akind ? "lines" : "planes");
         if (data_hist[0]) fprintf(f, "history=%s\n", data_hist);
         if (data_wcol >= 0 && data_wcol < ncols) fprintf(f, "weights=%s\n", cols[data_wcol].name);
-        fprintf(f, "shown=%d\npoints=%d\ncircles=%s\ncontours=%s\neigenvectors=%d\ncolour=%d\ncircle colour=%s\n",
-                y->visible, y->points, CIRC[y->circles + 1], CONT[y->contour], y->stats,
+        fprintf(f, "shown=%d\npoints=%d\ncircles=%s\ncontours=%s\neigenvectors=%d\nslip arrows=%d\npt axes=%d\ncolour=%d\ncircle colour=%s\n",
+                y->visible, y->points, CIRC[y->circles + 1], CONT[y->contour], y->stats, y->faults & 1, (y->faults & 2) != 0,
                 y->pcol >= C_L1 && y->pcol <= C_L8 ? y->pcol - C_L1 + 1 : 1, y->gcol == y->pcol ? "own" : "green");
         fprintf(f, "\n[data %d]\n", L + 1);
         data_write(f);
@@ -76,7 +76,7 @@ int ssd_load(const char *path, char *msg)
         if (!strncmp(line, "[dataset", 8)) {             /* a dataset's layer: what it shows */
             in_set = 1; conv = 0; of = -1; name[0] = source[0] = hist[0] = wname[0] = 0;
             memset(&props, 0, sizeof props);
-            props.visible = 1; props.points = 1; props.circles = -1; props.pcol = C_L1; props.gcol = C_GC;
+            props.visible = 1; props.points = 1; props.circles = -1; props.pcol = C_L1; props.gcol = C_GC; props.faults = 1;
         } else if (!strncmp(line, "[data ", 6) && in_set) {   /* its rows, to the next section */
             if (!doc_new(name[0] ? name : "data")) { sprintf(msg, "%s: more than 16 datasets", path); break; }
             data_read(f, -1, 0, line, t);
@@ -100,8 +100,10 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "shown"))) props.visible = atoi(v) != 0;
             else if ((v = val(line, "points"))) props.points = atoi(v) != 0;
             else if ((v = val(line, "circles"))) { if ((k = which(v, CIRC, 3)) >= 0) props.circles = k - 1; }
-            else if ((v = val(line, "contours"))) { if ((k = which(v, CONT, 3)) >= 0) props.contour = k; }
+            else if ((v = val(line, "contours"))) { if ((k = which(v, CONT, 4)) >= 0) props.contour = k; }
             else if ((v = val(line, "eigenvectors"))) props.stats = atoi(v) != 0;
+            else if ((v = val(line, "slip arrows"))) props.faults = (props.faults & ~1) | (atoi(v) != 0);
+            else if ((v = val(line, "pt axes"))) props.faults = (props.faults & ~2) | (atoi(v) != 0 ? 2 : 0);
             else if ((v = val(line, "colour"))) { k = atoi(v); if (k >= 1 && k <= 8) props.pcol = C_L1 + k - 1; }
             else if ((v = val(line, "circle colour"))) props.gcol = lower_eq(v, "own") ? -1 : C_GC;
             if (props.gcol == -1) props.gcol = props.pcol;

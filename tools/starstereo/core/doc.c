@@ -63,7 +63,7 @@ static void adopt(const char *name)
     active = k;
     strncpy(ds_name[k], name, sizeof ds_name[k] - 1); ds_name[k][sizeof ds_name[k] - 1] = 0;
     memset(&L, 0, sizeof L);
-    L.ds = k; L.visible = 1; L.points = 1; L.circles = -1; L.contour = 0; L.stats = nlayers == 0;
+    L.ds = k; L.visible = 1; L.points = 1; L.circles = -1; L.contour = 0; L.stats = nlayers == 0; L.faults = 1;
     L.pcol = next_colour(); L.gcol = nlayers == 0 ? C_GC : L.pcol;
     layers[nlayers++] = L;
 }
@@ -186,6 +186,7 @@ void doc_draw_layers(canvas *c)
         if (n && L->contour && (cdirty || cnt_method != L->contour || cnt_proj != proj)) data_count(L->contour, proj, 0, 0);
         gc = L->circles > 0 || (L->circles < 0 && nplanes && nplanes <= 60);
         net_data(c, L->contour, gc, L->gcol, L->points, L->pcol, L->pcol, L->stats);
+        net_faults(c, L->faults, C_INK);
     }
     doc_select(keep);
 }

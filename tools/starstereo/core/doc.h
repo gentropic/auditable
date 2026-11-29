@@ -18,7 +18,8 @@ typedef struct {
     int visible;
     int points;                           /* poles / lines */
     int circles;                          /* planes' great circles: 1 on, 0 off, -1 by themselves (60 planes or fewer) */
-    int contour;                          /* 0 none, 1 Kamb, 2 one per cent */
+    int contour;                          /* 0 none, 1 Kamb, 2 one per cent, 3 right dihedra (faults: FAULT.H) */
+    int faults;                           /* a fault dataset's: 1 the slip arrows (Angelier), 2 the P and T axes (bits) */
     int stats;                            /* eigenvectors (and the beta circle) */
     int pcol, gcol;                       /* colour roles: the points, the great circles */
 } layer;

@@ -102,10 +102,10 @@ static void panel(gfx *g, const layout *L)
     if (contour && !view_table) {
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         ty += L->small ? 2 : 8;
-        g_text(g, L->px, ty, contour == 1 ? (L->small ? "Kamb sigma" : "Kamb, 3 sigma cone") : "1% counting", C_INK, L->tall); ty += L->lh;
+        g_text(g, L->px, ty, contour == 1 ? (L->small ? "Kamb sigma" : "Kamb, 3 sigma cone") : contour == 3 ? "Right dihedra" : "1% counting", C_INK, L->tall); ty += L->lh;
         for (k = 0; k < 4; k++) {
             g_fill(g, L->px, ty + (L->tall ? 6 : 2), L->px + 14, ty + (L->tall ? 9 : 4), lc[k]);
-            if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else sprintf(s, "%d %%", 1 << k);
+            if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else if (contour == 3) sprintf(s, L->small ? "%d %%" : "%d %% compr.", 25 * k + 25); else sprintf(s, "%d %%", 1 << k);
             g_text(g, L->px + 20, ty, s, C_INK, L->tall); ty += L->lh;
         }
     }

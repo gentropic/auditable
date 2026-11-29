@@ -140,6 +140,24 @@ o = run('FAULTS.CSV', 'fa');
 check('"fa" is faults', /4 faults/.test(o), o);
 o = run('FAULTS.CSV', 'f');
 check('... and "f" is still fold', /pi girdle/.test(o) && !/faults/.test(o), o);
+// drawn: right dihedra and the slip arrows reach the figure (an EPS); "slip off" takes the arrows away; "pt on" adds axes
+o = run('FAULTS.CSV', `
+  contour dihedra
+  eps A.EPS
+  slip off
+  eps B.EPS
+  slip on
+  pt on
+  eps C.EPS
+  contour nonsense`);
+{
+  const rd = (f) => { try { return fs.readFileSync(path.join(work, f), 'latin1'); } catch { return ''; } };
+  const strokes = (s) => (s.match(/ L\n/g) || []).length, A = rd('A.EPS'), B = rd('B.EPS'), C = rd('C.EPS');
+  check('contour dihedra: the legend says so in the figure', /Right dihedra/.test(A) && /100 % compression/.test(A), o);
+  check('slip arrows drawn (4 faults, 6 strokes each: a 4-piece shaft, a 2-piece head), gone with "slip off"', strokes(A) === strokes(B) + 4 * 6, `${strokes(A)} vs ${strokes(B)} strokes`);
+  check('"pt on": the P squares and T rings added', /rectfill/.test(C) && (C.match(/arc stroke/g) || []).length > (A.match(/arc stroke/g) || []).length, o);
+  check('a contour method it doesn\'t know: says which it does', /contour kamb \| 1% \| dihedra \| off/.test(o), o);
+}
 o = run(null, `
   add 045/30 120/60
   faults`);

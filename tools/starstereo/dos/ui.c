@@ -10,7 +10,7 @@ typedef struct mi { const char *label, *key; int cmd; const struct mi *sub; int 
 
 static const mi m_screen[] = { { "~640x480 plot", "", CMD_SCR12, 0, 1 }, { "~320x240 preview", "", CMD_SCRX, 0, 1 }, { 0, 0, 0, 0, 0 } };
 static const mi m_net[] = { { "~Schmidt (equal-area)", "", CMD_SCHMIDT, 0, 1 }, { "~Wulff (equal-angle)", "", CMD_WULFF, 0, 1 }, { 0, 0, 0, 0, 0 } };
-static const mi m_cont[] = { { "~Off", "", CMD_COFF, 0, 1 }, { "~Kamb (3 sigma cone)", "", CMD_CKAMB, 0, 1 }, { "~1% counting", "", CMD_CPCT, 0, 1 }, { 0, 0, 0, 0, 0 } };
+static const mi m_cont[] = { { "~Off", "", CMD_COFF, 0, 1 }, { "~Kamb (3 sigma cone)", "", CMD_CKAMB, 0, 1 }, { "~1% counting", "", CMD_CPCT, 0, 1 }, { "Right ~dihedra (faults)", "", CMD_CDIH, 0, 1 }, { 0, 0, 0, 0, 0 } };
 static const mi m_of[] = { { "~Planes (their poles)", "", CMD_OFPLANES, 0, 1 }, { "~Lines", "", CMD_OFLINES, 0, 1 }, { 0, 0, 0, 0, 0 } };
 static const mi m_file[] = {
     { "~Open...", "F2", CMD_OPEN, 0, 0 }, { "~Save", "Ctrl-S", CMD_SAVE, 0, 0 }, { "Save ~as...", "", CMD_SAVEAS, 0, 0 },
@@ -24,6 +24,7 @@ static const mi m_edit[] = {
     { "-", 0, 0, 0, 0 }, { "Cursor ~mode", "Space", CMD_CURMODE, 0, 0 }, { "~Add at the cursor", "Enter", CMD_CURADD, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_view[] = {
     { "~Points", "F4", CMD_POINTS, 0, 0 }, { "~Great circles", "F5", CMD_CIRCLES, 0, 0 }, { "~Statistics", "F7", CMD_STATS, 0, 0 },
+    { "Slip a~rrows (faults)", "", CMD_SLIP, 0, 1 }, { "P and ~T axes (faults)", "", CMD_PTAX, 0, 1 },
     { "-", 0, 0, 0, 0 }, { "S~creen", "F9", 0, m_screen, 0 }, { "Command ~line", ":", CMD_CMDLINE, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_plot[] = { { "~Net", "F3", 0, m_net, 0 }, { "~Contours", "F6", 0, m_cont, 0 }, { "-", 0, 0, 0, 0 },
     { "~Fisher cone", "", CMD_CONE, 0, 0 }, { "~Kent cone", "", CMD_KENT, 0, 0 }, { "~Bingham cones", "", CMD_BINGHAM, 0, 0 },

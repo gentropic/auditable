@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "doc.h"
+#ifndef FIELD_EDITION
+#include "fault.h"
+#endif
 
 int proj = ST_EQUAL_AREA, show_data = 1, show_gc = -1, contour = 0, show_stats = 1;
 
@@ -131,6 +134,9 @@ static void level(canvas *c, s32 thr, int col)
 /* contour level k (0..3) for a method, in counts Q16: Kamb 2 4 6 8 sigma ((L+3) sd), or 1 2 4 8 per cent */
 s32 net_threshold(int method, int k)
 {
+#ifndef FIELD_EDITION
+    if (method == 3) return k < 3 ? divsh((s32)(25 * (k + 1) * fault_nd), 100, 16) : (s32)((fault_nd << 16) - 32768);   /* 25 50 75 100 % */
+#endif
     if (method == 1) return (s32)((2 * k + 2 + 3) * (long)divsh((s32)(3 * n), (s32)(n + 9), 16));
     return divsh((s32)((1L << k) * n), 100, 16);
 }
@@ -171,6 +177,63 @@ void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int
     }
 }
 
+#ifndef FIELD_EDITION
+/* ---- faults on the net (FAULT.H): the hanging wall's movement as an arrow at the slip line's point (Angelier's
+   convention, as wuffle's @gcu/stereonet draws it): a MAP arrow along the slip's horizontal part, 7 degrees long --
+   outward for a normal component, inward for a reverse one, along the rim one way or the other for strike-slip.
+   Where it would leave the lower hemisphere it ENDS at the point instead. And the P and T axes ---- */
+int show_faults = 1;                     /* with no layers (STARSTER): what net_faults shows */
+/* a point k degrees along the arrow and w to its right (Q16.16), about the line tr0/pl0 (cpl: cos of the plunge, at
+   least 0.15); hr, ht: the arrow's radial (outward) and clockwise parts (Q2.30) */
+static void arrow_pt(s32 tr0, s32 pl0, s32 cpl, s32 hr, s32 ht, s32 k, s32 w, dvec *d)
+{
+    s32 rad = mulsh(hr, k, 30) - mulsh(ht, w, 30), tan = mulsh(ht, k, 30) + mulsh(hr, w, 30), pl = pl0 - rad;
+    if (pl < 0) pl = 0;
+    if (pl > FIX(90)) pl = FIX(90);
+    st_line(tr0 + divsh(tan, cpl, 30), pl, d);
+}
+static void slip_arrow(canvas *c, const fault_t *f, int col)
+{
+    s32 tr0, pl0, hr, ht, cpl, spl, k0, len = FIX(7), at = mulsh(FIX(7), 590558003L, 30), side = FIX(2) + FIX(2) / 5;
+    dvec pts[5], head[3];
+    int i;
+    if ((f->slip.e < 0 ? -f->slip.e : f->slip.e) + (f->slip.n < 0 ? -f->slip.n : f->slip.n) < (1L << 20)) return;   /* vertical: no way */
+    st_to_line(&f->line, &tr0, &pl0);
+    cordic_rot(cordic_atan2(f->slip.e, f->slip.n) - tr0, &hr, &ht);
+    cordic_rot(pl0, &cpl, &spl);
+    if (cpl < 161061274L) cpl = 161061274L;              /* (cos >= 0.15: near the centre a degree of trend is short) */
+    k0 = pl0 - mulsh(hr, len, 30) < 0 ? -len : 0;
+    for (i = 0; i < 5; i++) arrow_pt(tr0, pl0, cpl, hr, ht, k0 + len / 4 * i, 0, &pts[i]);
+    path(c, pts, 5, col, 0);
+    arrow_pt(tr0, pl0, cpl, hr, ht, k0 + at, side, &head[0]);   /* the head: 0.55 of the way, 2.4 degrees either side */
+    head[1] = pts[4];
+    arrow_pt(tr0, pl0, cpl, hr, ht, k0 + at, -side, &head[2]);
+    path(c, head, 3, col, 0);
+}
+void net_faults(canvas *c, int flags, int col)
+{
+    fault_cols fc;
+    fault_t f;
+    dvec p, t, b;
+    long i;
+    int x, y, u = c->u;
+    if (!flags || !fault_find_cols(&fc)) return;
+    for (i = 0; i < nrows; i++) {
+        if (!fault_of(&rows[i], &fc, &f)) continue;
+        if (flags & 1) {                                 /* the slip line's point (the measurement), ringed as lines are */
+            net_dot(c, &f.line, &x, &y); c->circle(c, x, y, c->mini ? 1 : 2 * u, col);
+        }
+        if (f.sense == FS_NONE) continue;                /* (a line without a sense: no arrow, no axes) */
+        if (flags & 1) slip_arrow(c, &f, col);
+        if (flags & 2) {
+            fault_pt(&f, &p, &t, &b);
+            net_dot(c, &p, &x, &y); c->fill(c, x - 2 * u, y - 2 * u, x + 2 * u, y + 2 * u, C_INK);  /* P: a black square (red would read as poles) */
+            net_dot(c, &t, &x, &y); c->circle(c, x, y, 3 * u, C_C2);                                  /* T: a blue ring */
+        }
+    }
+}
+#endif
+
 /* the net: the graticule, then the document's layers -- or, with none (the DOS edition), the one dataset as the
    settings say */
 void net_draw(canvas *c)
@@ -180,6 +243,7 @@ void net_draw(canvas *c)
     if (nlayers) doc_draw_layers(c);
     else net_data(c, HAVE_COUNTS ? contour : 0, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
 #ifndef FIELD_EDITION
+    if (!nlayers) net_faults(c, show_faults, C_INK);
     {
         int i, x, y, u = c->u;
         dvec pts[73];
@@ -297,10 +361,10 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
     if (contour && n) {
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         y += 8 * u;
-        c->text(c, x, y, contour == 1 ? "Kamb, 3 sigma cone" : "1% counting", C_INK, 0); y += lh;
+        c->text(c, x, y, contour == 1 ? "Kamb, 3 sigma cone" : contour == 3 ? "Right dihedra" : "1% counting", C_INK, 0); y += lh;
         for (k = 0; k < 4; k++) {
             c->fill(c, x, y + lh / 2 - 2 * u, x + 16 * u, y + lh / 2 + u, lc[k]);
-            if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else sprintf(s, "%d %%", 1 << k);
+            if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else if (contour == 3) sprintf(s, "%d %% compression", 25 * k + 25); else sprintf(s, "%d %%", 1 << k);
             c->text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
         }
     }

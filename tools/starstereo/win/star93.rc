@@ -65,6 +65,10 @@ BEGIN
         MENUITEM "&No contours",                    IDM_COFF
         MENUITEM "&Kamb (3 sigma cone)",            IDM_KAMB
         MENUITEM "&1% counting",                    IDM_PCT
+        MENUITEM "Right &dihedra (faults)",         IDM_DIHEDRA
+        MENUITEM SEPARATOR
+        MENUITEM "&Slip arrows (faults)",           IDM_SLIP
+        MENUITEM "&P and T axes (faults)",          IDM_PTAXES
         MENUITEM SEPARATOR
         MENUITEM "&Fisher cone (a95, bootstrap)",   IDM_CONE
         MENUITEM "K&ent cone (an ellipse)",         IDM_KENT
@@ -139,7 +143,7 @@ BEGIN
     VK_F9,  IDM_TABLE,   VIRTKEY
 END
 
-IDD_LAYER DIALOG 20, 20, 204, 150
+IDD_LAYER DIALOG 20, 20, 204, 172
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Layer Properties"
 FONT 8, "MS Sans Serif"
@@ -150,16 +154,19 @@ BEGIN
     COMBOBOX        IDC_COLOUR, 46, 26, 80, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL         "&Points", IDC_POINTS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 46, 80, 10
     CONTROL         "&Eigenvectors", IDC_STATS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 104, 46, 90, 10
-    GROUPBOX        "Great circles", -1, 8, 60, 90, 52
+    GROUPBOX        "Great circles", -1, 8, 60, 90, 64
     CONTROL         "Of&f", IDC_GC0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 72, 76, 10
     CONTROL         "O&n", IDC_GC1, "Button", BS_AUTORADIOBUTTON, 14, 84, 76, 10
     CONTROL         "&By themselves", IDC_GCA, "Button", BS_AUTORADIOBUTTON, 14, 96, 80, 10
-    GROUPBOX        "Contours", -1, 104, 60, 92, 52
+    GROUPBOX        "Contours", -1, 104, 60, 92, 64
     CONTROL         "N&one", IDC_C0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 110, 72, 76, 10
     CONTROL         "&Kamb", IDC_C1, "Button", BS_AUTORADIOBUTTON, 110, 84, 76, 10
     CONTROL         "&1% counting", IDC_C2, "Button", BS_AUTORADIOBUTTON, 110, 96, 80, 10
-    DEFPUSHBUTTON   "OK", IDOK, 46, 126, 50, 14, WS_GROUP
-    PUSHBUTTON      "Cancel", IDCANCEL, 106, 126, 50, 14
+    CONTROL         "Right &dihedra", IDC_C3, "Button", BS_AUTORADIOBUTTON, 110, 108, 80, 10
+    CONTROL         "Slip &arrows", IDC_SLIP, "Button", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 8, 130, 90, 10
+    CONTROL         "P and &T axes", IDC_PTAX, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 104, 130, 90, 10
+    DEFPUSHBUTTON   "OK", IDOK, 46, 150, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 106, 150, 50, 14
 END
 
 IDD_COLUMN DIALOG 20, 20, 196, 92

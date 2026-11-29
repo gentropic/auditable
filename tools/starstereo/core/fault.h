@@ -55,5 +55,6 @@ int fault_kinematic(fault_kin *k);        /* 0: the dataset has no slip columns 
    in front of the fault, against the slip) -- whole counts, -1 off the net, as the contour counts are. Returns the
    faults counted (those with a sense) */
 long fault_dihedra(int pj, long *counts);
+extern long fault_nd;                    /* the faults the last right-dihedra counts were of (their thresholds' 100%) */
 
 #endif

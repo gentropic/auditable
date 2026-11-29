@@ -921,7 +921,8 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
         SendDlgItemMessage(d, IDC_COLOUR, CB_SETCURSEL, (WPARAM)(L->pcol >= C_L1 && L->pcol <= C_L8 ? L->pcol - C_L1 : 0), 0);
         CheckDlgButton(d, IDC_POINTS, L->points); CheckDlgButton(d, IDC_STATS, L->stats);
         CheckRadioButton(d, IDC_GC0, IDC_GCA, L->circles > 0 ? IDC_GC1 : L->circles < 0 ? IDC_GCA : IDC_GC0);
-        CheckRadioButton(d, IDC_C0, IDC_C2, IDC_C0 + L->contour);
+        CheckRadioButton(d, IDC_C0, IDC_C3, IDC_C0 + L->contour);
+        CheckDlgButton(d, IDC_SLIP, (L->faults & 1) != 0); CheckDlgButton(d, IDC_PTAX, (L->faults & 2) != 0);
         return TRUE;
     case WM_COMMAND:
         if (LOWORD(wp) == IDOK) {
@@ -932,7 +933,9 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             L->points = IsDlgButtonChecked(d, IDC_POINTS) == BST_CHECKED;
             L->stats = IsDlgButtonChecked(d, IDC_STATS) == BST_CHECKED;
             L->circles = IsDlgButtonChecked(d, IDC_GC1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_GCA) == BST_CHECKED ? -1 : 0;
-            L->contour = IsDlgButtonChecked(d, IDC_C1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_C2) == BST_CHECKED ? 2 : 0;
+            L->contour = IsDlgButtonChecked(d, IDC_C1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_C2) == BST_CHECKED ? 2 :
+                         IsDlgButtonChecked(d, IDC_C3) == BST_CHECKED ? 3 : 0;
+            L->faults = (IsDlgButtonChecked(d, IDC_SLIP) == BST_CHECKED) | (IsDlgButtonChecked(d, IDC_PTAX) == BST_CHECKED ? 2 : 0);
             EndDialog(d, 1);
             return TRUE;
         }
@@ -1255,6 +1258,9 @@ static void command(int id)
     case IDM_COFF: if (cur()) cur()->contour = 0; break;
     case IDM_KAMB: if (cur()) cur()->contour = cur()->contour == 1 ? 0 : 1; break;
     case IDM_PCT: if (cur()) cur()->contour = cur()->contour == 2 ? 0 : 2; break;
+    case IDM_DIHEDRA: if (cur()) cur()->contour = cur()->contour == 3 ? 0 : 3; break;
+    case IDM_SLIP: if (cur()) cur()->faults ^= 1; break;
+    case IDM_PTAXES: if (cur()) cur()->faults ^= 2; break;
     case IDM_CNEXT: if (cur()) cur()->contour = (cur()->contour + 1) % 3; break;
     case IDM_ADD: pick_file(0); break;
     case IDM_LPROPS: layer_props(); break;
@@ -1327,6 +1333,7 @@ static void menu_state(void)
     {   HDC sc = GetDC(NULL); check(IDM_SMOOTH, smooth_on(sc)); ReleaseDC(NULL, sc); }
     check(IDM_SCHMIDT, proj == ST_EQUAL_AREA); check(IDM_WULFF, proj == ST_EQUAL_ANGLE);
     check(IDM_COFF, !cur() || cur()->contour == 0); check(IDM_KAMB, cur() && cur()->contour == 1); check(IDM_PCT, cur() && cur()->contour == 2);
+    check(IDM_DIHEDRA, cur() && cur()->contour == 3); check(IDM_SLIP, cur() && (cur()->faults & 1)); check(IDM_PTAXES, cur() && (cur()->faults & 2));
     check(IDM_OFPLANES, akind == 0); check(IDM_OFLINES, akind == 1);
     {   /* Undo and Redo say what they would do */
         char t[80];

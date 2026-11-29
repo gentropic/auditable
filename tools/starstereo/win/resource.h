@@ -52,6 +52,9 @@
 #define IDC_C0        208
 #define IDC_C1        209
 #define IDC_C2        210
+#define IDC_C3        211                 /* (right after C2: one radio group) */
+#define IDC_SLIP      364
+#define IDC_PTAX      365
 
 #define IDM_TABLE     1090
 #define IDM_UNDO      1091
@@ -183,6 +186,9 @@
 #define IDM_KENT      1172
 #define IDM_BINGHAM   1173
 #define IDM_FAULTS    1174
+#define IDM_DIHEDRA   1175
+#define IDM_SLIP      1176
+#define IDM_PTAXES    1177
 #define IDD_SPACING   360
 #define IDC_SPSET     361
 #define IDC_SPPOS     362

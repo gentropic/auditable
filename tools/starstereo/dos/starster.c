@@ -64,7 +64,8 @@ static void cfg_read(void)
         *v++ = 0; v[strcspn(v, "\r\n")] = 0;
         if (lower_eq(line, "screen")) vmode = lower_eq(v, "x") ? VM_X : VM_12;
         else if (lower_eq(line, "net")) proj = lower_eq(v, "wulff") ? ST_EQUAL_ANGLE : ST_EQUAL_AREA;
-        else if (lower_eq(line, "contours")) contour = lower_eq(v, "kamb") ? 1 : lower_eq(v, "pct") ? 2 : 0;
+        else if (lower_eq(line, "contours")) contour = lower_eq(v, "kamb") ? 1 : lower_eq(v, "pct") ? 2 : lower_eq(v, "dihedra") ? 3 : 0;
+        else if (lower_eq(line, "faults")) show_faults = atoi(v) & 3;
         else if (lower_eq(line, "points")) show_data = atoi(v) != 0;
         else if (lower_eq(line, "circles")) show_gc = lower_eq(v, "auto") ? -1 : atoi(v) != 0;
         else if (lower_eq(line, "stats")) show_stats = atoi(v) != 0;
@@ -79,9 +80,9 @@ static void cfg_write(void)
     const char *p = strrchr(fname, '\\');
     if (!f) return;
     if (p) { memcpy(d, fname, (size_t)(p - fname + 1)); d[p - fname + 1] = 0; } else strcpy(d, lastdir);
-    fprintf(f, "; StarStereo 93 - what was on the screen last time\nscreen=%s\nnet=%s\ncontours=%s\npoints=%d\ncircles=%s\nstats=%d\ndir=%s\n",
-        vmode == VM_X ? "x" : "12", proj ? "wulff" : "schmidt", contour == 1 ? "kamb" : contour == 2 ? "pct" : "off", show_data,
-        show_gc == 0 || show_gc == 1 ? (show_gc ? "1" : "0") : "auto", show_stats, d);
+    fprintf(f, "; StarStereo 93 - what was on the screen last time\nscreen=%s\nnet=%s\ncontours=%s\npoints=%d\ncircles=%s\nstats=%d\nfaults=%d\ndir=%s\n",
+        vmode == VM_X ? "x" : "12", proj ? "wulff" : "schmidt", contour == 1 ? "kamb" : contour == 2 ? "pct" : contour == 3 ? "dihedra" : "off", show_data,
+        show_gc == 0 || show_gc == 1 ? (show_gc ? "1" : "0") : "auto", show_stats, show_faults, d);
     fclose(f);
 }
 
@@ -132,6 +133,9 @@ int ui_checked(int cmd)
     case CMD_COFF: return contour == 0;
     case CMD_CKAMB: return contour == 1;
     case CMD_CPCT: return contour == 2;
+    case CMD_CDIH: return contour == 3;
+    case CMD_SLIP: return (show_faults & 1) != 0;
+    case CMD_PTAX: return (show_faults & 2) != 0;
     case CMD_OFPLANES: return akind == 0;
     case CMD_OFLINES: return akind == 1;
     }
@@ -638,6 +642,13 @@ static int command(char *line)
     if (cl_is(w, "bingham")) { stat_bingham_overlays(text); say(text); return 0; }
     if (cl_is(w, "fold")) { fold_command(); return 0; }
     if (cl_is(w, "faults")) { stat_faults(text, "\n"); show_text("Faults", text); return 0; }   /* (after fold: f, fo stay fold) */
+    if (cl_is(w, "slip") || cl_is(w, "pt")) {          /* a fault dataset's arrows, its P and T axes: on | off */
+        int bit = cl_is(w, "slip") ? 1 : 2;
+        a = cl_word(&p);
+        if (a && cl_is(a, "on")) show_faults |= bit; else if (a && cl_is(a, "off")) show_faults &= ~bit;
+        else { say(bit == 1 ? "slip on | off: the faults' slip arrows" : "pt on | off: the faults' P and T axes"); return 0; }
+        return 1;
+    }
     if (cl_is(w, "report")) { report(text); show_text("Report", text); return 0; }
     if (cl_is(w, "rotate")) {
         rot_spec R;
@@ -769,7 +780,8 @@ const char *ui_command_of(int cmd)
     case CMD_TABLE: return "table";          case CMD_POINTS: return "poles on|off";  case CMD_CIRCLES: return "circles on|off|auto";
     case CMD_STATS: return "stats on|off";   case CMD_SCR12: return "screen 12";      case CMD_SCRX: return "screen x";
     case CMD_SCHMIDT: return "net schmidt";  case CMD_WULFF: return "net wulff";      case CMD_COFF: return "contour off";
-    case CMD_CKAMB: return "contour kamb";   case CMD_CPCT: return "contour 1%";      case CMD_OFPLANES: return "of planes";
+    case CMD_CKAMB: return "contour kamb";   case CMD_CPCT: return "contour 1%";      case CMD_CDIH: return "contour dihedra";
+    case CMD_SLIP: return "slip";            case CMD_PTAX: return "pt";      case CMD_OFPLANES: return "of planes";
     case CMD_OFLINES: return "of lines";     case CMD_REPORT: return "report";        case CMD_UNDO: return "undo";
     case CMD_REDO: return "redo";            case CMD_SELALL: return "select all";    case CMD_SELNONE: return "select none";
     case CMD_SELINV: return "select invert"; case CMD_SELEXPR: return "select dip > 60";
@@ -846,6 +858,9 @@ static int run(int cmd)
     case CMD_COFF: contour = 0; break;
     case CMD_CKAMB: contour = 1; cdirty = 1; break;
     case CMD_CPCT: contour = 2; cdirty = 1; break;
+    case CMD_CDIH: contour = 3; cdirty = 1; break;
+    case CMD_SLIP: show_faults ^= 1; break;
+    case CMD_PTAX: show_faults ^= 2; break;
     case CMD_OFPLANES: case CMD_OFLINES:
         akind = cmd == CMD_OFLINES;
         data_refresh();

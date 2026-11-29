@@ -133,7 +133,15 @@ int cl_common(const char *w, char **p, char *msg)
     if (cl_is(w, "stats")) { if (!cl_onoff(a, &show_stats, 0)) strcpy(msg, "stats on|off"); return CL_DRAW; }
     if (cl_is(w, "contour")) {
         if (a && cl_is(a, "kamb")) contour = 1; else if (a && (cl_is(a, "1%") || cl_is(a, "1"))) contour = 2;
-        else if (a && cl_is(a, "off")) contour = 0; else { strcpy(msg, "contour kamb | 1% | off"); return CL_DONE; }
+#ifndef FIELD_EDITION
+        else if (a && cl_is(a, "dihedra")) contour = 3;  /* (the faults' right dihedra: FAULT.H) */
+#endif
+        else if (a && cl_is(a, "off")) contour = 0;
+#ifndef FIELD_EDITION
+        else { strcpy(msg, "contour kamb | 1% | dihedra | off"); return CL_DONE; }
+#else
+        else { strcpy(msg, "contour kamb | 1% | off"); return CL_DONE; }
+#endif
         cdirty = 1; return CL_DRAW;
     }
     if (cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl")) {

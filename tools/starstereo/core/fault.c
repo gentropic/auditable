@@ -5,6 +5,7 @@
 #include <string.h>
 #include "fault.h"
 
+long fault_nd;
 const char *const fault_sense_name[5] = { "unknown", "normal", "reverse", "dextral", "sinistral" };
 
 /* a name as wuffle compares them: lower case, letters and digits only */

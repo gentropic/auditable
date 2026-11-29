@@ -18,6 +18,9 @@ enum { C_BG, C_INK, C_GRID, C_POLE, C_LINE, C_GC, C_AXIS, C_BAR, C_BARTXT, C_KEY
 
 /* what the net shows (both editions' settings) */
 extern int proj, show_data, show_gc, contour, show_stats;
+#ifndef FIELD_EDITION
+extern int show_faults;                  /* with no layers: 1 the slip arrows, 2 the P and T axes (bits) */
+#endif
 
 typedef struct canvas canvas;
 struct canvas {
@@ -40,6 +43,9 @@ struct canvas {
 };
 
 void net_draw(canvas *c);
+#ifndef FIELD_EDITION
+void net_faults(canvas *c, int flags, int col);   /* a fault dataset's arrows and axes (FAULT.H) */
+#endif
 
 /* overlays: constructions drawn over the data -- a geometry tool's answer, a fold's axis and axial plane, a hole's blind
    zone (not in the 1.9 build) */

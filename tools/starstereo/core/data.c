@@ -7,6 +7,9 @@
 #include <string.h>
 #include <stdio.h>
 #include "data.h"
+#ifndef FIELD_EDITION
+#include "fault.h"
+#endif
 
 row  *rows = 0;
 long  nrows = 0, nplanes = 0, nlines = 0, skipped = 0;
@@ -73,6 +76,13 @@ void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of
 {
     s32 cosc, *q = 0;
     int j;
+#ifndef FIELD_EDITION
+    if (method == 3) {                                    /* right dihedra: the faults, not the poles (FAULT.H) */
+        fault_nd = fault_dihedra(pj, counts);
+        cdirty = 0; cnt_method = method; cnt_proj = pj;
+        return;
+    }
+#endif
     cosc = method == 1 ? st_kamb_cos(n) : st_percent_cos(1L << 16);
 #ifdef FIELD_EDITION
     if (!counts && !(counts = (long *)malloc(COUNTS_SIZE))) return;   /* (no memory: no contours -- HAVE_COUNTS says so) */
