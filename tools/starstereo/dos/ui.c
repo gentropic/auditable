@@ -24,7 +24,7 @@ static const mi m_edit[] = {
     { "-", 0, 0, 0, 0 }, { "Cursor ~mode", "Space", CMD_CURMODE, 0, 0 }, { "~Add at the cursor", "Enter", CMD_CURADD, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_view[] = {
     { "~Points", "F4", CMD_POINTS, 0, 0 }, { "~Great circles", "F5", CMD_CIRCLES, 0, 0 }, { "~Statistics", "F7", CMD_STATS, 0, 0 },
-    { "-", 0, 0, 0, 0 }, { "S~creen", "F9", 0, m_screen, 0 }, { 0, 0, 0, 0, 0 } };
+    { "-", 0, 0, 0, 0 }, { "S~creen", "F9", 0, m_screen, 0 }, { "Command ~line", ":", CMD_CMDLINE, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_plot[] = { { "~Net", "F3", 0, m_net, 0 }, { "~Contours", "F6", 0, m_cont, 0 }, { "-", 0, 0, 0, 0 },
     { "~Fisher cone", "", CMD_CONE, 0, 0 }, { "Clear the cons~tructions", "", CMD_CLEAROV, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_geo[] = {
@@ -195,22 +195,33 @@ static int step(const mi *m, int k, int d)
     return k;
 }
 
+/* the status line under a menu: the keys, and the highlighted item as a command */
+static void menu_hint(gfx *g, int cmd, int send)
+{
+    char t[120];
+    const char *c = cmd ? ui_command_of(cmd) : 0;
+    if (c) sprintf(t, "Enter Pick  Esc Back   command: %.60s", c);
+    else strcpy(t, "Arrows Choose  Enter Pick  Esc Back  (a red letter picks it too)");
+    ui_status(g, t);
+    if (send) vga_show_rows(g, g->h - CH(g), g->h - 1);
+}
 static int ui_menu_(gfx *g, const gfx *base, int start)
 {
     int m = start < 0 ? 0 : start, sel = 0, sub = -1, ssel = 0, c, k, h = CH(g), x, y, sx, sy, letter;
-    int pm = -1, psel = -1, psub = -1, pssel = -1, px = 0, py = 0, psx = 0, psy = 0, r[4], bar[4];
+    int pm = -1, psel = -1, psub = -1, pssel = -1, px = 0, py = 0, psx = 0, psy = 0, r[4], bar[4], hc, phc = -1;
     const mi *cur, *pcur = 0;
     bar[0] = 0; bar[1] = 0; bar[2] = g->w - 1; bar[3] = h - 1;
     for (;;) {
         cur = menus[m];
         x = top_x(m) - 8; y = h;
         sx = x + width_of(cur) - 8; sy = y + sel * h;
+        hc = sub >= 0 ? cur[sel].sub[ssel].cmd : cur[sel].sub ? 0 : cur[sel].cmd;
         if (!vga_direct()) {                             /* Mode X: a quarter of the pixels -- just repaint */
             ui_heal(g, base);
             ui_menubar(g, m);
             drop(g, cur, x, y, sel);
             if (sub >= 0) drop(g, cur[sel].sub, sx, sy, ssel);
-            ui_status(g, "Arrows Choose  Enter Pick  Esc Back  (a red letter picks it too)");
+            menu_hint(g, hc, 0);
             ui_flush(g);
         } else if (m != pm) {                            /* another menu: the bar, the old pull-downs off, this one on */
             if (pm >= 0) {
@@ -220,7 +231,7 @@ static int ui_menu_(gfx *g, const gfx *base, int start)
             ui_menubar(g, m); send_rect(g, bar);
             drop(g, cur, x, y, sel); drop_rect(g, cur, x, y, r); send_rect(g, r);
             if (sub >= 0) { drop(g, cur[sel].sub, sx, sy, ssel); drop_rect(g, cur[sel].sub, sx, sy, r); send_rect(g, r); }
-            if (pm < 0) { ui_status(g, "Arrows Choose  Enter Pick  Esc Back  (a red letter picks it too)"); vga_show_rows(g, g->h - h, g->h - 1); }
+            if (pm < 0) { menu_hint(g, hc, 1); phc = hc; }
         } else {                                         /* the same menu: only what moved */
             if (psub >= 0 && (sub < 0 || psel != sel)) { /* a submenu closed: off, and its pull-down's edge back */
                 drop_rect(g, cur[psel].sub, psx, psy, r); heal_rect(g, base, r);
@@ -240,6 +251,8 @@ static int ui_menu_(gfx *g, const gfx *base, int start)
                 draw_item(g, sm, ssel, sx, sy, width_of(sm), ssel); send_item(g, sx, sy, width_of(sm), ssel);
             }
         }
+        if (vga_direct() && hc != phc) menu_hint(g, hc, 1);
+        phc = hc;
         pm = m; psel = sel; psub = sub; pssel = ssel; pcur = cur; px = x; py = y; psx = sx; psy = sy;
         if (klog) { fprintf(klog, "shown %ld\n", vga_ticks()); fflush(klog); }
         c = vga_key();
@@ -413,6 +426,36 @@ static void ui_textbox_(gfx *g, const gfx *base, const char *title, const char *
         else if (c == K_ESC || c == K_ENTER || c == ' ') return;
     }
 }
+/* the command line: "Command:" on the status line, what is typed after it */
+static int ui_cmdline_(gfx *g, char *buf, int max, char (*hist)[80], int nhist)
+{
+    int h = CH(g), y = g->h - h, c, len, at = -1, x, room = g->w / 8 - 12;
+    for (;;) {
+        len = (int)strlen(buf);
+        ui_damage(0, y, g->w - 1, g->h - 1);
+        g_fill(g, 0, y, g->w - 1, g->h - 1, C_GRID);
+        x = g_text(g, 4, y, "Command:", C_POLE, TALL(g)) + 8;
+        x = g_text(g, x, y, len > room ? buf + len - room : buf, C_INK, TALL(g));
+        g_fill(g, x, y + h - 3, x + 7, y + h - 2, C_INK);
+        if (vga_direct()) vga_show_rows(g, y, g->h - 1); else ui_flush(g);
+        c = vga_key();
+        if (c == K_ENTER) return 1;
+        if (c == K_ESC) return 0;
+        if (c == K_UP && at + 1 < nhist) { at++; strcpy(buf, hist[at]); }
+        else if (c == K_DOWN) { if (at > 0) { at--; strcpy(buf, hist[at]); } else { at = -1; buf[0] = 0; } }
+        else if (c == K_BKSP) { if (len) buf[len - 1] = 0; }
+        else if (c >= 32 && c < 127 && len < max - 1) { buf[len] = (char)c; buf[len + 1] = 0; }
+    }
+}
+int ui_cmdline(gfx *g, const gfx *base, char *buf, int max, char (*hist)[80], int nhist)
+{
+    int r;
+    ui_begin();
+    r = ui_cmdline_(g, buf, max, hist, nhist);
+    ui_end(g, base);
+    return r;
+}
+
 void ui_textbox(gfx *g, const gfx *base, const char *title, const char *text)
 {
     ui_begin();

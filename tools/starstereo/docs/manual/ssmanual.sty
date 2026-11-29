@@ -13,7 +13,7 @@
 \setmonofont{TeX Gyre Cursor}[Scale=0.98]
 \RequirePackage{tikz}
 \usetikzlibrary{calc, arrows.meta, decorations.markings}
-\RequirePackage{graphicx, booktabs, tabularx, enumitem, marginnote, xcolor, float, calc}
+\RequirePackage{graphicx, booktabs, tabularx, enumitem, marginnote, xcolor, float, calc, longtable}
 \RequirePackage[labelfont={sf,bf,small}, textfont={sf,small}, labelsep=quad, singlelinecheck=false]{caption}
 \RequirePackage[headsepline=0.4pt]{scrlayer-scrpage}
 
@@ -42,7 +42,7 @@
 \pagestyle{scrheadings}\clearpairofpagestyles
 \ohead{\pagemark}\ihead{\leftmark}
 \automark[chapter]{chapter}
-\renewcommand*{\chaptermarkformat}{Chapter~\thechapter\enskip}
+\renewcommand*{\chaptermarkformat}{\chapapp~\thechapter\enskip}   % Chapter 7, Appendix B
 \setlength{\parindent}{0pt}\setlength{\parskip}{5pt plus 1pt}
 \setlength{\emergencystretch}{1.2em}                    % (typewriter names in a narrow measure: loosen, don't overrun)
 \raggedbottom

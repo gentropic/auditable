@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+// STARSTER's command language, through scripts: `STARSTER data /RUN script /BATCH`, on a native build (as
+// identity.mjs makes it), checking what each script prints and writes.
+//   node tools/starstereo/test/cmdtest.mjs
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writeData } from '../docs/manual/data.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
+const work = path.join(root, 'build', 'cmdtest');
+fs.rmSync(work, { recursive: true, force: true });
+fs.mkdirSync(work, { recursive: true });
+const dirs = ['core', 'dos'].map((d) => path.join(root, d));
+const sources = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.c') && f !== 'more.c').map((f) => path.join(d, f)));
+const exe = path.join(work, process.platform === 'win32' ? 'starster.exe' : 'starster');
+execFileSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', exe, ...sources], { stdio: 'inherit' });
+writeData(work);
+
+let fails = 0, n = 0;
+const run = (data, script, name = 'T.SCR') => {
+  fs.writeFileSync(path.join(work, name), script.trim().split('\n').map((l) => l.trim()).join('\r\n') + '\r\n');
+  return execFileSync(exe, [...(data ? [data] : []), '/RUN', name, '/BATCH'], { cwd: work, encoding: 'latin1' }).replace(/\r\n/g, '\n');
+};
+const check = (what, ok, out) => { n++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`); if (!ok) { fails++; if (out !== undefined) console.log(out.split('\n').map((l) => '        | ' + l).join('\n')); } };
+const R = Math.PI / 180;
+const pole = (dd, dip) => { const t = (dd + 180) * R, p = (90 - dip) * R; return [Math.sin(t) * Math.cos(p), Math.cos(t) * Math.cos(p), -Math.sin(p)]; };
+const ang = (a, b) => Math.acos(Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) / R;
+
+// rows typed in, listed, deleted; prefixes as STAR19 reads them
+let o = run(null, `
+  add 045/30 120/60 l 30->090
+  list
+  d 1
+  n wulff
+  list`);
+check('add: two planes and a line', /3 added: 2 planes, 1 lines/.test(o), o);
+check('list prints them', /1  plane\s+45\/30/.test(o) && /3  line\s+90\/30/.test(o), o);
+check('"d 1" is del (row 1 gone); "n" is net, not new', /row 1 deleted/.test(o) && /1 planes, 1 lines/.test(o), o);
+
+// the calculator
+o = run(null, `
+  angle 045/30 120/60
+  angle 30->045 60->200
+  meet 045/30 120/60
+  apparent 090/40 045
+  rake 090/40 30
+  points 0,0,0 100,0,0 0,100,-50
+  angle 045/30`);
+const want = ang(pole(45, 30), pole(120, 60));
+const line = (pl, tr) => [Math.sin(tr * R) * Math.cos(pl * R), Math.cos(tr * R) * Math.cos(pl * R), -Math.sin(pl * R)];
+const wantL = ang(line(30, 45), line(60, 200));
+check(`angle between two planes: ${want.toFixed(2)}`, o.includes(`angle: ${want.toFixed(2)}`), o);
+check(`angle between two lines (arrows): ${wantL.toFixed(2)}`, o.includes(`angle: ${wantL.toFixed(2)}`), o);
+check('meet, apparent, rake, points: each answers', o.split('\n').filter((l) => l.trim()).length >= 6, o);
+check('too few inputs: says what it needs', /angle needs 2/.test(o), o);
+
+// sets, then a report; select by an expression
+o = run('JOINTS.CSV', `
+  sets auto
+  select set = 1
+  report`);
+check('sets auto: BIC chooses 3', /3\*/.test(o) && /set\s+n\s+plane/.test(o), o);
+check('select by the set column', /\d+ of 195 selected/.test(o), o);
+check('report: the tensor and Fisher', /orientation tensor/.test(o) && /Fisher/.test(o), o);
+o = run('JOINTS.CSV', 'sets kmeans 3\nsets em 9\nsets frob');
+check('sets kmeans 3; sets em 9 refused; sets frob explained', /3 sets by k-means/.test(o) && /N from 1 to 6/.test(o) && /sets auto \| sets em N/.test(o), o);
+
+// rotations, weights, the core, the blind zone
+o = run('JOINTS.CSV', `
+  rotate untilt 090/30
+  rotate axis 30->045 60
+  rotate north -21.5
+  rotate sideways
+  weights terzaghi 90->000 10
+  weights none
+  blind 000/60 15`);
+check('rotate untilt, axis, north: new rows each time', (o.match(/rows into a new layer/g) || []).length === 3, o);
+check('rotate with no way given: explained', /rotate axis LINE ANGLE \| untilt/.test(o), o);
+check('weights terzaghi, then none', /Terzaghi weights/.test(o) && /unweighted/.test(o), o);
+check('blind zone: a count', /blind zone .* planes plot in it/.test(o), o);
+o = run('CORELOG.CSV', 'core\ncore 225/45\nlist');
+check('core with no direction: asks for one', /the hole's direction\?/.test(o), o);
+check('core 225/45: planes made', /planes, 0 lines/.test(o) && !/alpha, beta/.test(o.split('\n').pop()), o);
+o = run('CORELOG.CSV', 'core SURVEY.CSV top\nreport');
+check('core from a survey, beta from the top', /orientation tensor/.test(o) || /planes/.test(o), o);
+
+// pictures, files, scripts in scripts, quit, nonsense
+o = run('JOINTS.CSV', `
+  contour kamb
+  pcx OUT.PCX
+  eps OUT.EPS
+  save SAVED.CSV
+  frobnicate
+  run INNER.SCR
+  quit
+  report`);
+fs.writeFileSync(path.join(work, 'INNER.SCR'), 'net wulff\r\n');
+o = run('JOINTS.CSV', fs.readFileSync(path.join(work, 'T.SCR'), 'latin1').replace(/\r/g, ''));
+check('pcx, eps, save: the files are there', ['OUT.PCX', 'OUT.EPS', 'SAVED.CSV'].every((f) => fs.existsSync(path.join(work, f)) && fs.statSync(path.join(work, f)).size > 100), o);
+check('an unknown command: says so', /frobnicate\? -- help lists the commands/.test(o), o);
+check('quit ends the script (no report after it)', !/orientation tensor/.test(o), o);
+o = run(null, 'help');
+check('help: the command list', /run SCRIPT/.test(o) && /any beginning of a command/i.test(o), o);
+
+console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
+process.exit(fails ? 1 : 0);

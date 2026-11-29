@@ -94,7 +94,7 @@ const core = ['core/fixmath.c', 'core/stereo.c'].map(compile);
 const harness = link('HARNESS.EXE', [...core, compile('test/harness.c')]);
 const built = [harness];
 {
-  const app = ['core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'dos/gfx.c', 'dos/font8x8.c', 'dos/vga.c', 'dos/view.c', 'dos/ui.c', 'dos/browse.c', 'dos/table.c', 'dos/starster.c'].map(compile);
+  const app = ['core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/cmdline.c', 'dos/gfx.c', 'dos/font8x8.c', 'dos/vga.c', 'dos/view.c', 'dos/ui.c', 'dos/browse.c', 'dos/table.c', 'dos/starster.c'].map(compile);
   built.push(link('STARSTER.EXE', [...core, ...app]));
 }
 // MORE.COM: DOSBox's shell has no pager. A 16-bit .COM (tiny model) -- a pager needs no extender
@@ -118,7 +118,7 @@ let dosStub = null;
   const fout = path.join(here, 'build', 'field');
   fs.mkdirSync(fout, { recursive: true });
   const F16 = ['-q', '-bt=dos', '-ms', '-0', '-za', '-DFIELD_EDITION', '-wx', '-we', '-ox', `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'field')}`, `-i=${path.join(here, 'dos')}`];
-  const objs = ['field/field.c', 'field/video.c', 'field/nodoc.c', 'core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/export.c', 'dos/font8x8.c'].map((src) => {
+  const objs = ['field/field.c', 'field/video.c', 'field/nodoc.c', 'core/cmdline.c', 'core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/export.c', 'dos/font8x8.c'].map((src) => {
     const obj = path.join(fout, path.basename(src, '.c') + '.obj');
     run('wcc', [...F16, `-fo=${obj}`, path.join(here, src)]);
     const hit = run('wdis', [obj]).split('\n').find((l) => X87.test(l));

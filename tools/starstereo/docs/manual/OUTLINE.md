@@ -22,7 +22,7 @@ and verified, in the same stretch of work.
 | 13 | The Field Edition | STAR19: the command line, scripts, /BATCH, CGA to VGA, the serial port | not written |
 | 14 | The Professional DOS Engine | STARSTER's keys and menus, what differs from Windows | not written |
 | A | File Formats | .SSD, CSV, Dips/Stereonet/OpenStereo, GeoEAS | not written |
-| B | Keys and Commands | both DOS editions and Windows | not written |
+| B | Keys and Commands | the command language (both DOS editions, scripts, /RUN /BATCH); the keys of each edition | **commands written**; key tables to write |
 | C | Methods and References | the mathematics, with the papers (Fisher 1953, Bingham, Vollmer 1990, Woodcock 1977, Terzaghi 1965, Priest 1993, Schwarz 1978 for BIC ...) | not written |
 | D | Messages | what the status line can say, and what to do | not written |
 | E | Troubleshooting | | not written |

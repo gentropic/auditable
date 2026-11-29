@@ -1,6 +1,8 @@
 % The chapters written so far, each at its number in OUTLINE.md (the ones between are still to write).
 % \chapterat{n}{file}: the previous chapter's pages out first, then the number set (else its last page is
-% numbered with the next chapter's).
+% numbered with the next chapter's). After \appendix the numbers are letters: 2 is B.
 \newcommand\chapterat[2]{\cleardoublepage\setcounter{chapter}{\numexpr#1-1\relax}\input{#2}}
 \chapterat{7}{chapters/07-core}
 \chapterat{9}{chapters/09-statistics}
+\appendix
+\chapterat{2}{chapters/B-commands}

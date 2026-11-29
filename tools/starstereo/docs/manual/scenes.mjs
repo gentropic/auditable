@@ -23,4 +23,7 @@ export const SCENES = [
     keep: { 6: 'starster-core-prompt' } },
   { edition: 'dos', cmd: 'STARSTER JOINTS.CSV', keys: ['wait:4000', ...ANALYSIS, 83 /* S: Find sets */, 65 /* Auto */, 'wait:15000', 340],
     keep: { 6: 'starster-sets-report' } },
+  { edition: 'dos', cmd: 'STARSTER JOINTS.CSV', keys: ['wait:4000', 299, 262, 262 /* View */, 76 /* L: Command line */,
+    ...'SETS AUTO'.split('').map((c) => c === ' ' ? 32 : c.charCodeAt(0))],
+    keep: { 13: 'starster-cmdline' } },
 ];

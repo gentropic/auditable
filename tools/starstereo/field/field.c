@@ -23,6 +23,7 @@
 #include <dos.h>
 #include "video.h"
 #include "export.h"
+#include "cmdline.h"
 
 #define PRODUCT "StarStereo 1.9 - Field Edition"
 static char msg[120], last[80];
@@ -41,13 +42,10 @@ static int key(void) { union REGS r; r.h.ah = 8; intdos(&r, &r); return r.h.al; 
 static int key_ready(void) { union REGS r; r.h.ah = 0x0B; intdos(&r, &r); return r.h.al != 0; }
 
 /* ---------------------------------------------------------------- the picture */
-static const char *base(void)
-{
-    const char *b = strrchr(fname, '\\');
-    if (!b) b = strrchr(fname, ':');
-    return fname[0] ? (b ? b + 1 : fname) : nplanes + nlines ? "(untitled)" : "(no data)";
-}
-static void auto_circles(void) { if (show_gc < 0 || show_gc == 2) show_gc = nplanes && nplanes <= 60 ? 2 : -1; }
+#define base cl_base                                     /* (the words and the shared verbs: core/cmdline.c) */
+#define auto_circles cl_auto_circles
+#define is cl_is
+#define word cl_word
 
 static const char *HINT = "open add list del save net poles circles contour screen eps print help (all)";
 
@@ -186,40 +184,6 @@ static void dir(void)
 }
 
 /* ---------------------------------------------------------------- the commands */
-static int is(const char *w, const char *name) { size_t k = strlen(w); return k && k <= strlen(name) && !strncmp(w, name, k); }
-static char *word(char **p)
-{
-    char *s = *p, *w;
-    while (*s == ' ') s++;
-    if (!*s) { *p = s; return 0; }
-    w = s;
-    while (*s && *s != ' ') { if (*s >= 'A' && *s <= 'Z' && w[0] != '"') *s = (char)(*s + 32); s++; }
-    if (*s) *s++ = 0;
-    *p = s;
-    return w;
-}
-/* "045/30" (or 45,30) into a row */
-static int add_one(const char *t, int kind)
-{
-    char a[16], *sl;
-    s32 a1, a2;
-    long r;
-    strncpy(a, t, sizeof a - 1); a[sizeof a - 1] = 0;
-    sl = strchr(a, '/'); if (!sl) sl = strchr(a, ',');
-    if (!sl) return 0;
-    *sl = 0;
-    if (!st_parse_deg(a, &a1) || !st_parse_deg(sl + 1, &a2)) return 0;
-    r = data_insert(nrows - 1, kind);
-    if (r < 0) return 0;
-    data_set(r, a1, a2);
-    return 1;
-}
-static int onoff(const char *w, int *v, int autov)
-{
-    if (!w) return 0;
-    if (is(w, "on")) *v = 1; else if (is(w, "off")) *v = 0; else if (autov && is(w, "auto")) { *v = -1; auto_circles(); } else return 0;
-    return 1;
-}
 static int run_file(const char *path);
 static int command(char *line);
 
@@ -265,55 +229,23 @@ static void com_receive(int port)
 static int command(char *line)
 {
     char *p = line, *w = word(&p), *a;
+    int r;
     msg[0] = 0;
     if (!w) return 0;
+    if (!is(w, "open") && (r = cl_common(w, &p, msg)) != CL_NO) return r == CL_DRAW;   /* add del save net poles ... */
     a = word(&p);
     if (is(w, "open")) {
         if (!a) { strcpy(msg, "open what? (dir lists the files)"); return 0; }
         if (data_load(a, -1, msg)) { auto_circles(); sprintf(msg, "%s: %ld planes, %ld lines", base(), nplanes, nlines); }
         return 1;
     }
-    if (is(w, "add")) {
-        int kind = 0, k = 0;
-        while (a) { if (is(a, "l")) kind = 1; else if (is(a, "p")) kind = 0; else k += add_one(a, kind); a = word(&p); }
-        data_refresh(); changed = 1; auto_circles();
-        sprintf(msg, "%d added: %ld planes, %ld lines", k, nplanes, nlines);
-        return 1;
-    }
     if (is(w, "list")) { list(); back(); return 1; }
-    if (is(w, "del")) {
-        long r = a ? atol(a) : 0;
-        if (r < 1 || r > nrows) { strcpy(msg, "del N: a row of the list"); return 0; }
-        data_delete(r - 1); data_refresh(); changed = 1;
-        sprintf(msg, "row %ld deleted", r);
-        return 1;
-    }
-    if (is(w, "save")) { if (!a) a = fname; if (!*a) { strcpy(msg, "save FILE"); return 0; } data_save(a, msg); return 1; }
-    if (is(w, "net")) {
-        if (a && is(a, "wulff")) proj = ST_EQUAL_ANGLE; else if (a && is(a, "schmidt")) proj = ST_EQUAL_AREA;
-        else { strcpy(msg, "net schmidt | net wulff"); return 0; }
-        cdirty = 1; return 1;
-    }
-    if (is(w, "poles")) { if (!onoff(a, &show_data, 0)) strcpy(msg, "poles on|off"); return 1; }
-    if (is(w, "circles")) { if (!onoff(a, &show_gc, 1)) strcpy(msg, "circles on|off|auto"); return 1; }
-    if (is(w, "stats")) { if (!onoff(a, &show_stats, 0)) strcpy(msg, "stats on|off"); return 1; }
-    if (is(w, "contour")) {
-        if (a && is(a, "kamb")) contour = 1; else if (a && (is(a, "1%") || is(a, "1"))) contour = 2;
-        else if (a && is(a, "off")) contour = 0; else { strcpy(msg, "contour kamb | 1% | off"); return 0; }
-        cdirty = 1; return 1;
-    }
     if (is(w, "screen")) {
         int m = !a ? -1 : is(a, "cga") ? V_CGA : is(a, "herc") ? V_HERC : is(a, "ega") ? V_EGA : is(a, "mcga") ? V_MCGA : is(a, "vga") ? V_VGA : is(a, "text") ? V_TEXT : is(a, "pc98") ? V_PC98 : is(a, "tty") ? V_TTY : is(a, "oli") ? V_OLI : is(a, "ams") ? V_AMS : is(a, "jr") ? V_JR : -1;
         if (m < 0) { strcpy(msg, "screen cga|herc|ega|mcga|vga|text|pc98|tty|oli|ams|jr"); return 0; }
         if (screen_on) video_close();
         if (!video_open(m)) { video_open(want_mode); strcpy(msg, "this card can't"); return 1; }
         want_mode = m; return 1;
-    }
-    if (is(w, "eps") || is(w, "pdf") || is(w, "dxf") || is(w, "hpgl")) {
-        int f = is(w, "eps") ? EXP_EPS : is(w, "pdf") ? EXP_PDF : is(w, "dxf") ? EXP_DXF : EXP_HPGL;
-        if (!a) { sprintf(msg, "%s FILE", w); return 0; }
-        net_export(a, f, base(), msg);
-        return 0;
     }
     if (is(w, "com")) { com_receive(a && a[0] == '2' ? 2 : 1); return 1; }
     if (is(w, "print")) { print_net(a); return 0; }

@@ -16,7 +16,7 @@ enum {
     CMD_SCHMIDT, CMD_WULFF, CMD_COFF, CMD_CKAMB, CMD_CPCT,
     CMD_OFPLANES, CMD_OFLINES, CMD_REPORT, CMD_KEYS, CMD_ABOUT, CMD_UNDO, CMD_REDO,
     CMD_SELALL, CMD_SELNONE, CMD_SELINV, CMD_SELEXPR, CMD_SELDEL, CMD_CORE,
-    CMD_FOLD, CMD_BLIND, CMD_ROTATE, CMD_CLEAROV, CMD_WEIGHTS, CMD_CONE, CMD_SETS, CMD_G0, CMD_G1, CMD_G2, CMD_G3, CMD_G4, CMD_G5, CMD_G6, CMD_G7, CMD_G8, CMD_G9
+    CMD_FOLD, CMD_BLIND, CMD_ROTATE, CMD_CLEAROV, CMD_WEIGHTS, CMD_CONE, CMD_SETS, CMD_CMDLINE, CMD_G0, CMD_G1, CMD_G2, CMD_G3, CMD_G4, CMD_G5, CMD_G6, CMD_G7, CMD_G8, CMD_G9
 };
 
 void ui_menubar(gfx *g, int open);                     /* the bar, with menu `open` highlighted (-1 none) */
@@ -36,6 +36,9 @@ void ui_heal(gfx *g, const gfx *base);                 /* the damage, back from 
 void ui_flush(gfx *g);                                 /* the damage, to the screen */
 void ui_end(gfx *g, const gfx *base);                  /* healed, sent, forgotten */
 int  ui_checked(int cmd);                              /* in app: is this item on (a toggle, or the chosen one of a group) */
+const char *ui_command_of(int cmd);                    /* in app: the item as a command line (the menus show it), or 0 */
+/* the command line, on the status line: 1 Enter (buf what was typed, maybe nothing), 0 Esc. Up/Down: hist[0..nhist) */
+int  ui_cmdline(gfx *g, const gfx *base, char *buf, int max, char (*hist)[80], int nhist);
 
 /* the file browser (BROWSE.C): a file, picked or typed. save: a new name is fine, and an old one is asked about */
 int  browse(gfx *g, const gfx *base, const char *title, char *path, int save);

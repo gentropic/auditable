@@ -1,0 +1,116 @@
+% Appendix B -- Keys and Commands: the command language (written so far). Still to write: the keys of both DOS
+% editions and of Windows, as tables. Shots: starster-cmdline
+\chapter{Keys and Commands}
+
+\section{The command language}
+
+Both DOS editions can be told what to do in words. StarStereo~1.9, the Field Edition, has nothing else: its command
+line is always at the bottom of the screen, as AutoCAD's is. In the Professional DOS Engine, STARSTER.EXE, you call
+it up when you want it---press \key{:} on the net, or choose \cmd{Command Line} from the \cmd{View} menu---and type
+on the status line.
+
+\screen{starster-cmdline}{0.9\linewidth}{STARSTER's command line, on the status line.}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Any beginning will do] \typed{s} is \typed{save}, \typed{c} is \typed{circles}, \typed{n} is \typed{net}.
+    When two commands begin alike, the one listed first below wins; type one letter more for the other
+    (\typed{se} for \typed{select}, \typed{con} for \typed{contour}).
+  \item[Again] \key{Enter} on an empty line repeats the last command. \key{$\uparrow$} and \key{$\downarrow$} bring
+    back the last sixteen, to be changed and run again.
+  \item[The same words everywhere] A command the two editions share means the same in both, so a script written for
+    the Field Edition runs in STARSTER unchanged.
+\end{description}
+
+\margin{The menus teach it}{In STARSTER, the status line under an open menu shows the highlighted item as a
+command: \typed{command: sets auto | em N | kmeans N}.}
+
+\section{The commands}
+
+Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed{045/30}; a line as plunge and trend,
+\typed{30->090}. In the Field Edition's \typed{add}, an \typed{l} turns what follows into lines (trend/plunge) and a
+\typed{p} turns it back.
+
+\par\medskip\noindent{\sffamily\bfseries\small In both editions}\par\nopagebreak
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\typed{open FILE} & reads a file of measurements \\
+\typed{add 045/30 120/60 l 200/40 30->090} & types measurements in \\
+\typed{list} & lists the rows (STARSTER: the table) \\
+\typed{del N} & deletes row \(N\) \\
+\typed{save [FILE]} & saves the data \\
+\typed{net schmidt|wulff} & equal-area or equal-angle \\
+\typed{poles|circles|stats on|off} & what is drawn (\typed{circles auto}: by themselves) \\
+\typed{contour kamb|1\%|off} & contours \\
+\typed{eps|pdf|dxf|hpgl FILE} & the figure, for a journal, a CAD drawing, a plotter \\
+\typed{run SCRIPT} & these commands from a file \\
+\typed{help}, \typed{quit} & \\
+\bottomrule
+\end{tabularx}}
+\par\medskip\noindent{\sffamily\bfseries\small In STARSTER}\par\nopagebreak
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\typed{new}, \typed{table} & a new dataset; the table or the net \\
+\typed{of planes|lines} & which the statistics are of \\
+\typed{select all|none|invert|EXPR} & rows: \typed{select dip > 60}, \typed{select set = 1} \\
+\typed{report} & the statistics in words \\
+\typed{sets [auto | em N | kmeans N]} & joint sets (Chapter~9) \\
+\typed{cone}, \typed{fold} & Fisher's cone; the fold from its \(\pi\)-girdle \\
+\typed{weights terzaghi LINE [CAP]} & Terzaghi's weights for a scanline or hole \\
+\typed{weights COLUMN|none} & the statistics weighted by a column, or not \\
+\typed{rotate axis LINE ANGLE} & the data turned about an axis \\
+\typed{rotate untilt PLANE} & \ldots{} back from the bedding's tilt \\
+\typed{rotate level LINE} & \ldots{} a fold axis made horizontal \\
+\typed{rotate north DECL} & \ldots{} from magnetic to true north \\
+\typed{core [top] [lines] [AZI/PL | SURVEY]} & a core log made planes (Chapter~7) \\
+\typed{blind AZI/PL ALPHA} & a hole's blind zone \\
+\typed{angle A B}, \typed{meet P Q} & the angle between; where two planes meet \\
+\typed{plane L M}, \typed{truedip A B} & the plane through two lines; true dip from two apparent \\
+\typed{apparent PLANE TREND} & the apparent dip in a section \\
+\typed{rake PLANE RAKE}, \typed{rakeof PLANE LINE} & a line from its rake; a line's rake \\
+\typed{cone3 L M N} & the cone through three lines \\
+\typed{points E,N,H E,N,H E,N,H} & the plane through three points \\
+\typed{clear} & the constructions wiped \\
+\typed{pcx FILE}, \typed{screen x|12} & the picture as PCX; the screen mode \\
+\typed{undo}, \typed{redo} & \\
+\bottomrule
+\end{tabularx}}
+\par\medskip\noindent{\sffamily\bfseries\small In the Field Edition}\par\nopagebreak
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\typed{screen MODE} & another screen: \typed{cga}, \typed{herc}, \typed{ega}, \typed{mcga}, \typed{vga}, \typed{text} \\
+\typed{print [FILE]} & on the dot-matrix printer (Epson codes), or into a file \\
+\typed{com [1|2]} & measurements down a cable, a line each \\
+\typed{dir} & the files here \\
+\bottomrule
+\end{tabularx}}
+
+
+\section{Scripts, and the night shift}
+
+A script is a text file of commands, one a line; a line beginning with \typed{;} is a remark. Run one with
+\typed{run} from the command line, or name it when you start the program:
+
+\begin{center}\small\typed{STARSTER ROADCUT.CSV /RUN NIGHT.SCR /BATCH}\end{center}
+
+With \typed{/BATCH} there is no screen at all: what would have been shown---a report, the account of the sets, a
+list---is printed instead, and can be sent to a file with \typed{> RESULT.TXT}. A computer left running overnight can
+work through a whole season's data:
+
+\begin{center}\small
+\begin{minipage}{0.7\linewidth}
+\begin{verbatim}
+; NIGHT.SCR -- the road cut, by itself
+sets auto
+report
+contour kamb
+eps ROADCUT.EPS
+rotate untilt 090/30
+eps UNTILTED.EPS
+\end{verbatim}
+\end{minipage}
+\end{center}
+
+The Field Edition takes the same switches: \typed{STAR19 /BATCH /RUN NIGHT.SCR} (\typed{/BATCH} first).
+
+\margin{Scripts in scripts}{A script may \typed{run} another, four deep. \typed{quit} ends the script, and in a batch
+run the program.}
