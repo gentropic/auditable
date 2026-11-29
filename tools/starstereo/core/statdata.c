@@ -584,7 +584,7 @@ int stat_kinematic(char *out, const char *nl, const kin_spec *s, int show)
     if (!kin_analyse(s, &r, err)) { sprintf(out, "No analysis: %s.", err); return 0; }
     kin_ds = active;
     kin_show = show;
-    st_pole(s->dd, s->dip, &fp); fatt(a, &fp, 1); fdec(b, s->phi, 16, 1); fdec(c, s->lat, 16, 1);
+    st_pole(s->dd, s->dip, &fp); fatt(a, &fp, 1); fval(b, s->phi); fval(c, s->lat);
     out += sprintf(out, "Kinematic analysis of %ld planes against a slope face%s", r.planes, nl);
     out += sprintf(out, "(Markland 1972; Hoek & Bray 1981; Goodman 1976)%s%s", nl, nl);
     out += sprintf(out, "  slope face %s, friction angle %s, lateral limits +/-%s%s%s", a, b, c, s->nolim ? " (planar: none)" : "", nl);

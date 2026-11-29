@@ -317,6 +317,9 @@ void tools_uncertainty(void)
     if (app_dialog(IDD_UNC, (DLGPROC)UncDlg) != 1) return;
     app_status("Drawing the readings again, many times...");
     if (!stat_uncertainty(out, "\r\n", &uspec, uclouds)) { app_status(out); return; }
+    {   char t[80];
+        sprintf(t, "%d draws of %ld readings: the answers' spread in the report", unc_last.draws, unc_last.n);
+        app_status(t); }                                 /* (the "drawing..." message replaced: it's done) */
     app_refresh();
     tools_text("Uncertainty", out);
 }
