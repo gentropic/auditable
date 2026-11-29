@@ -23,6 +23,7 @@ int ssd_save(const char *path, char *msg)
         doc_select(y->ds);                               /* (its rows become the active ones, to be written) */
         fprintf(f, "\n[dataset %d]\nname=%s\nsource=%s\nconvention=%s\nstatistics=%s\n", L + 1, ds_name[y->ds], fname,
                 data_conv ? "strike" : "dipdir", akind ? "lines" : "planes");
+        if (data_hist[0]) fprintf(f, "history=%s\n", data_hist);
         fprintf(f, "shown=%d\npoints=%d\ncircles=%s\ncontours=%s\neigenvectors=%d\ncolour=%d\ncircle colour=%s\n",
                 y->visible, y->points, CIRC[y->circles + 1], CONT[y->contour], y->stats,
                 y->pcol >= C_L1 && y->pcol <= C_L8 ? y->pcol - C_L1 + 1 : 1, y->gcol == y->pcol ? "own" : "green");
@@ -59,7 +60,7 @@ static int which(const char *v, const char *const *names, int n)
 int ssd_load(const char *path, char *msg)
 {
     FILE *f = fopen(path, "r");
-    char line[1024], name[32] = "", source[260] = "", t[120];
+    char line[1024], name[32] = "", source[260] = "", t[120], hist[HIST] = "";
     const char *v;
     int in_set = 0, conv = 0, of = -1, k, n = 0;
     layer props;
@@ -72,7 +73,7 @@ int ssd_load(const char *path, char *msg)
         if (!line[0] && !fgets(line, sizeof line, f)) break;
         line[strcspn(line, "\r\n")] = 0;
         if (!strncmp(line, "[dataset", 8)) {             /* a dataset's layer: what it shows */
-            in_set = 1; conv = 0; of = -1; name[0] = source[0] = 0;
+            in_set = 1; conv = 0; of = -1; name[0] = source[0] = hist[0] = 0;
             memset(&props, 0, sizeof props);
             props.visible = 1; props.points = 1; props.circles = -1; props.pcol = C_L1; props.gcol = C_GC;
         } else if (!strncmp(line, "[data ", 6) && in_set) {   /* its rows, to the next section */
@@ -80,6 +81,7 @@ int ssd_load(const char *path, char *msg)
             data_read(f, -1, 0, line, t);
             strncpy(fname, source, sizeof fname - 1); fname[sizeof fname - 1] = 0;
             data_conv = conv;
+            strcpy(data_hist, hist);
             if (of >= 0 && ((of == 0 && nplanes) || (of == 1 && nlines))) { akind = of; data_refresh(); }
             props.ds = active;
             layers[nlayers - 1] = props;
@@ -88,6 +90,7 @@ int ssd_load(const char *path, char *msg)
             continue;                                    /* (line now holds the next section, or nothing) */
         } else if (in_set) {
             if ((v = val(line, "name"))) { strncpy(name, v, sizeof name - 1); name[sizeof name - 1] = 0; }
+            else if ((v = val(line, "history"))) { strncpy(hist, v, HIST - 1); hist[HIST - 1] = 0; }
             else if ((v = val(line, "source"))) { strncpy(source, v, sizeof source - 1); source[sizeof source - 1] = 0; }
             else if ((v = val(line, "convention"))) conv = lower_eq(v, "strike");
             else if ((v = val(line, "statistics"))) of = lower_eq(v, "lines");

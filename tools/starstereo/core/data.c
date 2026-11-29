@@ -15,6 +15,16 @@ int   akind = 0;
 dvec *dv = 0;
 long  n = 0;
 char  fname[260] = "";
+#ifndef FIELD_EDITION
+char  data_hist[HIST] = "";
+#define HIST_TAKE(s) (memcpy((s)->hist, data_hist, HIST), data_hist[0] = 0)
+#define HIST_GIVE(s) memcpy(data_hist, (s)->hist, HIST)
+#define HIST_NEW() (data_hist[0] = 0)
+#else
+#define HIST_TAKE(s) ((void)0)
+#define HIST_GIVE(s) ((void)0)
+#define HIST_NEW() ((void)0)
+#endif
 int   changed = 0;
 int    ncols = 0;
 int    data_conv = 0;
@@ -102,6 +112,7 @@ void data_take(data_state *s)
     s->akind = akind; s->changed = changed;
     s->ncols = ncols; s->cols = cols; s->undo = data_undo; s->conv = data_conv;
     memcpy(s->fname, fname, sizeof s->fname);
+    HIST_TAKE(s);
     rows = 0; nrows = cap = nplanes = nlines = skipped = 0; changed = 0; fname[0] = 0;
     ncols = 0; cols = 0; data_undo = 0; data_conv = 0;
     data_refresh();
@@ -112,6 +123,7 @@ void data_give(const data_state *s)
     akind = s->akind; changed = s->changed;
     ncols = s->ncols; cols = s->cols; data_undo = s->undo; data_conv = s->conv;
     memcpy(fname, s->fname, sizeof fname);
+    HIST_GIVE(s);
     data_refresh();                                      /* (the analysed set, nplanes/nlines; dirty, cdirty set) */
     if (s->counts && s->cvalid) { memcpy(counts, s->counts, sizeof counts); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj; }
 }
@@ -206,7 +218,7 @@ void data_delete(long r)
     nrows--;
     changed = 1;
 }
-void data_new(void) { rows_clear(); fname[0] = 0; changed = 0; skipped = 0; data_refresh(); }
+void data_new(void) { rows_clear(); fname[0] = 0; HIST_NEW(); changed = 0; skipped = 0; data_refresh(); }
 
 /* the analysed set: the valid rows of akind, their directions side by side */
 void data_refresh(void)

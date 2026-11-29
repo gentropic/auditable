@@ -42,6 +42,10 @@ extern dvec *dv;                         /* the analysed set, contiguous */
 extern long  n;                          /* its size */
 extern long  nplanes, nlines, skipped;
 extern char  fname[260];
+#ifndef FIELD_EDITION
+#define HIST 200
+extern char  data_hist[HIST];             /* what was done to it, in order ("untilted by 090/30; ..."): saved in the .SSD */
+#endif
 extern int   changed;                    /* edited since it was read or saved */
 extern int   data_conv;                  /* how a plain pair is typed in: 0 dip direction/dip, 1 strike (right-hand rule)/dip */
 extern void *data_undo;                  /* the active dataset's undo history (edit.c), carried along by take/give */
@@ -92,6 +96,9 @@ typedef struct {
     int conv;
     void *undo;                           /* the dataset's undo history (edit.c's; data.c only carries it) */
     char fname[260];
+#ifndef FIELD_EDITION
+    char hist[HIST];
+#endif
     long *counts;                         /* G*G, or null: the contour counts as last computed, and for what */
     int cmethod, cproj, cvalid;
 } data_state;

@@ -10,7 +10,7 @@
 #include "doc.h"
 #include "ssd.h"
 #include "ocdata.h"
-#include "geom.h"
+#include "layerops.h"
 
 static int fails = 0;
 /* a direction read as a plane (pole) or a line, near enough (tol in hundredths of a degree) to want */
@@ -408,6 +408,32 @@ int main(int argc, char **argv)
         check(ov_blind(0, FIX(90), FIX(15)) == 2 && novl == 4, "blind zone: a vertical hole misses the planes steeper than 75 (2 of 3), drawn as 4 overlays");
         ov_clear();
         data_new();
+    }
+
+    /* a restoration in stages: untilted, then a declination; each a new layer, the history written down and saved */
+    {
+        rot_spec R;
+        long r;
+        s32 tr, pl;
+        doc_clear();
+        doc_new("beds");
+        r = data_insert(-1, 0); data_set(r, FIX(90), FIX(30));
+        r = data_insert(r, 1); data_set(r, FIX(90), FIX(30));
+        data_refresh();
+        memset(&R, 0, sizeof R); R.mode = ROT_UNTILT; R.dd = FIX(90); R.dip = FIX(30);
+        check(rot_to_layer(&R, "untilted", m) == 2 && ndocs == 2 && rows[0].a2 < FIX(1) / 20, "rotation: untilted, a new layer: the bed flat");
+        st_to_line(&rows[1].d, &tr, &pl);
+        check(pl < FIX(1) / 20 && !strcmp(data_hist, "untilted by 090/30"), "... its dip line flat; the history says how");
+        memset(&R, 0, sizeof R); R.mode = ROT_DECL; R.angle = FIX(10);
+        check(rot_to_layer(&R, "true north", m) == 2 && !strcmp(data_hist, "untilted by 090/30; declination +10"), "... then a declination: the history grows");
+        st_to_line(&rows[1].d, &tr, &pl);
+        check(dabs(tr, FIX(100)) < 200 || dabs(tr, FIX(280)) < 200, "... the line turned clockwise: 100/00");
+        check(ssd_save("hist.ssd", m) && ssd_load("hist.ssd", m) && ndocs == 3, "saved and opened again");
+        doc_select(layers[2].ds);
+        check(!strcmp(data_hist, "untilted by 090/30; declination +10"), "... the third layer still knows how it was made");
+        doc_select(layers[0].ds);
+        check(data_hist[0] == 0, "... and the first, that nothing was done to it");
+        doc_clear();
     }
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");
