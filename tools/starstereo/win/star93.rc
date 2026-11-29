@@ -76,6 +76,8 @@ BEGIN
         MENUITEM "Statistics of the &planes' poles", IDM_OFPLANES
         MENUITEM "Statistics of the &lines",        IDM_OFLINES
         MENUITEM SEPARATOR
+        MENUITEM "&Oriented core...",               IDM_CORE
+        MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END
     POPUP "&Window"
@@ -181,6 +183,48 @@ BEGIN
     EDITTEXT        IDC_SVAL, 52, 28, 140, 12, ES_AUTOHSCROLL | WS_TABSTOP
     DEFPUSHBUTTON   "OK", IDOK, 44, 56, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 104, 56, 50, 14
+END
+
+IDD_CORE DIALOG 20, 20, 256, 246
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Oriented Core"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "The angles measured on the core, from the log's columns:", -1, 8, 6, 240, 8
+    LTEXT           "&Alpha:", -1, 8, 22, 40, 8
+    COMBOBOX        IDC_CALPHA, 52, 20, 70, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Beta:", -1, 132, 22, 40, 8
+    COMBOBOX        IDC_CBETA, 176, 20, 70, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Gamma:", -1, 8, 38, 40, 8
+    COMBOBOX        IDC_CGAMMA, 52, 36, 70, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "(lines on the planes)", -1, 132, 38, 110, 8
+    LTEXT           "Beta from:", -1, 8, 54, 42, 8
+    CONTROL         "the bottom of the hole (the &mark)", IDC_CBOH, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 52, 53, 130, 10
+    CONTROL         "the &top", IDC_CTOH, "Button", BS_AUTORADIOBUTTON, 186, 53, 50, 10
+    LTEXT           "Make:", -1, 8, 68, 42, 8
+    CONTROL         "&planes", IDC_CPLANES, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 52, 67, 50, 10
+    CONTROL         "&lines (from gamma)", IDC_CLINES, "Button", BS_AUTORADIOBUTTON, 106, 67, 90, 10
+    GROUPBOX        "The hole's direction", -1, 6, 84, 244, 136
+    CONTROL         "one &straight hole:", IDC_CSTRAIGHT, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 12, 98, 76, 10
+    LTEXT           "azimuth", -1, 92, 99, 28, 8
+    EDITTEXT        IDC_CAZI, 122, 97, 30, 12, ES_AUTOHSCROLL | WS_GROUP
+    LTEXT           "plunge (down +)", -1, 158, 99, 54, 8
+    EDITTEXT        IDC_CPL, 214, 97, 28, 12, ES_AUTOHSCROLL
+    CONTROL         "&columns of the log:", IDC_CCOLS, "Button", BS_AUTORADIOBUTTON | WS_TABSTOP, 12, 118, 76, 10
+    LTEXT           "azimuth", -1, 92, 119, 28, 8
+    COMBOBOX        IDC_CHAZI, 122, 117, 58, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP
+    LTEXT           "dip", -1, 184, 119, 14, 8
+    COMBOBOX        IDC_CHDIP, 198, 117, 46, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "a downhole s&urvey:", IDC_CSURVEY, "Button", BS_AUTORADIOBUTTON | WS_TABSTOP, 12, 140, 76, 10
+    PUSHBUTTON      "Survey &file...", IDC_CSVFILE, 92, 138, 60, 14, WS_GROUP
+    LTEXT           "(none loaded)", IDC_CSVINFO, 158, 141, 88, 8
+    LTEXT           "the row's hole", -1, 22, 160, 66, 8
+    COMBOBOX        IDC_CHOLE, 92, 158, 70, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "and depth", -1, 22, 176, 66, 8
+    COMBOBOX        IDC_CDEPTH, 92, 174, 70, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Between stations the hole turns evenly (minimum curvature).", -1, 22, 196, 222, 16
+    DEFPUSHBUTTON   "OK", IDOK, 72, 226, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 132, 226, 50, 14
 END
 
 IDD_MAP DIALOG 20, 20, 236, 160

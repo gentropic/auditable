@@ -18,7 +18,7 @@ if (!fs.existsSync(path.join(W, 'h'))) { console.error(`Open Watcom not found at
 const host = process.platform === 'win32' ? ['binnt64', 'binnt'] : ['binl64', 'binl'];
 const env = { ...process.env, WATCOM: W, INCLUDE: path.join(W, 'h'),
   PATH: [...host.map((b) => path.join(W, b)), path.join(W, 'binw'), process.env.PATH].join(path.delimiter) };
-const run = (cmd, args) => execFileSync(cmd, args, { env, cwd: here, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const run = (cmd, args) => execFileSync(cmd, args, { env, cwd: here, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
 const out = path.join(here, 'build', 'dos');
 fs.mkdirSync(out, { recursive: true });
 

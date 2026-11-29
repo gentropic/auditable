@@ -17,6 +17,8 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool repaint);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint c);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
   [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint tid, ref GTI gi);
@@ -58,11 +60,13 @@ foreach ($s in ($Steps -join ",").Split(",")) {
     }
     Start-Sleep -Milliseconds 600
   }
+  elseif ($cmd -eq "p") { [W]::PostMessage($h, 0x0111, [IntPtr]::new([int]$keys), [IntPtr]::Zero) | Out-Null; Start-Sleep -Milliseconds 1200 }   # a command that opens a dialog
   elseif ([int]$cmd -ne 0) { [W]::SendMessage($h, 0x0111, [IntPtr]::new([int]$cmd), [IntPtr]::Zero) | Out-Null; Start-Sleep -Milliseconds 900 }
-  $r = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r) | Out-Null
+  $cap = $h; $fg = [W]::GetForegroundWindow(); if ($fg -ne $h -and [W]::GetWindow($fg, 4) -eq $h) { $cap = $fg }   # a dialog of ours up: it
+  $r = New-Object W+RECT; [W]::GetWindowRect($cap, [ref]$r) | Out-Null
   $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
   $g = [System.Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc()
-  [W]::PrintWindow($h, $dc, 2) | Out-Null          # 2: PW_RENDERFULLCONTENT
+  [W]::PrintWindow($cap, $dc, 2) | Out-Null          # 2: PW_RENDERFULLCONTENT
   $g.ReleaseHdc($dc); $g.Dispose()
   $png = Join-Path $Out "$name.png"; $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
   Write-Output "$png"

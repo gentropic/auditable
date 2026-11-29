@@ -27,6 +27,7 @@
 #include "smooth.h"
 #include "settings.h"
 #include "ssd.h"
+#include "ocdata.h"
 
 #define PRODUCT  "StarStereo 93"
 #define EDITION  "StarStereo 93 for Windows 1.0"
@@ -697,6 +698,98 @@ static BOOL CALLBACK MapDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
+/* Analysis > Oriented core: the active dataset's alpha/beta(/gamma) made planes (or lines) on a new layer */
+static oc_spec core_sp;
+static char sv_name[64];
+static int col_like(const char *const *names)            /* the first of the active dataset's columns so named */
+{
+    int c;
+    for (; *names; names++) for (c = 0; c < ncols; c++) if (lower_eq(cols[c].name, *names)) return c;
+    return -1;
+}
+static void core_combo(HWND d, int id, int none, int sel)
+{
+    int c;
+    SendDlgItemMessage(d, id, CB_RESETCONTENT, 0, 0);
+    if (none) SendDlgItemMessage(d, id, CB_ADDSTRING, 0, (LPARAM)"(none)");
+    for (c = 0; c < ncols; c++) SendDlgItemMessage(d, id, CB_ADDSTRING, 0, (LPARAM)cols[c].name);
+    SendDlgItemMessage(d, id, CB_SETCURSEL, (WPARAM)(sel < 0 ? 0 : sel + none), 0);
+}
+static int core_col(HWND d, int id, int none) { return (int)SendDlgItemMessage(d, id, CB_GETCURSEL, 0, 0) - none; }
+static void core_svinfo(HWND d)
+{
+    char t[100];
+    if (sv_stations()) sprintf(t, "%.24s: %ld stations, %d holes", sv_name, sv_stations(), sv_holes()); else strcpy(t, "(none loaded)");
+    SetDlgItemText(d, IDC_CSVINFO, t);
+}
+static BOOL CALLBACK CoreDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    static const char *const A[] = { "alpha", "a", 0 }, *const B[] = { "beta", "b", 0 }, *const G_[] = { "gamma", "g", 0 },
+        *const HO[] = { "hole", "holeid", "hole_id", "bhid", "dhid", "borehole", 0 }, *const DE[] = { "depth", "from", "at", "md", 0 },
+        *const HA[] = { "hole azimuth", "hole_azimuth", "hole azi", "azimuth", "azi", 0 }, *const HD[] = { "hole dip", "hole_dip", "hole plunge", "dip", "inclination", "plunge", 0 };
+    char t[32];
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        core_combo(d, IDC_CALPHA, 0, col_like(A)); core_combo(d, IDC_CBETA, 0, col_like(B)); core_combo(d, IDC_CGAMMA, 1, col_like(G_));
+        core_combo(d, IDC_CHAZI, 0, col_like(HA)); core_combo(d, IDC_CHDIP, 0, col_like(HD));
+        core_combo(d, IDC_CHOLE, 0, col_like(HO)); core_combo(d, IDC_CDEPTH, 0, col_like(DE));
+        CheckRadioButton(d, IDC_CBOH, IDC_CTOH, core_sp.ref == OC_TOP ? IDC_CTOH : IDC_CBOH);
+        CheckRadioButton(d, IDC_CPLANES, IDC_CLINES, IDC_CPLANES);
+        if (!core_sp.plunge && !core_sp.azi) core_sp.plunge = FIX(60);
+        fval(t, core_sp.azi); SetDlgItemText(d, IDC_CAZI, t);
+        fval(t, core_sp.plunge); SetDlgItemText(d, IDC_CPL, t);
+        CheckRadioButton(d, IDC_CSTRAIGHT, IDC_CSURVEY, sv_stations() && col_like(HO) >= 0 ? IDC_CSURVEY : col_like(HA) >= 0 && col_like(HD) >= 0 ? IDC_CCOLS : IDC_CSTRAIGHT);
+        core_svinfo(d);
+        return TRUE;
+    case WM_COMMAND:
+        switch (LOWORD(wp)) {
+        case IDC_CSVFILE: {
+            OPENFILENAME of;
+            char p[260] = "", msg2[120];
+            memset(&of, 0, sizeof of);
+            of.lStructSize = sizeof of; of.hwndOwner = d;
+            of.lpstrFilter = "Surveys (*.csv;*.txt;*.dat)\0*.csv;*.txt;*.dat\0All files (*.*)\0*.*\0";
+            of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrTitle = "A downhole survey: hole, depth, azimuth, dip";
+            of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
+            if (!GetOpenFileName(&of)) return TRUE;
+            if (!sv_load(p, msg2)) { MessageBox(d, msg2, "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            {   const char *b = strrchr(p, '\\'); strncpy(sv_name, b ? b + 1 : p, sizeof sv_name - 1); sv_name[sizeof sv_name - 1] = 0; }
+            core_svinfo(d);
+            CheckRadioButton(d, IDC_CSTRAIGHT, IDC_CSURVEY, IDC_CSURVEY);
+            return TRUE;
+        }
+        case IDOK:
+            memset(&core_sp, 0, sizeof core_sp);
+            core_sp.alpha = core_col(d, IDC_CALPHA, 0); core_sp.beta = core_col(d, IDC_CBETA, 0); core_sp.gamma = core_col(d, IDC_CGAMMA, 1);
+            core_sp.ref = IsDlgButtonChecked(d, IDC_CTOH) == BST_CHECKED ? OC_TOP : OC_BOTTOM;
+            core_sp.lines = IsDlgButtonChecked(d, IDC_CLINES) == BST_CHECKED;
+            core_sp.src = IsDlgButtonChecked(d, IDC_CSURVEY) == BST_CHECKED ? OC_SURVEY : IsDlgButtonChecked(d, IDC_CCOLS) == BST_CHECKED ? OC_COLS : OC_CONST;
+            core_sp.hazi = core_col(d, IDC_CHAZI, 0); core_sp.hdip = core_col(d, IDC_CHDIP, 0);
+            core_sp.hole = core_col(d, IDC_CHOLE, 0); core_sp.depth = core_col(d, IDC_CDEPTH, 0);
+            GetDlgItemText(d, IDC_CAZI, t, sizeof t); if (!st_parse_deg(t, &core_sp.azi)) core_sp.azi = 0;
+            GetDlgItemText(d, IDC_CPL, t, sizeof t); if (!st_parse_deg(t, &core_sp.plunge)) core_sp.plunge = FIX(90);
+            if (core_sp.alpha == core_sp.beta) { MessageBox(d, "Alpha and beta can't be the same column.", "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (core_sp.lines && core_sp.gamma < 0) { MessageBox(d, "Lines need a gamma column.", "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (core_sp.src == OC_SURVEY && !sv_stations()) { MessageBox(d, "Load a survey first (Survey file...).", "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            EndDialog(d, 1);
+            return TRUE;
+        case IDCANCEL: EndDialog(d, 0); return TRUE;
+        }
+        break;
+    }
+    return FALSE;
+}
+static void do_core(void)
+{
+    char name[40], t[200];
+    if (active < 0 || !ncols) { set_status("Oriented core works on a core log: a dataset with alpha and beta columns"); return; }
+    if (DialogBox(hinst, MAKEINTRESOURCE(IDD_CORE), frame, (DLGPROC)CoreDlg) != 1) return;
+    sprintf(name, "%.20s (%s)", ds_name[active], core_sp.lines ? "lines" : "planes");
+    oc_to_layer(&core_sp, name, t);
+    set_status(t);
+}
+
 /* a file into the document: an .SSD in its place (fresh or not); data as a new layer (fresh: a new document first) */
 static void load(const char *p, int fresh)
 {
@@ -712,8 +805,8 @@ static void load(const char *p, int fresh)
                 doc_remove(doc_layer_of(active));        /* the empty try, out: read again by the chosen columns */
                 doc_add_map(p, -1, map_cols, msg);
             }
-            sprintf(status_text, "%s: %ld planes, %ld lines", base_name(), nplanes, nlines);
-            set_status(status_text);
+            if (!nplanes && !nlines && nrows) set_status(msg);    /* (a core log: it says so) */
+            else { sprintf(status_text, "%s: %ld planes, %ld lines", base_name(), nplanes, nlines); set_status(status_text); }
         } else set_status(msg);
     }
     frame_title();
@@ -1104,6 +1197,7 @@ static void command(int id)
     case IDM_OFPLANES: akind = 0; data_refresh(); break;
     case IDM_OFLINES: akind = 1; data_refresh(); break;
     case IDM_REPORT: do_report(); break;
+    case IDM_CORE: do_core(); break;
     case IDM_TOOLBAR: show_bar = !show_bar; ShowWindow(bar, show_bar ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_STATUSBAR: show_status = !show_status; ShowWindow(sbar, show_status ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_NET: open_net(); break;
