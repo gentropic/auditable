@@ -157,6 +157,14 @@ void doc_clear(void)
     data_new();
 }
 
+void doc_detach(void)
+{
+    int i;
+    for (i = nlayers - 1; i >= 0; i--) if (layers[i].ds != active) doc_remove(i);   /* (the others freed) */
+    if (active >= 0) memset(&ds[active], 0, sizeof ds[active]);                      /* (its rows are the globals) */
+    ndocs = 0; nlayers = 0; active = -1;
+}
+
 void doc_move(int li, int to)
 {
     layer L;

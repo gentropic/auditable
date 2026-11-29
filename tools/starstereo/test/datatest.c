@@ -332,7 +332,7 @@ int main(int argc, char **argv)
         sp.alpha = la; sp.beta = lb; sp.gamma = lg; sp.ref = OC_BOTTOM; sp.src = OC_SURVEY; sp.hole = lh; sp.depth = ld;
         made = oc_to_layer(&sp, "core planes", m);
         check(made == 3 && ndocs == 2 && nplanes == 3 && ncols == 6, "converted: 3 planes, a new layer of them with the log's columns");
-        check(strstr(m, "1 without alpha/beta") && strstr(m, "1 without the hole's direction"), "... and it says what it left out");
+        check(strstr(m, "from 5 rows") && strstr(m, "1 without alpha/beta") && strstr(m, "1 without the hole's direction"), "... and it says what it left out, of how many");
         check(plane_is(&rows[0].d, 2500, 7003, 5) && plane_is(&rows[1].d, 32943, 2799, 5) && plane_is(&rows[2].d, 0, 4500, 5), "... 025/70, 329.4/28.0, 000/45");
         check(cell_is(1, col_named("notes"), "b") && cell_is(2, col_named("hole"), "DH2"), "... each with its own notes and hole");
         doc_select(0);

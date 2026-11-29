@@ -162,7 +162,7 @@ long oc_to_layer(const oc_spec *sp, const char *name, char *msg)
 {
     held_row *h;
     coldef *cd = 0;
-    long i, j = 0, made, empty = 0, range = 0, nohole = 0, nogamma = 0, neg = 0, pos = 0;
+    long i, j = 0, made, empty = 0, range = 0, nohole = 0, nogamma = 0, neg = 0, pos = 0, total = nrows;   /* (nrows is the new layer's, after) */
     int nc = ncols, dneg = 0;
     char t[64], hole[LBL];
     if (!nrows) { strcpy(msg, "no rows to convert"); return 0; }
@@ -202,7 +202,7 @@ long oc_to_layer(const oc_spec *sp, const char *name, char *msg)
     held_free(h, j, nc);
     free(h); free(cd);
     if (made < 0) { strcpy(msg, "a document holds 16 datasets at most"); return -1; }
-    sprintf(msg, "%ld %s from %ld rows", made, sp->lines ? (made == 1 ? "line" : "lines") : (made == 1 ? "plane" : "planes"), nrows);
+    sprintf(msg, "%ld %s from %ld rows", made, sp->lines ? (made == 1 ? "line" : "lines") : (made == 1 ? "plane" : "planes"), total);
     if (empty) sprintf(msg + strlen(msg), "; %ld without alpha/beta", empty);
     if (nogamma) sprintf(msg + strlen(msg), "; %ld without gamma", nogamma);
     if (nohole) sprintf(msg + strlen(msg), "; %ld without the hole's direction", nohole);

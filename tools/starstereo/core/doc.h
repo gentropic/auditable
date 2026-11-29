@@ -36,6 +36,7 @@ void doc_select(int i);                                /* dataset i becomes the 
 void doc_remove(int layer_index);                      /* a layer and its dataset */
 void doc_clear(void);                                  /* nothing: a new document */
 void doc_move(int layer_index, int to);                /* reorder */
+void doc_detach(void);                                 /* the document forgotten, the active dataset kept as the globals (the DOS edition's one view) */
 int  doc_layer_of(int ds);                             /* the layer showing dataset ds, or -1 */
 long doc_count(int ds, long *planes, long *lines);     /* a dataset's measurements (planes, lines may be null) */
 /* draw every visible layer onto the net (the graticule drawn by net_draw first); the active dataset restored */

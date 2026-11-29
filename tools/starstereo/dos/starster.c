@@ -18,6 +18,8 @@
 #include "app.h"
 #include "edit.h"
 #include "select.h"
+#include "ocdata.h"
+#include "doc.h"
 #include "export.h"
 #include "ui.h"
 
@@ -217,6 +219,51 @@ static void export_pcx(void)
 
 /* a command, from a menu or a key; 1 to quit */
 static int light = 0;                                     /* the last command drew only boxes, and they healed */
+
+/* Analysis > Oriented core: a core log's alpha/beta(/gamma) made planes (or lines) -- in place of the log in view (its
+   columns carried along; the file on disk untouched). The columns by their names; the hole's direction from two
+   columns of the log, or asked for: a survey file, or one straight hole's azimuth/plunge */
+static int col_like(const char *const *names)
+{
+    int c;
+    for (; *names; names++) for (c = 0; c < ncols; c++) if (lower_eq(cols[c].name, *names)) return c;
+    return -1;
+}
+static void core_command(void)
+{
+    static const char *const A[] = { "alpha", 0 }, *const B[] = { "beta", 0 }, *const G_[] = { "gamma", 0 },
+        *const HO[] = { "hole", "holeid", "hole_id", "bhid", "dhid", "borehole", 0 }, *const DE[] = { "depth", "from", "at", "md", 0 },
+        *const HA[] = { "hole azimuth", "hole_azimuth", "hole azi", "azimuth", "azi", 0 }, *const HD[] = { "hole dip", "hole_dip", "hole plunge", "dip", "inclination", "plunge", 0 };
+    static char in[64] = "60";
+    oc_spec sp;
+    char m2[160];
+    int k, n1;
+    s32 a, b;
+    memset(&sp, 0, sizeof sp);
+    sp.alpha = col_like(A); sp.beta = col_like(B); sp.gamma = col_like(G_);
+    sp.hazi = col_like(HA); sp.hdip = col_like(HD); sp.hole = col_like(HO); sp.depth = col_like(DE);
+    if (sp.alpha < 0 || sp.beta < 0) { strcpy(msg, "Oriented core needs a core log: columns named alpha and beta"); return; }
+    k = ui_ask(&scr, &base, "Oriented core", "Beta is measured from the bottom\nof the hole (the mark), or its top?", "Bottom|Top");
+    if (!k) { light = 1; return; }
+    sp.ref = k == 't' ? OC_TOP : OC_BOTTOM;
+    if (sp.gamma >= 0) {
+        k = ui_ask(&scr, &base, "Oriented core", "Make the planes, or the lines\non them (from gamma)?", "Planes|Lines");
+        if (!k) { light = 1; return; }
+        sp.lines = k == 'l';
+    }
+    if (sp.hazi >= 0 && sp.hdip >= 0) sp.src = OC_COLS;
+    else {
+        if (!ui_input(&scr, &base, "The hole's direction", "A survey file, or a straight hole's azi/plunge (225/60):", in, sizeof in - 1)) { light = 1; return; }
+        if ((n1 = st_parse_deg(in, &a)) != 0 && (in[n1] == '/' || in[n1] == ' ') && st_parse_deg(in + n1 + 1, &b)) { sp.src = OC_CONST; sp.azi = a; sp.plunge = b; }
+        else if (!st_parse_deg(in, &a) && strchr(in, '/') == 0) {   /* (a name: the survey) */
+            if (!sv_load(in, m2)) { strncpy(msg, m2, sizeof msg - 1); msg[sizeof msg - 1] = 0; return; }
+            if (sp.hole < 0 || sp.depth < 0) { strcpy(msg, "a survey needs the log's hole and depth columns"); return; }
+            sp.src = OC_SURVEY;
+        } else { sp.src = OC_CONST; sp.azi = 0; sp.plunge = a; }   /* (one number: a vertical hole's plunge) */
+    }
+    if (oc_to_layer(&sp, "core", m2) > 0) { doc_detach(); table_reset(); cur_on = 0; auto_circles(); }
+    strncpy(msg, m2, sizeof msg - 1); msg[sizeof msg - 1] = 0;
+}
 static int run(int cmd)
 {
     char p[80], text[1200];
@@ -278,6 +325,7 @@ static int run(int cmd)
         data_refresh();
         if (akind != (cmd == CMD_OFLINES)) sprintf(msg, "there are no %s", cmd == CMD_OFLINES ? "lines" : "planes");
         break;
+    case CMD_CORE: core_command(); break;
     case CMD_REPORT: report(text); ui_textbox(&scr, &base, "Report", text); light = 1; break;
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;

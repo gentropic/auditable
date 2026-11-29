@@ -26,7 +26,7 @@ static const mi m_view[] = {
     { "~Points", "F4", CMD_POINTS, 0, 0 }, { "~Great circles", "F5", CMD_CIRCLES, 0, 0 }, { "~Statistics", "F7", CMD_STATS, 0, 0 },
     { "-", 0, 0, 0, 0 }, { "S~creen", "F9", 0, m_screen, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_plot[] = { { "~Net", "F3", 0, m_net, 0 }, { "~Contours", "F6", 0, m_cont, 0 }, { 0, 0, 0, 0, 0 } };
-static const mi m_anal[] = { { "Statistics ~of", "", 0, m_of, 0 }, { "~Report...", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
+static const mi m_anal[] = { { "Statistics ~of", "", 0, m_of, 0 }, { "Oriented ~core...", "", CMD_CORE, 0, 0 }, { "~Report...", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_help[] = { { "~Keys...", "F1", CMD_KEYS, 0, 0 }, { "~About StarStereo...", "", CMD_ABOUT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const char *const tops[] = { "~File", "~Edit", "~View", "~Plot", "~Analysis", "~Help" };
 static const mi *const menus[] = { m_file, m_edit, m_view, m_plot, m_anal, m_help };
