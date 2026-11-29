@@ -58,12 +58,6 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \typed{report} & the statistics in words \\
 \typed{sets [auto | em N | kmeans N]} & joint sets (Chapter~9) \\
 \typed{cone}, \typed{fold} & Fisher's cone; the fold from its \(\pi\)-girdle \\
-\typed{contour dihedra} & the right dihedra of a fault dataset (Chapter~10) \\
-\typed{faults}, \typed{slip on|off}, \typed{pt on|off} & the kinematic axes; slip arrows; P and T on the net \\
-\typed{stress [N] | stress optimise} & the stress from the faults: Michael, \(N\) refits; or optimised \\
-\typed{tendency S1 S3 [PF]} & the stress's size; then \typed{tendency slip|dilation|off} on the net \\
-\typed{mohr on|off} & the Mohr diagram in the net's place \\
-\typed{phases [K]} & several stresses; the faults sorted into a column \typed{phase} \\
 \typed{weights terzaghi LINE [CAP]} & Terzaghi's weights for a scanline or hole \\
 \typed{weights COLUMN|none} & the statistics weighted by a column, or not \\
 \typed{rotate axis LINE ANGLE} & the data turned about an axis \\
@@ -81,6 +75,22 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \typed{clear} & the constructions wiped \\
 \typed{pcx FILE}, \typed{screen x|12} & the picture as PCX; the screen mode \\
 \typed{undo}, \typed{redo} & \\
+\bottomrule
+\end{tabularx}}
+\par\medskip\noindent{\sffamily\bfseries\small In STARSTER: faults, slopes, charts, the report}\par\nopagebreak
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\typed{contour dihedra} & the right dihedra of a fault dataset (Chapter~10) \\
+\typed{faults}, \typed{slip on|off}, \typed{pt on|off} & the kinematic axes; slip arrows; P and T on the net \\
+\typed{stress [N] | stress optimise} & the stress from the faults: Michael, \(N\) refits; or optimised \\
+\typed{tendency S1 S3 [PF]} & the stress's size; then \typed{tendency slip|dilation|off} on the net \\
+\typed{mohr on|off} & the Mohr diagram in the net's place \\
+\typed{phases [K]} & several stresses; the faults sorted into a column \typed{phase} \\
+\typed{kinematic FACE [PHI [LAT]] [nolimits] [MODE]} & a slope analysed (Chapter~11); MODE: \typed{planar}, \typed{wedge}, \typed{toppling}, \typed{off} \\
+\typed{rose [strike|dipdir|trend] [W [FROM]]} & a rose in the net's place; also \typed{both|one}, \typed{area|length}, \typed{weighted}, \typed{smooth H}, \typed{off} \\
+\typed{histogram [dip|plunge|rake] [W]} & a histogram in the net's place; \typed{off} \\
+\typed{uncertainty AZ DIP [DRAWS] [clouds|all|none]} & the readings' error carried into the answers; \typed{off} \\
+\typed{report save FILE} & everything computed, with the references (\typed{.RTF}: Rich Text) \\
 \bottomrule
 \end{tabularx}}
 \par\medskip\noindent{\sffamily\bfseries\small In the Field Edition}\par\nopagebreak

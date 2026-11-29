@@ -17,7 +17,7 @@ and verified, in the same stretch of work.
 | 8 | Geometry and Rotations | the calculator, rotate/untilt/level/declination, folds and the hinge surface, blind zone | not written |
 | 9 | Statistics | the report (tensor, shape, Lisle, uniformity, Fisher, is-it-Fisher, Kent, Bingham), cones on the net, weights, sets, two groups compared, set spacing | **written** (shots: 9) |
 | 10 | Faults | fault data, slip arrows, P/T, kinematic axes, right dihedra, stress (Michael, optimised), slip and dilation tendency, Mohr, several stresses | **written** (shots: 12) |
-| 11 | Rock, Roses and Reports | (phase 6) kinematic analysis drawn whole (§22), roses, uncertainty | — |
+| 11 | Rock, Roses and Reports | kinematic slope analysis drawn whole, roses and histograms, uncertainty by Monte Carlo, the report | **written** (shots: 13) |
 | 12 | Figures and Printing | EPS, PDF, DXF, HP-GL, the printers, the Epson | not written |
 | 13 | The Field Edition | STAR19: the command line, scripts, /BATCH, CGA to VGA, the serial port | not written |
 | 14 | The Professional DOS Engine | STARSTER's keys and menus, what differs from Windows | not written |

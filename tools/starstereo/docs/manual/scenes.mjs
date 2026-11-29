@@ -6,7 +6,8 @@
 // grey: how the print copy is made (grey.py) -- 'ink' sets every coloured mark near-black over the light net;
 //       'hues' gives each colour its own grey, for pictures whose colours tell things apart
 const ID = { CORE: 1160, FOLD: 1161, REPORT: 1052, SETS: 1168, SPLIT: 1169, COMPARE: 1170, SPACING: 1171, BINGHAM: 1173,
-  FAULTS: 1174, DIHEDRA: 1175, PTAXES: 1177, STRESS: 1178, TEND: 1185, MOHR: 1186, STRESSOPT: 1187, PHASES: 1188 };
+  FAULTS: 1174, DIHEDRA: 1175, PTAXES: 1177, STRESS: 1178, TEND: 1185, MOHR: 1186, STRESSOPT: 1187, PHASES: 1188,
+  KIN: 1189, ROSE: 1190, HIST: 1191, UNC: 1192 };
 const ANALYSIS = [299, 263, 263];                        // F10, then left twice: Analysis
 
 export const SCENES = [
@@ -50,6 +51,27 @@ export const SCENES = [
     ['_phases', `p:${ID.PHASES}`], ['star93-phases', '0'], ['_close', 'k:{ENTER}'], ['star93-phases-net', '0'] ] },
   { edition: 'dos', cmd: 'STARSTER FAULTS.CSV', keys: ['wait:4000', ...ANALYSIS, 73 /* I: Stress inversion */, 'wait:8000', 340],
     keep: { 5: 'starster-stress-report' } },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [               // chapter 11: the slope (face 135/60, phi 30, lateral 20)
+    ['star93-kin-dialog', `p:${ID.KIN}`], ['_k', 'k:135/60{ENTER}'], ['star93-kin-report', '0'], ['_c', 'k:{ENTER}'],
+    ['star93-kin-planar', '0'] ],
+    grey: { 'star93-kin-planar': 'hues' } },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['_kin', `p:${ID.KIN}`], ['_k', 'k:135/60{TAB}{TAB}{TAB}{TAB}{RIGHT}{ENTER}'], ['_c', 'k:{ENTER}'], ['star93-kin-wedge', '0'] ],
+    grey: { 'star93-kin-wedge': 'hues' } },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['_kin', `p:${ID.KIN}`], ['_k', 'k:135/60{TAB}{TAB}{TAB}{TAB}{RIGHT}{RIGHT}{ENTER}'], ['_c', 'k:{ENTER}'], ['star93-kin-topple', '0'] ],
+    grey: { 'star93-kin-topple': 'hues' } },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['star93-rose-dialog', `p:${ID.ROSE}`], ['_ok', 'k:{ENTER}'], ['star93-rose-report', '0'], ['_c', 'k:{ENTER}'], ['star93-rose', '0'],
+    ['_h', `p:${ID.HIST}`], ['_ok2', 'k:{ENTER}'], ['_c2', 'k:{ENTER}'], ['star93-hist', '0'] ] },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['_kin', `p:${ID.KIN}`], ['_k', 'k:135/60{TAB}{TAB}{TAB}{TAB}{LEFT}{ENTER}'], ['_c0', 'k:{ENTER}'],   // (drawn: None -- only the clouds)
+    ['star93-unc-dialog', `p:${ID.UNC}`], ['_u', 'k:{TAB}{TAB}{TAB}{RIGHT}{ENTER}'], ['_w', '0'], ['star93-unc-report', '0'], ['_c', 'k:{ENTER}'],
+    ['star93-unc-net', '0'] ],
+    grey: { 'star93-unc-net': 'hues' } },
+  { edition: 'dos', cmd: 'STARSTER JOINTS.CSV', keys: ['wait:4000', 299, 262, 262 /* View */, 76 /* L: Command line */,
+    ...'KINEMATIC 135/60 WEDGE'.split('').map((c) => c === ' ' ? 32 : c.charCodeAt(0)), 257, 'wait:8000'],
+    keep: { 27: 'starster-kin-report' } },
   { edition: 'dos', cmd: 'STARSTER CORELOG.CSV', keys: ['wait:4000', ...ANALYSIS, 67 /* C: Oriented core */, 66 /* Bottom */, 80 /* Planes */],
     keep: { 6: 'starster-core-prompt' } },
   { edition: 'dos', cmd: 'STARSTER JOINTS.CSV', keys: ['wait:4000', ...ANALYSIS, 83 /* S: Find sets */, 65 /* Auto */, 'wait:15000', 340],

@@ -1,0 +1,182 @@
+% Chapter 11 -- Rock, Roses and Reports (phase 6), written whole. Shots: star93-kin-dialog, star93-kin-report,
+% star93-kin-planar, star93-kin-wedge, star93-kin-topple, starster-kin-report, star93-rose-dialog, star93-rose-report,
+% star93-rose, star93-hist, star93-unc-dialog, star93-unc-report, star93-unc-net
+\chapter{Rock, Roses and Reports}
+
+\textbf{The joints are measured; now the question is the one the mine or the road asks: will this slope stand?} This
+chapter covers the kinematic analysis of a rock slope, drawn on the net as an engineer draws it; rose diagrams and
+histograms; what the error in each reading does to every answer; and the report that writes it all down so that
+someone else can do it again.
+
+\section{Kinematic analysis of a slope}
+
+A block of rock can only fall out of a slope in a few ways, and each way leaves a mark on the net (Markland 1972;
+Hoek \& Bray 1981). Given the face of the slope---its dip direction and dip---and the friction angle \(\phi\) of the
+joints, StarStereo tests every joint, and every line where two joints meet, against each of them:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Planar sliding] A block slides down a single joint. The joint must \emph{daylight}---dip out of the face,
+    less steeply than the face does in that direction---and dip more steeply than \(\phi\), or friction holds it;
+    and its dip direction must be within the \emph{lateral limits}, usually 20 degrees either side of the face's.
+  \item[Wedge sliding] A block slides along the line where two joints meet. The line must daylight and plunge more
+    steeply than \(\phi\): that is the \emph{primary} zone. A line that daylights but plunges no more steeply than
+    \(\phi\) can still let a wedge slide on one of its two joints, if it lies above a plane dipping \(\phi\) toward
+    the face: the \emph{secondary} zone.
+  \item[Flexural toppling] Steep joints dipping \emph{into} the slope let the slabs between them slip on one another
+    and bend out over the face (Goodman 1976). The joint's pole must lie within the lateral limits of the face's
+    dip direction, and plunge less steeply than the \emph{slip limit plane}, which dips at the face's dip less
+    \(\phi\).
+\end{description}
+
+\margin{Direct toppling}{Blocks that topple on a base plane (Hudson \& Harrison 1997) are not analysed in this
+release.}
+
+\screen{star93-kin-dialog}{0.55\linewidth}{\cmd{Kinematic Analysis}, on the \cmd{Analysis} menu.}
+
+\begin{procedure}{To analyse a slope}
+  \item Open the joints, and choose \cmd{Kinematic Analysis} from the \cmd{Analysis} menu.
+  \item Type the slope face, as dip direction and dip: \typed{135/60}.
+  \item Leave the friction angle at 30 degrees and the lateral limits at 20, or change them.
+  \item Choose which mode to draw on the net---\cmd{Planar}, \cmd{Wedge}, \cmd{Toppling} or \cmd{None}---and
+    \cmd{OK}.
+\end{procedure}
+
+\screen{star93-kin-report}{0.9\linewidth}{The road cut against a face of 135/60: eight joints could slide on their
+own, two could topple, and a tenth of all the lines where two joints meet could carry a wedge.}
+
+The account counts each mode: the joints, out of all of them, for planar sliding and toppling; the intersections, out
+of all of them, for wedges. Each joint's own modes go into a column called \typed{kinematic}---\typed{planar},
+\typed{toppling}, \typed{wedge}, or \typed{wedge2} when its wedges are in the secondary zone only---so that the
+joints at risk can be selected, made into a layer and contoured by themselves.
+
+\margin{Many joints}{Every pair of joints is a possible wedge. Past 50\,000 pairs---about 316 joints---StarStereo
+asks for the set means, or a selection, instead.}
+
+\subsection{On the net}
+
+Each mode is drawn as Hoek \& Bray draw it: the slope face as a great circle, and the zone where a dangerous joint
+would plot hatched in red. The joints that fall in it are ringed.
+
+\screen{star93-kin-planar}{0.9\linewidth}{Planar sliding. The poles are what is tested: the zone lies opposite the
+face, inside the \emph{daylight envelope} (green: the poles of the planes that dip as steeply as the face does their
+way), outside the friction cone (blue: \(\phi\) about the centre), between the lateral limits (dashed).}
+
+\screen{star93-kin-wedge}{0.9\linewidth}{Wedge sliding. The intersections are what is tested: the primary zone is the
+crescent between the face's great circle and the friction cone, hatched red; the secondary zone, hatched the other way
+in orange, lies between the face and the plane dipping \(\phi\) toward it (dashed green). Each critical intersection
+is a cross.}
+
+\screen{star93-kin-topple}{0.9\linewidth}{Flexural toppling. The zone lies on the face's side of the net, outside the
+slip limit plane (green) and between the lateral limits.}
+
+\margin{Two hatchings}{The critical zone is hatched one way, the secondary the other, so that a grey copy of the
+figure---and a pen plotter---still tells them apart.}
+
+In an exported figure each element is on a layer of its own, so a drawing office can restyle any of them. In a DXF
+file the layers are:
+\begin{center}\small
+\typed{SLOPE\_FACE}\quad \typed{FRICTION}\quad \typed{DAYLIGHT}\\
+\typed{LATERAL\_LIMITS}\quad \typed{CRITICAL}\quad \typed{CRITICAL\_SECONDARY}
+\end{center}
+
+\subsection{In the Professional DOS Engine}
+
+STARSTER.EXE asks the same three questions from \cmd{Kinematic} on its \cmd{Analysis} menu. On the command line:
+\typed{kinematic 135/60} (friction 30, limits 20), \typed{kinematic 135/60 35 25 wedge}, \typed{kinematic 135/60
+nolimits}; then \typed{kinematic planar}, \typed{wedge}, \typed{toppling} or \typed{off} changes what is drawn
+without analysing again.
+
+\screen{starster-kin-report}{0.9\linewidth}{STARSTER's account of the same slope.}
+
+\section{Rose diagrams}
+
+A rose shows how directions are spread round the compass, without the net's dips: the strikes of joints in a
+map, the trends of lineations in a traverse. \cmd{Rose Diagram} on the \cmd{View} menu puts one in the net's place.
+
+\screen{star93-rose-dialog}{0.55\linewidth}{The rose's settings. A strike is the same either way along it, so a rose
+of strikes is drawn both ways; a dip direction or a trend, one way.}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[A rose of] The strikes of the planes (by the right-hand rule), their dip directions, or the trends of the
+    lines.
+  \item[Bins] How wide each petal is, and where the first one starts: 10 degrees from north, say.
+  \item[Equal area] A petal's length grows with the square root of its count, so that its \emph{area} is the count
+    and a wide petal does not look more important than it is. Without it, the length is the count.
+  \item[Weighted] By the statistics' weights (Section~9.3), if there are any.
+  \item[Smoothed] A curve over the petals: each measurement spread over \(h\) degrees either side, so the rose no
+    longer depends on where the bins happen to fall.
+\end{description}
+
+\screen{star93-rose}{0.9\linewidth}{The strikes of the road cut, 10-degree bins, equal area. The purple line is the
+mean direction, as long as the resultant \(R\): short, because the three sets pull three ways.}
+
+\screen{star93-rose-report}{0.9\linewidth}{The rose in numbers: the mean, its resultant, Rayleigh's test, and every
+bin.}
+
+Below the bins the account gives the circular mean direction and the mean resultant length \(R\), from 0 for
+directions spread evenly to 1 for all one way (for strikes and other axes, on doubled angles: Mardia \& Jupp 2000).
+\emph{Rayleigh's test} asks whether the directions could be spread evenly round the compass: a small \(p\)---below
+0.05---says not. The road cut's strikes, three sets at three angles, only just fail it (\(p = 0.04\)): the test looks
+for one preferred direction, and three cancel one another out.
+
+\subsection{Histograms}
+
+\cmd{Histogram} on the \cmd{View} menu counts the dips of the planes, the plunges of the lines, or the rakes of the
+faults' slips (Chapter~10), in bins of so many degrees, and gives their mean.
+
+\screen{star93-hist}{0.9\linewidth}{The road cut's dips: steep joints, and a few gentle ones.}
+
+Either chart stays in the net's place until its item on the \cmd{View} menu is chosen again. In STARSTER:
+\typed{rose}, \typed{rose dipdir 15 smooth 20}, \typed{histogram dip}, and \typed{rose off}.
+
+\section{Uncertainty}
+
+Every reading is a little wrong. A compass is good to a degree or two; a dip read on a rough face, to a few. What
+does that do to the answers? StarStereo finds out the honest way: it moves every reading at random by its error and
+works everything out again---and again, three hundred times. How far the answers move is how far the readings'
+error lets them move (Allmendinger et al.\ 2017).
+
+\screen{star93-unc-dialog}{0.55\linewidth}{\cmd{Uncertainty}, on the \cmd{Analysis} menu. The errors are one standard
+deviation.}
+
+Each reading's error is its own when the data has columns for it---\typed{azimuth error} and \typed{dip error}, or
+the like---and the dialog's otherwise. The random moves are drawn from a fixed start: the same data give the same
+answer every time.
+
+\screen{star93-unc-report}{0.9\linewidth}{The road cut with a compass good to 2 degrees and dips to 3: the mean moves
+half a degree, \(S_1\) just over one; the chance of planar sliding, 4.1\%, moves by 1.8\%.}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[The mean, the axes] Each is given with the cone about it that holds 95\% of where the draws put it. The cone
+    of \(S_3\) is given only for a girdle: a cluster's \(S_3\) is not a direction the data define.
+  \item[\(\alpha_{95}\), \(K\), the percentages] Each is given with how far the draws moved it.
+\end{description}
+
+\begin{note}A spread measured on readings that are already in error, and then moved by that error again, comes out
+wider than it is: on a tight cluster the draws' \(\alpha_{95}\) sit above the measured one. That is why StarStereo
+says how far these numbers \emph{move}, and does not give the draws' range as if it were a confidence interval. The
+directions do not suffer from this: their cones are what they seem.\end{note}
+
+\screen{star93-unc-net}{0.9\linewidth}{On the net, each reading's own cloud (grey dots: twelve of its possible
+places) and the draws' Fisher means, a tight cloud in purple.}
+
+In STARSTER: \typed{uncertainty 2 3}, \typed{uncertainty 2 3 500 all}, and \typed{uncertainty off}.
+
+\section{The report}
+
+Everything StarStereo has shown---the statistics, the sets, the faults, the stress, the slope, the rose, the
+uncertainty---is kept, the latest of each, and \cmd{Save the Report} on the \cmd{File} menu writes it down: as text,
+or as Rich Text Format for Word for Windows.
+
+The report opens with what a reader needs to do it all again: the program and its version, the date, the data file,
+the conventions, and the data's \emph{fingerprint}---a 32-bit check of every row's attitude. Each account follows
+under its own heading, and after them the papers each method comes from, for the methods used and no others.
+
+\margin{Auditable}{The same data, the same program, the same numbers: even the random draws start from the same
+place. A reader with the data file can check its fingerprint and redo every figure in the report.}
+
+If the data have changed since an account was computed---a row added, a reading corrected---the report says so above
+it, with the fingerprint it was computed on, rather than pass it off as the answer for the data now.
+
+In STARSTER: \typed{report save REPORT.TXT}, or \typed{REPORT.RTF} for Rich Text; or \cmd{Save Report} on its
+\cmd{File} menu.
