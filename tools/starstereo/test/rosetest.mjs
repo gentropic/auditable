@@ -13,7 +13,7 @@ const work = path.join(root, 'build', 'rosetest');
 fs.mkdirSync(work, { recursive: true });
 const exe = path.join(work, process.platform === 'win32' ? 'rosetest.exe' : 'rosetest');
 const core = path.join(root, 'core');
-const srcs = fs.readdirSync(core).filter((f) => f.endsWith('.c') && f !== 'cmdline.c').map((f) => path.join(core, f));
+const srcs = fs.readdirSync(core).filter((f) => f.endsWith('.c') && f !== 'cmdline.c' && f !== 'command.c').map((f) => path.join(core, f));
 execFileSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', '-I' + core, '-o', exe, path.join(here, 'rosetest.c'), ...srcs], { stdio: 'inherit' });
 const { makeFaults, toCsv } = await import(pathToFileURL(path.join(here, 'faultgen.mjs')).href);
 

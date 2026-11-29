@@ -1,7 +1,7 @@
 /* CMDLINE.H -- the command language both DOS editions speak: STAR19's command line, and STARSTER's (the `:` key,
    scripts, /RUN). See CMDLINE.C.
 
-   The rules, which the GCS language keeps (its commands are these):
+   The rules, which GCS -- the GCU Command System -- keeps (its commands are these):
    - a line that starts with a command's verb is a command: the rest of it is words, an attitude bare (045/30,
      30->090), so `/` never has to mean division there;
    - at the prompt, and in scripts without a version line, any beginning of a verb will do, tried in order (the

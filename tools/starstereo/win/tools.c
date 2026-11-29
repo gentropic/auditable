@@ -137,6 +137,14 @@ void tools_fold(void)
 }
 
 /* ---- the blind zone ---- */
+/* ---- a dialog's answer said as the command that does the same (CONSOLE.C: the language learnt by using the menus) ---- */
+static void line_typed(char *o, const dvec *v)           /* a line as the language types it: plunge->trend */
+{
+    char t[16], *sl;
+    fatt(t, v, 0);
+    if ((sl = strchr(t, '/')) != 0) { *sl = 0; sprintf(o, "%s->%s", sl + 1, t); } else strcpy(o, t);
+}
+
 static s32 bz_azi, bz_pl = FIX(60), bz_alpha = FIX(15);
 static BOOL CALLBACK BlindDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -165,6 +173,7 @@ void tools_blind(void)
     fdeg(a, bz_azi, 3); fval(b, bz_pl); fval(c, bz_alpha);
     sprintf(t, "a hole %s/%s's blind zone (alpha below %s): %ld of %ld planes plot in it", a, b, c, k, nplanes);
     app_status(t);
+    sprintf(t, "blind %s/%s %s", a, b, c); con_echo(t);
 }
 
 /* ---- rotation ---- */
@@ -225,6 +234,12 @@ void tools_rotate(void)
     sprintf(name, "%.20s (%s)", ds_name[active], rot.mode == ROT_UNTILT ? "untilted" : rot.mode == ROT_LEVEL ? "levelled" : rot.mode == ROT_DECL ? "true north" : "turned");
     rot_to_layer(&rot, name, t);
     app_status(t);
+    {   char e[60], a[20], b[16];
+        if (rot.mode == ROT_AXIS) { line_typed(a, &rot.axis); fval(b, rot.angle); sprintf(e, "rotate axis %s %s", a, b); }
+        else if (rot.mode == ROT_UNTILT) { fdeg(a, rot.dd, 3); fval(b, rot.dip); sprintf(e, "rotate untilt %s/%s", a, b); }
+        else if (rot.mode == ROT_LEVEL) { line_typed(a, &rot.axis); sprintf(e, "rotate level %s", a); }
+        else { fval(b, rot.angle); sprintf(e, "rotate north %s", b); }
+        con_echo(e); }
 }
 
 /* ---- weights ---- */
@@ -316,6 +331,10 @@ void tools_uncertainty(void)
 {
     static char out[1600];
     if (app_dialog(IDD_UNC, (DLGPROC)UncDlg) != 1) return;
+    {   char e[80], a[16], b[16];
+        fval(a, uspec.saz); fval(b, uspec.sdip);
+        sprintf(e, "uncertainty %s %s %d %s", a, b, uspec.draws, uclouds == 2 ? "all" : uclouds ? "clouds" : "none");
+        con_echo(e); }
     app_status("Drawing the readings again, many times...");
     if (!stat_uncertainty(out, "\r\n", &uspec, uclouds)) { app_status(out); return; }
     {   char t[80];
@@ -399,6 +418,18 @@ void tools_rose(int hist)
     if (!show_mohr && res_chart() >= 0 && results[res_chart()].kind == (hist ? RK_HIST : RK_ROSE)) { res_hide_charts(); app_refresh(); return; }   /* (checked: the net back) */
     rspec = rose_spec_of[0]; hspec = rose_spec_of[1];
     if (app_dialog(hist ? IDD_HIST : IDD_ROSE, hist ? (DLGPROC)HistDlg : (DLGPROC)RoseDlg) != 1) return;
+    {   char e[120], a[16], b[16], k[16];
+        static const char *const F[3] = { "solid", "hatched", "outline" };
+        const rose_spec *S = hist ? &hspec : &rspec;
+        fval(a, S->width); fval(b, S->offset);
+        if (hist) sprintf(e, "histogram %s %s %s", S->what == HS_PLUNGE ? "plunge" : S->what == HS_RAKE ? "rake" : "dip", a, F[S->fill % 3]);
+        else {
+            sprintf(e, "rose %s %s %s %s %s", S->what == RS_DIPDIR ? "dipdir" : S->what == RS_TREND ? "trend" : "strike", a, b, S->bidir ? "both" : "one", S->area ? "area" : "length");
+            if (S->weighted) strcat(e, " weighted");
+            if (S->kernel > 0) { fval(k, S->kernel); sprintf(e + strlen(e), " smooth %s", k); }
+            sprintf(e + strlen(e), " %s", F[S->fill % 3]);
+        }
+        con_echo(e); }
     if (!stat_rose(out, "\r\n", hist ? &hspec : &rspec, hist)) { app_status(out); return; }
     app_refresh();
     tools_text(hist ? "Histogram" : "Rose Diagram", out);
@@ -449,6 +480,11 @@ void tools_kinematic(void)
 {
     static char out[1400];
     if (app_dialog(IDD_KIN, (DLGPROC)KinDlg) != 1) return;
+    {   char e[100], a[16], b[16], c[16], d[16];
+        fdeg(a, kspec.dd, 3); fval(b, kspec.dip); fval(c, kspec.phi); fval(d, kspec.lat);
+        sprintf(e, "kinematic %s/%s %s %s%s %s", a, b, c, d, kspec.nolim ? " nolimits" : "",
+                kmode == KM_WEDGE ? "wedge" : kmode == KM_TOPPLE ? "toppling" : kmode == KM_OFF ? "off" : "planar");
+        con_echo(e); }
     if (!stat_kinematic(out, "\r\n", &kspec, kmode)) { app_status(out); return; }
     app_refresh();                                       /* (the zones beneath the data; the new column in the table) */
     tools_text("Kinematic analysis", out);
@@ -504,6 +540,9 @@ void tools_tendency(void)
     static char out[2400];
     if (!fault_have) { app_status("No stress held: Analysis > Stress inversion on a dataset of faults first"); return; }
     if (app_dialog(IDD_TEND, (DLGPROC)TendDlg) != 1) return;
+    {   char e[80], a[16], b[16], c[16];
+        if (fault_mags) { fval(a, fault_s1mag); fval(b, fault_s3mag); fval(c, fault_pf); sprintf(e, "tendency %s %s %s", a, b, c); con_echo(e); }
+        sprintf(e, "tendency %s", show_tend == 1 ? "slip" : show_tend == 2 ? "dilation" : "off"); con_echo(e); }
     app_refresh();                                       /* (the contours, beneath the data) */
     if (stat_tendency(out, "\r\n")) tools_text("Tendency", out); else app_status(out);
 }
@@ -600,6 +639,9 @@ void tools_sets(void)
     int k;
     if (active < 0 || n < 5) { app_status("sets need five measurements or more"); return; }
     if (app_dialog(IDD_SETS, (DLGPROC)SetsDlg) != 1) return;
+    {   char e[40];
+        if (set_method) sprintf(e, "sets %s %d", set_method == 2 ? "kmeans" : "em", set_k); else strcpy(e, "sets auto");
+        con_echo(e); }
     k = stat_find_sets(set_method == 2, set_method ? set_k : 0, out, "\r\n");
     sprintf(title, "Sets - %.40s", ds_name[active]);
     if (k < 0) { app_status(out); return; }

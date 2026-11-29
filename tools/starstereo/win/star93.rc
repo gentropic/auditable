@@ -124,6 +124,7 @@ BEGIN
         MENUITEM "The &layers",                     IDM_LAYERS
         MENUITEM "The &net",                        IDM_NET
         MENUITEM "The &table\tF9",                  IDM_TABLE
+        MENUITEM "The &console\t:",                 IDM_CONSOLE
         MENUITEM SEPARATOR
         MENUITEM "&Reset the layout",               IDM_CASCADE
     END

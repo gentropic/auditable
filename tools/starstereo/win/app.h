@@ -28,12 +28,13 @@ int  app_theme_draw(HANDLE t, HDC dc, int part, int state, const RECT *r);
 void app_track_leave(HWND w);            /* WM_MOUSELEAVE when the mouse leaves w (NT 4 / 98 on) */
 
 void app_refresh(void);                  /* the data or a setting changed: the net, the list, the table, the bar */
+void app_open(const char *path);         /* a file opened as the document (an .SSD, or data: a new one) -- the changes asked about */
 void app_status(const char *s);
 const char *app_dataset_name(void);      /* the active dataset's name, for titles */
 const COLORREF *app_palette(HDC dc);     /* the roles' colours for this device (16-colour safe on a VGA) */
 
 /* the workspace (work.c): the panels in tab stacks, laid out by core/rails (RAILS.H) */
-enum { TAB_TREE = 1, TAB_NET, TAB_TABLE, TAB_TEXT0 = 100 };
+enum { TAB_TREE = 1, TAB_NET, TAB_TABLE, TAB_CONSOLE, TAB_TEXT0 = 100 };
 extern HWND workwin;
 int  work_register(void);
 HWND work_create(HWND parent);
@@ -57,6 +58,17 @@ int  text_make(int ri);                  /* ... made, not shown: its tab's id (0
 const char *work_layout_text(void);      /* the layout as the .SSD keeps it (an account's tab by its result's place) */
 void work_layout_load(const char *t);    /* ... and back, the accounts' tabs made again */
 void text_news(int what, int uid);       /* RESULT.H's res_hook */
+
+/* the console (console.c): the command language at a prompt */
+extern HWND conwin;
+int  con_register(void);
+void con_make(void);                     /* its panel made, not shown */
+void con_open(void);                     /* shown, the typing there */
+void con_print(const char *s);           /* lines into its record, above the prompt */
+void con_echo(const char *cmd);          /* a menu's action, said as its command */
+void con_run(const char *path);          /* STAR93 /RUN SCRIPT: run in the console, as if typed */
+void app_sync(int to_layer);             /* the language's display globals <-> the current layer's settings (STAR93
+                                            keeps them per layer; STARSTER's verbs set the globals) */
 
 /* the table (table.c) */
 extern HWND tablewin;

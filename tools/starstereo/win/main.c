@@ -191,6 +191,18 @@ static canvas last;              /* where the net was last drawn on screen (for 
 /* the layer showing the active dataset: what the toolbar's toggles and the panel speak of */
 static layer *cur(void) { int i = doc_layer_of(active); return i >= 0 ? &layers[i] : 0; }
 static int circles_on(const layer *L) { return L->circles > 0 || (L->circles < 0 && nplanes && nplanes <= 60); }
+void app_sync(int to_layer)
+{
+    layer *L = cur();
+    if (!L) return;
+    if (to_layer) {
+        L->points = show_data; L->circles = show_gc == 2 || show_gc < 0 ? -1 : show_gc;
+        L->contour = contour; L->stats = show_stats; L->faults = show_faults;
+    } else {
+        show_data = L->points; show_gc = L->circles < 0 ? (nplanes && nplanes <= 60 ? 2 : -1) : L->circles;
+        contour = L->contour; show_stats = L->stats; show_faults = L->faults;
+    }
+}
 
 static const char *base_name(void)
 {
@@ -592,6 +604,7 @@ static void make_panels(void)
     if (!treewin) { treewin = CreateWindow("StarStereoTree", NULL, WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER, 0, 0, 0, 0, workwin, NULL, hinst, NULL); work_panel(TAB_TREE, treewin, "Layers", 0); }
     if (!netwin) { netwin = CreateWindow("StarStereoNet", "Net", WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER, 0, 0, 0, 0, workwin, NULL, hinst, NULL); work_panel(TAB_NET, netwin, "Net", 0); }
     table_make();
+    con_make();
 }
 static void open_net(void)
 {
@@ -1056,6 +1069,7 @@ static void load(const char *p, int fresh)
     open_net();
     refresh();
 }
+void app_open(const char *p) { if (keep_changes()) load(p, 1); }
 static void pick_file(int fresh)
 {
     OPENFILENAME of;
@@ -1067,7 +1081,10 @@ static void pick_file(int fresh)
     of.lpstrFile = p; of.nMaxFile = sizeof p;
     of.lpstrTitle = fresh ? "Open a document or a file of measurements" : "Add data as a layer";
     of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-    if (GetOpenFileName(&of)) load(p, fresh);
+    if (GetOpenFileName(&of)) {
+        if (fresh) { char t[300]; sprintf(t, "open \"%.280s\"", p); con_echo(t); }
+        load(p, fresh);
+    }
 }
 static void do_open(void) { pick_file(1); }
 
@@ -1137,6 +1154,11 @@ static void result_command(int id)
 {
     int ri = menu_res;
     if (ri < 0 || ri >= nres) return;
+    if (id == IDM_RSHOW || id == IDM_RREMOVE) {
+        char t[40];
+        sprintf(t, "result %d %s", ri + 1, id == IDM_RREMOVE ? "remove" : results[ri].shown ? "hide" : "show");
+        con_echo(t);
+    }
     if (id == IDM_RACCOUNT) text_open(ri);
     else if (id == IDM_RSHOW) {
         if (results[ri].shown) results[ri].shown = 0;
@@ -1509,7 +1531,46 @@ static void select_command(int id)
     sel_status();
 }
 
-static void command(int id)
+/* a menu item's action, said as the command that does the same -- read from what it left (so a toggle says where it went) */
+static void echo_menu(int id)
+{
+    static const char *const CN[4] = { "off", "kamb", "1%", "dihedra" };
+    const layer *L = cur();
+    char t[80];
+    t[0] = 0;
+    switch (id) {
+    case IDM_POINTS: if (L) sprintf(t, "poles %s", L->points ? "on" : "off"); break;
+    case IDM_CIRCLES: if (L) sprintf(t, "circles %s", L->circles < 0 ? "auto" : L->circles ? "on" : "off"); break;
+    case IDM_STATS: if (L) sprintf(t, "stats %s", L->stats ? "on" : "off"); break;
+    case IDM_SCHMIDT: case IDM_WULFF: case IDM_PROJ: sprintf(t, "net %s", proj == ST_EQUAL_AREA ? "schmidt" : "wulff"); break;
+    case IDM_COFF: case IDM_KAMB: case IDM_PCT: case IDM_DIHEDRA: case IDM_CNEXT: if (L) sprintf(t, "contour %s", CN[L->contour & 3]); break;
+    case IDM_SLIP: if (L) sprintf(t, "slip %s", L->faults & 1 ? "on" : "off"); break;
+    case IDM_PTAXES: if (L) sprintf(t, "pt %s", L->faults & 2 ? "on" : "off"); break;
+    case IDM_MOHR: sprintf(t, "mohr %s", show_mohr ? "on" : "off"); break;
+    case IDM_OFPLANES: case IDM_OFLINES: sprintf(t, "of %s", akind ? "lines" : "planes"); break;
+    case IDM_SELALL: strcpy(t, "select all"); break;
+    case IDM_SELNONE: strcpy(t, "select none"); break;
+    case IDM_SELINV: strcpy(t, "select invert"); break;
+    case IDM_UNDO: strcpy(t, "undo"); break;
+    case IDM_REDO: strcpy(t, "redo"); break;
+    case IDM_CLEAROV: strcpy(t, "clear"); break;
+    case IDM_CONE: strcpy(t, "cone"); break;
+    case IDM_KENT: strcpy(t, "kent"); break;
+    case IDM_BINGHAM: strcpy(t, "bingham"); break;
+    case IDM_FOLD: strcpy(t, "fold"); break;
+    case IDM_FAULTS: strcpy(t, "faults"); break;
+    case IDM_STRESS: strcpy(t, "stress"); break;
+    case IDM_STRESSOPT: strcpy(t, "stress optimise"); break;
+    case IDM_PHASES: strcpy(t, "phases"); break;
+    case IDM_REPORT: strcpy(t, "report"); break;
+    case IDM_TABLE: strcpy(t, "table"); break;
+    case IDM_NEW: strcpy(t, "new"); break;
+    }
+    if (t[0]) con_echo(t);
+}
+static void command_(int id);
+static void command(int id) { command_(id); echo_menu(id); }
+static void command_(int id)
 {
     switch (id) {
     case IDM_OPEN: do_open(); break;
@@ -1604,6 +1665,7 @@ static void command(int id)
     case IDM_CASCADE: work_reset(); break;               /* Window > Reset the layout */
     case IDM_RACCOUNT: case IDM_RSHOW: case IDM_RNOTES: case IDM_RREMOVE: result_command(id); break;
     case IDM_LAYERS: make_panels(); work_show(TAB_TREE); break;
+    case IDM_CONSOLE: con_open(); break;
     case IDM_KEYS:
         MessageBox(frame,
             "F1\tthese keys\r\nF2\topen a file\r\nF3\tSchmidt / Wulff\r\nF4\tpoints\r\nF5\tgreat circles\r\n"
@@ -1745,7 +1807,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
-        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() ||
+        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() ||
         !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL) || !table_register(icon)) return 1;
     STAGE(1, "the window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
@@ -1775,7 +1837,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     make_panels();
     work_reset();                                        /* the layers, the net, the table: where a document starts them */
     /* the command line: files to open, the first as the document, the rest as layers on it (quotes allowed) */
-    {   int first = 1;
+    {   int first = 1, want_run = 0;
+        static char script[260];
         for (;;) {
             size_t k = 0;
             while (*cmd == ' ') cmd++;
@@ -1784,16 +1847,24 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             else while (*cmd && *cmd != ' ' && k < sizeof file - 1) file[k++] = *cmd++;
             file[k] = 0;
             if ((file[0] == '/' || file[0] == '-') && (file[1] == 'M' || file[1] == 'm') && !file[2]) { measure = 1; continue; }   /* /M: the timings on the status line (the slow-machine check) */
+            if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "RUN")) { want_run = 1; continue; }   /* /RUN SCRIPT: STARSTER's switch, the script in the console */
+            if (want_run == 1) { strcpy(script, file); want_run = 2; continue; }
             load(file, first);
             first = 0;
         }
         if (first) open_net();
+        if (want_run == 2) con_run(script);
     }
     STAGE(5, "the net window");
     while (GetMessage(&mg, NULL, 0, 0)) {
 #ifdef STAR_TRACE
         if (stop_at == 6 && mg.message == WM_PAINT) { static int np = 0; if (++np > 20) STAGE(6, "twenty paints"); }
 #endif
+        if (mg.message == WM_CHAR && mg.wParam == ':') {    /* ':' -- STARSTER's key for its command line: the console (not while typing in a field) */
+            char cls[16];
+            HWND f = GetFocus();
+            if (!f || !GetClassName(f, cls, sizeof cls) || lstrcmpi(cls, "Edit")) { con_open(); continue; }
+        }
         /* (a cell being edited keeps its keys: Ctrl+Z there undoes the typing, not the data) */
         if (GetFocus() == table_editor() && table_editor() || !TranslateAccelerator(frame, acc, &mg)) {
             TranslateMessage(&mg);

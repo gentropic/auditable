@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "app.h"
 #include "result.h"
 
@@ -48,7 +49,14 @@ int text_register(void)
 static void fill(textab *t, int ri)
 {
     const char *s = results[ri].text ? results[ri].text : "";
-    SetWindowText(t->edit, s);
+    size_t k = strlen(s), i;
+    char *o = (char *)malloc(2 * k + 1), *q = o;            /* (an edit control breaks lines at \r\n only: the console's accounts say \n) */
+    if (o) {
+        for (i = 0; i < k; i++) { if (s[i] == '\n' && (i == 0 || s[i - 1] != '\r')) *q++ = '\r'; *q++ = s[i]; }
+        *q = 0;
+        SetWindowText(t->edit, o);
+        free(o);
+    } else SetWindowText(t->edit, s);
     work_title(TAB_TEXT0 + t->uid, results[ri].name);
 }
 

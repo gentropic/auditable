@@ -14,7 +14,7 @@ const work = path.join(root, 'build', 'treetest');
 fs.mkdirSync(work, { recursive: true });
 const exe = path.join(work, process.platform === 'win32' ? 'treetest.exe' : 'treetest');
 const core = path.join(root, 'core');
-const srcs = fs.readdirSync(core).filter((f) => f.endsWith('.c') && f !== 'cmdline.c').map((f) => path.join(core, f));
+const srcs = fs.readdirSync(core).filter((f) => f.endsWith('.c') && f !== 'cmdline.c' && f !== 'command.c').map((f) => path.join(core, f));
 execFileSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', '-I' + core, '-o', exe, path.join(here, 'treetest.c'), ...srcs], { stdio: 'inherit' });
 
 let fails = 0;

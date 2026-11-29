@@ -119,6 +119,7 @@ void work_show(int tab)
         if (tab == TAB_TREE && ws.root >= 0) { t.to = RL_TO_SPLIT; t.id = -1; t.side = RL_LEFT; }
         else if ((tab == TAB_NET || tab == TAB_TABLE) && stack_of(tab == TAB_NET ? TAB_TABLE : TAB_NET) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(tab == TAB_NET ? TAB_TABLE : TAB_NET); }
         else if ((tab == TAB_NET || tab == TAB_TABLE) && stack_of(TAB_TREE) >= 0) { t.to = RL_TO_SPLIT; t.id = stack_of(TAB_TREE); t.side = RL_RIGHT; }
+        else if (tab == TAB_CONSOLE && stack_of(TAB_NET) >= 0) { t.to = RL_TO_SPLIT; t.id = stack_of(TAB_NET); t.side = RL_BOTTOM; }   /* (the console: under the net) */
         else if (tab >= TAB_TEXT0) {                     /* an account: beside the others, or to the right of the net */
             int i;
             for (i = 0; i < npn; i++) if (pn[i].tab >= TAB_TEXT0 && pn[i].tab != tab && stack_of(pn[i].tab) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(pn[i].tab); break; }
@@ -131,6 +132,10 @@ void work_show(int tab)
             }
         }
         rl_add(&ws, tab, &t);
+        if (tab == TAB_CONSOLE) {                        /* (the console: a few lines high) */
+            int st = rl_find_tab(&ws, TAB_CONSOLE, 0);
+            if (st >= 0 && ws.node[st].ntab == 1) ws.node[st].size = DPX(150);
+        }
         if (tab == TAB_TREE) {                           /* (the layers: a fixed width, as the list had) */
             int st = rl_find_tab(&ws, TAB_TREE, 0);
             if (st >= 0) ws.node[st].size = DPX(190);
