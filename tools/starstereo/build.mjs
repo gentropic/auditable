@@ -94,7 +94,7 @@ const core = ['core/fixmath.c', 'core/stereo.c'].map(compile);
 const harness = link('HARNESS.EXE', [...core, compile('test/harness.c')]);
 const built = [harness];
 {
-  const app = ['core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'dos/gfx.c', 'dos/font8x8.c', 'dos/vga.c', 'dos/view.c', 'dos/ui.c', 'dos/browse.c', 'dos/table.c', 'dos/starster.c'].map(compile);
+  const app = ['core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'dos/gfx.c', 'dos/font8x8.c', 'dos/vga.c', 'dos/view.c', 'dos/ui.c', 'dos/browse.c', 'dos/table.c', 'dos/starster.c'].map(compile);
   built.push(link('STARSTER.EXE', [...core, ...app]));
 }
 // MORE.COM: DOSBox's shell has no pager. A 16-bit .COM (tiny model) -- a pager needs no extender

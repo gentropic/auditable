@@ -6,6 +6,7 @@
 #include "app.h"
 #include "ui.h"
 #include "edit.h"
+#include "select.h"
 
 int vmode = VM_12, view_table = 0;
 char msg[120] = "";
@@ -190,8 +191,17 @@ void cursor_status(char *s)
     char t1[12], t2[12];
     cursor_dir(&d);
     fatt(t1, &d, 1); fatt(t2, &d, 0);
-    if (akind == 0) sprintf(s, "%s: plane %s (pole %s)   Space %s  Enter Add  Esc Hide", cur_mode ? "ATTITUDE" : "CURSOR", t1, t2, cur_mode ? "projected" : "attitude");
-    else sprintf(s, "%s: line %s (normal plane %s)   Space %s  Enter Add  Esc Hide", cur_mode ? "ATTITUDE" : "CURSOR", t2, t1, cur_mode ? "projected" : "attitude");
+    if (akind == 0) sprintf(s, "%s: plane %s (pole %s)  Space %s  Enter Add  C Cone  Esc Hide", cur_mode ? "ATTITUDE" : "CURSOR", t1, t2, cur_mode ? "projected" : "attitude");
+    else sprintf(s, "%s: line %s (normal plane %s)  Space %s  Enter Add  C Cone  Esc Hide", cur_mode ? "ATTITUDE" : "CURSOR", t2, t1, cur_mode ? "projected" : "attitude");
+}
+/* the rows within `deg` degrees of the cursor's direction, added to the selection */
+void cursor_cone(int deg)
+{
+    dvec d;
+    long k;
+    cursor_dir(&d);
+    k = sel_cone(&d, (s32)deg << 16, SEL_ADD);
+    sprintf(msg, "a cone of %d degrees round the cursor: %ld of %ld selected", deg, k, nrows);
 }
 void cursor_add(void)
 {

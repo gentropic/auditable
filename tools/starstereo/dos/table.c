@@ -85,7 +85,7 @@ static void draw_row(gfx *g, const layout *L, long r)
     y = L->top + 4 + (int)(r - top + 1) * L->lh;
     g_fill(g, 0, y, right - 1, y + L->lh - 1, r == cur ? C_GRID : C_BG);
     if (r >= nrows) return;
-    sprintf(s, L->small ? "%3ld" : "%5ld", r + 1);
+    sprintf(s, L->small ? "%s%2ld" : "%s%4ld", rows[r].flags & ROW_SEL ? "*" : " ", r + 1);   /* (* selected) */
     g_text(g, cols_x(L, 0), y, s, data_valid(&rows[r]) ? C_DIM : C_POLE, L->tall);
     for (k = 0; k < ncol(); k++) {
         if ((x = cell_x(L, k)) < 0) continue;

@@ -18,6 +18,8 @@ static const mi m_file[] = {
     { "-", 0, 0, 0, 0 }, { "E~xit", "Alt-X", CMD_EXIT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_edit[] = {
     { "~Undo", "Ctrl-Z", CMD_UNDO, 0, 0 }, { "~Redo", "Ctrl-Y", CMD_REDO, 0, 0 }, { "-", 0, 0, 0, 0 },
+    { "Se~lect all", "", CMD_SELALL, 0, 0 }, { "Select ~none", "", CMD_SELNONE, 0, 0 }, { "In~vert selection", "", CMD_SELINV, 0, 0 },
+    { "Select by e~xpression...", "", CMD_SELEXPR, 0, 0 }, { "Delete sele~cted rows", "", CMD_SELDEL, 0, 0 }, { "-", 0, 0, 0, 0 },
     { "~Table", "Tab", CMD_TABLE, 0, 0 }, { "~Insert row", "Ins", CMD_INSROW, 0, 0 }, { "~Delete row", "Del", CMD_DELROW, 0, 0 },
     { "-", 0, 0, 0, 0 }, { "Cursor ~mode", "Space", CMD_CURMODE, 0, 0 }, { "~Add at the cursor", "Enter", CMD_CURADD, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_view[] = {
@@ -274,7 +276,7 @@ int ui_menu(gfx *g, const gfx *base, int start)
 void ui_status(gfx *g, const char *s)
 {
     static const char *const keys[] = { "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "Alt-X", "Tab", "Enter", "Ins",
-        "Del", "Esc", "Space", "Arrows", "Ctrl-S", "PgUp", "PgDn", "Backspace", 0 };
+        "Del", "Esc", "Space", "Arrows", "Ctrl-S", "PgUp", "PgDn", "Backspace", "C", 0 };   /* (C: the cone, on the cursor line) */
     int h = CH(g), x = 4, y = g->h - h, i, k, red;
     char w[40];
     ui_damage(0, y, g->w - 1, g->h - 1);

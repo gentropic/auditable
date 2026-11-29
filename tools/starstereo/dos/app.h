@@ -44,7 +44,8 @@ int  table_quick(gfx *g, int *y0, int *y1);   /* those rows, redrawn into g; the
 void table_area(gfx *g, int *x0, int *y0, int *x1, int *y1);   /* 4: the rows region, redrawn */
 int  table_scroll(gfx *g, int *ry0, int *ry1, int *rx1, int *dy, int *y0, int *y1);   /* 3: moved a row */
 void table_reset(void);
-int  table_editing(void);               /* a cell is being edited (its keys are its own: no undo then) */
+int  table_editing(void);
+void cursor_cone(int deg);              /* the rows within deg of the cursor: added to the selection */               /* a cell is being edited (its keys are its own: no undo then) */
 
 /* the cursor */
 extern int cur_on, cur_mode;             /* shown; 0 projected, 1 attitude */

@@ -17,6 +17,7 @@
 #include <string.h>
 #include "app.h"
 #include "edit.h"
+#include "select.h"
 #include "export.h"
 #include "ui.h"
 
@@ -182,7 +183,7 @@ static int save(void) { if (!fname[0]) return save_as(); return data_save(fname,
 static int save_as(void)
 {
     char p[80];
-    strcpy(p, fname[0] ? fname : "FIELD.DAT");
+    strncpy(p, fname[0] ? fname : "FIELD.DAT", sizeof p - 1); p[sizeof p - 1] = 0;   /* (fname holds a Windows-length path) */
     if (!browse(&scr, &base, "Save data as", p, 1)) return 0;
     return data_save(p, msg);
 }
@@ -236,6 +237,23 @@ static int run(int cmd)
         char what[40];
         if (cmd == CMD_UNDO ? ed_undo(what) : ed_redo(what)) sprintf(msg, "%s: %s", cmd == CMD_UNDO ? "undone" : "redone", what);
         else strcpy(msg, cmd == CMD_UNDO ? "nothing to undo" : "nothing to redo");
+        break;
+    }
+    case CMD_SELALL: case CMD_SELNONE: case CMD_SELINV:
+        if (cmd == CMD_SELALL) sel_all(); else if (cmd == CMD_SELNONE) sel_none(); else sel_invert();
+        sprintf(msg, "%ld of %ld selected", sel_count(), nrows);
+        break;
+    case CMD_SELEXPR: {
+        static char ex[64] = "dip > 60";
+        long k;
+        char err[100];
+        if (!ui_input(&scr, &base, "Select by expression", "Rows where:", ex, sizeof ex - 1)) { light = 1; break; }
+        if (sel_expr(ex, SEL_SET, &k, err)) sprintf(msg, "%s: %ld of %ld selected", ex, k, nrows); else strcpy(msg, err);
+        break;
+    }
+    case CMD_SELDEL: {
+        long k = sel_delete();
+        if (k) sprintf(msg, "%ld row%s deleted (Ctrl+Z brings %s back)", k, k == 1 ? "" : "s", k == 1 ? "it" : "them"); else strcpy(msg, "nothing selected");
         break;
     }
     case CMD_TABLE: view_table = !view_table; break;
@@ -410,6 +428,7 @@ int main(int argc, char **argv)
             else if (!t) redraw = 0;
         }
         else if (c == K_ENTER && cur_on) cursor_add();
+        else if ((c == 'c' || c == 'C') && cur_on && !view_table) cursor_cone(10);
         else if (c == K_ESC && cur_on) { cur_on = 0; redraw = 0; show = 1; }
         else if (c == K_INS) cmd = CMD_INSROW;
         else { redraw = 0; show = 1; }
