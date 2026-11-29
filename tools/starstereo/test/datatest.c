@@ -11,6 +11,7 @@
 #include "ssd.h"
 #include "ocdata.h"
 #include "layerops.h"
+#include "geotool.h"
 
 static int fails = 0;
 /* a direction read as a plane (pole) or a line, near enough (tol in hundredths of a degree) to want */
@@ -434,6 +435,22 @@ int main(int argc, char **argv)
         doc_select(layers[0].ds);
         check(data_hist[0] == 0, "... and the first, that nothing was done to it");
         doc_clear();
+    }
+
+    /* the calculator, as typed */
+    {
+        const char *in[3];
+        const char *want;
+        overlay ov[4];
+        int nov, badk;
+        in[0] = "000/45"; in[1] = "090/45"; in[2] = "";
+        check(geotool_run(2, in, 0, m, ov, &nov, &badk, &want) && strstr(m, "045/35") && nov == 3, "calculator: two planes meet in 045/35, three things to draw");
+        in[0] = "090/30"; in[1] = "045";
+        check(geotool_run(5, in, 0, m, ov, &nov, &badk, &want) && strstr(m, "22.2"), "calculator: an apparent dip of 22.2");
+        in[0] = "500000 7500000 1000"; in[1] = "500100 7500000 1000"; in[2] = "500000 7500100 942.26";
+        check(geotool_run(9, in, 0, m, ov, &nov, &badk, &want) && strstr(m, "000/30"), "calculator: three UTM points (metres, 2 decimals) -> 000/30");
+        in[0] = "30->045"; in[1] = "banana";
+        check(!geotool_run(0, in, 0, m, ov, &nov, &badk, &want) && badk == 1 && strstr(want, "line"), "calculator: nonsense in the second box: it says which, and what it wants");
     }
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");

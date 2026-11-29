@@ -20,6 +20,9 @@
 #include "select.h"
 #include "ocdata.h"
 #include "doc.h"
+#include "geotool.h"
+#include "entry.h"
+#include "layerops.h"
 #include "export.h"
 #include "ui.h"
 
@@ -264,6 +267,102 @@ static void core_command(void)
     if (oc_to_layer(&sp, "core", m2) > 0) { doc_detach(); table_reset(); cur_on = 0; auto_circles(); }
     strncpy(msg, m2, sizeof msg - 1); msg[sizeof msg - 1] = 0;
 }
+
+static void say(const char *s) { strncpy(msg, s, sizeof msg - 1); msg[sizeof msg - 1] = 0; }
+
+/* Analysis > Geometry: each question asked a box at a time; the answer on the status line, the construction drawn */
+static void geo_command(int op)
+{
+    static char in[3][48];
+    const char *ip[3], *want;
+    overlay ov[4];
+    int nov, badk, k, nin = GEOTOOL[op].in[2] ? 3 : 2;
+    char t[200];
+    for (k = 0; k < nin; k++)
+        if (!ui_input(&scr, &base, GEOTOOL[op].name, GEOTOOL[op].in[k], in[k], sizeof in[k] - 1)) { light = 1; return; }
+    for (k = 0; k < 3; k++) ip[k] = in[k];
+    if (!geotool_run(op, ip, data_conv, t, ov, &nov, &badk, &want)) { sprintf(t, "%s type %s", GEOTOOL[op].in[badk], want); say(t); return; }
+    for (k = 0; k < nov; k++) ov_add(ov[k].kind, &ov[k].d, ov[k].half, ov[k].col, ov[k].dash, ov[k].label);
+    say(t);
+}
+
+/* Analysis > Fold: the planes' poles (the selected ones, when some are) read as a pi diagram; the report, then the
+   net redrawn with the constructions */
+static dvec fold_axis;
+static int have_fold;
+static void fold_command(void)
+{
+    dvec *p;
+    long i, k = 0, sel = 0;
+    geo_fold F;
+    char t[600], a[16], b[16], c[16], s1[12], s2[12];
+    for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (rows[i].flags & ROW_SEL)) sel++;
+    if (!(p = (dvec *)malloc((size_t)(nrows ? nrows : 1) * sizeof *p))) { say("no memory"); return; }
+    for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (!sel || (rows[i].flags & ROW_SEL))) p[k++] = rows[i].d;
+    if (!geo_fold_of(p, k, &F)) { free(p); say("a fold needs three planes or more (the selected ones, when some are)"); return; }
+    free(p);
+    fold_axis = F.axis; have_fold = 1;
+    ov_add(OV_PLANE, &F.axis, 0, C_AXIS, 1, "");
+    ov_add(OV_PLANE, &F.axial, 0, C_AXIS, 0, "");
+    ov_add(OV_LINE, &F.axis, 0, C_AXIS, 0, "fold axis");
+    fatt(a, &F.axis, 0); fatt(b, &F.limb[0], 1); fatt(c, &F.limb[1], 1);
+    fval(s1, F.spread); fval(s2, F.interlimb);
+    sprintf(t, "From %ld poles (%s)\n\n"
+               "Axis (pi girdle's pole)  %s\n"
+               "Off the pi girdle        %s deg rms%s\n"
+               "Limbs (%ld and %ld poles)  %s and %s\n"
+               "Interlimb angle          %s, %s\n", k, sel ? "the selection" : "every plane", a, s1,
+               F.spread < FIX(5) ? ", cylindrical" : F.spread < FIX(10) ? ", near cylindrical" : ", not cylindrical",
+               F.nlimb[0], F.nlimb[1], b, c, s2, F.tightness);
+    fatt(a, &F.axial, 1);
+    sprintf(t + strlen(t), "Axial plane              %s, %s\n\n(Fleuty's names. The interlimb angle takes\nthe poles to lie between the limbs.)", a, F.attitude);
+    ui_textbox(&scr, &base, "Fold", t);
+}
+
+/* Analysis > Blind zone of a hole */
+static void blind_command(void)
+{
+    static char h[24] = "000/60", al[12] = "15";
+    char t[120];
+    s32 az, pl, a;
+    int n1;
+    if (!ui_input(&scr, &base, "Blind zone of a hole", "The hole's azimuth/plunge (down +):", h, sizeof h - 1)) { light = 1; return; }
+    if (!(n1 = st_parse_deg(h, &az)) || (h[n1] != '/' && h[n1] != ' ') || !st_parse_deg(h + n1 + 1, &pl) || pl < -FIX(90) || pl > FIX(90)) { say("type the hole as azimuth/plunge: 000/60"); return; }
+    if (!ui_input(&scr, &base, "Blind zone of a hole", "Planes it meets at alpha below:", al, sizeof al - 1)) { light = 1; return; }
+    if (!st_parse_deg(al, &a) || a <= 0 || a >= FIX(90)) { say("alpha: between 0 and 90"); return; }
+    sprintf(t, "a hole %s's blind zone (alpha below %s): %ld of %ld planes plot in it", h, al, ov_blind(deg_norm(az), pl, a), nplanes);
+    say(t);
+}
+
+/* Analysis > Rotate the data: turned in place of the data in view (the history on the status line) */
+static void rotate_command(void)
+{
+    static char in[32], ang[16] = "30";
+    rot_spec R;
+    char t[160];
+    int k, kk, want;
+    s32 a1, a2;
+    memset(&R, 0, sizeof R);
+    if (!nrows) { say("nothing to rotate"); return; }
+    k = ui_ask(&scr, &base, "Rotate the data", "About an axis, untilt by the bedding,\nlevel a fold axis, or a declination?", "Axis|Untilt|Level|Declination");
+    if (!k) { light = 1; return; }
+    R.mode = k == 'a' ? ROT_AXIS : k == 'u' ? ROT_UNTILT : k == 'l' ? ROT_LEVEL : ROT_DECL;
+    if (R.mode == ROT_LEVEL && have_fold) fatt(in, &fold_axis, 0);
+    if (!ui_input(&scr, &base, "Rotate the data", R.mode == ROT_AXIS ? "The axis (a line, 30->045):" : R.mode == ROT_UNTILT ? "The bedding (a plane, 090/30):" :
+                  R.mode == ROT_LEVEL ? "The fold axis (a line, 20->090):" : "The declination (east +):", in, sizeof in - 1)) { light = 1; return; }
+    if (R.mode == ROT_DECL) { if (!st_parse_deg(in, &R.angle)) { say("type a declination: -21.5, or 12"); return; } }
+    else {
+        want = R.mode == ROT_UNTILT ? 0 : 1;
+        if (!att_parse(in, data_conv, want, &kk, &a1, &a2) || kk != want) { say(want ? "type a line: 30->045" : "type a plane: 090/30"); return; }
+        if (kk) st_line(a1, a2, &R.axis); else { R.dd = a1; R.dip = a2; }
+        if (R.mode == ROT_AXIS) {
+            if (!ui_input(&scr, &base, "Rotate the data", "The angle (right-handed):", ang, sizeof ang - 1)) { light = 1; return; }
+            if (!st_parse_deg(ang, &R.angle)) { say("type an angle"); return; }
+        }
+    }
+    if (rot_to_layer(&R, "turned", t) > 0) { doc_detach(); table_reset(); cur_on = 0; auto_circles(); }
+    say(t);
+}
 static int run(int cmd)
 {
     char p[80], text[1200];
@@ -326,6 +425,12 @@ static int run(int cmd)
         if (akind != (cmd == CMD_OFLINES)) sprintf(msg, "there are no %s", cmd == CMD_OFLINES ? "lines" : "planes");
         break;
     case CMD_CORE: core_command(); break;
+    case CMD_FOLD: fold_command(); break;
+    case CMD_BLIND: blind_command(); break;
+    case CMD_ROTATE: rotate_command(); break;
+    case CMD_CLEAROV: ov_clear(); have_fold = 0; say("the constructions wiped"); break;
+    case CMD_G0: case CMD_G1: case CMD_G2: case CMD_G3: case CMD_G4: case CMD_G5: case CMD_G6: case CMD_G7: case CMD_G8: case CMD_G9:
+        geo_command(cmd - CMD_G0); break;
     case CMD_REPORT: report(text); ui_textbox(&scr, &base, "Report", text); light = 1; break;
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;
