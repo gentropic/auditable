@@ -14,6 +14,8 @@
 #include "statdata.h"
 
 char ssd_path[260] = "";
+const char *(*ssd_layout_out)(void) = 0;
+void (*ssd_layout_in)(const char *text) = 0;
 
 static const char *const CIRC[3] = { "auto", "off", "on" };          /* layer.circles -1 0 1 */
 static const char *const CONT[4] = { "off", "kamb", "1%", "dihedra" };
@@ -78,6 +80,14 @@ int ssd_save(const char *path, char *msg)
             if (r->kind == RK_TEXT && r->text) put_lines(f, "text", r->text);
         }
     }
+    if (ssd_layout_out) {                                /* the workspace (a line or several: the reader's lines are 1 KB) */
+        const char *t = ssd_layout_out();
+        if (t && *t) {
+            size_t k = strlen(t), at;
+            fprintf(f, "\n[workspace]\n");
+            for (at = 0; at < k; at += 200) fprintf(f, "layout=%.*s\n", (int)(k - at < 200 ? k - at : 200), t + at);
+        }
+    }
     for (L = 0; L < nlayers; L++) {
         const layer *y = &layers[L];
         doc_select(y->ds);                               /* (its rows become the active ones, to be written) */
@@ -138,7 +148,9 @@ int ssd_load(const char *path, char *msg)
                                                                                     3 not known, 4 the stress, 8 a result */
     layer props;
     static saved sav[MAXRES];                            /* sect 8: the results (RESULT.H), kept aside till the datasets are in */
+    static char lay[6000];                               /* sect 9: the workspace's layout, given back at the end */
     int nsav = 0;
+    lay[0] = 0;
     if (!f) { sprintf(msg, "can't open %s", path); return 0; }
     if (!fgets(line, sizeof line, f) || !strstr(line, "StarStereo")) { fclose(f); sprintf(msg, "%s isn't a StarStereo document", path); return 0; }
     doc_clear();
@@ -162,6 +174,8 @@ int ssd_load(const char *path, char *msg)
             }
         } else if (!strncmp(line, "[stress]", 8)) {
             in_set = 0; sect = 4;
+        } else if (!strncmp(line, "[workspace]", 11)) {
+            in_set = 0; sect = 9;
         } else if (!strncmp(line, "[result ", 8)) {         /* a result: kept aside, redone below */
             in_set = 0; sect = 8;
             if (nsav < MAXRES) { memset(&sav[nsav], 0, sizeof sav[nsav]); sav[nsav].r.ds = -1; sav[nsav].r.spec.kin.phi = 30L << 16; sav[nsav].r.spec.kin.lat = 20L << 16;
@@ -221,6 +235,8 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "pore pressure"))) { if (st_parse_deg(v, &tr)) fault_pf = tr; }
             else if ((v = val(line, "tendency"))) { if ((k = which(v, TEND, 3)) >= 0) show_tend = k; }
             else if ((v = val(line, "mohr"))) show_mohr = atoi(v) != 0;
+        } else if (sect == 9) {                           /* the layout, its pieces joined */
+            if ((v = val(line, "layout")) && strlen(lay) + strlen(v) < sizeof lay) strcat(lay, v);
         } else if (sect == 8 && nsav) {                    /* a result's keys */
             saved *q = &sav[nsav - 1];
             s32 x;
@@ -287,6 +303,7 @@ int ssd_load(const char *path, char *msg)
         if (nlayers && keep >= 0) doc_select(keep);
         changed = ch;
     }
+    if (lay[0] && ssd_layout_in && n) ssd_layout_in(lay);   /* (after the results: the accounts' tabs name them) */
     if (!n) { sprintf(msg, "%s holds no data", path); return 0; }
     strncpy(ssd_path, path, sizeof ssd_path - 1); ssd_path[sizeof ssd_path - 1] = 0;
     sprintf(msg, "%s: %d dataset%s", path, n, n == 1 ? "" : "s");

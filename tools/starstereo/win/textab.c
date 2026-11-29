@@ -52,20 +52,20 @@ static void fill(textab *t, int ri)
     work_title(TAB_TEXT0 + t->uid, results[ri].name);
 }
 
-/* the result's account, in its tab (made if need be), brought forward */
-void text_open(int ri)
+/* the result's account in its tab, made if need be (not shown): the tab's id, or 0 */
+int text_make(int ri)
 {
     textab *t;
     int uid;
-    if (ri < 0 || ri >= nres) return;
+    if (ri < 0 || ri >= nres) return 0;
     uid = results[ri].uid;
     if (!(t = by_uid(uid))) {
-        if (ntx == MAXTX) return;
+        if (ntx == MAXTX) return 0;
         if (!mono) mono = CreateFont(-DPX(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), FIXED_PITCH | FF_MODERN, "Courier New");
         t = &tx[ntx];
         t->uid = uid;
         t->w = CreateWindow("StarStereoText", results[ri].name, WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER, 0, 0, 0, 0, workwin, NULL, hinst, NULL);
-        if (!t->w) return;
+        if (!t->w) return 0;
         t->edit = CreateWindow("EDIT", "", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL,
                                0, 0, 100, 100, t->w, (HMENU)1, hinst, NULL);
         SendMessage(t->edit, WM_SETFONT, (WPARAM)mono, 0);
@@ -73,8 +73,10 @@ void text_open(int ri)
         work_panel(TAB_TEXT0 + uid, t->w, results[ri].name, 1);
     }
     fill(t, ri);
-    work_show(TAB_TEXT0 + uid);
+    return TAB_TEXT0 + uid;
 }
+/* ... and brought forward */
+void text_open(int ri) { int tab = text_make(ri); if (tab) work_show(tab); }
 
 /* the core's news (res_hook): an account computed again -- its tab shows the new one; a result gone -- its tab too */
 void text_news(int what, int uid)

@@ -80,6 +80,7 @@ void rl_cleanup(rl_state *s);
 /* where things are: the stack holding a tab (a node index, or -1; *fid the float's index, -1 docked) */
 int  rl_find_tab(const rl_state *s, int tab, int *fid);
 int  rl_find_node(const rl_state *s, int id);            /* a node by its id -> its index, or -1 */
+void rl_rename_tab(rl_state *s, int from, int to);       /* a tab's id changed, wherever it is (and as a stack's active) */
 /* the state as text and back (the .SSD's "layout=", the oracle's comparison): 1 read; 0 malformed */
 int  rl_write(const rl_state *s, char *out, int size);
 int  rl_read(rl_state *s, const char *in);

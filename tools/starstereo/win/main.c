@@ -1756,6 +1756,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     STAGE(4, "the frame shown");
     data_new();
     res_hook = text_news;                                /* (a result's account changed, or it went: its tab follows) */
+    ssd_layout_out = work_layout_text; ssd_layout_in = work_layout_load;   /* (the workspace kept with the document) */
     make_panels();
     work_reset();                                        /* the layers, the net, the table: where a document starts them */
     /* the command line: files to open, the first as the document, the rest as layers on it (quotes allowed) */

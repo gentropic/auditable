@@ -14,6 +14,7 @@
 #include <string.h>
 #include "app.h"
 #include "rails.h"
+#include "result.h"
 
 HWND workwin = 0;
 rl_state ws;                                             /* the layout (saved with the document) */
@@ -346,4 +347,49 @@ HWND work_create(HWND parent)
     tabfont = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
     workwin = CreateWindow("StarStereoWork", NULL, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, NULL, hinst, NULL);
     return workwin;
+}
+
+/* ---- the layout kept with the document (SSD.H's hooks): an account's tab is named by its result's PLACE in the list
+   (TAB_TEXT0 + 1 + index) -- uids are this session's -- and named again by the new uids when it comes back ---- */
+static int res_index_of_uid(int uid) { int i; for (i = 0; i < nres; i++) if (results[i].uid == uid) return i; return -1; }
+const char *work_layout_text(void)
+{
+    static rl_state c;
+    static char buf[6000];
+    int i, k;
+    c = ws;
+    for (i = 0; i < RL_MAXN; i++) if (c.node[i].kind == RL_STACK)
+        for (k = c.node[i].ntab - 1; k >= 0; k--) {
+            int tab = c.node[i].tab[k], ri;
+            if (tab < TAB_TEXT0) continue;
+            if ((ri = res_index_of_uid(tab - TAB_TEXT0)) < 0) { rl_close(&c, tab); continue; }
+            rl_rename_tab(&c, tab, -(TAB_TEXT0 + 1 + ri));   /* (negative while renaming: no clash with an id not yet done) */
+        }
+    for (i = 0; i < RL_MAXN; i++) if (c.node[i].kind == RL_STACK) {
+        for (k = 0; k < c.node[i].ntab; k++) if (c.node[i].tab[k] < 0) c.node[i].tab[k] = -c.node[i].tab[k];
+        if (c.node[i].active < 0) c.node[i].active = -c.node[i].active;
+    }
+    if (!rl_write(&c, buf, sizeof buf)) return 0;
+    return buf;
+}
+void work_layout_load(const char *t)
+{
+    static rl_state L;
+    int i, k;
+    if (!rl_read(&L, t)) return;
+    for (i = 0; i < RL_MAXN; i++) if (L.node[i].kind == RL_STACK)
+        for (k = L.node[i].ntab - 1; k >= 0; k--) {
+            int tab = L.node[i].tab[k], id;
+            if (tab < TAB_TEXT0) { if (!find_panel(tab)) rl_close(&L, tab); continue; }
+            id = text_make(tab - TAB_TEXT0 - 1);         /* (the result at that place: its tab made, by its new uid) */
+            if (!id) { rl_close(&L, tab); continue; }
+            rl_rename_tab(&L, tab, -id);
+        }
+    for (i = 0; i < RL_MAXN; i++) if (L.node[i].kind == RL_STACK) {
+        for (k = 0; k < L.node[i].ntab; k++) if (L.node[i].tab[k] < 0) L.node[i].tab[k] = -L.node[i].tab[k];
+        if (L.node[i].active < 0) L.node[i].active = -L.node[i].active;
+    }
+    rl_cleanup(&L);
+    ws = L;
+    work_layout();
 }

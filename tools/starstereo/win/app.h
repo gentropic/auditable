@@ -48,6 +48,9 @@ void work_reset(void);                   /* the arrangement a document starts wi
 /* the accounts in tabs (textab.c) */
 int  text_register(void);
 void text_open(int ri);                  /* result ri's account in its tab, brought forward */
+int  text_make(int ri);                  /* ... made, not shown: its tab's id (0: none) */
+const char *work_layout_text(void);      /* the layout as the .SSD keeps it (an account's tab by its result's place) */
+void work_layout_load(const char *t);    /* ... and back, the accounts' tabs made again */
 void text_news(int what, int uid);       /* RESULT.H's res_hook */
 
 /* the table (table.c) */

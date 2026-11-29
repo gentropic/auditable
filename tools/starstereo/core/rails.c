@@ -259,6 +259,14 @@ int rl_move(rl_state *s, int tab, const rl_target *t)
     rl_cleanup(s);
     return ok;
 }
+void rl_rename_tab(rl_state *s, int from, int to)
+{
+    int i, k;
+    for (i = 0; i < RL_MAXN; i++) if (s->node[i].kind == RL_STACK) {
+        for (k = 0; k < s->node[i].ntab; k++) if (s->node[i].tab[k] == from) s->node[i].tab[k] = to;
+        if (s->node[i].active == from) s->node[i].active = to;
+    }
+}
 int rl_activate(rl_state *s, int tab)
 {
     int st = rl_find_tab(s, tab, 0);
