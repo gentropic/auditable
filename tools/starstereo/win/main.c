@@ -19,6 +19,7 @@
 #include <string.h>
 #include "doc.h"
 #include "edit.h"
+#include "select.h"
 #include "export.h"
 #include "resource.h"
 #include "app.h"
@@ -163,7 +164,7 @@ static const char *base_name(void)
 {
     const char *b = strrchr(fname, '\\'), *c = strrchr(fname, '/');
     if (c > b) b = c;
-    return fname[0] ? (b ? b + 1 : fname) : "(untitled)";
+    return fname[0] ? (b ? b + 1 : fname) : active >= 0 && ds_name[active][0] ? ds_name[active] : "(untitled)";   /* (a made layer: its name) */
 }
 
 /* the net and its panel in a rectangle, at u device units a "pixel" */
@@ -261,10 +262,13 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : (L->visible ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT)));
     b = r; b.left += 41; b.right -= 4;
-    DrawText(dc, ds_name[L->ds], -1, &b, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     doc_count(L->ds, &pl, &ln);
     if (ln && pl) sprintf(t, "%ldP %ldL", pl, ln); else sprintf(t, "%ld", pl + ln);
     DrawText(dc, t, -1, &b, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    {   SIZE z;                                          /* the name stops short of the count */
+        GetTextExtentPoint(dc, t, (int)strlen(t), &z);
+        b.right -= z.cx + 6;
+        DrawText(dc, ds_name[L->ds], -1, &b, DT_LEFT | DT_VCENTER | DT_SINGLELINE); }
     SelectObject(dc, of); DeleteObject(f);
     if (di->itemState & ODS_FOCUS) DrawFocusRect(dc, &r);
 }
@@ -284,9 +288,45 @@ static LRESULT CALLBACK ListProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     return CallWindowProc(list_old, w, m, wp, lp);
 }
 
+/* a lasso drawn on the net: its corners (window pixels); a short drag or a click picks the nearest point instead */
+#define LASSO 400
+static int lx[LASSO], ly[LASSO], nlx, lassoing;
+static void net_menu(HWND w, int x, int y);
+static void sel_status(void);
+static void lasso_to(HWND w, int x, int y)               /* a corner more, its segment drawn (XOR: erased by the repaint) */
+{
+    HDC dc;
+    if (nlx && (lx[nlx - 1] - x) * (lx[nlx - 1] - x) + (ly[nlx - 1] - y) * (ly[nlx - 1] - y) < 9) return;
+    if (nlx == LASSO) return;
+    lx[nlx] = x; ly[nlx] = y; nlx++;
+    if (nlx < 2) return;
+    dc = GetDC(w);
+    SetROP2(dc, R2_NOT);
+    MoveToEx(dc, lx[nlx - 2], ly[nlx - 2], NULL); LineTo(dc, x, y);
+    ReleaseDC(w, dc);
+}
+
 static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     switch (m) {
+    case WM_LBUTTONDOWN:
+        SetCapture(w);
+        lassoing = 1; nlx = 0;
+        lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
+        return 0;
+    case WM_LBUTTONUP:
+        if (lassoing) {
+            int mode = (wp & MK_SHIFT) ? SEL_ADD : (wp & MK_CONTROL) ? SEL_SUB : SEL_SET, i, x0 = 32767, x1 = -32767, y0 = 32767, y1 = -32767;
+            ReleaseCapture();
+            lassoing = 0;
+            for (i = 0; i < nlx; i++) { if (lx[i] < x0) x0 = lx[i]; if (lx[i] > x1) x1 = lx[i]; if (ly[i] < y0) y0 = ly[i]; if (ly[i] > y1) y1 = ly[i]; }
+            if (nlx < 3 || (x1 - x0 < 6 && y1 - y0 < 6)) sel_pick(&last, (short)LOWORD(lp), (short)HIWORD(lp), 6, mode == SEL_SET ? SEL_SET : mode);
+            else sel_lasso(&last, lx, ly, nlx, mode);
+            sel_status();
+            refresh();
+        }
+        return 0;
+    case WM_RBUTTONUP: net_menu(w, (short)LOWORD(lp), (short)HIWORD(lp)); return 0;
     case WM_CREATE:
         list = CreateWindow("LISTBOX", NULL, WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_BORDER | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_NOINTEGRALHEIGHT,
                             0, 0, LIST_W, 100, w, (HMENU)IDC_LIST, hinst, NULL);
@@ -330,6 +370,7 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_MOUSEMOVE: {
         dvec d;
         char t1[16], t2[16];
+        if (lassoing) lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
         if (net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) {
             fatt(t1, &d, 1); fatt(t2, &d, 0);
             sprintf(hover_text, "plane %s   pole %s   (as a line: %s)", t1, t2, t2);
@@ -737,6 +778,135 @@ static void do_report(void)
     }
     MessageBox(frame, out, "Report - " PRODUCT, MB_OK | MB_ICONINFORMATION);
 }
+/* ---------------------------------------------------------------- choosing rows (core/select.c) */
+static void sel_status(void)
+{
+    char t[80];
+    sprintf(t, "%ld of %ld selected", sel_count(), nrows);
+    set_status(t);
+}
+static char last_expr[200] = "dip > 60";
+static BOOL CALLBACK ExprDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    char t[200], err[120];
+    long k;
+    int mode;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        SetDlgItemText(d, IDC_EXPR, last_expr);
+        CheckRadioButton(d, IDC_MSET, IDC_MSUB, IDC_MSET);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            GetDlgItemText(d, IDC_EXPR, t, sizeof t);
+            mode = IsDlgButtonChecked(d, IDC_MADD) == BST_CHECKED ? SEL_ADD : IsDlgButtonChecked(d, IDC_MSUB) == BST_CHECKED ? SEL_SUB : SEL_SET;
+            if (!sel_expr(t, mode, &k, err)) { MessageBox(d, err, "Select by Expression", MB_OK | MB_ICONEXCLAMATION); SetFocus(GetDlgItem(d, IDC_EXPR)); return TRUE; }
+            strcpy(last_expr, t);
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+/* one column (the label, or one of the dataset's own) set to one value in every selected row: one undo step */
+static BOOL CALLBACK SetColDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    char v[200], what[60];
+    int c, ok = 1;
+    long i;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG:
+        SendDlgItemMessage(d, IDC_SCOL, CB_ADDSTRING, 0, (LPARAM)"Label");
+        for (c = 0; c < ncols; c++) SendDlgItemMessage(d, IDC_SCOL, CB_ADDSTRING, 0, (LPARAM)cols[c].name);
+        SendDlgItemMessage(d, IDC_SCOL, CB_SETCURSEL, ncols ? 1 : 0, 0);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            c = (int)SendDlgItemMessage(d, IDC_SCOL, CB_GETCURSEL, 0, 0) - 1;
+            GetDlgItemText(d, IDC_SVAL, v, sizeof v);
+            sprintf(what, "set %.24s for %ld rows", c < 0 ? "label" : cols[c].name, sel_count());
+            ed_begin(what);
+            for (i = 0; i < nrows && ok; i++) if (rows[i].flags & ROW_SEL) { if (c < 0) ed_label(i, v); else ok = ed_cell(i, c, v); }
+            ed_end();
+            if (!ok) {                                   /* a value the column won't take: nothing set */
+                ed_undo(0);
+                MessageBox(d, cols[c].type == CT_DATE ? "That isn't a date (2026-11-28, 28/11/2026)." : "That isn't a number.", "Set a Column", MB_OK | MB_ICONEXCLAMATION);
+                SetFocus(GetDlgItem(d, IDC_SVAL));
+                return TRUE;
+            }
+            EndDialog(d, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+        break;
+    }
+    return FALSE;
+}
+static dvec click_dir;                   /* where the net was right-clicked (for a cone or a band) */
+static int click_ok;
+static void net_menu(HWND w, int x, int y)
+{
+    HMENU m = CreatePopupMenu(), cone = CreatePopupMenu(), band = CreatePopupMenu();
+    POINT pt;
+    long k = sel_count();
+    UINT some = k ? 0 : MF_GRAYED;
+    if (!m || !cone || !band) return;
+    click_ok = net_dir(&last, x, y, &click_dir);
+    AppendMenu(cone, MF_STRING, IDM_CONE5, "&5 degrees"); AppendMenu(cone, MF_STRING, IDM_CONE10, "&10 degrees");
+    AppendMenu(cone, MF_STRING, IDM_CONE15, "1&5 degrees"); AppendMenu(cone, MF_STRING, IDM_CONE20, "&20 degrees");
+    AppendMenu(cone, MF_STRING, IDM_CONE30, "&30 degrees");
+    AppendMenu(band, MF_STRING, IDM_BAND10, "&10 degrees either side"); AppendMenu(band, MF_STRING, IDM_BAND20, "&20 degrees either side");
+    AppendMenu(m, MF_POPUP | (click_ok ? 0 : MF_GRAYED), (UINT)cone, "&Cone round here");
+    AppendMenu(m, MF_POPUP | (click_ok ? 0 : MF_GRAYED), (UINT)band, "&Band along the plane whose pole is here");
+    AppendMenu(m, MF_STRING, IDM_SELEXPR, "By &expression...");
+    AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    AppendMenu(m, MF_STRING, IDM_SELALL, "Select &all\tCtrl+A");
+    AppendMenu(m, MF_STRING | some, IDM_SELNONE, "Select &none");
+    AppendMenu(m, MF_STRING, IDM_SELINV, "&Invert the selection");
+    AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    AppendMenu(m, MF_STRING | some, IDM_SELLAYER, "The selection to a new &layer");
+    AppendMenu(m, MF_STRING | some, IDM_SELSET, "&Set a column for the selection...");
+    AppendMenu(m, MF_STRING | some, IDM_SELDEL, "&Delete the selected rows");
+    pt.x = x; pt.y = y;
+    ClientToScreen(w, &pt);
+    TrackPopupMenu(m, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, frame, NULL);
+    DestroyMenu(m);                                      /* (with its submenus) */
+}
+static void select_command(int id)
+{
+    char name[40];
+    long k;
+    switch (id) {
+    case IDM_SELALL: sel_all(); break;
+    case IDM_SELNONE: sel_none(); break;
+    case IDM_SELINV: sel_invert(); break;
+    case IDM_CONE5: case IDM_CONE10: case IDM_CONE15: case IDM_CONE20: case IDM_CONE30: {
+        static const int deg[5] = { 5, 10, 15, 20, 30 };
+        if (click_ok) sel_cone(&click_dir, (s32)deg[id - IDM_CONE5] << 16, GetKeyState(VK_SHIFT) < 0 ? SEL_ADD : SEL_SET);
+        break;
+    }
+    case IDM_BAND10: case IDM_BAND20:
+        if (click_ok) sel_band(&click_dir, (id == IDM_BAND10 ? 10L : 20L) << 16, GetKeyState(VK_SHIFT) < 0 ? SEL_ADD : SEL_SET);
+        break;
+    case IDM_SELEXPR: if (DialogBox(hinst, MAKEINTRESOURCE(IDD_SELEXPR), frame, (DLGPROC)ExprDlg) != 1) return; break;
+    case IDM_SELSET: if (!sel_count() || DialogBox(hinst, MAKEINTRESOURCE(IDD_SETCOL), frame, (DLGPROC)SetColDlg) != 1) return; break;
+    case IDM_SELDEL:
+        if ((k = sel_delete()) > 0) { sprintf(name, "%ld rows deleted (Edit > Undo brings them back)", k); set_status(name); return; }
+        break;
+    case IDM_SELLAYER:
+        sprintf(name, "%.20s (selected)", ds_name[active]);
+        k = sel_to_layer(name);
+        if (k < 0) set_status("a document holds 16 datasets at most");
+        else { sprintf(name, "%ld rows in a new layer", k); set_status(name); }
+        return;
+    }
+    sel_status();
+}
+
 static void command(int id)
 {
     switch (id) {
@@ -769,6 +939,9 @@ static void command(int id)
     case IDM_STATUSBAR: show_status = !show_status; ShowWindow(sbar, show_status ? SW_SHOW : SW_HIDE); SendMessage(frame, WM_SIZE, 0, 0); break;
     case IDM_NET: open_net(); break;
     case IDM_TABLE: table_open(); break;
+    case IDM_SELALL: case IDM_SELNONE: case IDM_SELINV: case IDM_SELEXPR: case IDM_SELLAYER: case IDM_SELSET: case IDM_SELDEL:
+    case IDM_CONE5: case IDM_CONE10: case IDM_CONE15: case IDM_CONE20: case IDM_CONE30: case IDM_BAND10: case IDM_BAND20:
+        select_command(id); break;
     case IDM_UNDO: case IDM_REDO: {
         char what[60], t[80];
         if ((id == IDM_UNDO ? ed_undo(what) : ed_redo(what))) { sprintf(t, "%s: %s", id == IDM_UNDO ? "undone" : "redone", what); set_status(t); }

@@ -22,6 +22,15 @@ BEGIN
         MENUITEM "&Undo\tCtrl+Z",                   IDM_UNDO
         MENUITEM "&Redo\tCtrl+Y",                   IDM_REDO
         MENUITEM SEPARATOR
+        MENUITEM "Select &all\tCtrl+A",             IDM_SELALL
+        MENUITEM "Select &none",                    IDM_SELNONE
+        MENUITEM "&Invert the selection",           IDM_SELINV
+        MENUITEM "Select by &expression...",        IDM_SELEXPR
+        MENUITEM SEPARATOR
+        MENUITEM "The selection to a new &layer",   IDM_SELLAYER
+        MENUITEM "&Set a column for the selection...", IDM_SELSET
+        MENUITEM "&Delete the selected rows",       IDM_SELDEL
+        MENUITEM SEPARATOR
         MENUITEM "&Copy the net\tCtrl+C",           IDM_COPY
     END
     POPUP "&View"
@@ -92,6 +101,7 @@ BEGIN
     "^P",   IDM_PRINT
     "^C",   IDM_COPY
     "^O",   IDM_OPEN
+    "^A",   IDM_SELALL
     "^Z",   IDM_UNDO
     "^Y",   IDM_REDO
     VK_F9,  IDM_TABLE,   VIRTKEY
@@ -134,6 +144,35 @@ BEGIN
     LTEXT           "(numbers: 0 to 4)", -1, 78, 46, 80, 8
     DEFPUSHBUTTON   "OK", IDOK, 44, 68, 50, 14, WS_GROUP
     PUSHBUTTON      "Cancel", IDCANCEL, 102, 68, 50, 14
+END
+
+IDD_SELEXPR DIALOG 20, 20, 260, 118
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Select by Expression"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "&Rows where:", -1, 8, 8, 120, 8
+    EDITTEXT        IDC_EXPR, 8, 19, 244, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "dip > 60 and set = 2     type = line or label = ""f3""", -1, 8, 36, 244, 8
+    LTEXT           "not (dipdir >= 90 and dipdir < 180)     [depth m] <= 12.5", -1, 8, 46, 244, 8
+    CONTROL         "Re&place the selection", IDC_MSET, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 8, 64, 100, 10
+    CONTROL         "&Add to it", IDC_MADD, "Button", BS_AUTORADIOBUTTON, 112, 64, 60, 10
+    CONTROL         "&Take from it", IDC_MSUB, "Button", BS_AUTORADIOBUTTON, 176, 64, 70, 10
+    DEFPUSHBUTTON   "OK", IDOK, 74, 94, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 134, 94, 50, 14
+END
+
+IDD_SETCOL DIALOG 20, 20, 200, 80
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Set a Column for the Selection"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "&Column:", -1, 8, 10, 40, 8
+    COMBOBOX        IDC_SCOL, 52, 8, 140, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "&Value:", -1, 8, 30, 40, 8
+    EDITTEXT        IDC_SVAL, 52, 28, 140, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK", IDOK, 44, 56, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 104, 56, 50, 14
 END
 
 STRINGTABLE

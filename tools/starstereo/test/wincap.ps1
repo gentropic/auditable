@@ -4,6 +4,8 @@
 # A step is name:commandId (0 = no command, just the picture), or name:k:KEYS -- keys posted to whichever of
 # the program's windows has the keyboard focus (never typed into the desktop): plain characters, and {ENTER}
 # {ESC} {TAB} {UP} {DOWN} {LEFT} {RIGHT} {HOME} {END} {DEL} {INS} {F2}. (No commas in KEYS: they split steps.)
+# Or name:m:X/Y;X/Y;... -- the left button pressed at the first point, dragged through the rest, released at the
+# last, posted to the net's window (client pixels); name:r:X/Y -- a right click there (menus can't be captured).
 # The window is closed at the end.
 param([string]$Exe, [string]$File = "", [string]$ArgLine = "", [string]$Out = ".", [string[]]$Steps = @("net:0"), [int]$Width = 1100, [int]$Height = 760)
 Add-Type -AssemblyName System.Drawing
@@ -18,6 +20,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
   [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint tid, ref GTI gi);
+  [DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, IntPtr title);
   public struct RECT { public int L, T, R, B; }
   public struct GTI { public int cb, flags; public IntPtr active, focus, capture, menu, move, caret; public RECT rc; }
   public static IntPtr Focus(IntPtr top) {
@@ -37,7 +40,15 @@ if ($h -eq 0) { Write-Error "no window"; exit 1 }
 Start-Sleep -Milliseconds 700
 foreach ($s in ($Steps -join ",").Split(",")) {
   $name, $cmd, $keys = $s.Split(":", 3)
-  if ($cmd -eq "k") {
+  if ($cmd -eq "m") {
+    $mdi = [W]::FindWindowEx($h, [IntPtr]::Zero, "MDIClient", [IntPtr]::Zero); $net = [W]::FindWindowEx($mdi, [IntPtr]::Zero, "StarStereoNet", [IntPtr]::Zero)
+    $pts = $keys.Split(";") | ForEach-Object { $xy = $_.Split("/"); [IntPtr]::new(([int]$xy[1] -shl 16) -bor [int]$xy[0]) }
+    [W]::PostMessage($net, 0x0201, [IntPtr]::new(1), $pts[0]) | Out-Null
+    foreach ($q in $pts) { [W]::PostMessage($net, 0x0200, [IntPtr]::new(1), $q) | Out-Null; Start-Sleep -Milliseconds 30 }
+    [W]::PostMessage($net, 0x0202, [IntPtr]::Zero, $pts[-1]) | Out-Null
+    Start-Sleep -Milliseconds 800
+  }
+  elseif ($cmd -eq "k") {
     $VK = @{ ENTER = 0x0D; ESC = 0x1B; TAB = 0x09; UP = 0x26; DOWN = 0x28; LEFT = 0x25; RIGHT = 0x27; HOME = 0x24; END = 0x23; DEL = 0x2E; INS = 0x2D; F2 = 0x71 }
     foreach ($m in [regex]::Matches($keys, "\{[A-Z0-9]+\}|.")) {
       $f = [W]::Focus($h); $t = $m.Value

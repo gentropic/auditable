@@ -156,6 +156,7 @@ void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int
             net_dot(c, &rows[i].d, &x, &y);
             if (rows[i].kind == 0) c->fill(c, x - (c->mini ? 0 : u), y - (c->mini ? 0 : u), x + u, y + u, pcol);
             else c->circle(c, x, y, c->mini ? 1 : 2 * u, lcol);
+            if (rows[i].flags & ROW_SEL) c->circle(c, x, y, c->mini ? 3 : 5 * u, C_HI);   /* selected: ringed */
         }
     if (n > 1 && stats) {
         analyse();

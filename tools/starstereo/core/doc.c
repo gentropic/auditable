@@ -37,11 +37,10 @@ void doc_select(int i)
     active = i;
 }
 
+static void adopt(const char *name);
 int doc_add(const char *path, int want, char *msg)
 {
-    int k;
     const char *b;
-    layer L;
     if (ndocs >= MAXDS) { strcpy(msg, "a document holds 16 datasets at most"); return 0; }
     stash();                                             /* the globals left empty: the file reads into fresh rows */
     if (!data_load(path, want, msg)) {                   /* whatever the failed read left: dropped; the active one back */
@@ -50,15 +49,30 @@ int doc_add(const char *path, int want, char *msg)
         if (active >= 0) data_give(&ds[active]);
         return 0;
     }
-    k = ndocs++;
+    b = strrchr(path, '\\'); if (!b) b = strrchr(path, '/');
+    adopt(b ? b + 1 : path);
+    return 1;
+}
+/* the globals (just read, or just made) become a new dataset, with a layer on top */
+static void adopt(const char *name)
+{
+    int k = ndocs++;
+    layer L;
     memset(&ds[k], 0, sizeof ds[k]);
     active = k;
-    b = strrchr(path, '\\'); if (!b) b = strrchr(path, '/');
-    strncpy(ds_name[k], b ? b + 1 : path, sizeof ds_name[k] - 1); ds_name[k][sizeof ds_name[k] - 1] = 0;
+    strncpy(ds_name[k], name, sizeof ds_name[k] - 1); ds_name[k][sizeof ds_name[k] - 1] = 0;
     memset(&L, 0, sizeof L);
     L.ds = k; L.visible = 1; L.points = 1; L.circles = -1; L.contour = 0; L.stats = nlayers == 0;
     L.pcol = next_colour(); L.gcol = nlayers == 0 ? C_GC : L.pcol;
     layers[nlayers++] = L;
+}
+/* an empty dataset (with a layer on top), active, to be filled */
+int doc_new(const char *name)
+{
+    if (ndocs >= MAXDS) return 0;
+    stash();
+    data_new();
+    adopt(name);
     return 1;
 }
 

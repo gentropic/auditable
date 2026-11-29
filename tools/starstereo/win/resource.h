@@ -67,3 +67,27 @@
 #define IDC_CNAME     221
 #define IDC_CTYPE     222
 #define IDC_CDEC      223
+
+#define IDM_SELALL    1110
+#define IDM_SELNONE   1111
+#define IDM_SELINV    1112
+#define IDM_SELEXPR   1113
+#define IDM_SELLAYER  1114
+#define IDM_SELSET    1115
+#define IDM_SELDEL    1116
+#define IDM_CONE5     1120
+#define IDM_CONE10    1121
+#define IDM_CONE15    1122
+#define IDM_CONE20    1123
+#define IDM_CONE30    1124
+#define IDM_BAND10    1125
+#define IDM_BAND20    1126
+
+#define IDD_SELEXPR   240
+#define IDC_EXPR      241
+#define IDC_MSET      242
+#define IDC_MADD      243
+#define IDC_MSUB      244
+#define IDD_SETCOL    250
+#define IDC_SCOL      251
+#define IDC_SVAL      252

@@ -6,6 +6,8 @@
 #include "data.h"
 #include "edit.h"
 #include "entry.h"
+#include "select.h"
+#include "doc.h"
 
 static int fails = 0;
 static void check(int ok, const char *what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
@@ -179,6 +181,52 @@ int main(int argc, char **argv)
     check(att_is("045/95", 0, 0, 0, -1, 0) && att_is("400/30", 0, 0, 0, -1, 0) && att_is("045", 0, 0, 0, -1, 0) && att_is("45/30/10", 0, 0, 0, -1, 0) && att_is("abc", 0, 0, 0, -1, 0), "refused: a dip over 90, over 360, one number, three, words");
     check(att_is("N0E 30E", 0, 0, 0, 90, 30) && att_is("N0E 30N", 0, 0, 0, -1, 0), "a quadrant along the strike says no side: refused");
     check(att_is("N95E 30SE", 0, 0, 0, -1, 0) && att_is("30SE/045", 0, 0, 0, -1, 0), "refused: a quadrant bearing past 90, a quadrant on the first number");
+
+    /* ---- selections (select.c) ---- */
+    data_load(out, -1, m);                    /* a: plane 45/30, depth 12.50 | b: line 200/40 | c: plane 120/60, notes "plain" */
+    {   long k;
+        dvec ax;
+        canvas cv;
+        int px, py, lx[4], ly[4];
+        check(sel_expr("dip > 50", SEL_SET, &k, m) && k == 1 && (rows[2].flags & ROW_SEL), "dip > 50: c");
+        check(sel_expr("type = line", SEL_SET, &k, m) && k == 1 && (rows[1].flags & ROW_SEL), "type = line: b");
+        check(sel_expr("depth >= 12.5 or label = C", SEL_SET, &k, m) && k == 2 && (rows[0].flags & ROW_SEL) && (rows[2].flags & ROW_SEL), "a number column, or a label (any case)");
+        check(sel_expr("not (dipdir >= 90 and dipdir < 180)", SEL_SET, &k, m) && k == 2 && !(rows[2].flags & ROW_SEL), "not ( ... and ... )");
+        check(sel_expr("notes = \"wet, mossy\"", SEL_SET, &k, m) && k == 1 && (rows[0].flags & ROW_SEL), "a quoted text with a comma");
+        check(sel_expr("empty = \"\"", SEL_SET, &k, m) && k == 3, "an empty column: = \"\" matches every row");
+        check(sel_expr("date >= 2026-11-29", SEL_SET, &k, m) && k == 0 && sel_expr("date >= 2026-11-28", SEL_SET, &k, m) && k == 2, "dates compared as dates");
+        sel_expr("type = line", SEL_SET, &k, m);
+        check(sel_expr("dip > 50", SEL_ADD, &k, m) && k == 2 && sel_expr("type = plane", SEL_SUB, &k, m) && k == 1 && (rows[1].flags & ROW_SEL), "added to, then taken from");
+        check(!sel_expr("dip >", SEL_SET, &k, m) && m[0] && !sel_expr("nosuch = 3", SEL_SET, &k, m) && strstr(m, "nosuch") && !sel_expr("depth = deep", SEL_SET, &k, m), "refused with a reason: no value, no column, not a number");
+        check(sel_count() == 1, "... and a refused expression leaves the selection as it was");
+
+        st_pole(45L << 16, 30L << 16, &ax);
+        check(sel_cone(&ax, 1L << 16, SEL_SET) == 1 && (rows[0].flags & ROW_SEL), "a cone of 1 degree round a's own pole: a");
+        ax.e = ax.n = 0; ax.u = FRAC_ONE;
+        check(sel_band(&ax, 35L << 16, SEL_SET) == 1 && (rows[2].flags & ROW_SEL), "a band of 35 degrees along the horizontal: c's pole only (plunge 30)");
+
+        memset(&cv, 0, sizeof cv); cv.cx = 200; cv.cy = 200; cv.r = 180;
+        net_dot(&cv, &rows[0].d, &px, &py);
+        lx[0] = px - 5; ly[0] = py - 5; lx[1] = px + 5; ly[1] = py - 5; lx[2] = px + 5; ly[2] = py + 5; lx[3] = px - 5; ly[3] = py + 5;
+        check(sel_lasso(&cv, lx, ly, 4, SEL_SET) == 1 && (rows[0].flags & ROW_SEL), "a lasso round a's point: a");
+        net_dot(&cv, &rows[2].d, &px, &py);
+        check(sel_pick(&cv, px + 2, py - 1, 6, SEL_SET) == 2 && sel_count() == 1 && (rows[2].flags & ROW_SEL), "a click by c's point picks c");
+        check(sel_pick(&cv, 0, 0, 6, SEL_ADD) == -1 && sel_count() == 1, "a click on nothing: nothing changes");
+        sel_all(); check(sel_count() == 3, "all"); sel_invert(); check(sel_count() == 0, "inverted: none");
+
+        /* what is done with a selection */
+        sel_expr("type = plane", SEL_SET, &k, m);
+        check(sel_delete() == 2 && nrows == 1 && rows[0].kind == 1 && !strcmp(ed_undo_name(), "delete 2 rows"), "the selected rows deleted, one step");
+        check(ed_undo(0) && nrows == 3 && sel_count() == 2, "... undone: back, still selected");
+        doc_clear();
+        check(doc_add(out, -1, m) && nlayers == 1, "a document of one dataset");
+        sel_expr("dip > 35", SEL_SET, &k, m);                /* b (40) and c (60) */
+        check(sel_to_layer("steep") == 2 && nlayers == 2 && active == 1 && nrows == 2 && !strcmp(ds_name[1], "steep"), "the selection copied to a new layer, now active");
+        check(ncols == 5 && !strcmp(rows[0].label, "b") && rows[1].a2 == (60L << 16) && cell_is(1, col_named("notes"), "plain") && cell_is(0, col_named("station"), "ST2"), "... with its columns and their values");
+        doc_select(0);
+        check(nrows == 3 && ncols == 5, "the first dataset untouched");
+        doc_clear();
+    }
 
     printf("%s\n", fails ? "SOME FAILED" : "all passed");
     return fails ? 1 : 0;

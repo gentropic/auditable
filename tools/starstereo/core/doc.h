@@ -29,6 +29,7 @@ extern layer layers[MAXDS];
 extern char ds_name[MAXDS][32];
 
 int  doc_add(const char *path, int want, char *msg);   /* a file as a new dataset + a layer on top; it becomes active. 0: refused */
+int  doc_new(const char *name);                        /* an empty dataset + a layer on top, active (to fill). 0: no room */
 void doc_select(int i);                                /* dataset i becomes the active one */
 void doc_remove(int layer_index);                      /* a layer and its dataset */
 void doc_clear(void);                                  /* nothing: a new document */
