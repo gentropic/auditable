@@ -51,5 +51,8 @@ int  stat_stress(char *out, const char *nl, int boot, int draw, int method);   /
 /* the active dataset's planes read against the stress held (FAULT.H): slip tendency (with magnitudes given) and
    dilation tendency, the ten planes likeliest to slip (or to open). The account in out (holds 2000); 0: refused */
 int  stat_tendency(char *out, const char *nl);
+/* several stresses in the faults (FAULT.H fault_separate), want of them (0: as many as hold), in words; draw: each
+   one's s1 and s3 on the net. Writes the column "phase". The account in out (holds 1500); 0: refused */
+int  stat_phases(char *out, const char *nl, int want, int draw);
 
 #endif

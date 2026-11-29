@@ -85,6 +85,27 @@ int fault_invert(fault_stress *r, int boot, char *err);
    two off). r as fault_invert's, without the bootstrap (boot 0); 0 refused, as fault_invert */
 int fault_optimise(fault_stress *r, char *err);
 
+/* several stresses in one dataset (faults of different events, or ages), in the manner of the multiple inverse method
+   (Yamaji 2000): Michael's fit on many subsets of 4 faults (all of them, when there are few; else 3000 drawn). The
+   stresses then taken one at a time, by consensus: the fit that explains the most faults not yet explained (their
+   slips within 20 degrees of its shear), refined on those by the rotational optimisation, recounted; kept if it
+   explains 6 faults or more and a tenth of them all; its faults set aside, the next. (Yamaji clusters the fits by
+   density instead; the few-fault subsets scatter enough that a weaker stress's cluster can sink below a stronger's
+   noise -- consensus counts the faults themselves.) Then each fault given to the stress that explains it best (none
+   past 30 degrees), each stress refined on its own, again. want: how many stresses (0: as many as hold enough
+   faults). Writes the dataset's column "phase" (1, 2 ...; empty: none), so Split by "phase" makes a layer each. The
+   first phase's stress is the one held. 1 done; 0 refused (err says why) */
+#define MAXPH 4
+typedef struct {
+    int  nph;                            /* the stresses found */
+    fault_stress ph[MAXPH];              /* each one, of its own faults (n, misfits) */
+    dvec frame[MAXPH][3];                /* (working: each stress's axes, right-handed) */
+    s32  phi0[MAXPH];
+    long support[MAXPH];                 /* the faults each explained when it was found */
+    long none, subsets;                  /* faults no stress explains; the subsets fitted */
+} fault_phases;
+int fault_separate(fault_phases *P, int want, char *err);
+
 /* ---- the stress the program holds: the last inversion's (fault_invert keeps it), saved in the .SSD -- any dataset's
    planes may be read against it, not only the faults that found it ---- */
 extern fault_stress fault_last;

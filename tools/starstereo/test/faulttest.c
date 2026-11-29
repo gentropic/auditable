@@ -5,6 +5,7 @@
      faulttest FILE d P  the right dihedra on projection P (0 Schmidt, 1 Wulff): the faults counted, then G lines of G */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "fault.h"
 
 #define V(v) (v).e / 1073741824.0, (v).n / 1073741824.0, (v).u / 1073741824.0
@@ -32,6 +33,18 @@ int main(int argc, char **argv)
                S.phi / 65536.0, S.misfit_mean / 65536.0, S.misfit_max / 65536.0);
         for (k = 0; k < 18; k++) printf(" %d", S.hist[k]);
         printf(" | %d %.5f %.5f %.6f %.6f\n", S.boot, S.c1 / 65536.0, S.c3 / 65536.0, S.phi_lo / 65536.0, S.phi_hi / 65536.0);
+        return 0;
+    }
+    if (argc > 3 && argv[2][0] == 'p') {             /* faulttest FILE p WANT: the stresses sorted out; each row's phase */
+        static fault_phases P;
+        int k, pc;
+        if (!fault_separate(&P, atoi(argv[3]), msg)) { printf("refused: %s\n", msg); return 0; }
+        printf("%d %ld %ld\n", P.nph, P.none, P.subsets);
+        for (k = 0; k < P.nph; k++) printf("%ld %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.7f %.6f %.5f\n", P.ph[k].n, V(P.ph[k].s1), V(P.ph[k].s2), V(P.ph[k].s3),
+                                           P.ph[k].phi / 65536.0, P.ph[k].misfit_mean / 65536.0);
+        for (pc = 0; pc < ncols && strcmp(cols[pc].name, "phase"); pc++) ;
+        for (i = 0; i < nrows; i++) { char t[16]; cell_text(t, sizeof t, &rows[i], pc); printf("%s ", t[0] ? t : "-"); }
+        printf("\n");
         return 0;
     }
     if (argc > 2 && argv[2][0] == 't') {             /* faulttest FILE t [S1 S3 PF]: the tendencies of every plane */

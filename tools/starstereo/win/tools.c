@@ -276,6 +276,15 @@ void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 void tools_kent(void) { char t[120]; stat_kent_overlays(t); app_status(t); }
 void tools_bingham(void) { char t[120]; stat_bingham_overlays(t); app_status(t); }
 void tools_faults(void) { static char out[1200]; stat_faults(out, "\r\n"); tools_text("Faults", out); }
+/* ---- several stresses ---- */
+void tools_phases(void)
+{
+    static char out[1600];
+    if (!stat_phases(out, "\r\n", 0, 1)) { app_status(out); return; }
+    app_refresh();                                       /* (the new column in the table; each stress's axes on the net) */
+    tools_text("Phases", out);
+}
+
 /* ---- slip and dilation tendency ---- */
 static BOOL CALLBACK TendDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 {

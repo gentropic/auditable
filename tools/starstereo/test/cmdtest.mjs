@@ -203,6 +203,23 @@ o = run('NORMAL.CSV', 'stress optimise');
   check('stress optimise: the rotational optimisation -- s3 E-W, a smaller misfit than Michael\'s', /rotational optimisation, Delvaux & Sperner 2003/.test(o) &&
     m && Math.min(Math.abs(+m[1] - 90), Math.abs(+m[1] - 270)) <= 2 && +m[2] <= 2 && mis && +mis[1] < 2.3, o);
 }
+// phases: two stresses mixed (normal faulting and thrusting); the column "phase" saved with the data; "phases 9" refused
+{
+  const { makeFaults, toCsv } = await import(new URL('./faultgen.mjs', import.meta.url).href);
+  const A = makeFaults({ s1: [0, 90], s3: [90, 0], phi: 0.5, n: 40, err: 3, seed: 21 }).rows, B = makeFaults({ s1: [160, 5], s3: [70, 85], phi: 0.3, n: 30, err: 3, seed: 22 }).rows;
+  fs.writeFileSync(path.join(work, 'MIX2.CSV'), toCsv([...A, ...B]));
+}
+o = run('MIX2.CSV', `
+  phases
+  save PH.CSV
+  phases 9`);
+{
+  const saved = fs.readFileSync(path.join(work, 'PH.CSV'), 'latin1').trim().split(/\r?\n/), hd = saved[0].split(','), pc = hd.indexOf('phase');
+  const ph = saved.slice(1).map((l) => l.split(',')[pc]), first = ph.slice(0, 40), rest = ph.slice(40);
+  check('phases: 2 stresses among 70 faults -- one normal, one thrust', /2 stresses among 70 faults/.test(o) && /\s1\s+40\s.*normal/.test(o) && /\s2\s+30\s.*thrust/.test(o), o);
+  check('phases: the column "phase" saved, each population in its own', pc >= 0 && first.every((x) => x === '1') && rest.every((x) => x === '2'), ph.join(' '));
+  check('"phases 9": refused, saying the range', /phases \[K\]: K stresses, 1 to 4/.test(o), o);
+}
 o = run('NORMAL.CSV', 'st');
 check('... "st" is still stats', !/Stress from/.test(o), o);
 o = run('FAULTS.CSV', 'stress 9999');

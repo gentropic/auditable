@@ -471,25 +471,13 @@ static void turn(dvec *e, int k, s32 deg)
     e[b].e = mulsh(cs, y.e, 30) - mulsh(sn, x.e, 30); e[b].n = mulsh(cs, y.n, 30) - mulsh(sn, x.n, 30); e[b].u = mulsh(cs, y.u, 30) - mulsh(sn, x.u, 30);
     st_unit(&e[a]); st_unit(&e[b]);
 }
-int fault_optimise(fault_stress *r, char *err)
+/* the search itself, on any set of faults: e (a right-handed frame, e[0] s1) and phi turned and moved in place */
+static void opt_search(dvec *e, s32 *phi, const dvec *up, const dvec *sl, long m)
 {
     static const s32 steps[] = { FIX(10), FIX(5), FIX(2), FIX(1), FIX(1) / 2, FIX(1) / 5, FIX(1) / 10, FIX(1) / 20 };
-    fault_cols fc;
-    fault_t f;
-    dvec *up = 0, *sl = 0, e[3], tr[3];
-    s32 best, v, phi, dphi, ang, ph30;
-    long i, m = 0;
-    acc64 mis;
-    int st, k, sg, better, rounds, ok = 0;
-    if (!fault_invert(r, 0, err)) return 0;              /* (the start: Michael's; its refusals are these too) */
-    fault_find_cols(&fc);
-    for (i = 0; i < nrows; i++) if (fault_of(&rows[i], &fc, &f) && f.sense != FS_NONE) m++;
-    if (!(up = (dvec *)malloc((size_t)m * sizeof *up)) || !(sl = (dvec *)malloc((size_t)m * sizeof *sl))) { free(up); strcpy(err, "out of memory"); return 0; }
-    for (i = m = 0; i < nrows; i++) if (fault_of(&rows[i], &fc, &f) && f.sense != FS_NONE) { upward(&f.pole, &up[m]); sl[m] = f.slip; m++; }
-    e[0] = r->s1; e[1] = r->s2; e[2] = r->s3;
-    st_cross(&e[0], &e[1], &e[2]); st_unit(&e[2]);       /* (a right-handed frame: the turns keep it one) */
-    phi = r->phi;
-    best = total_misfit(e, phi, up, sl, m);
+    dvec tr[3];
+    s32 best = total_misfit(e, *phi, up, sl, m), v, dphi;
+    int st, k, sg, better, rounds;
     for (st = 0; st < (int)(sizeof steps / sizeof steps[0]); st++) {
         dphi = steps[st] / 100;                          /* (phi in steps of a hundredth of the angle's degrees: 0.1 .. 0.0005) */
         for (rounds = 0; rounds < 60; rounds++) {
@@ -497,17 +485,25 @@ int fault_optimise(fault_stress *r, char *err)
             for (k = 0; k < 3; k++) for (sg = -1; sg <= 1; sg += 2) {
                 memcpy(tr, e, sizeof tr);
                 turn(tr, k, sg * steps[st]);
-                if ((v = total_misfit(tr, phi, up, sl, m)) < best) { best = v; memcpy(e, tr, sizeof e); better = 1; }
+                if ((v = total_misfit(tr, *phi, up, sl, m)) < best) { best = v; memcpy(e, tr, sizeof tr); better = 1; }
             }
             for (sg = -1; sg <= 1; sg += 2) {
-                s32 p2 = phi + sg * dphi;
+                s32 p2 = *phi + sg * dphi;
                 if (p2 < 0 || p2 > FIX(1)) continue;
-                if ((v = total_misfit(e, p2, up, sl, m)) < best) { best = v; phi = p2; better = 1; }
+                if ((v = total_misfit(e, p2, up, sl, m)) < best) { best = v; *phi = p2; better = 1; }
             }
             if (!better) break;
         }
     }
-    /* the answer, as fault_invert gives one: lower hemisphere, the misfits again */
+}
+/* the answer, as fault_invert gives one: the axes lower hemisphere, the misfits counted */
+static void opt_result(fault_stress *r, const dvec *e, s32 phi, const dvec *up, const dvec *sl, long m)
+{
+    acc64 mis;
+    long i;
+    s32 ang, ph30 = phi << 14;
+    int k;
+    r->n = m;
     r->s1 = e[0]; r->s2 = e[1]; r->s3 = e[2];
     st_lower(&r->s1); st_lower(&r->s2); st_lower(&r->s3);
     r->phi = phi;
@@ -515,7 +511,6 @@ int fault_optimise(fault_stress *r, char *err)
     memset(r->hist, 0, sizeof r->hist);
     r->misfit_max = 0;
     acc_zero(&mis);
-    ph30 = phi << 14;
     for (i = 0; i < m; i++) {
         one_misfit(e, ph30, &up[i], &sl[i], &ang);
         acc_add(&mis, ang);
@@ -523,9 +518,160 @@ int fault_optimise(fault_stress *r, char *err)
         k = (int)(ang / FIX(10)); if (k > 17) k = 17;
         r->hist[k]++;
     }
-    r->misfit_mean = acc_div(&mis, (s32)m);
+    r->misfit_mean = m ? acc_div(&mis, (s32)m) : 0;
+}
+/* the faults with a sense, as upward normals and slips (malloc'd: free both); their count, or -1 out of memory */
+static long gather(dvec **up, dvec **sl, long *rowof)
+{
+    fault_cols fc;
+    fault_t f;
+    long i, m = 0;
+    *up = *sl = 0;
+    if (!fault_find_cols(&fc)) return 0;
+    for (i = 0; i < nrows; i++) if (fault_of(&rows[i], &fc, &f) && f.sense != FS_NONE) m++;
+    if (!m) return 0;
+    if (!(*up = (dvec *)malloc((size_t)m * sizeof **up)) || !(*sl = (dvec *)malloc((size_t)m * sizeof **sl))) { free(*up); *up = 0; return -1; }
+    for (i = m = 0; i < nrows; i++) if (fault_of(&rows[i], &fc, &f) && f.sense != FS_NONE) {
+        upward(&f.pole, &(*up)[m]); (*sl)[m] = f.slip;
+        if (rowof) rowof[m] = i;
+        m++;
+    }
+    return m;
+}
+int fault_optimise(fault_stress *r, char *err)
+{
+    dvec *up = 0, *sl = 0, e[3];
+    s32 phi;
+    long m;
+    if (!fault_invert(r, 0, err)) return 0;              /* (the start: Michael's; its refusals are these too) */
+    if ((m = gather(&up, &sl, 0)) < 0) { strcpy(err, "out of memory"); return 0; }
+    e[0] = r->s1; e[1] = r->s2;
+    st_cross(&e[0], &e[1], &e[2]); st_unit(&e[2]);       /* (a right-handed frame: the turns keep it one) */
+    phi = r->phi;
+    opt_search(e, &phi, up, sl, m);
+    opt_result(r, e, phi, up, sl, m);
     fault_last = *r; fault_have = 1;
-    ok = 1;
     free(up); free(sl);
+    return 1;
+}
+
+/* ---- several stresses in one dataset: the multiple inverse method (Yamaji 2000), and the faults sorted by them ---- */
+/* the frame and phi of a Michael fit, right-handed (e[0] s1) */
+static int fit_frame(const dvec *up, const dvec *sl, const long *idx, long m, dvec *e, s32 *phi)
+{
+    s32 x[5];
+    if (!michael_fit(up, sl, idx, m, x) || !principal(x, &e[0], &e[1], &e[2], phi)) return 0;
+    st_cross(&e[0], &e[1], &e[2]); st_unit(&e[2]);
+    return 1;
+}
+int fault_separate(fault_phases *P, int want, char *err)
+{
+    dvec *up = 0, *sl = 0, (*fr)[3] = 0, *pu = 0, *ps = 0, e[3];
+    s32 *phs = 0, ang, best, phi, tol = FIX(20);         /* (a fault explained: its slip within 20 degrees of the stress's) */
+    long *rowof = 0, *ph = 0, i, m, S = 0, idx[4], need;
+    int every = 0;                                       /* every subset of 4 (few faults), or drawn */
+    int k, q, it, ok = 0, c;
+    memset(P, 0, sizeof *P);
+    if (want < 0 || want > MAXPH) want = 0;
+    {   fault_cols fc;
+        if (!fault_find_cols(&fc)) { strcpy(err, "no faults here: no slip columns (trend and plunge, or rake)"); return 0; } }
+    if (!(rowof = (long *)malloc((size_t)(nrows + 1) * sizeof *rowof))) { strcpy(err, "out of memory"); return 0; }
+    if ((m = gather(&up, &sl, rowof)) < 0) { strcpy(err, "out of memory"); free(rowof); return 0; }
+    if (m < 8) { sprintf(err, "%ld faults with a sense: sorting them by stress needs 8 or more", m); goto done; }
+    /* the subsets of 4: every one, if there are few enough; else 3000 drawn */
+    if (m < 40) {                                        /* (C(39, 4) = 82251: counted without overflow; more is drawn) */
+        long all = m * (m - 1) / 2 * (m - 2) / 3 * (m - 3) / 4;
+        if (all <= 3000) { S = all; every = 1; }
+    }
+    if (!every) S = 3000;
+    if (!(fr = (dvec (*)[3])malloc((size_t)S * sizeof *fr)) || !(phs = (s32 *)malloc((size_t)S * sizeof *phs)) ||
+        !(ph = (long *)malloc((size_t)m * sizeof *ph)) || !(pu = (dvec *)malloc((size_t)m * sizeof *pu)) || !(ps = (dvec *)malloc((size_t)m * sizeof *ps))) {
+        strcpy(err, "out of memory"); goto done;
+    }
+    mb_state = 7;
+    {   long a, b, cc, d, n = 0, tries = 0;
+        if (every) {
+            for (a = 0; a < m && n < S; a++) for (b = a + 1; b < m && n < S; b++) for (cc = b + 1; cc < m && n < S; cc++) for (d = cc + 1; d < m && n < S; d++) {
+                idx[0] = a; idx[1] = b; idx[2] = cc; idx[3] = d;
+                if (fit_frame(up, sl, idx, 4, fr[n], &phs[n])) n++;
+            }
+        } else while (n < S && tries < 4 * S) {
+            tries++;
+            for (k = 0; k < 4; k++) {
+                unsigned long u = mb32(), hi = u >> 16, lo = u & 0xFFFFUL;
+                idx[k] = (long)((hi * (unsigned long)m + ((lo * (unsigned long)m) >> 16)) >> 16);
+                for (q = 0; q < k; q++) if (idx[q] == idx[k]) break;
+                if (q < k) { k = -1; continue; }         /* (four different faults) */
+            }
+            if (fit_frame(up, sl, idx, 4, fr[n], &phs[n])) n++;
+        }
+        S = n;
+    }
+    P->subsets = S;
+    if (S < 10) { strcpy(err, "the faults don't fix stresses (all alike, or nearly)"); goto done; }
+    /* the stresses one at a time, by consensus: of all the fits, the one that explains the most faults not yet explained
+       (within 20 degrees); refined on those (the rotational optimisation), recounted, again; kept if it explains enough
+       (6, and a tenth of them all); its faults set aside; the next */
+    need = m / 10 > 6 ? m / 10 : 6;
+    for (i = 0; i < m; i++) ph[i] = -1;
+    for (k = 0; k < (want ? want : MAXPH); k++) {
+        long bestn = -1, top = -1, nin;
+        for (i = 0; i < S; i++) {
+            long cnt = 0;
+            s32 ph30 = phs[i] << 14;
+            for (q = 0; q < m; q++) if (ph[q] < 0) { one_misfit(fr[i], ph30, &up[q], &sl[q], &ang); if (ang <= tol) cnt++; }
+            if (cnt > bestn) { bestn = cnt; top = i; }
+        }
+        if (top < 0) break;
+        memcpy(e, fr[top], sizeof e); phi = phs[top];
+        for (it = 0, nin = 0; it < 4; it++) {
+            for (q = c = 0; q < m; q++) if (ph[q] < 0) { one_misfit(e, phi << 14, &up[q], &sl[q], &ang); if (ang <= tol) { pu[c] = up[q]; ps[c] = sl[q]; c++; } }
+            nin = c;
+            if (c < 4) break;
+            opt_search(e, &phi, pu, ps, c);
+        }
+        if (nin < need && !want) break;
+        if (nin < 4) break;
+        memcpy(P->frame[k], e, sizeof e); P->phi0[k] = phi; P->support[k] = nin;
+        for (q = 0; q < m; q++) if (ph[q] < 0) { one_misfit(e, phi << 14, &up[q], &sl[q], &ang); if (ang <= tol) ph[q] = k; }
+        P->nph = k + 1;
+    }
+    if (!P->nph) { strcpy(err, "no stress explains enough of the faults"); goto done; }
+    /* each fault to the stress that explains it best (none past 30 degrees); each refined on its own; again */
+    for (it = 0; it < 3; it++) {
+        for (i = 0; i < m; i++) {
+            ph[i] = -1; best = FIX(30);
+            for (k = 0; k < P->nph; k++) { one_misfit(P->frame[k], P->phi0[k] << 14, &up[i], &sl[i], &ang); if (ang < best) { best = ang; ph[i] = k; } }
+        }
+        for (k = 0; k < P->nph; k++) {
+            for (i = c = 0; i < m; i++) if (ph[i] == k) { pu[c] = up[i]; ps[c] = sl[i]; c++; }
+            if (c >= 4) { memcpy(e, P->frame[k], sizeof e); phi = P->phi0[k]; opt_search(e, &phi, pu, ps, c); memcpy(P->frame[k], e, sizeof e); P->phi0[k] = phi; }
+        }
+    }
+    /* the answer: each phase's stress and faults; drop a phase left with fewer than 4 */
+    for (k = q = 0; k < P->nph; k++) {
+        for (i = c = 0; i < m; i++) if (ph[i] == k) { pu[c] = up[i]; ps[c] = sl[i]; c++; }
+        if (c < 4) { for (i = 0; i < m; i++) if (ph[i] == k) ph[i] = -1; continue; }
+        for (i = 0; i < m; i++) if (ph[i] == k) ph[i] = q;
+        opt_result(&P->ph[q], P->frame[k], P->phi0[k], pu, ps, c);
+        if (q != k) { memcpy(P->frame[q], P->frame[k], sizeof P->frame[k]); P->phi0[q] = P->phi0[k]; P->support[q] = P->support[k]; }
+        q++;
+    }
+    P->nph = q;
+    for (i = 0; i < m; i++) if (ph[i] < 0) P->none++;
+    if (!P->nph) { strcpy(err, "no stress explains 4 faults or more"); goto done; }
+    /* the column "phase": 1, 2 ... for each fault; empty for none (and the rows that aren't faults with a sense) */
+    {   int pc;
+        for (pc = 0; pc < ncols && !lower_eq(cols[pc].name, "phase"); pc++) ;
+        if (pc < ncols && cols[pc].type != CT_NUM) { col_delete(pc); pc = ncols; }
+        if (pc == ncols && !col_add(ncols, "phase", CT_NUM, 0)) { strcpy(err, "no room for a column \"phase\""); goto done; }
+        for (i = 0; i < nrows; i++) cell_clear(&rows[i], pc);
+        for (i = 0; i < m; i++) if (ph[i] >= 0) { char t[8]; sprintf(t, "%ld", ph[i] + 1); cell_put(&rows[rowof[i]], pc, t); }
+        changed = 1;
+    }
+    fault_last = P->ph[0]; fault_have = 1;               /* (the first phase's stress is the one held) */
+    ok = 1;
+done:
+    free(up); free(sl); free(rowof); free(fr); free(phs); free(ph); free(pu); free(ps);
     return ok;
 }

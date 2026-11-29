@@ -672,6 +672,13 @@ static int command(char *line)
         if (stat_tendency(text, "\n")) show_text("Tendency", text); else say(text);
         return 1;
     }
+    if (cl_is(w, "phases")) {                          /* phases [K]: several stresses, the faults sorted into them ("p" stays poles) */
+        int want = 0;
+        a = cl_word(&p);
+        if (a) { want = atoi(a); if (want < 1 || want > MAXPH) { say("phases [K]: K stresses, 1 to 4 (none: as many as hold)"); return 0; } }
+        if (stat_phases(text, "\n", want, 1)) { table_reset(); show_text("Phases", text); } else say(text);
+        return 1;
+    }
     if (cl_is(w, "mohr")) {                            /* mohr on | off: the stress held's Mohr diagram in the net's place */
         a = cl_word(&p);
         if (a && cl_is(a, "on")) show_mohr = 1; else if (a && cl_is(a, "off")) show_mohr = 0; else { say("mohr on | off: the Mohr diagram of the stress held"); return 0; }
@@ -830,6 +837,7 @@ const char *ui_command_of(int cmd)
     case CMD_STRESS: return "stress";
     case CMD_TEND: return "tendency";
     case CMD_MOHR: return "mohr";
+    case CMD_PHASES: return "phases";
     case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
@@ -922,6 +930,7 @@ static int run(int cmd)
     case CMD_FAULTS: stat_faults(text, "\n"); show_text("Faults", text); light = 1; break;
     case CMD_STRESS: if (stat_stress(text, "\n", 500, 1, 0)) show_text("Stress", text); else say(text); light = 1; break;
     case CMD_TEND: if (stat_tendency(text, "\n")) show_text("Tendency", text); else say(text); light = 1; break;
+    case CMD_PHASES: if (stat_phases(text, "\n", 0, 1)) { table_reset(); show_text("Phases", text); } else say(text); light = 1; break;
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;
     case CMD_ABOUT: ui_textbox(&scr, &base, "About", ABOUT); light = 1; break;
     case CMD_CMDLINE: return cmdline();

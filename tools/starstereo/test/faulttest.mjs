@@ -222,6 +222,47 @@ function jacobi(A) {                                              // symmetric 3
   check('stress: no senses, refused', /refused: 0 faults with a sense/.test(execFileSync(exe, [path.join(work, 'nosense.csv'), 's', '0'], { encoding: 'utf8' })));
 }
 
+// ---- several stresses in one dataset: the multiple inverse method (Yamaji 2000) and the faults sorted into phases ----
+{
+  const { makeFaults, toCsv } = await import(pathToFileURL(path.join(here, 'faultgen.mjs')).href);
+  const parsePhases = (o) => {
+    const L = o.trim().split(/\r?\n/), [nph, none, subsets] = L[0].split(' ').map(Number);
+    const ph = L.slice(1, 1 + nph).map((l) => { const v = l.split(' ').map(Number); return { n: v[0], s1: v.slice(1, 4), s3: v.slice(7, 10), phi: v[10], mean: v[11] }; });
+    return { nph, none, subsets, ph, rows: L[1 + nph].trim().split(' ') };
+  };
+  for (const err of [0, 3]) {
+    const A = makeFaults({ s1: [0, 90], s3: [90, 0], phi: 0.5, n: 40, err, seed: 21 }), B = makeFaults({ s1: [160, 5], s3: [70, 85], phi: 0.3, n: 30, err, seed: 22 });
+    const file = path.join(work, 'mixed.csv');
+    // interleaved, so a phase isn't just "the first rows"
+    const rows = [], truth = [];
+    for (let i = 0; i < 40; i++) { rows.push(A.rows[i]); truth.push(0); if (i < 30) { rows.push(B.rows[i]); truth.push(1); } }
+    fs.writeFileSync(file, toCsv(rows));
+    const out = execFileSync(exe, [file, 'p', '0'], { encoding: 'utf8' });
+    if (out.startsWith('refused')) { check(`phases (${err} deg error)`, false, out); continue; }
+    const P = parsePhases(out);
+    // which found phase is which true stress
+    const near = (p, t) => axial(p.s1, t.axes.s1) + axial(p.s3, t.axes.s3);
+    const pa = P.ph.findIndex((p) => near(p, A) < 6), pb = P.ph.findIndex((p) => near(p, B) < 6);
+    check(`phases (${err} deg error): two stresses found, as many as there are`, P.nph === 2 && pa >= 0 && pb >= 0 && pa !== pb,
+      `${P.nph} found (${P.subsets} subsets); ${P.ph.map((p) => `s1 off ${Math.min(axial(p.s1, A.axes.s1), axial(p.s1, B.axes.s1)).toFixed(2)}`).join(', ')}`);
+    if (pa < 0 || pb < 0) continue;
+    const tol = err ? 3 : 1;
+    check(`phases (${err} deg error): each stress within ${tol} deg of its truth, phi within 0.05`,
+      axial(P.ph[pa].s1, A.axes.s1) < tol && axial(P.ph[pa].s3, A.axes.s3) < tol && axial(P.ph[pb].s1, B.axes.s1) < tol && axial(P.ph[pb].s3, B.axes.s3) < tol &&
+      Math.abs(P.ph[pa].phi - 0.5) < 0.05 && Math.abs(P.ph[pb].phi - 0.3) < 0.05,
+      `A ${axial(P.ph[pa].s1, A.axes.s1).toFixed(2)}/${axial(P.ph[pa].s3, A.axes.s3).toFixed(2)} phi ${P.ph[pa].phi.toFixed(3)}; B ${axial(P.ph[pb].s1, B.axes.s1).toFixed(2)}/${axial(P.ph[pb].s3, B.axes.s3).toFixed(2)} phi ${P.ph[pb].phi.toFixed(3)}`);
+    const right = truth.filter((t, i) => P.rows[i] === String((t === 0 ? pa : pb) + 1)).length;
+    check(`phases (${err} deg error): the faults sorted -- the "phase" column right for 95% or more`, right >= 0.95 * truth.length, `${right} of ${truth.length}`);
+  }
+  // one stress only: one phase; and asked for one, given one
+  {
+    const file = path.join(work, 'mixed.csv');
+    fs.writeFileSync(file, toCsv(makeFaults({ s1: [30, 70], s3: [250, 15], phi: 0.35, n: 50, err: 3, seed: 23 }).rows));
+    const P = parsePhases(execFileSync(exe, [file, 'p', '0'], { encoding: 'utf8' }));
+    check('phases: a single stress -- one phase, every fault in it', P.nph === 1 && P.none === 0 && P.rows.every((r) => r === '1'), `${P.nph} phases, ${P.none} without`);
+  }
+}
+
 // ---- slip and dilation tendency (Morris et al. 1996; Ferrill et al. 1999): every plane against the stress the
 // inversion holds, recomputed in floating point from that stress; and the cases with a known answer ----
 {

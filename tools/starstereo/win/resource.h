@@ -199,6 +199,7 @@
 #define IDM_TEND      1185
 #define IDM_MOHR      1186
 #define IDM_STRESSOPT 1187
+#define IDM_PHASES    1188
 #define IDD_TEND      380
 #define IDC_S1MAG     366
 #define IDC_S3MAG     367

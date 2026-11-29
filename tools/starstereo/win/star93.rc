@@ -109,6 +109,7 @@ BEGIN
         MENUITEM "S&tress inversion (Michael)",     IDM_STRESS
         MENUITEM "Stress, optimis&ed (Delvaux)",    IDM_STRESSOPT
         MENUITEM "Slip and dilation te&ndency...",  IDM_TEND
+        MENUITEM "Se&veral stresses (phases)",      IDM_PHASES
         MENUITEM SEPARATOR
         MENUITEM "&Report...",                      IDM_REPORT
     END

@@ -541,3 +541,32 @@ int stat_tendency(char *out, const char *nl)
     }
     return 1;
 }
+
+/* ---- several stresses, in words (FAULT.H) ---- */
+int stat_phases(char *out, const char *nl, int want, int draw)
+{
+    static fault_phases P;
+    char a[16], b[16], c[16], d[16], err[120], lab[8];
+    s32 tr, p1, p2, p3;
+    long tot = 0;
+    int k;
+    if (!fault_separate(&P, want, err)) { sprintf(out, "No phases: %s.", err); return 0; }
+    for (k = 0; k < P.nph; k++) tot += P.ph[k].n;
+    out += sprintf(out, "%d stress%s among %ld faults, in the manner of Yamaji's (2000) multiple%s", P.nph, P.nph == 1 ? "" : "es", tot + P.none, nl);
+    out += sprintf(out, "inverse method: %ld subsets of 4 fitted, the stresses picked by consensus%s%s", P.subsets, nl, nl);
+    out += sprintf(out, "  phase  faults  s1       s3        phi  misfit  regime%s", nl);
+    for (k = 0; k < P.nph; k++) {
+        fatt(a, &P.ph[k].s1, 0); fatt(b, &P.ph[k].s3, 0); fdec(c, P.ph[k].phi, 16, 2); fdec(d, P.ph[k].misfit_mean, 16, 1);
+        st_to_line(&P.ph[k].s1, &tr, &p1); st_to_line(&P.ph[k].s2, &tr, &p2); st_to_line(&P.ph[k].s3, &tr, &p3);
+        out += sprintf(out, "  %5d  %6ld  %-7s  %-7s  %5s  %5s   %s%s", k + 1, P.ph[k].n, a, b, c, d,
+                       p1 >= p2 && p1 >= p3 ? "normal" : p2 >= p3 ? "strike-slip" : "thrust", nl);
+        if (draw) {
+            sprintf(lab, "%d:s1", k + 1); ov_add(OV_LINE, &P.ph[k].s1, 0, C_AXIS, 0, lab);
+            sprintf(lab, "%d:s3", k + 1); ov_add(OV_LINE, &P.ph[k].s3, 0, C_AXIS, 0, lab);
+        }
+    }
+    out += sprintf(out, "%s  %ld fault%s explained by none of them (past 30 degrees)%s", nl, P.none, P.none == 1 ? "" : "s", nl);
+    out += sprintf(out, "%sThe column \"phase\" holds each fault's: Split by \"phase\" for a layer each.%s", nl, nl);
+    sprintf(out, "The stress held now is phase 1's.%s", nl);
+    return 1;
+}
