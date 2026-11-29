@@ -439,7 +439,7 @@ int stat_faults(char *out, const char *nl)
     /* (every line within 78 columns: STARSTER's text screen, STAR93's text window) */
     out += sprintf(out, "%ld fault%s (planes with their slip lines), %ld with a sense of movement%s", K.faults, K.faults == 1 ? "" : "s", K.sensed, nl);
     if (K.sensed < K.faults) out += sprintf(out, "(the other %ld are left out below)%s", K.faults - K.sensed, nl);
-    out += sprintf(out, "The slip lines lie off their planes by %s degrees on average, %s at most.%s", a, b, nl);
+    out += sprintf(out, "Slip lines off their planes: %s degrees on average, %s at most.%s", a, b, nl);
     if (!K.ok) { sprintf(out, "%sno kinematic axes: %s%s", nl, K.sensed ? "they cancel out" : "no fault has a sense", nl); return 1; }
     out += sprintf(out, "%sKinematic axes, the moment tensors summed (Marrett & Allmendinger 1990):%s", nl, nl);
     fatt(a, &K.p, 0); fdec(b, K.M.val[2], 30, 3);
@@ -461,7 +461,7 @@ int stat_stress(char *out, const char *nl, int boot, int draw, int method)
     if (!(method ? fault_optimise(&S, err) : fault_invert(&S, boot, err))) { sprintf(out, "No stress: %s.", err); return 0; }
     if (method) out += sprintf(out, "Stress from %ld faults (rotational optimisation, Delvaux & Sperner 2003:%s"
                                     "  from Michael's answer, the misfit itself made least)%s%s", S.n, nl, nl, nl);
-    else out += sprintf(out, "Stress from %ld faults (Michael 1984: each slips along the shear on its plane)%s%s", S.n, nl, nl);
+    else out += sprintf(out, "Stress from %ld faults (Michael 1984:%s  each slips along the shear on its plane)%s%s", S.n, nl, nl, nl);
     fatt(a, &S.s1, 0); out += sprintf(out, "  s1  %-7s  the most compressive", a);
     if (S.boot) { fdec(b, S.c1, 16, 1); out += sprintf(out, "     95%% cone %5s deg", b); }
     fatt(a, &S.s2, 0); out += sprintf(out, "%s  s2  %s%s", nl, a, nl);
@@ -469,7 +469,7 @@ int stat_stress(char *out, const char *nl, int boot, int draw, int method)
     if (S.boot) { fdec(b, S.c3, 16, 1); out += sprintf(out, "    95%% cone %5s deg", b); }
     fdec(a, S.phi, 16, 2);
     out += sprintf(out, "%s  phi = (s2 - s3)/(s1 - s3) = %s", nl, a);
-    if (S.boot) { fdec(b, S.phi_lo, 16, 2); fdec(c, S.phi_hi, 16, 2); out += sprintf(out, ", 95%% between %s and %s (%d refits)", b, c, S.boot); }
+    if (S.boot) { fdec(b, S.phi_lo, 16, 2); fdec(c, S.phi_hi, 16, 2); out += sprintf(out, ", 95%%: %s to %s (%d refits)", b, c, S.boot); }
     out += sprintf(out, "%s", nl);
     /* Anderson's regime: which axis stands nearest the vertical */
     st_to_line(&S.s1, &tr, &p1); st_to_line(&S.s2, &tr, &p2); st_to_line(&S.s3, &tr, &p3);
@@ -528,7 +528,7 @@ int stat_tendency(char *out, const char *nl)
         fdec(a, acc_div(&sts, (s32)m), 16, 2); fdec(b, tsmax, 16, 2);
         out += sprintf(out, "  slip tendency tau/sn (Morris et al. 1996): mean %s, most %s%s", a, b, nl);
         out += sprintf(out, "    %ld at or past 0.6 (Byerlee's friction): ready to slip%s", ready, nl);
-    } else out += sprintf(out, "%s  no magnitudes: the slip tendency needs s1 and s3 (\"tendency S1 S3 [PF]\")%s", nl, nl);
+    } else out += sprintf(out, "%s  no magnitudes given: the slip tendency needs the sizes of s1 and s3%s", nl, nl);
     fdec(a, acc_div(&std, (s32)m), 16, 2); fdec(b, tdmax, 16, 2);
     out += sprintf(out, "  dilation tendency (s1 - sn)/(s1 - s3) (Ferrill et al. 1999):%s    mean %s, most %s%s%s", nl, a, b, nl, nl);
     out += sprintf(out, "  the %d likeliest to %s:%s     row  plane    %s%s", nt, fault_mags ? "slip" : "open", nl, fault_mags ? "  slip  dilation" : "dilation", nl);
@@ -553,7 +553,7 @@ int stat_phases(char *out, const char *nl, int want, int draw)
     if (!fault_separate(&P, want, err)) { sprintf(out, "No phases: %s.", err); return 0; }
     for (k = 0; k < P.nph; k++) tot += P.ph[k].n;
     out += sprintf(out, "%d stress%s among %ld faults, in the manner of Yamaji's (2000) multiple%s", P.nph, P.nph == 1 ? "" : "es", tot + P.none, nl);
-    out += sprintf(out, "inverse method: %ld subsets of 4 fitted, the stresses picked by consensus%s%s", P.subsets, nl, nl);
+    out += sprintf(out, "inverse method: %ld subsets of 4 fitted; the stresses by consensus%s%s", P.subsets, nl, nl);
     out += sprintf(out, "  phase  faults  s1       s3        phi  misfit  regime%s", nl);
     for (k = 0; k < P.nph; k++) {
         fatt(a, &P.ph[k].s1, 0); fatt(b, &P.ph[k].s3, 0); fdec(c, P.ph[k].phi, 16, 2); fdec(d, P.ph[k].misfit_mean, 16, 1);
@@ -566,7 +566,7 @@ int stat_phases(char *out, const char *nl, int want, int draw)
         }
     }
     out += sprintf(out, "%s  %ld fault%s explained by none of them (past 30 degrees)%s", nl, P.none, P.none == 1 ? "" : "s", nl);
-    out += sprintf(out, "%sThe column \"phase\" holds each fault's: Split by \"phase\" for a layer each.%s", nl, nl);
+    out += sprintf(out, "%sEach fault's phase is in the column \"phase\": split by it for layers.%s", nl, nl);
     sprintf(out, "The stress held now is phase 1's.%s", nl);
     return 1;
 }

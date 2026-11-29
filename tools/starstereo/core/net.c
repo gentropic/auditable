@@ -304,11 +304,23 @@ static void mohr_draw(canvas *c)
         for (i = 0; i < nlayers; i++) if (layers[i].visible) { doc_select(layers[i].ds); mohr_planes(c, layers[i].pcol); }
         doc_select(keep);
     } else mohr_planes(c, C_POLE);
-    {   char f[16];
+    {   char f[16], a1[16], a3[16];
         fdec(f, fault_last.phi, 16, 2);
-        sprintf(t, "Mohr: s1 1, s3 0, phi %s", f);
+        if (fault_mags) {                                   /* (the sizes given: the effective ones, the pore pressure off) */
+            fdec(a1, fault_s1mag - fault_pf, 16, 2); fdec(a3, fault_s3mag - fault_pf, 16, 2);
+            for (i = 0; i < 2; i++) {                       /* (80, not 80.00; 2.5, not 2.50) */
+                char *q = i ? a3 : a1, *e = q + strlen(q);
+                if (strchr(q, '.')) { while (e[-1] == '0') *--e = 0; if (e[-1] == '.') *--e = 0; }
+            }
+            sprintf(t, "Mohr: s1 %s, s3 %s (effective), phi %s", a1, a3, f);
+        } else sprintf(t, "Mohr: s1 1, s3 0 (no sizes given), phi %s", f);
         c->text(c, c->cx - c->r, c->cy - c->r - c->lh, t, C_INK, 0); }
 }
+#endif
+#ifdef FIELD_EDITION
+#define MOHR_ON 0                                        /* (no Mohr diagram in the Field Edition) */
+#else
+#define MOHR_ON show_mohr
 #endif
 
 /* the net: the graticule, then the document's layers -- or, with none (the DOS edition), the one dataset as the
@@ -449,7 +461,7 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
         fatt(t1, &mean, akind == 0); fdec(t2, rbar, 30, 3);
         sprintf(s, "mean %s   R %s", t1, t2); c->text(c, x, y, s, C_INK, 0); y += lh;
     }
-    if (contour && n) {
+    if (contour && n && !MOHR_ON) {                   /* (the contours' and tendency's keys: of the net, not the Mohr diagram) */
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         y += 8 * u;
         c->text(c, x, y, contour == 1 ? "Kamb, 3 sigma cone" : contour == 3 ? "Right dihedra" : "1% counting", C_INK, 0); y += lh;
@@ -460,7 +472,7 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
         }
     }
 #ifndef FIELD_EDITION
-    if (show_tend && fault_have && (show_tend == 2 || fault_mags)) {   /* (the tendency's own block: it shares the colours) */
+    if (show_tend && fault_have && (show_tend == 2 || fault_mags) && !show_mohr) {   /* (the tendency's own block: it shares the colours) */
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         y += 8 * u;
         c->text(c, x, y, show_tend == 1 ? "Slip tendency (of its most)" : "Dilation tendency", C_INK, 0); y += lh;
