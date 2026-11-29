@@ -7,6 +7,7 @@
 # Or name:l:X/Y -- a left click in the layer list (its client pixels: a row is 20 px at 96 dpi, the top one at 0).
 # Or name:m:X/Y;X/Y;... -- the left button pressed at the first point, dragged through the rest, released at the
 # last, posted to the net's window (client pixels); name:r:X/Y -- a right click there (menus can't be captured).
+# Or name:w:X/Y;X/Y;... -- the same, posted to the workspace (its client pixels): a tab dragged, a splitter.
 # The window is closed at the end.
 param([string]$Exe, [string]$File = "", [string]$ArgLine = "", [string]$Out = ".", [string[]]$Steps = @("net:0"), [int]$Width = 1100, [int]$Height = 760)
 Add-Type -AssemblyName System.Drawing
@@ -43,8 +44,9 @@ if ($h -eq 0) { Write-Error "no window"; exit 1 }
 Start-Sleep -Milliseconds 700
 foreach ($s in ($Steps -join ",").Split(",")) {
   $name, $cmd, $keys = $s.Split(":", 3)
-  if ($cmd -eq "m") {
-    $mdi = [W]::FindWindowEx($h, [IntPtr]::Zero, "MDIClient", [IntPtr]::Zero); $net = [W]::FindWindowEx($mdi, [IntPtr]::Zero, "StarStereoNet", [IntPtr]::Zero)
+  $work = [W]::FindWindowEx($h, [IntPtr]::Zero, "StarStereoWork", [IntPtr]::Zero)   # (the workspace: the panels are its children)
+  if ($cmd -eq "m" -or $cmd -eq "w") {
+    $net = if ($cmd -eq "w") { $work } else { [W]::FindWindowEx($work, [IntPtr]::Zero, "StarStereoNet", [IntPtr]::Zero) }
     $pts = $keys.Split(";") | ForEach-Object { $xy = $_.Split("/"); [IntPtr]::new(([int]$xy[1] -shl 16) -bor [int]$xy[0]) }
     [W]::PostMessage($net, 0x0201, [IntPtr]::new(1), $pts[0]) | Out-Null
     foreach ($q in $pts) { [W]::PostMessage($net, 0x0200, [IntPtr]::new(1), $q) | Out-Null; Start-Sleep -Milliseconds 30 }
@@ -52,8 +54,8 @@ foreach ($s in ($Steps -join ",").Split(",")) {
     Start-Sleep -Milliseconds 800
   }
   elseif ($cmd -eq "l") {                               # name:l:X/Y -- a left click in the layer list (client pixels)
-    $mdi = [W]::FindWindowEx($h, [IntPtr]::Zero, "MDIClient", [IntPtr]::Zero); $net = [W]::FindWindowEx($mdi, [IntPtr]::Zero, "StarStereoNet", [IntPtr]::Zero)
-    $lb = [W]::FindWindowEx($net, [IntPtr]::Zero, "ListBox", [IntPtr]::Zero); $xy = $keys.Split("/")
+    $tree = [W]::FindWindowEx($work, [IntPtr]::Zero, "StarStereoTree", [IntPtr]::Zero)
+    $lb = [W]::FindWindowEx($tree, [IntPtr]::Zero, "ListBox", [IntPtr]::Zero); $xy = $keys.Split("/")
     $q = [IntPtr]::new(([int]$xy[1] -shl 16) -bor [int]$xy[0])
     [W]::PostMessage($lb, 0x0201, [IntPtr]::new(1), $q) | Out-Null; Start-Sleep -Milliseconds 60
     [W]::PostMessage($lb, 0x0202, [IntPtr]::Zero, $q) | Out-Null; Start-Sleep -Milliseconds 700

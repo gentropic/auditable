@@ -8,10 +8,15 @@
  * Cheap on any machine: a relayout is one batch of moves (DeferWindowPos); a splitter dragged shows only an inverted
  * bar until the button comes up (3.1's own way to drag), and then lays out once; the net keeps its picture in a bitmap,
  * so showing it again is a copy, not a drawing.
+ *
+ * A tab dragged (stage 4): the place it would go outlined, inverted, as 3.1 dragged a window's frame -- into a stack
+ * (over its strip: between its tabs; over its middle), beside one (over its outer quarter: that side split), or along
+ * the workspace's edge (the whole height or width). Let go: one rl_move, one relayout. Escape: nothing moved.
  */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "app.h"
 #include "rails.h"
 #include "result.h"
@@ -243,6 +248,100 @@ static void drag_bar(HWND w, int at)                     /* the bar, inverted (t
     ReleaseDC(w, dc);
 }
 
+/* ---- a tab dragged to another place ---- */
+typedef struct { rl_target t; RECT show; int none; } dock;
+static int press_tab = 0, tabdrag = 0;
+static POINT press_pt;
+static dock cur_dock;
+
+/* where a tab let go at (x, y) would go, and the rectangle that shows it; none: back where it was */
+static void dock_at(int tab, int x, int y, dock *d)
+{
+    RECT rc;
+    int i, k, from = rl_find_tab(&ws, tab, 0), edge = DPX(12);
+    memset(d, 0, sizeof *d);
+    d->t.at = -1; d->none = 1;
+    GetClientRect(workwin, &rc);
+    for (i = 0; i < nrect; i++) {                        /* a strip first: the edges' zones overlap the top strips */
+        const rl_rect *r = &rects[i];
+        const rl_node *n = &ws.node[r->node];
+        if (n->kind != RL_STACK || x < r->x || x >= r->x + r->w || y < r->y || y >= r->y + TAB_H) continue;
+        d->show.left = (int)r->x; d->show.top = (int)r->y; d->show.right = (int)(r->x + r->w); d->show.bottom = (int)(r->y + r->h);
+        if (r->node == from && n->ntab == 1) return;     /* (its own stack, holding only it) */
+        d->t.to = RL_TO_STACK; d->t.id = n->id; d->t.at = -1;
+        for (k = 0; k < nth; k++) if (th[k].r.top >= r->y && th[k].r.top < r->y + TAB_H && th[k].r.left >= r->x && th[k].r.left < r->x + r->w
+                                       && x < (th[k].r.left + th[k].r.right) / 2) {
+            int j;
+            for (j = 0; j < n->ntab; j++) if (n->tab[j] == th[k].tab) { d->t.at = j; break; }
+            break;
+        }
+        d->none = 0;
+        return;
+    }
+    if (x < edge || y < edge || x >= rc.right - edge || y >= rc.bottom - edge) {   /* the workspace's edge: along it */
+        d->t.to = RL_TO_SPLIT; d->t.id = -1;
+        d->show = rc;
+        if (x < edge) { d->t.side = RL_LEFT; d->show.right = rc.right / 4; }
+        else if (x >= rc.right - edge) { d->t.side = RL_RIGHT; d->show.left = rc.right - rc.right / 4; }
+        else if (y < edge) { d->t.side = RL_TOP; d->show.bottom = rc.bottom / 4; }
+        else { d->t.side = RL_BOTTOM; d->show.top = rc.bottom - rc.bottom / 4; }
+        d->none = 0;
+        return;
+    }
+    for (i = 0; i < nrect; i++) {
+        const rl_rect *r = &rects[i];
+        const rl_node *n = &ws.node[r->node];
+        int alone = r->node == from && n->ntab == 1;    /* (its own stack, holding only it) */
+        if (n->kind != RL_STACK || x < r->x || x >= r->x + r->w || y < r->y || y >= r->y + r->h) continue;
+        d->show.left = (int)r->x; d->show.top = (int)r->y; d->show.right = (int)(r->x + r->w); d->show.bottom = (int)(r->y + r->h);
+        {   long fx = ((long)(x - r->x) << 8) / (r->w ? r->w : 1), fy = ((long)(y - r->y - TAB_H) << 8) / (r->h - TAB_H > 0 ? r->h - TAB_H : 1);
+            long dl = fx, dr = 256 - fx, dt = fy, db = 256 - fy, m = dl;
+            int side = RL_LEFT;
+            if (dr < m) { m = dr; side = RL_RIGHT; }
+            if (dt < m) { m = dt; side = RL_TOP; }
+            if (db < m) { m = db; side = RL_BOTTOM; }
+            if (m < 64) {                                /* its outer quarter: beside it, that side */
+                if (alone) return;
+                d->t.to = RL_TO_SPLIT; d->t.id = n->id; d->t.side = side;
+                if (side == RL_LEFT) d->show.right = d->show.left + (int)r->w / 2;
+                else if (side == RL_RIGHT) d->show.left = d->show.right - (int)r->w / 2;
+                else if (side == RL_TOP) d->show.bottom = d->show.top + (int)r->h / 2;
+                else d->show.top = d->show.bottom - (int)r->h / 2;
+            } else {                                     /* its middle: into it */
+                if (r->node == from) return;
+                d->t.to = RL_TO_STACK; d->t.id = n->id; d->t.at = -1;
+            }
+            d->none = 0;
+            return;
+        }
+    }
+}
+/* the outline, inverted (twice: gone) -- over the panels: a DC that doesn't clip the children (no DCX_USESTYLE) */
+static void dock_frame(const dock *d)
+{
+    HDC dc;
+    int t = DPX(3);
+    const RECT *r = &d->show;
+    if (d->none) return;
+    dc = GetDCEx(workwin, NULL, DCX_CACHE | DCX_CLIPSIBLINGS);
+    PatBlt(dc, r->left, r->top, r->right - r->left, t, DSTINVERT);
+    PatBlt(dc, r->left, r->bottom - t, r->right - r->left, t, DSTINVERT);
+    PatBlt(dc, r->left, r->top + t, t, r->bottom - r->top - 2 * t, DSTINVERT);
+    PatBlt(dc, r->right - t, r->top + t, t, r->bottom - r->top - 2 * t, DSTINVERT);
+    ReleaseDC(workwin, dc);
+}
+static void dock_end(int apply)
+{
+    dock_frame(&cur_dock);
+    if (apply && !cur_dock.none && rl_move(&ws, press_tab, &cur_dock.t)) {
+        rl_activate(&ws, press_tab);
+        work_layout();
+        {   panel *p = find_panel(press_tab); if (p) SetFocus(p->w); }
+    }
+    tabdrag = 0; press_tab = 0;
+    if (GetCapture() == workwin) ReleaseCapture();
+}
+
 static int menu_tab = 0;                                 /* the tab whose menu is up */
 static void tab_command(int r);
 static void tab_menu(HWND w, int tab, int x, int y)
@@ -306,7 +405,10 @@ static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         pt.x = x; pt.y = y;
         for (i = 0; i < nth; i++) if (PtInRect(&th[i].r, pt)) {
             if (!IsRectEmpty(&th[i].x) && PtInRect(&th[i].x, pt)) work_close(th[i].tab);
-            else { rl_activate(&ws, th[i].tab); work_layout(); { panel *p = find_panel(th[i].tab); if (p) SetFocus(p->w); } }
+            else {
+                rl_activate(&ws, th[i].tab); work_layout(); { panel *p = find_panel(th[i].tab); if (p) SetFocus(p->w); }
+                press_tab = th[i].tab; press_pt = pt; tabdrag = 0; SetCapture(w);   /* (and perhaps a drag: once it moves) */
+            }
             return 0;
         }
         if (gap_at(x, y, &drag)) {
@@ -317,6 +419,21 @@ static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         return 0;
     }
     case WM_MOUSEMOVE:
+        if (press_tab) {                                 /* a tab held: dragged, once it has moved a little */
+            int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
+            dock d;
+            if (!tabdrag) {
+                if (abs(x - press_pt.x) < DPX(6) && abs(y - press_pt.y) < DPX(6)) return 0;
+                tabdrag = 1; cur_dock.none = 1;
+                SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+            }
+            if (GetAsyncKeyState(VK_ESCAPE) < 0) { dock_end(0); return 0; }   /* (Escape: back where it was) */
+            dock_at(press_tab, x, y, &d);
+            if (d.none != cur_dock.none || memcmp(&d.show, &cur_dock.show, sizeof d.show) || memcmp(&d.t, &cur_dock.t, sizeof d.t)) {
+                dock_frame(&cur_dock); cur_dock = d; dock_frame(&cur_dock);
+            }
+            return 0;
+        }
         if (dragging) {
             int at = drag.row ? (short)LOWORD(lp) : (short)HIWORD(lp), lo = (int)drag.a0 + DPX(60), hi = (int)(drag.a0 + drag.len) - DPX(60);
             if (at < lo) at = lo;
@@ -325,6 +442,7 @@ static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_LBUTTONUP:
+        if (press_tab) { if (tabdrag) dock_end(1); else { press_tab = 0; ReleaseCapture(); } return 0; }
         if (dragging) {
             int i = rl_find_node(&ws, drag.split);
             drag_bar(w, drag_at);
