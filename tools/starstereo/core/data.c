@@ -522,7 +522,7 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
     static const char *const LB[] = { "label", "name", "id", "station", "note", "comment", 0 };
     char line[1024], *fld[MAXF];
     signed char xmap[MAXF];
-    int c1 = 0, c2 = 1, ct = -1, cl = -1, cs = -1, nf, k, hdr = 0, deflt = want < 0 ? -1 : want, rhr = 0, kd, first = 1;
+    int c1 = 0, c2 = 1, ct = -1, cl = -1, cs = -1, nf, k, hdr = 0, deflt = want < 0 ? -1 : want, rhr = 0, kd, first = 1, tk = -1, pk = -1;
 #ifndef FIELD_EDITION
     int corelog = 0;
 #endif
@@ -563,15 +563,21 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
         }
         if (!hdr && has_letter(line) && !(line[0] >= '0' && line[0] <= '9')) {      /* a header: which columns */
             nf = split(line, fld, MAXF);
+            c1 = c2 = -1;                                /* (found by name below; else the first two, as without a header) */
             for (k = 0; k < nf; k++) {
                 if (lower_eq(fld[k], "type") || lower_eq(fld[k], "kind")) ct = k;
                 else if (is_any(fld[k], DD)) { c1 = k; if (deflt < 0) deflt = 0; }
                 else if (lower_eq(fld[k], "strike")) { if (deflt < 0 || c1 == 0) { c1 = k; rhr = 1; deflt = 0; } else cs = k; }
-                else if (lower_eq(fld[k], "trend")) { c1 = k; if (deflt < 0) deflt = 1; }
+                else if (lower_eq(fld[k], "trend")) tk = k;
                 else if (is_any(fld[k], DIP)) c2 = k;
-                else if (lower_eq(fld[k], "plunge")) { c2 = k; if (deflt < 0) deflt = 1; }
+                else if (lower_eq(fld[k], "plunge")) pk = k;
                 else if (cl < 0 && is_any(fld[k], LB)) cl = k;
             }
+            /* trend and plunge are the attitude only where there is no plane's (a dip direction or strike, a dip);
+               beside one, a fault file's slip line: the dataset's own columns (FAULT.H) */
+            if (c1 < 0 && c2 < 0 && tk >= 0 && pk >= 0) { c1 = tk; c2 = pk; if (deflt < 0) deflt = 1; }
+            if (c1 < 0) c1 = 0;
+            if (c2 < 0) c2 = 1;
 #ifndef FIELD_EDITION
             {                                            /* a core log (alpha, beta): every column its own, attitudes to come */
                 int ka = 0, kb = 0;
