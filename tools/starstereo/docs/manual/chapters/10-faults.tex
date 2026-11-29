@@ -1,0 +1,213 @@
+% Chapter 10 -- Faults (phase 5), written whole. Shots: star93-faults-net, star93-faults-pt, star93-faults-report,
+% star93-dihedra, star93-stress-report, starster-stress-report, star93-tend-dialog, star93-tend-report,
+% star93-tend-net, star93-mohr, star93-phases, star93-phases-net
+\chapter{Faults}
+
+\textbf{A fault plane with striations on it is a plane and a line at once, and the pair says more than either: which
+way the rock moved, and---from enough of them---the stress that moved it.} This chapter covers what StarStereo~93
+does with fault-slip data: the faults drawn, their kinematic axes, the right dihedra, the stress inverted from the
+slips, how close each fault came to slipping under that stress, and how to sort out the faults of two events in one
+outcrop.
+
+\section{A fault dataset}
+
+A fault is a row of planes like any other---its pole is plotted, contoured and counted as a plane's---with two or
+three columns more: the slip line and, if you saw it, the sense of movement. StarStereo finds them by their names.
+\margin{Trend and plunge, twice?}{A file of planes in dip direction and dip that has trend and plunge columns as
+well reads them as the slip. Only a file with no plane in it takes its trend and plunge as the measurements
+themselves.}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[The slip line] As \emph{trend} and \emph{plunge} (also \typed{slip trend}, \typed{striation plunge}, and the
+    like), or as a \emph{rake} on the plane (\typed{rake} or \typed{pitch}): 0 to 180 degrees from the strike,
+    the strike taken by the right-hand rule. A line measured a little off its plane---they always are---is put
+    back on it before it is used, and the report says how far off they were.
+  \item[The sense] Which way the \emph{hanging wall} moved along the line: \typed{normal}; \typed{reverse},
+    \typed{thrust} or \typed{inverse}; \typed{dextral} or \typed{right lateral}; \typed{sinistral} or \typed{left
+    lateral}; or the one-letter codes \typed{N}, \typed{R}, \typed{D}, \typed{S}; or 1 reverse, 2 normal, 3
+    dextral, 4 sinistral; or \typed{+} reverse and \typed{-} normal.
+\end{description}
+
+A fault without a sense is still drawn, but nothing below can use it: the line is known, the direction along it is
+not. Every account says how many faults it left out for that.
+
+\screen{star93-faults-net}{0.9\linewidth}{Sixty strike-slip faults (\typed{FAULTS.CSV}). Each fault's great circle,
+and on it the slip as an arrow at the pole: the arrow shows which way the hanging wall went.}
+
+The arrows are Angelier's (1979): one at each fault's pole, pointing the way the hanging wall moved. They can be
+turned off, and the poles' kinematic axes turned on, from the \cmd{Plot} menu---\cmd{Slip Arrows} and \cmd{P and T
+Axes}, each for the layer in view.
+
+\section{Kinematic axes}
+
+Each fault with a sense has two axes of its own, both in the plane that holds the slip and the pole, at 45 degrees
+from the slip: \emph{P}, the shortening, on the side the hanging wall came from, and \emph{T}, the lengthening. On the
+net P is a black square, T an open blue one.
+
+\screen{star93-faults-pt}{0.9\linewidth}{The same faults with their P and T axes: the squares gather north-north-east
+and south-south-west, the open squares west-north-west and east-south-east.}
+
+\cmd{Faults} on the \cmd{Analysis} menu sums them up, by adding each fault's moment tensor (Marrett \& Allmendinger
+1990): three axes, P, B and T, and how much shortening or lengthening each carries.
+
+\screen{star93-faults-report}{0.9\linewidth}{The kinematic axes of the sixty faults: shortening along 020/10,
+extension along 289/05. The slips lay a little off their planes---2.4 degrees on average---and were put back on
+them.}
+
+The kinematic axes assume nothing about stress, which is their virtue: they describe the strain the faults
+accommodated, whatever drove it.
+
+\section{Right dihedra}
+
+The oldest of the graphical methods (Angelier \& Mechler 1977). Each fault and the plane square to its slip divide
+the sphere into four quarters: two where the greatest compression could lie, two where it could not. Lay all the
+faults' quarters over one another and count, for every direction, the faults that allow it: where all of them do,
+\(\sigma_1\) can be.
+
+\cmd{Right Dihedra} on the \cmd{Plot} menu contours that count, in place of the layer's density contours, at 25, 50,
+75 and 100 per cent.
+
+\screen{star93-dihedra}{0.9\linewidth}{The right dihedra of the sixty faults. Every one of them allows compression in
+the small areas near north-north-east and south-south-west, at the rim.}
+
+\margin{Robust}{The right dihedra need no assumption of a single stress and are not thrown by a wild fault or two.
+The price is a region, not an answer.}
+
+\section{The stress from the faults}
+
+A fault slips along the greatest shear stress on its plane (Wallace 1951; Bott 1959). Turned round, that says what
+the stress was: find the stress whose greatest shear, plane by plane, points along each fault's slip. From slips
+alone the stress's size cannot be told---only its axes, \(\sigma_1\), \(\sigma_2\) and \(\sigma_3\), and the
+\emph{stress ratio}
+\[\phi = \frac{\sigma_2 - \sigma_3}{\sigma_1 - \sigma_3},\]
+from 0, when \(\sigma_2\) equals \(\sigma_3\), to 1, when it equals \(\sigma_1\).
+
+\subsection{Michael's inversion}
+
+\cmd{Stress Inversion} on the \cmd{Analysis} menu finds the stress by Michael's (1984) method, a least-squares fit
+that assumes every fault carried the same amount of shear. It is direct---no search, no starting guess---and
+StarStereo resamples the faults five hundred times (a bootstrap) for the confidence of the answer.
+
+\screen{star93-stress-report}{0.9\linewidth}{The stress from the sixty faults. \(\sigma_1\) lies nearly horizontal at
+021, \(\sigma_3\) nearly horizontal at 290, so \(\sigma_2\) is near vertical: strike-slip faulting. \(\phi\) is
+0.43, and 95\% of the refits fall between 0.37 and 0.48.}
+
+The account gives:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[The axes] \(\sigma_1\), \(\sigma_2\), \(\sigma_3\) as trend and plunge, with a 95\% cone about \(\sigma_1\)
+    and \(\sigma_3\) from the bootstrap. The axes and their cones are drawn on the net.
+  \item[\(\phi\)] And its 95\% range, from the same refits.
+  \item[The regime] Whichever axis is the nearest vertical: \(\sigma_1\) normal faulting, \(\sigma_2\)
+    strike-slip, \(\sigma_3\) thrusting.
+  \item[The misfits] For each fault, the angle between its slip and the shear the stress puts on its plane; their
+    mean, their largest, and a histogram in 10-degree steps. A fault far out---past 30 degrees, say---belongs to
+    another stress, or was mismeasured.
+\end{description}
+
+\margin{The truth}{\typed{FAULTS.CSV} was made from a known stress: \(\sigma_1\) 020/05, \(\sigma_3\) 290/10,
+\(\phi\) 0.4, each slip then turned up to five degrees at random. Michael's answer is within two degrees.}
+
+\subsection{The optimised stress}
+
+Michael's equal-shear assumption is seldom quite true, and it leans his answer a little. \cmd{Stress, Optimised} on
+the \cmd{Analysis} menu starts from it and then turns the axes, and moves \(\phi\), in smaller and smaller steps,
+until the faults' misfit is the least it can be---the rotational optimisation of Delvaux \& Sperner (2003). On
+\typed{FAULTS.CSV} it gives \(\sigma_1\) 020/05, \(\sigma_3\) 289/11 and \(\phi\) 0.40, with a mean misfit of 2.4
+degrees where Michael's had 3.5. It does not bootstrap: quote Michael's cones with it.
+
+\subsection{The stress held}
+
+The last stress found---by either command---is \emph{held}: the tendencies and the Mohr diagram below use it, and it
+is saved with the document (a \typed{[stress]} section in the \typed{.SSD} file) and comes back when the document is
+opened.
+
+\subsection{In the Professional DOS Engine}
+
+STARSTER.EXE has the same commands on its \cmd{Analysis} menu, and on its command line: \typed{faults},
+\typed{stress} (or \typed{stress 1000} for a thousand refits), \typed{stress optimise}.
+
+\screen{starster-stress-report}{0.9\linewidth}{STARSTER's account of the same stress.}
+
+\section{Slip and dilation tendency}
+
+Under the stress held, which planes are ready to slip, and which to open? Two numbers answer for every plane:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Slip tendency] \(\tau/\sigma_n\), the shear stress on the plane over the normal stress (Morris, Ferrill \&
+    Henderson 1996). Where it reaches the rock's friction---0.6 for most rocks (Byerlee 1978)---the plane slips.
+  \item[Dilation tendency] \((\sigma_1 - \sigma_n)/(\sigma_1 - \sigma_3)\), from 0 for the plane square to
+    \(\sigma_1\) to 1 for the plane square to \(\sigma_3\) (Ferrill et al.\ 1999): which fractures would open, and
+    carry fluid.
+\end{description}
+
+The dilation tendency needs only the stress the faults gave. The slip tendency needs its size as well---a slip
+inversion cannot supply it---and so asks for \(\sigma_1\), \(\sigma_3\) and the pore pressure, in any one unit.
+
+\screen{star93-tend-dialog}{0.55\linewidth}{\cmd{Slip and Dilation Tendency}, on the \cmd{Analysis} menu.}
+
+\begin{procedure}{To find the planes ready to slip}
+  \item Find the stress (Section~10.4).
+  \item Choose \cmd{Slip and Dilation Tendency} from the \cmd{Analysis} menu.
+  \item Type \(\sigma_1\) and \(\sigma_3\)---60 and 20 megapascals, say---and the pore pressure, 10. The effective
+    stresses, 50 and 10, are what count.
+  \item Choose \cmd{Slip tendency} under \cmd{Contoured on the net}, and \cmd{OK}.
+\end{procedure}
+
+\screen{star93-tend-report}{0.9\linewidth}{The tendencies of the sixty faults under 60 and 20 MPa with 10 of pore
+pressure: sixteen of them at or past Byerlee's 0.6. The likeliest to slip are listed first, by row.}
+
+\screen{star93-tend-net}{0.9\linewidth}{The slip tendency of every plane contoured on the net, as a fraction of the
+most any plane has. A plane plots by its pole: the poles inside the red contour are of the planes nearest to
+slipping.}
+
+The tendency of every plane is contoured beneath the data, by its pole, and the stress's axes are drawn over it.
+\cmd{Contoured on the net: Off} takes it away.
+
+\section{The Mohr diagram}
+
+\cmd{Mohr Diagram} on the \cmd{View} menu puts the stress held in the net's place, as Mohr drew it: normal stress
+along, shear stress up, \(\sigma_3\), \(\sigma_2\) and \(\sigma_1\) on the axis and the three circles between them.
+Every plane of every layer shown is a point inside the large circle and outside the two small ones. Given the
+stress's size, Byerlee's friction line is drawn too, moved by the pore pressure: the planes above it would slip.
+
+\screen{star93-mohr}{0.9\linewidth}{The Mohr diagram of the stress held, with 60 and 20 MPa and 10 of pore pressure.
+The points above the dashed line are the sixteen faults of Figure~10-8.}
+
+\margin{To print}{The Mohr diagram prints and exports as the net does---EPS, PDF, DXF, HP-GL---in the net's place.}
+
+Choose \cmd{Mohr Diagram} again for the net.
+
+\section{Several stresses}
+
+An outcrop that saw two events---extension, say, and later shortening---holds two families of faults, and one stress
+cannot explain them both: Michael's inversion would average them into something neither event was. \cmd{Several
+Stresses} on the \cmd{Analysis} menu separates them, in the manner of Yamaji's (2000) multiple inverse method.
+
+It fits a stress to each of many small groups of four faults---every such group, when there are few faults, or
+three thousand drawn at random---and so gets thousands of stresses, most of them from groups that mixed the events,
+and so wrong, but some from groups that did not. The stress that explains the most faults is taken (a fault is
+explained when its slip lies within 20 degrees of the stress's shear), refined on the faults it explains, and those
+faults set aside; then the next. A stress is kept while it explains at least six faults and a tenth of them all.
+Each fault then goes to the stress that explains it best, and each stress is refined again on its own faults.
+
+\screen{star93-phases}{0.9\linewidth}{\typed{TWOPHASE.CSV}: 45 normal faults and 30 thrusts, mixed row by row. Two
+stresses, each with its own faults: phase 1 normal faulting, \(\sigma_1\) vertical; phase 2 thrusting, \(\sigma_1\)
+134/03.}
+
+\margin{The truth again}{The two stresses were \(\sigma_1\) vertical, \(\sigma_3\) 045/00, \(\phi\) 0.5; and
+\(\sigma_1\) 135/03, \(\sigma_3\) 045/87, \(\phi\) 0.3, every slip turned up to four degrees. All 75 faults were put
+in the right phase.}
+
+Each fault's phase is written into a column called \typed{phase}: 1, 2 and so on, or empty for a fault that no
+stress explains to within 30 degrees. Choose \cmd{Split by a Column} from the \cmd{Layer} menu and pick
+\typed{phase}, and each phase is a layer of its own, to invert, contour and report on by itself. Each phase's
+\(\sigma_1\) and \(\sigma_3\) are drawn on the net, numbered by phase; the first phase's stress is the one held.
+
+\screen{star93-phases-net}{0.9\linewidth}{Both stresses' axes on the net: phase 1's \(\sigma_1\) at the centre,
+phase 2's \(\sigma_1\) on the rim to the south-east.}
+
+\begin{note}A phase is a stress, not an age. Which event came first the faults cannot say: cross-cutting faults and
+overprinted striations can.\end{note}
+
+In STARSTER the command is \typed{phases}, or \typed{phases 2} to ask for two.

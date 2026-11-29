@@ -4,5 +4,7 @@
 \newcommand\chapterat[2]{\cleardoublepage\setcounter{chapter}{\numexpr#1-1\relax}\input{#2}}
 \chapterat{7}{chapters/07-core}
 \chapterat{9}{chapters/09-statistics}
+\chapterat{10}{chapters/10-faults}
+\cleardoublepage   % (the last chapter's pages out before \appendix resets the chapter counter: else its last page loses its number)
 \appendix
 \chapterat{2}{chapters/B-commands}

@@ -4,8 +4,12 @@
 //   CORE.CSV     three rows of a core log that carries the hole's direction in two columns of its own
 //   CORELOG.CSV  a core log without them (the hole's direction then comes from a survey, or is typed)
 //   SURVEY.CSV   a downhole survey for CORELOG.CSV
+//   FAULTS.CSV   60 strike-slip faults from one stress (s1 020/05, s3 290/10, phi 0.4), 5 degrees of error
+//                (test/faultgen.mjs: Wallace-Bott slip on planes drawn at random, seed 31)
+//   TWOPHASE.CSV 45 normal faults and 30 thrusts, from two stresses, interleaved row by row
 import fs from 'node:fs';
 import path from 'node:path';
+import { makeFaults, toCsv } from '../../test/faultgen.mjs';
 
 const R = Math.PI / 180;
 const pole = (dd, dip) => { const t = (dd + 180) * R, p = (90 - dip) * R; return [Math.sin(t) * Math.cos(p), Math.cos(t) * Math.cos(p), -Math.sin(p)]; };
@@ -75,5 +79,12 @@ export function writeData(dir) {
   put('SCAN.CSV', scan());
   put('CORE.CSV', ['hole,depth,alpha,beta,gamma,hole azimuth,hole dip,notes', 'DH1,10,60,320,,225,-45,a', 'DH1,50,45,220,20,225,-45,b', 'DH2,5,45,0,,0,-90,c']);
   put('CORELOG.CSV', ['hole,depth,alpha,beta,gamma,notes', 'DH1,10,60,320,,a', 'DH1,50,45,220,20,b', 'DH2,5,45,0,,c', 'DH1,60,,100,,no alpha']);
+  put('FAULTS.CSV', toCsv(makeFaults({ s1: [20, 5], s3: [290, 10], phi: 0.4, n: 60, err: 5, seed: 31 }).rows).trim().split(/\r?\n/));
+  {
+    const A = makeFaults({ s1: [0, 90], s3: [45, 0], phi: 0.5, n: 45, err: 4, seed: 32 }).rows, B = makeFaults({ s1: [135, 3], s3: [45, 87], phi: 0.3, n: 30, err: 4, seed: 33 }).rows;
+    const M = [];
+    for (let i = 0; i < 45; i++) { M.push(A[i]); if (i < 30) M.push(B[i]); }
+    put('TWOPHASE.CSV', toCsv(M).trim().split(/\r?\n/));
+  }
   put('SURVEY.CSV', ['Hole,Depth,Azimuth,Dip', 'DH1,0,225,-45', 'DH1,100,225,-45', 'DH2,0,0,-90']);
 }

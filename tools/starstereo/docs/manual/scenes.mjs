@@ -5,7 +5,8 @@
 //        letters 65..90, 340 a key that does nothing), a screenshot after each; `keep` names the ones wanted
 // grey: how the print copy is made (grey.py) -- 'ink' sets every coloured mark near-black over the light net;
 //       'hues' gives each colour its own grey, for pictures whose colours tell things apart
-const ID = { CORE: 1160, FOLD: 1161, REPORT: 1052, SETS: 1168, SPLIT: 1169, COMPARE: 1170, SPACING: 1171, BINGHAM: 1173 };
+const ID = { CORE: 1160, FOLD: 1161, REPORT: 1052, SETS: 1168, SPLIT: 1169, COMPARE: 1170, SPACING: 1171, BINGHAM: 1173,
+  FAULTS: 1174, DIHEDRA: 1175, PTAXES: 1177, STRESS: 1178, TEND: 1185, MOHR: 1186, STRESSOPT: 1187, PHASES: 1188 };
 const ANALYSIS = [299, 263, 263];                        // F10, then left twice: Analysis
 
 export const SCENES = [
@@ -33,6 +34,22 @@ export const SCENES = [
   { edition: 'win', file: 'SCAN.CSV', steps: [
     ['_spacing', `p:${ID.SPACING}`], ['_ok', 'k:{ENTER}'],
     ['star93-spacing', '0'] ] },
+  { edition: 'win', file: 'FAULTS.CSV', steps: [
+    ['star93-faults-net', '0'],
+    ['star93-faults-pt', String(ID.PTAXES)],
+    ['_faults', `p:${ID.FAULTS}`], ['star93-faults-report', '0'], ['_close', 'k:{ENTER}'] ] },
+  { edition: 'win', file: 'FAULTS.CSV', steps: [
+    ['star93-dihedra', String(ID.DIHEDRA)] ],
+    grey: { 'star93-dihedra': 'hues' } },
+  { edition: 'win', file: 'FAULTS.CSV', steps: [
+    ['_stress', `p:${ID.STRESS}`], ['star93-stress-report', '0'], ['_close', 'k:{ENTER}'], ['_w', '0'],
+    ['star93-tend-dialog', `p:${ID.TEND}`], ['_tend', 'k:60{TAB}20{TAB}10{TAB}{DOWN}{ENTER}'], ['star93-tend-report', '0'], ['_close2', 'k:{ENTER}'], ['star93-tend-net', '0'],
+    ['star93-mohr', String(ID.MOHR)] ],
+    grey: { 'star93-tend-net': 'hues', 'star93-mohr': 'hues' } },
+  { edition: 'win', file: 'TWOPHASE.CSV', steps: [
+    ['_phases', `p:${ID.PHASES}`], ['star93-phases', '0'], ['_close', 'k:{ENTER}'], ['star93-phases-net', '0'] ] },
+  { edition: 'dos', cmd: 'STARSTER FAULTS.CSV', keys: ['wait:4000', ...ANALYSIS, 73 /* I: Stress inversion */, 'wait:8000', 340],
+    keep: { 5: 'starster-stress-report' } },
   { edition: 'dos', cmd: 'STARSTER CORELOG.CSV', keys: ['wait:4000', ...ANALYSIS, 67 /* C: Oriented core */, 66 /* Bottom */, 80 /* Planes */],
     keep: { 6: 'starster-core-prompt' } },
   { edition: 'dos', cmd: 'STARSTER JOINTS.CSV', keys: ['wait:4000', ...ANALYSIS, 83 /* S: Find sets */, 65 /* Auto */, 'wait:15000', 340],
