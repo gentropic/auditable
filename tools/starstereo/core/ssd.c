@@ -20,6 +20,7 @@ static const char *const KSHOW[4] = { "off", "planar", "wedge", "toppling" };   
 static const char *const CSHOW[3] = { "off", "rose", "histogram" };              /* show_chart */
 static const char *const RWHAT[3] = { "strike", "dip direction", "trend" };
 static const char *const HWHAT[3] = { "dip", "plunge", "rake" };
+static const char *const FILLS[3] = { "solid", "hatched", "outline" };
 static void att2(char *s, const dvec *d) { s32 tr, pl; char a[16], b[16]; st_to_line(d, &tr, &pl); fdec(a, tr, 16, 2); fdec(b, pl, 16, 2); sprintf(s, "%s/%s", a, b); }
 
 int ssd_save(const char *path, char *msg)
@@ -54,6 +55,7 @@ int ssd_save(const char *path, char *msg)
         fdec(a, r->width, 16, 2); fdec(b, r->offset, 16, 2); fdec(c, r->kernel, 16, 2); fdec(d, h->width, 16, 2);
         fprintf(f, "\n[chart]\nshown=%s\nrose=%s\nrose bins=%s\nrose from=%s\nboth ways=%d\nequal area=%d\nweighted=%d\nsmoothed=%s\nhistogram=%s\nhistogram bins=%s\n",
                 CSHOW[rose_have ? show_chart : 0], RWHAT[r->what], a, b, r->bidir, r->area, r->weighted, c, HWHAT[h->what], d);
+        fprintf(f, "rose fill=%s\nhistogram fill=%s\n", FILLS[r->fill], FILLS[h->fill]);
         if (dsl) fprintf(f, "dataset=%d\n", dsl);
     }
     if (unc_have) {                                      /* the readings' error (UNC.H): redone on opening, the same seed */
@@ -236,6 +238,8 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "smoothed"))) { if (st_parse_deg(v, &x)) rs.kernel = x; }
             else if ((v = val(line, "histogram bins"))) { if (st_parse_deg(v, &x)) hs.width = x; }
             else if ((v = val(line, "histogram"))) { if ((k = which(v, HWHAT, 3)) >= 0) hs.what = k; }
+            else if ((v = val(line, "rose fill"))) { if ((k = which(v, FILLS, 3)) >= 0) rs.fill = k; }
+            else if ((v = val(line, "histogram fill"))) { if ((k = which(v, FILLS, 3)) >= 0) hs.fill = k; }
             else if ((v = val(line, "dataset"))) cdsl = atoi(v);
         } else if (sect == 0 && (v = val(line, "projection"))) { proj = lower_eq(v, "wulff") ? ST_EQUAL_ANGLE : ST_EQUAL_AREA; cdirty = 1; }
         line[0] = 0;

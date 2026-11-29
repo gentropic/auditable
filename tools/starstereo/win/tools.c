@@ -340,6 +340,7 @@ static BOOL CALLBACK RoseDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
         CheckDlgButton(d, IDC_RBI, rspec.bidir ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(d, IDC_RAR, rspec.area ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(d, IDC_RWT, rspec.weighted ? BST_CHECKED : BST_UNCHECKED);
+        CheckRadioButton(d, IDC_RF0, IDC_RF2, IDC_RF0 + rspec.fill);
         return TRUE;
     case WM_COMMAND:
         if (LOWORD(wp) == IDC_R0 || LOWORD(wp) == IDC_R1 || LOWORD(wp) == IDC_R2) {   /* (a strike is an axis: both ways; the others one) */
@@ -356,6 +357,7 @@ static BOOL CALLBACK RoseDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             s.bidir = IsDlgButtonChecked(d, IDC_RBI) == BST_CHECKED;
             s.area = IsDlgButtonChecked(d, IDC_RAR) == BST_CHECKED;
             s.weighted = IsDlgButtonChecked(d, IDC_RWT) == BST_CHECKED;
+            s.fill = IsDlgButtonChecked(d, IDC_RF1) == BST_CHECKED ? RF_HATCHED : IsDlgButtonChecked(d, IDC_RF2) == BST_CHECKED ? RF_OUTLINE : RF_SOLID;
             rspec = s;
             EndDialog(d, 1);
             return TRUE;
@@ -373,6 +375,7 @@ static BOOL CALLBACK HistDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     case WM_INITDIALOG:
         CheckRadioButton(d, IDC_H0, IDC_H2, IDC_H0 + hspec.what);
         fval(t, hspec.width); SetDlgItemText(d, IDC_HW, t);
+        CheckRadioButton(d, IDC_HF0, IDC_HF2, IDC_HF0 + hspec.fill);
         return TRUE;
     case WM_COMMAND:
         if (LOWORD(wp) == IDOK) {
@@ -380,6 +383,7 @@ static BOOL CALLBACK HistDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             GetDlgItemText(d, IDC_HW, t, sizeof t);
             if (!st_parse_deg(t, &v) || v < FIX(1)) { MessageBox(d, "The bins: whole degrees (10).", "Histogram", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             hspec.width = v;
+            hspec.fill = IsDlgButtonChecked(d, IDC_HF1) == BST_CHECKED ? RF_HATCHED : IsDlgButtonChecked(d, IDC_HF2) == BST_CHECKED ? RF_OUTLINE : RF_SOLID;
             EndDialog(d, 1);
             return TRUE;
         }

@@ -784,8 +784,8 @@ static int command(char *line)
         int hist = cl_is(w, "histogram"), nums = 0;
         rose_spec s = hist ? hspec : rspec;
         s32 v;
-        static const char *const ruse = "rose [strike|dipdir|trend] [W [OFFSET]] [both|one] [area|length] [weighted] [smooth H] | off";
-        static const char *const huse = "histogram [dip|plunge|rake] [W] | off";
+        static const char *const ruse = "rose [strike|dipdir|trend] [W [OFF]] [both|one] [area|length] [weighted] [smooth H] [FILL]";
+        static const char *const huse = "histogram [dip|plunge|rake] [W] [solid|hatched|outline] | off";
         while ((a = cl_word(&p)) != 0) {
             if (cl_is(a, "off")) { if (show_chart == (hist ? CH_HIST : CH_ROSE)) show_chart = CH_OFF; return 1; }
             if (!hist && cl_is(a, "strike")) { s.what = RS_STRIKE; s.bidir = 1; }
@@ -797,6 +797,9 @@ static int command(char *line)
             else if (!hist && cl_is(a, "length")) s.area = 0;
             else if (!hist && cl_is(a, "weighted")) s.weighted = 1;
             else if (!hist && cl_is(a, "smooth")) { if (!(a = cl_word(&p)) || !st_parse_deg(a, &s.kernel) || s.kernel <= 0) { say(ruse); return 0; } }
+            else if (cl_is(a, "solid")) s.fill = RF_SOLID;
+            else if (cl_is(a, "hatched")) s.fill = RF_HATCHED;
+            else if (cl_is(a, "outline")) s.fill = RF_OUTLINE;
             else if (hist && cl_is(a, "dip")) s.what = HS_DIP;
             else if (hist && cl_is(a, "plunge")) s.what = HS_PLUNGE;
             else if (hist && cl_is(a, "rake")) s.what = HS_RAKE;

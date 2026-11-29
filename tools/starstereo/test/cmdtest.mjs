@@ -307,5 +307,29 @@ o = run('JOINTS.CSV', `
   check('report .RTF: an RTF document, its braces balanced, the same accounts', r1.startsWith('{\\rtf1\\ansi') && opens === closes && /\{\\b Kinematic analysis\}\\par/.test(r1) && /Markland/.test(r1), `${opens} { vs ${closes} }`);
 }
 
+// fills for grey and black-and-white figures: a hatched or outlined rose / histogram exports no filled area at all (only
+// lines), a solid one does; the words refused where they don't belong
+o = run('JOINTS.CSV', `
+  rose solid
+  eps RS.EPS
+  rose hatched
+  eps RH.EPS
+  rose outline smooth 15
+  eps RO.EPS
+  histogram dip hatched
+  eps HH.EPS
+  histogram dip outline
+  eps HO.EPS
+  rose sparkly`);
+{
+  const eps = (f) => fs.readFileSync(path.join(work, f), 'latin1');
+  const fills = (t) => (t.match(/closepath fill|rectfill/g) || []).length;
+  const panel = fills(eps('RO.EPS'));                     // (the panel's own keys: the same in every figure)
+  check('rose solid: the petals filled', fills(eps('RS.EPS')) >= panel + 36, `${fills(eps('RS.EPS'))} fills vs ${panel}`);
+  check('rose hatched and outline: no petal filled -- lines only (grey, black and white, a pen plotter)', fills(eps('RH.EPS')) === panel && eps('RH.EPS').length > eps('RO.EPS').length * 1.5, `${fills(eps('RH.EPS'))} vs ${panel}`);
+  check('histogram hatched and outline: no bar filled', fills(eps('HH.EPS')) === fills(eps('HO.EPS')) && eps('HH.EPS').length > eps('HO.EPS').length, `${fills(eps('HH.EPS'))} ${fills(eps('HO.EPS'))}`);
+  check('"rose sparkly": refused, naming the forms', /rose \[strike\|dipdir\|trend\]/.test(o), o);
+}
+
 console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
 process.exit(fails ? 1 : 0);

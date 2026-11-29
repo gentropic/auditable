@@ -363,7 +363,7 @@ BEGIN
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 136, 50, 14
 END
 
-IDD_ROSE DIALOG 20, 20, 236, 170
+IDD_ROSE DIALOG 20, 20, 236, 200
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Rose Diagram"
 FONT 8, "MS Sans Serif"
@@ -381,11 +381,15 @@ BEGIN
     CONTROL         "&Weighted (by the statistics' weights)", IDC_RWT, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 106, 200, 10
     LTEXT           "Smoot&hed rose, within (0: none):", -1, 8, 124, 120, 8
     EDITTEXT        IDC_RSM, 130, 122, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP
-    DEFPUSHBUTTON   "OK", IDOK, 62, 148, 50, 14, WS_GROUP
-    PUSHBUTTON      "Cancel", IDCANCEL, 122, 148, 50, 14
+    GROUPBOX        "Petals", -1, 8, 140, 220, 30
+    CONTROL         "So&lid", IDC_RF0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 153, 56, 10
+    CONTROL         "Hat&ched", IDC_RF1, "Button", BS_AUTORADIOBUTTON, 76, 153, 60, 10
+    CONTROL         "O&utline only", IDC_RF2, "Button", BS_AUTORADIOBUTTON, 142, 153, 70, 10
+    DEFPUSHBUTTON   "OK", IDOK, 62, 178, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 178, 50, 14
 END
 
-IDD_HIST DIALOG 20, 20, 236, 92
+IDD_HIST DIALOG 20, 20, 236, 122
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Histogram"
 FONT 8, "MS Sans Serif"
@@ -396,8 +400,12 @@ BEGIN
     CONTROL         "&Rake (faults)", IDC_H2, "Button", BS_AUTORADIOBUTTON, 152, 19, 70, 10
     LTEXT           "&Bins of (degrees):", -1, 8, 46, 90, 8
     EDITTEXT        IDC_HW, 106, 44, 40, 12, ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP
-    DEFPUSHBUTTON   "OK", IDOK, 62, 70, 50, 14, WS_GROUP
-    PUSHBUTTON      "Cancel", IDCANCEL, 122, 70, 50, 14
+    GROUPBOX        "Bars", -1, 8, 62, 220, 30
+    CONTROL         "So&lid", IDC_HF0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 75, 56, 10
+    CONTROL         "Hat&ched", IDC_HF1, "Button", BS_AUTORADIOBUTTON, 76, 75, 60, 10
+    CONTROL         "O&utline only", IDC_HF2, "Button", BS_AUTORADIOBUTTON, 142, 75, 70, 10
+    DEFPUSHBUTTON   "OK", IDOK, 62, 100, 50, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 122, 100, 50, 14
 END
 
 IDD_UNC DIALOG 20, 20, 236, 150

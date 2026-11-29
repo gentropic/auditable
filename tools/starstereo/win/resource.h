@@ -227,6 +227,12 @@
 #define IDC_H1        430
 #define IDC_H2        431
 #define IDC_HW        432
+#define IDC_RF0       433                 /* (RF0..RF2: the rose's fill -- solid, hatched, outline: RF_) */
+#define IDC_RF1       434
+#define IDC_RF2       435
+#define IDC_HF0       436                 /* (HF0..HF2: the histogram's) */
+#define IDC_HF1       437
+#define IDC_HF2       438
 #define IDD_KIN       390
 #define IDC_KFACE     372
 #define IDC_KPHI      373

@@ -20,6 +20,7 @@
 enum { RS_STRIKE, RS_DIPDIR, RS_TREND };                   /* a rose of ... */
 enum { HS_DIP, HS_PLUNGE, HS_RAKE };                       /* a histogram of ... */
 enum { CH_OFF, CH_ROSE, CH_HIST };                         /* the chart in the net's place (show_chart) */
+enum { RF_SOLID, RF_HATCHED, RF_OUTLINE };                  /* how petals and bars are filled: for colour, grey and black */
 
 typedef struct {
     int what;                            /* RS_ for a rose, HS_ for a histogram */
@@ -28,6 +29,8 @@ typedef struct {
     int weighted;                        /* by the statistics' weights, if any are set */
     s32 width, offset;                   /* the bins (whole degrees: width divides 360, or 90 / 180 for a histogram) */
     s32 kernel;                          /* rose: the smoothing half-width h (degrees, Q16.16); 0: no smoothed curve */
+    int fill;                            /* RF_: solid, hatched (45-degree lines: a photocopier and a pen plotter keep them),
+                                            or outlined only (blank: the journal's rose) */
 } rose_spec;
 
 #define ROSE_MAXB 360

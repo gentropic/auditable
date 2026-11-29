@@ -225,7 +225,7 @@ o = run(`
   const C = [...o.matchAll(/^chart (.*)$/gm)].map((m) => m[1]);
   check('a rose saved and redone on opening, on its own dataset', C.length === 5 && C[0] === C[1] && /^1 what 1 width 15\.0 smooth 20\.0 n 90 .* of K\.CSV$/.test(C[0]), C.join('\n'));
   check('a histogram likewise; a document without a chart shows the net', /^2 what 0 width 10\.0/.test(C[2]) && C[3] === 'none' && C[4] === C[2], C.join('\n'));
-  check('.SSD: the [chart] section', /\[chart\]\r?\nshown=rose\r?\nrose=dip direction\r?\nrose bins=15(\.00)?\r?\nrose from=0(\.00)?\r?\nboth ways=1\r?\nequal area=1\r?\nweighted=0\r?\nsmoothed=20(\.00)?\r?\nhistogram=dip/.test(fs.readFileSync(path.join(work, 'T5.SSD'), 'latin1')),
+  check('.SSD: the [chart] section', /\[chart\]\r?\nshown=rose\r?\nrose=dip direction\r?\nrose bins=15(\.00)?\r?\nrose from=0(\.00)?\r?\nboth ways=1\r?\nequal area=1\r?\nweighted=0\r?\nsmoothed=20(\.00)?\r?\nhistogram=dip\r?\nhistogram bins=10(\.00)?\r?\nrose fill=solid\r?\nhistogram fill=solid/.test(fs.readFileSync(path.join(work, 'T5.SSD'), 'latin1')),
     (fs.readFileSync(path.join(work, 'T5.SSD'), 'latin1').match(/\[chart\][^[]*/) || ['(none)'])[0]);
 }
 

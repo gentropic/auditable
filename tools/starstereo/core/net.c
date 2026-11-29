@@ -477,6 +477,25 @@ void net_spans(const int *xy, int k, int step, void (*span)(void *ctx, int y, in
         if (have && xa <= xb) span(ctx, y, xa, xb);
     }
 }
+/* a convex polygon hatched: lines at 45 degrees (x + y constant), sp apart, each cut to the polygon */
+static void hatch_poly(canvas *c, const int *xy, int k, int sp, int col)
+{
+    int i, lo = 32767, hi = -32768, s;
+    for (i = 0; i < k; i++) { int u = xy[2 * i] + xy[2 * i + 1]; if (u < lo) lo = u; if (u > hi) hi = u; }
+    for (s = lo - (lo % sp + sp) % sp + sp; s <= hi; s += sp) {   /* (on a fixed grid: neighbours' hatching lines up) */
+        long vmin = 2147483647L, vmax = -2147483647L;
+        for (i = 0; i < k; i++) {
+            int ax = xy[2 * i], ay = xy[2 * i + 1], bx = xy[2 * ((i + 1) % k)], by = xy[2 * ((i + 1) % k) + 1];
+            long ua = ax + ay, ub = bx + by, v;
+            if ((s < ua && s < ub) || (s > ua && s > ub)) continue;
+            if (ua == ub) { long va = ax - ay, vb = bx - by; if (va < vmin) vmin = va; if (va > vmax) vmax = va; if (vb < vmin) vmin = vb; if (vb > vmax) vmax = vb; continue; }
+            v = (ax - ay) + ((long)(s - ua) * ((bx - by) - (ax - ay))) / (ub - ua);
+            if (v < vmin) vmin = v;
+            if (v > vmax) vmax = v;
+        }
+        if (vmin <= vmax) c->line(c, (int)((s + vmin) / 2), (int)((s - vmin) / 2), (int)((s + vmax) / 2), (int)((s - vmax) / 2), col);
+    }
+}
 static s32 rose_len(const rose_result *R, s32 v, s32 top)   /* a count -> a fraction of the radius (Q2.30) */
 {
     s32 f;
@@ -512,11 +531,12 @@ static void rose_draw(canvas *c)
         s32 a0 = R->s.offset + (s32)k * R->s.width, len = rose_len(R, R->bin[k], R->top), st;
         int steps;
         if (!len) continue;
-        if (c->poly && R->s.width <= FIX(90)) {          /* solid: the centre and the arc, a convex polygon */
+        if (R->s.fill == RF_OUTLINE) ;                   /* (blank: the outline below is all) */
+        else if (R->s.fill == RF_HATCHED || (c->poly && R->s.width <= FIX(90))) {   /* the centre and the arc, a convex polygon */
             int xy[2 * 14];
             xy[0] = c->cx; xy[1] = c->cy;
             for (i = 0; i <= 12; i++) rose_xy(c, a0 + (R->s.width * i) / 12, len, &xy[2 + 2 * i], &xy[3 + 2 * i]);
-            c->poly(c, xy, 14, C_POLE);
+            if (R->s.fill == RF_HATCHED) hatch_poly(c, xy, 14, 4 * u, C_INK); else c->poly(c, xy, 14, C_POLE);
         } else {                                         /* (a canvas without polygons: lines from the centre, close) */
             steps = (int)(mulsh(len, c->r, 30) * (R->s.width >> 16) / 30 / u) + 2;
             if (steps > 400) steps = 400;
@@ -564,7 +584,12 @@ static void hist_draw(canvas *c)
         int xa = x0 + (int)((long)(x1 - x0) * k / R->nb), xz = x0 + (int)((long)(x1 - x0) * (k + 1) / R->nb), h;
         if (R->top <= 0 || R->bin[k] <= 0) continue;
         h = (int)mulsh(divsh(R->bin[k], R->top, 30), yb - yt, 30);
-        c->fill(c, xa + u, yb - h, xz - u, yb, C_POLE);
+        if (R->s.fill == RF_SOLID) c->fill(c, xa + u, yb - h, xz - u, yb, C_POLE);
+        else if (R->s.fill == RF_HATCHED) {
+            int xy[8];
+            xy[0] = xa + u; xy[1] = yb - h; xy[2] = xz - u; xy[3] = yb - h; xy[4] = xz - u; xy[5] = yb; xy[6] = xa + u; xy[7] = yb;
+            hatch_poly(c, xy, 4, 4 * u, C_INK);
+        }
         c->rect(c, xa + u, yb - h, xz - u, yb, C_INK);
     }
     for (k = 0; k <= span; k += span > 90 ? 30 : 10) {   /* the axis in degrees */
