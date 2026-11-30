@@ -35,6 +35,6 @@
   disks. Other programs named in the guide belong to their makers. Nothing
   here is endorsed by any of them.
 
-  Made by Arthur Endlein Correia, Geoscientific Chaos Union,
-  https://gentropic.org. Free to use and share under the MIT licence
-  (LICENSE.TXT).
+  Made by Arthur Endlein Correia, Geoscientific Chaos Union
+  (https://gentropic.org), with Claude, Anthropic's AI. Free to use and
+  share under the MIT licence (LICENSE.TXT).
