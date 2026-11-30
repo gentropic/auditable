@@ -32,7 +32,7 @@ async def main(exe: str, work: str) -> int:
     async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
         await s.initialize()
         names = sorted(t.name for t in (await s.list_tools()).tools)
-        check(names == ["figure", "figures", "report", "run"], f"the tools: {', '.join(names)}", names)
+        check(names == ["attach", "figure", "figures", "list_windows", "open_window", "report", "run"], f"the tools: {', '.join(names)}", names)
 
         async def call(tool: str, **args):
             res = await s.call_tool(tool, args)
