@@ -6,11 +6,10 @@
 name: Publish the StarStereo site
 
 on:
-  workflow_dispatch:
+  workflow_dispatch:     # after a new release: gh workflow run publish.yml --repo gentropic/starstereo --ref main
   push:
     branches: [main]
-  release:
-    types: [published]
+# (not on: release -- a release run is on the tag, and the github-pages environment deploys only from main)
 
 permissions:
   contents: read
