@@ -169,6 +169,7 @@ MAP = {
   'The command language': ['GCS', 'command language'],
   'The commands': ['commands!list'],
   'Scripts, and the night shift': ['scripts', T('gcs 1')],
+  'Another program at the keyboard: /PIPE': [T('/PIPE'), 'automation'],
   "GCS's functions": ['GCS!functions', T('help functions')],
   'The keys': ['keys'],
  },

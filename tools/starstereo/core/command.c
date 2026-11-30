@@ -574,6 +574,7 @@ int cmd_run(char *line)
     if (cl_is(w, "clear")) { ov_clear(); cmd_have_fold = 0; cmd_say("the constructions wiped"); return 0; }
     if ((r = cmdh.verb(2, w, &p)) != CMD_NOT) return r;   /* (the program's own: STAR30's screen run help quit) */
     sprintf(msg, "%.20s? -- help lists the commands", w);
+    cmd_failed = 1;                                      /* (no such command: refused, as any other) */
     return 0;
 }
 

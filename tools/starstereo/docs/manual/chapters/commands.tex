@@ -182,6 +182,38 @@ shown as if typed---a script and its answers, ready for \typed{diary}.
 \margin{Scripts in scripts}{A script may \typed{run} another, four deep. \typed{quit} ends the script, and in a batch
 run the program.}
 
+\section{Another program at the keyboard: /PIPE}
+\index{/PIPE@\typed{/PIPE}}\index{automation}% (index)
+
+With \typed{/PIPE}, StarStereo takes its commands from another program instead of from you: one a line, on its
+standard input, and each one's answer on its standard output---\typed{STAR30 ROADCUT.CSV /PIPE}, or
+\typed{STAR93 ROADCUT.CSV /PIPE}, which then opens no window at all. Any line the console takes will do: a
+command, \typed{? expr}, \typed{run SCRIPT}. The answer is what the console would have shown, then a line of its own
+that says how it went---\typed{ok}, or \typed{error:} and why---so the program at the other end knows where one answer
+stops:
+
+\begin{center}\small\begin{minipage}{0.47\linewidth}
+\textsf{\footnotesize In:}
+\begin{Verbatim}[fontsize=\footnotesize]
+? sqrt(2)
+frob
+net wulff
+\end{Verbatim}
+\end{minipage}\hfill\begin{minipage}{0.47\linewidth}
+\textsf{\footnotesize Out:}
+\begin{Verbatim}[fontsize=\footnotesize]
+1.414213562
+ok
+error: frob? -- help ...
+ok
+\end{Verbatim}
+\end{minipage}\end{center}
+
+A line of an answer that starts with a dot is given a second one, so that no answer can be taken for its last line.
+Figures and reports go to files, as always (\typed{pdf NET.PDF}, \typed{report save R.TXT}); the answer says
+where. The session ends with \typed{quit}, or when its input does. StarStereo~3.0 and StarStereo~93 answer the same
+lines alike, word for word---it is tested---so a program written against one drives the other.
+
 \section{GCS's functions}
 \index{GCS!functions}\index{help functions@\typed{help functions}}% (index)
 

@@ -146,6 +146,17 @@ check('report template T.GCT: reports from then on made by it; alone, says which
 { const a = fs.readFileSync(path.join(work, 'A.TXT')), b = fs.readFileSync(path.join(work, 'B.TXT')), m = fs.readFileSync(path.join(work, 'MINE.GCT'), 'latin1');
   check('report template copy FILE: the built-in template written out -- and used, the same report byte for byte', a.equals(b) && /^\.gcs 1\r\n/.test(m) && a.length > 1000, `${a.length} / ${b.length}`); }
 
+// ---- /PIPE: a line in, its reply out -- what it said (a line starting with a dot given another), then ok or error ----
+{
+  const input = ['net wulff', '? 1/3', '? ".dotted"', 'frob', '? 1 +', 'add 045/30', 'run FACES.GCS', 'quit', 'net schmidt'].join('\r\n') + '\r\n';
+  fs.copyFileSync(path.join(here, '..', 'docs', 'manual', 'scripts', 'FACES.GCS'), path.join(work, 'FACES.GCS'));
+  const r = spawnSync(exe, ['JOINTS.CSV', '/PIPE'], { cwd: work, input, encoding: 'utf8' });
+  const o = r.stdout.replace(/\r\n/g, '\n');
+  check('/PIPE: each line answered, ok or error, a reply line starting with a dot doubled, quit ends it',
+    o.startsWith('ok\n0.3333333333\nok\n..dotted\nok\nerror: frob? -- help lists the commands\nerror: ? line 1, col 4: the line ends where a value was expected\n1 added: 196 planes, 0 lines\nok\n') &&
+    /\nerror: FACES\.GCS line 3, col 25: "140\/95" isn't a plane/.test(o) && o.endsWith('\nok\n') && !/net schmidt/.test(o) && (o.match(/^ok$/gm) || []).length === 5, o);
+}
+
 // ---- the help's examples are true: each "x  -> y" in `help functions`, worked out by ? x, gives y ----
 {
   fs.writeFileSync(path.join(work, 'H.SCR'), 'help functions\r\n');

@@ -128,5 +128,23 @@ for (let i = 0; i < gn; i++) {
 console.log(`${gf ? 'FAIL' : 'ok  '}  GCS 1: ${gn - gf} of ${gn} lines the same in STAR30 and STAR93`);
 if (gdos.length < 50) { console.log(`FAIL  the GCS script said only ${gdos.length} lines`); gf++; }
 fails += gf;
+
+// ---- /PIPE: one session, both programs -- commands, ? values, a refusal, sets, a GCS script, quit ----
+{
+  const { spawnSync } = await import('node:child_process');
+  fs.writeFileSync(path.join(work, 'P.GCS'), 'gcs 1\nfor each s in sets()\n  print s.number, s.plane, s.count\nnext\n');
+  const input = ['net wulff', '? angle(plane"120/35", plane"300/40")', '? ".dot"', 'frob', 'sets auto', 'run P.GCS', 'select dip > 60',
+    'kinematic 135/60', 'add 045/30', 'list', 'quit'].join('\r\n') + '\r\n';
+  const p30 = spawnSync(exe, ['JOINTS.CSV', '/PIPE'], { cwd: work, input, encoding: 'utf8' }).stdout.replace(/\r\n/g, '\n');
+  fs.mkdirSync(path.join(work, 'appdata3'), { recursive: true });
+  const p93 = spawnSync(star93, ['JOINTS.CSV', '/PIPE'], { cwd: work, input, encoding: 'utf8', timeout: 60000, env: { ...process.env, APPDATA: path.join(work, 'appdata3') } }).stdout.replace(/\r\n/g, '\n');
+  const ok = p30 === p93 && (p30.match(/^ok$/gm) || []).length >= 8;
+  if (!ok) {
+    fails++;
+    const a = p30.split('\n'), b = p93.split('\n');
+    let k = 0; while (k < a.length && a[k] === b[k]) k++;
+    console.log(`FAIL  /PIPE: first difference at line ${k + 1}\n        STAR30: ${a[k]}\n        STAR93: ${b[k]}`);
+  } else console.log(`ok    /PIPE: a session of ${input.split('\n').length - 1} lines, ${p30.split('\n').length - 1} lines back, the same from STAR30 and STAR93`);
+}
 console.log(fails ? `contest: ${fails} difference(s)` : `contest: all ${n} answers, and the GCS script's ${gn} lines, the same in STAR30 and STAR93`);
 process.exit(fails ? 1 : 0);

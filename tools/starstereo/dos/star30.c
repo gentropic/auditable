@@ -233,15 +233,29 @@ static int in_batch = 0;                                  /* a /BATCH run: no sc
 static int in_gcs = 0;                                    /* a GCS script running: its accounts kept, not shown (print says
                                                              what a script says -- as STAR93's go to their tabs) */
 
+/* what a batch run prints: text, ending its last line; in a /PIPE session a line that starts with a dot gets another
+   (as SMTP does), so a reply's last line -- ok, or error: why -- can't be mistaken */
+static int in_pipe = 0, script_failed = 0;
+static char script_err[160];                              /* a GCS script's error, its first line (a /PIPE reply's error: line) */
+static void bout(const char *t)
+{
+    int start = 1;
+    for (; *t; t++) {
+        if (*t == '\r') continue;
+        if (in_pipe && start && *t == '.') putchar('.');
+        putchar(*t);
+        start = *t == '\n';
+    }
+    if (!start) putchar('\n');
+}
+
 /* a page of text: in a box, or (a batch run) on standard output */
 static void show_text(const char *title, const char *text)
 {
-    size_t k = strlen(text);
     report_add(title, text);                           /* (everything shown, kept for File > Save report) */
     if (in_gcs) return;
     if (!in_batch) { ui_textbox(&scr, &base, title, text); return; }
-    fputs(text, stdout);
-    if (k && text[k - 1] != '\n') putchar('\n');
+    bout(text);
 }
 
 /* Analysis > Oriented core: a core log's alpha/beta(/gamma) made planes (or lines) -- in place of the log in view (its
@@ -407,7 +421,7 @@ static const char *gparams[GCS_MAXPARAM]; static int ngparams;   /* /RUN script 
 static char *gout; static long goutn;                            /* what an interactive script printed */
 static void gcs_print(const char *line)
 {
-    if (in_batch) { printf("%s\n", line); return; }
+    if (in_batch) { bout(line); return; }
     {   long k = (long)strlen(line);
         char *t = (char *)realloc(gout, (size_t)(goutn + k + 2));
         if (!t) return;
@@ -461,7 +475,9 @@ static int run_script(const char *path)          /* -1: the script said quit */
         ngparams = 0;
         if (r == 2) { sprintf(msg, "%.60s not run", path); return 0; }
         if (r == 1) {
-            if (in_batch) printf("%s\n", err);
+            script_failed = 1;
+            {   char *nl = strchr(err, '\n'); sprintf(script_err, "%.*s", nl ? (int)(nl - err < 150 ? nl - err : 150) : 150, err); }
+            if (in_batch) bout(err);
             else { if (goutn) { gcs_print(""); gcs_print(err); show_text("Script stopped", gout); } else show_text("Script stopped", err); }
             strcpy(msg, "the script stopped: an error");
         } else if (!in_batch && goutn) show_text("Script", gout);
@@ -480,7 +496,7 @@ static int run_script(const char *path)          /* -1: the script said quit */
         p = e; while (*p == '\r' || *p == '\n') p++;
         if (!l[0] || l[0] == ';' || l[0] == '#' || l[0] == 0x1A) continue;
         r = command(l);
-        if (in_batch && msg[0]) { printf("%s\n", msg); msg[0] = 0; }
+        if (in_batch && msg[0]) { bout(msg); msg[0] = 0; }
         if (r < 0) break;
     }
     depth--;
@@ -492,12 +508,12 @@ static int run_script(const char *path)          /* -1: the script said quit */
 static void list_rows(void)                      /* (a batch run's "list") */
 {
     long i;
-    char t1[16], t2[16];
-    printf("%s: %ld planes, %ld lines\n", cl_base(), nplanes, nlines);
+    char t1[16], t2[16], l[120];
+    sprintf(l, "%.60s: %ld planes, %ld lines", cl_base(), nplanes, nlines); bout(l);
     for (i = 0; i < nrows; i++) {
         if (!data_valid(&rows[i])) continue;
         fval(t1, rows[i].a1); fval(t2, rows[i].a2);
-        printf("%5ld  %-5s %6s/%-5s %s\n", i + 1, rows[i].kind ? "line" : "plane", t1, t2, rows[i].label);
+        sprintf(l, "%5ld  %-5s %6s/%-5s %s", i + 1, rows[i].kind ? "line" : "plane", t1, t2, rows[i].label); bout(l);
     }
 }
 
@@ -623,7 +639,7 @@ static int command(char *line)
         char out[400];
         msg[0] = 0; cmd_failed = 0; cl_refused = 0;
         if (!gcs_query(q + 1, out, sizeof out)) { char *nl = strchr(out, '\n'); if (nl) *nl = 0; cmd_no(out); }
-        else { strncpy(msg, out, sizeof msg - 1); msg[sizeof msg - 1] = 0; if (in_batch) { printf("%s\n", out); msg[0] = 0; } }
+        else { strncpy(msg, out, sizeof msg - 1); msg[sizeof msg - 1] = 0; if (in_batch) { bout(out); msg[0] = 0; } }
         return 0;
     }
     return cmd_run(line);
@@ -820,7 +836,7 @@ int main(int argc, char **argv)
     host_init();
     scr.px = base.px = 0;
     for (i = 1; i < argc; i++)                           /* a batch run reads no STAR30.CFG: its picture is the same every time */
-        if (lower_eq(argv[i], "/batch") || lower_eq(argv[i], "-batch") || lower_eq(argv[i], "/pcx") || lower_eq(argv[i], "-pcx")
+        if (lower_eq(argv[i], "/batch") || lower_eq(argv[i], "-batch") || lower_eq(argv[i], "/pipe") || lower_eq(argv[i], "-pipe") || lower_eq(argv[i], "/pcx") || lower_eq(argv[i], "-pcx")
             || lower_eq(argv[i], "/eps") || lower_eq(argv[i], "/pdf") || lower_eq(argv[i], "/dxf") || lower_eq(argv[i], "/hpgl") || lower_eq(argv[i], "/wmf")) batch = 1;
     if (!batch) cfg_read();
     for (i = 1; i < argc; i++) {
@@ -836,6 +852,7 @@ int main(int argc, char **argv)
             else if (lower_eq(a, "kamb") || lower_eq(a, "contour")) contour = 1;
             else if (lower_eq(a, "pct")) contour = 2;
             else if (lower_eq(a, "batch")) batch = 1;
+            else if (lower_eq(a, "pipe")) batch = in_pipe = 1;   /* commands on stdin, replies on stdout (PIPE.TXT in the manual) */
             else if (lower_eq(a, "nologo")) nologo = 1;
             else if (lower_eq(a, "pcx") && i + 1 < argc) pcx = argv[++i];
             else if (lower_eq(a, "run") && i + 1 < argc) script = argv[++i];
@@ -850,7 +867,7 @@ int main(int argc, char **argv)
                 return ok ? 0 : 1;
             }
             else if (lower_eq(a, "?") || lower_eq(a, "h")) {
-                printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL | /WMF out] [/RUN script] [/BATCH] [/NOLOGO]\n", PRODUCT, ENGINE);
+                printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL | /WMF out] [/RUN script] [/BATCH | /PIPE] [/NOLOGO]\n", PRODUCT, ENGINE);
                 return 0;
             } else { printf("STAR30: unknown switch %s (STAR30 /? for help)\n", argv[i]); return 1; }
         } else if (strchr(a, '=') && script && ngparams < GCS_MAXPARAM) gparams[ngparams++] = a;   /* (a script's parameter) */
@@ -859,6 +876,22 @@ int main(int argc, char **argv)
     if (file && !data_load(file, want, msg)) { printf("STAR30: %s\n", msg); return 1; }
     if (!file) data_new();
     auto_circles();
+    if (in_pipe) {                                       /* /PIPE: a line in, its reply out, until the end of stdin (or quit) */
+        char line[512];
+        int r = 0;
+        in_batch = 1;
+        if (script) { script_failed = 0; run_script(script); }
+        while (r >= 0 && fgets(line, sizeof line, stdin)) {
+            line[strcspn(line, "\r\n")] = 0;
+            msg[0] = 0; cmd_failed = 0; cl_refused = 0; script_failed = 0;
+            r = command(line);
+            if (script_failed) printf("error: %s\n", script_err);
+            else if (cmd_failed || cl_refused) printf("error: %s\n", msg[0] ? msg : "refused");
+            else { if (msg[0]) bout(msg); printf("ok\n"); }
+            fflush(stdout);
+        }
+        return 0;
+    }
     if (batch) {                                         /* the report, and the picture if asked */
         in_batch = 1;
         if (script) { run_script(script); if (msg[0]) printf("%s\n", msg); }   /* (a script says what to print: report, list ...; what refused it, left over) */

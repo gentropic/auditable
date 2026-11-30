@@ -87,10 +87,29 @@ static char *crlf(const char *s)
 }
 
 /* a line (or lines) into the record: above the prompt and what is being typed, which stay as they were */
+/* ---- /PIPE: commands on stdin, replies on stdout (STAR30's protocol): what the console would show, a line that starts
+   with a dot given another, then ok or error: why ---- */
+static int piping = 0, script_failed = 0;
+static char script_err[160];
+static HANDLE pipe_out;
+static void pipe_write(const char *s)
+{
+    int start = 1;
+    DWORD w;
+    for (; *s; s++) {
+        if (*s == '\r') continue;
+        if (start && *s == '.') WriteFile(pipe_out, ".", 1, &w, NULL);
+        if (*s == '\n') WriteFile(pipe_out, "\r\n", 2, &w, NULL); else WriteFile(pipe_out, s, 1, &w, NULL);
+        start = *s == '\n';
+    }
+    if (!start) WriteFile(pipe_out, "\r\n", 2, &w, NULL);
+}
+
 void con_print(const char *s)
 {
     char *o, *t, *in = 0;
     int n, ps;
+    if (piping) { pipe_write(s); return; }
     if (!ed || !(o = crlf(s))) return;
     n = tlen();
     if (live) {
@@ -175,14 +194,15 @@ static void gcs_print(const char *line)
     char *t = (char *)malloc(strlen(line) + 1);
     if (!t) return;
     strcpy(t, line);
-    ui_text(t);                                          /* (UTF-8 made the code page's: the record is an 8-bit edit control) */
+    if (!piping) ui_text(t);                             /* (UTF-8 made the code page's: the record is an 8-bit edit control;
+                                                            a pipe gets the UTF-8, as STAR30 writes it) */
     con_print(t);
     free(t);
 }
 static int gcs_command(char *line, char *why, int size)
 {
     int r;
-    {   char e[320]; sprintf(e, "%s%.300s", PROMPT, line); gcs_print(e); }
+    if (!piping) { char e[320]; sprintf(e, "%s%.300s", PROMPT, line); gcs_print(e); }
     host_init();
     cmsg[0] = 0;
     app_sync(0);
@@ -219,7 +239,12 @@ static int run_script(const char *path, const char *const *params, int np)
                                                     STAR93_NOFORM for the tests, which run it unattended) */
         in_gcs = 0;
         free(text);
-        if (r == 1) gcs_print(err);
+        if (r == 1) {
+            char *nl = strchr(err, '\n');
+            gcs_print(err);
+            script_failed = 1;
+            sprintf(script_err, "%.*s", nl ? (int)(nl - err < 150 ? nl - err : 150) : 150, err);
+        }
         if (r == 2) gcs_print("(not run)");
         host_init();
         cmsg[0] = 0;
@@ -235,7 +260,7 @@ static int run_script(const char *path, const char *const *params, int np)
         memcpy(l, p, k); l[k] = 0;
         p = e; while (*p == '\r' || *p == '\n') p++;
         if (!l[0] || l[0] == ';' || l[0] == '#' || l[0] == 0x1A) continue;
-        { char e2[170]; sprintf(e2, "%s%s", PROMPT, l); con_print(e2); }   /* (shown as if typed) */
+        if (!piping) { char e2[170]; sprintf(e2, "%s%s", PROMPT, l); con_print(e2); }   /* (shown as if typed) */
         r = run_line(l);
         if (r < 0) break;
     }
@@ -251,7 +276,18 @@ static int host_verb(int stage, const char *w, char **pp)
     char *p = *pp, *a;
     if (stage == 0) {
         if (cl_is(w, "open")) { if (!(a = cl_word(&p))) { cmd_say("open FILE"); return 0; } app_open(a); return 0; }
-        if (cl_is(w, "list")) { table_open(); return 0; }
+        if (cl_is(w, "list")) {                          /* the table; through a pipe, the rows (as STAR30's batch runs) */
+            long i;
+            char t1[16], t2[16], l[120];
+            if (!piping) { table_open(); return 0; }
+            sprintf(l, "%.60s: %ld planes, %ld lines", cl_base(), nplanes, nlines); con_print(l);
+            for (i = 0; i < nrows; i++) {
+                if (!data_valid(&rows[i])) continue;
+                fval(t1, rows[i].a1); fval(t2, rows[i].a2);
+                sprintf(l, "%5ld  %-5s %6s/%-5s %s", i + 1, rows[i].kind ? "line" : "plane", t1, t2, rows[i].label); con_print(l);
+            }
+            return 0;
+        }
         if (cl_is(w, "save")) {                          /* save X.SSD, or save with a document open: the document (else: the data, CMDLINE.C's) */
             const char *dot;
             a = cl_word(&p);
@@ -292,7 +328,7 @@ static int host_verb(int stage, const char *w, char **pp)
         if (a) { if (gcs_help(a, h, sizeof h)) gcs_print(h); else { sprintf(h, "no help for %.40s (help alone: the commands)", a); cmd_no(h); } return 0; }
         con_print(HELP); return 0;
     }
-    if (cl_is(w, "quit") || cl_is(w, "exit")) { PostMessage(frame, WM_CLOSE, 0, 0); return 0; }
+    if (cl_is(w, "quit") || cl_is(w, "exit")) { if (piping) return -1; PostMessage(frame, WM_CLOSE, 0, 0); return 0; }
     return CMD_NOT;
 }
 
@@ -435,6 +471,46 @@ void con_make(void)
     SetWindowText(ed, "StarStereo 93 -- GCS 1, the GCU Command System. help lists the commands.\r\n");
     prompt();
     work_panel(TAB_CONSOLE, conwin, "Console", 1);
+}
+
+/* STAR93 /PIPE: the window hidden, a line read from stdin at a time and run as the console runs it, its reply written
+   to stdout -- what it said, then ok or error: why -- until stdin ends or a line says quit */
+void con_pipe(void)
+{
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    char line[512], c;
+    DWORD got, w;
+    int k = 0, r = 0, more = 1;
+    pipe_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (in == INVALID_HANDLE_VALUE || pipe_out == INVALID_HANDLE_VALUE) return;
+    piping = 1;
+    while (more && r >= 0) {
+        more = ReadFile(in, &c, 1, &got, NULL) && got == 1;
+        if (more && c != '\n') { if (c != '\r' && k < (int)sizeof line - 1) line[k++] = c; continue; }
+        if (!more && !k) break;
+        line[k] = 0; k = 0;
+        host_init();
+        cmdh.batch = 1;                                  /* (nothing asked: no one to answer) */
+        cmsg[0] = 0; cmd_failed = 0; cl_refused = 0; script_failed = 0;
+        {   char *q = line;
+            while (*q == ' ') q++;
+            if (q[0] == '?' && q[1] && q[1] != '?') {    /* ? EXPR */
+                char out[600];
+                if (gcs_query(q + 1, out, sizeof out)) { pipe_write(out); pipe_write("ok"); }
+                else { char *nl = strchr(out, '\n'); if (nl) *nl = 0; WriteFile(pipe_out, "error: ", 7, &w, NULL); pipe_write(out); }
+                continue;
+            } }
+        app_sync(0);
+        running = 1;
+        r = cmd_run(line);
+        running = 0;
+        app_sync(1);
+        if (script_failed) { WriteFile(pipe_out, "error: ", 7, &w, NULL); pipe_write(script_err); }
+        else if (cmd_failed || cl_refused) { WriteFile(pipe_out, "error: ", 7, &w, NULL); pipe_write(cmsg[0] ? cmsg : "refused"); }
+        else { if (cmsg[0]) pipe_write(cmsg); pipe_write("ok"); }
+        {   MSG m; while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessage(&m); } }
+    }
+    piping = 0;
 }
 
 /* STAR93 /RUN SCRIPT [name=value ...]: the script run in the console, as if typed (run "SCRIPT" name=value) -- args: the

@@ -78,6 +78,7 @@ void con_open(void);                     /* shown, the typing there */
 void con_print(const char *s);           /* lines into its record, above the prompt */
 void con_echo(const char *cmd);          /* a menu's action, said as its command */
 void con_run(const char *path);          /* STAR93 /RUN SCRIPT: run in the console, as if typed */
+void con_pipe(void);                     /* STAR93 /PIPE: commands from stdin, replies to stdout, until stdin ends */
 void app_sync(int to_layer);             /* the language's display globals <-> the current layer's settings (STAR93
                                             keeps them per layer; STAR30's verbs set the globals) */
 

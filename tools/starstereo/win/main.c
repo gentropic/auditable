@@ -1972,6 +1972,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     HACCEL acc;
     HICON icon;
     char file[260];
+    int pipe_mode = 0;                                   /* (/PIPE: commands on stdin, no window) */
     (void)prev;
     hinst = inst;
 #ifdef STAR_TRACE
@@ -2038,6 +2039,9 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     STAGE(3, "the frame created");
     app_title_theme(frame);
     DragAcceptFiles(frame, TRUE);                        /* (files dropped on it: DROP_FILES) */
+    {   const char *q;                                   /* /PIPE: no window at all -- commands on stdin (CONSOLE.C con_pipe) */
+        for (q = cmd; *q; q++) if ((q == cmd || q[-1] == ' ') && (q[0] == '/' || q[0] == '-') && !strnicmp(q + 1, "PIPE", 4) && (q[5] == 0 || q[5] == ' ')) pipe_mode = 1;
+        if (pipe_mode) show = SW_HIDE; }
     ShowWindow(frame, show);
     UpdateWindow(frame);
     STAGE(4, "the frame shown");
@@ -2061,12 +2065,14 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             file[k] = 0;
             if ((file[0] == '/' || file[0] == '-') && (file[1] == 'M' || file[1] == 'm') && !file[2]) { measure = 1; continue; }   /* /M: the timings on the status line (the slow-machine check) */
             if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "RUN")) { want_run = 1; continue; }   /* /RUN SCRIPT: STAR30's switch, the script in the console */
+            if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "PIPE")) continue;
             if (want_run == 1) { sprintf(script, "\"%.200s\"", file); want_run = 2; continue; }
             if (want_run == 2 && strchr(file, '=') && strlen(script) + strlen(file) + 2 < sizeof script) { strcat(script, " "); strcat(script, file); continue; }   /* (the script's parameters: name=value) */
             load(file, first);
             first = 0;
         }
         if (first) open_net();
+        if (pipe_mode) { con_pipe(); return 0; }         /* (a pipe session: over when its stdin is; nothing saved) */
         if (want_run == 2) con_run(script);
     }
     STAGE(5, "the net window");
