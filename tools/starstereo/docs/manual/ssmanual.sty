@@ -30,8 +30,9 @@
 \setkomafont{pageheadfoot}{\sffamily\footnotesize}
 \setkomafont{pagenumber}{\sffamily\footnotesize\bfseries}
 \renewcommand*{\chapterformat}{}
+\newif\iffront                                           % the front matter: roman pages, unnumbered chapters
 \renewcommand*{\chapterlinesformat}[3]{%
-  {\color{rule}\fontsize{60}{60}\selectfont\sffamily\bfseries\thechapter}\par\vspace{2pt}%
+  \iffront\else{\color{rule}\fontsize{60}{60}\selectfont\sffamily\bfseries\thechapter}\par\vspace{2pt}\fi%
   {\color{ink}\rule{\linewidth}{2.2pt}}\par\vspace{8pt}#3\par}
 \RedeclareSectionCommand[beforeskip=0pt, afterskip=26pt]{chapter}
 \RedeclareSectionCommand[beforeskip=-20pt plus -4pt, afterskip=6pt]{section}
@@ -47,7 +48,7 @@
 \setlength{\emergencystretch}{1.2em}                    % (typewriter names in a narrow measure: loosen, don't overrun)
 \raggedbottom
 % each chapter starts its own page count
-\AddToHook{cmd/chapter/before}{\cleardoublepage\setcounter{page}{1}}
+\AddToHook{cmd/chapter/before}{\cleardoublepage\iffront\else\setcounter{page}{1}\fi}
 
 % ---- the furniture ----
 \newcommand\key[1]{\tikz[baseline=(k.base)]\node[draw, rounded corners=1.6pt, inner xsep=2.4pt, inner ysep=1.4pt,

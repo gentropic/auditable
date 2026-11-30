@@ -2,6 +2,7 @@
 % \chapterat{n}{file}: the previous chapter's pages out first, then the number set (else its last page is
 % numbered with the next chapter's). After \appendix the numbers are letters: 2 is B.
 \newcommand\chapterat[2]{\cleardoublepage\setcounter{chapter}{\numexpr#1-1\relax}\input{#2}}
+\input{chapters/front}
 \chapterat{7}{chapters/07-core}
 \chapterat{9}{chapters/09-statistics}
 \chapterat{10}{chapters/10-faults}

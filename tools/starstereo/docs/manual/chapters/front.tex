@@ -1,0 +1,108 @@
+% The front matter: the title page, the notices, the contents, About this guide. Pages in roman (ssmanual.sty's
+% \iffront): the chapters start their own counts (7-1, 7-2 ...) after it.
+\fronttrue
+\renewcommand*{\thepage}{\roman{page}}
+\setcounter{page}{1}
+
+% ---- the title page ----
+\begin{titlepage}
+\sffamily\color{ink}
+\vspace*{0.6in}
+{\fontsize{46}{48}\selectfont\bfseries StarStereo~93\par}
+\vspace{10pt}
+{\color{ink}\rule{\linewidth}{2.2pt}\par}
+\vspace{8pt}
+{\Huge User's Guide\par}
+\vspace{22pt}
+{\large Stereographic analysis of structural data\par}
+\vspace{4pt}
+{\normalsize for Windows, for DOS, and the Field Edition\par}
+\vfill
+{\small Second edition, revised for the 2007 release\par}
+\vspace{18pt}
+{\color{rule}\rule{\linewidth}{0.4pt}\par}
+\vspace{6pt}
+{\bfseries\large Geoscientific Chaos Union\par}
+\end{titlepage}
+
+% ---- the notices ----
+\thispagestyle{empty}
+\vspace*{\fill}
+{\small\raggedright
+\textbf{StarStereo 93 User's Guide}\\
+Second edition, revised for the 2007 release of StarStereo~93. First edition 1993.
+
+\medskip
+Copyright \copyright\ 1993, 2007 Geoscientific Chaos Union. All rights reserved, except as the licence below gives
+them away.
+
+\medskip
+StarStereo is free software. Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files, to deal in them without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of them, subject to the
+notice above and this permission being included in all copies. The software is provided ``as is'', without warranty
+of any kind. (The MIT licence.)
+
+\medskip
+The examples in this guide use the data files that come with StarStereo. Every screen in it was photographed from the
+programs themselves, and every procedure was carried out on the programs as shipped; a number in a caption is the
+number on the screen beside it.
+
+\medskip
+MS-DOS, Windows and Word for Windows are trademarks of Microsoft Corporation. AutoCAD is a trademark of Autodesk, Inc.
+PostScript is a trademark of Adobe Systems Incorporated. Epson is a trademark of Seiko Epson Corporation. Other
+names are trademarks of their owners.
+\par}
+\cleardoublepage
+
+% ---- the contents ----
+\setcounter{tocdepth}{1}
+\tableofcontents
+
+% ---- About this guide ----
+\addchap{About this guide}
+
+StarStereo plots and measures the orientations geologists collect---planes and lines, joints and bedding, faults
+and their slips, fold axes, the dips logged down a drill core---on the stereographic net, and works out what they
+mean: their means and spreads, their sets, the stress that slipped the faults, whether a rock slope will stand. This
+guide covers the whole family:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[StarStereo 93 for Windows] STAR93.EXE, for Windows~3.1 (with Win32s) and every Windows since. Most of this
+    guide shows it: its menus, its workspace of panels and tabs, its forms.
+  \item[StarStereo 93 for DOS] STARSTER.EXE, for a 386 or better with a VGA: the same analyses, a screen at a time,
+    with menus, keys and a command line. Where it differs from Windows, a section \emph{In DOS} says how.
+  \item[StarStereo 1.9, the Field Edition] STAR19.EXE, for any PC down to an 8086 with a CGA screen, on a floppy:
+    the net, the contours, the statistics, and a command line. Chapter~13 is its own.
+\end{description}
+
+The three share one engine, so a file, a figure or a number is the same in each; and one command language,
+GCS~1---the GCU Command System---so a script written in the field runs at the desk (Appendix~B).
+
+\section*{How this guide is arranged}
+
+The chapters keep their numbers for good: an edition of this guide that leaves one out leaves its number empty, so
+that ``Section 9.3'' means the same in every printing. This printing has the chapters on oriented core (7),
+statistics (9), faults (10), and rock slopes, roses and reports (11), and the command language (Appendix~B); the
+rest are in preparation. Each chapter's pages are numbered from 1 (\mbox{9-1}, \mbox{9-2}~\ldots), so a chapter can be
+reprinted, or handed round, by itself.
+
+This edition cites papers published after 1993: StarStereo has followed the literature since its first release, and
+its methods are given with the papers they come from, whatever their year.
+
+\section*{Conventions}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Menus and commands] are set as they read on the screen: \cmd{Kinematic Analysis} on the \cmd{Analysis} menu.
+  \item[Keys] are set as keycaps: \key{Enter}, \key{F2}, \key{Ctrl}+\key{C}.
+  \item[What you type] is set in typewriter type: \typed{135/60}, \typed{select dip > 60}. A plane is typed as dip
+    direction and dip (\typed{045/30}); a line as plunge and trend (\typed{30->090}).
+  \item[Procedures] are numbered steps, under a heading that says what they do.
+  \item[Margin notes] give a short cut, a caution, or where a number comes from.
+\end{description}
+
+\begin{note}A Note, in a shaded box, is something that will save you from a wrong answer.\end{note}
+
+\cleardoublepage
+\frontfalse
+\renewcommand*{\thepage}{\thechapter-\arabic{page}}
