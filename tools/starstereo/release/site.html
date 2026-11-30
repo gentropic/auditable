@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StarStereo</title>
+<meta name="description" content="StarStereo: a stereonet program for structural geology, for Windows (3.1 to 11) and DOS. Written in 2026, the way it could have been written in 1993.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'none'; connect-src 'none'">
+<link rel="icon" href="img/icon.png">
+<style>
+  :root { --ink: #1d232b; --soft: #55606d; --line: #dde2e8; --wash: #f5f7f9; --link: #1f5fa8; --mark: #9a5b12; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 40px 20px 64px; }
+  a { color: var(--link); }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 44px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 22px 0 4px; }
+  p, li { max-width: 68ch; }
+  .lede { font-size: 18px; color: var(--soft); margin: 0 0 24px; }
+  .note { background: var(--wash); border-left: 3px solid var(--mark); padding: 12px 16px; margin: 20px 0; }
+  .note p { margin: 0; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+  figcaption { font-size: 14px; color: var(--soft); margin-top: 6px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0; }
+  th, td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; font-size: 13px; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
+  td.n { white-space: nowrap; color: var(--soft); }
+  code, .mono { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 14px; }
+  .hash { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--soft); word-break: break-all; }
+  .button { display: inline-block; background: var(--ink); color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 4px; font-weight: 600; margin: 4px 10px 4px 0; }
+  .button.plain { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+  @media (max-width: 600px) { main { padding: 24px 16px 48px; } h1 { font-size: 28px; } .pair { grid-template-columns: 1fr; } .hide-narrow { display: none; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>StarStereo</h1>
+<p class="lede">A stereonet program for structural geology, for Windows and DOS. Written in 2026, the way it could
+have been written in 1993, and still a working tool today.</p>
+
+<p>
+  <a class="button" href="downloads/starstereo.zip">Download (ZIP, {{zipKB}} KB)</a>
+  <a class="button plain" href="downloads/starstereo-manual.pdf">User's Guide (PDF, {{pdfMB}} MB)</a>
+</p>
+
+<figure>
+  <img src="img/star93-welcome.png" width="1100" height="760" alt="StarStereo 93 on Windows: 195 joints from a road cut, on an equal-area net with Kamb contours, and the statistics of their poles beside it.">
+  <figcaption>StarStereo 93 for Windows, with the road cut the guide works through: 195 joints, Kamb contours, and
+  the statistics of their poles.</figcaption>
+</figure>
+
+<div class="note">
+  <p><strong>What this is.</strong> StarStereo was written in 2026. There was no StarStereo in the 1990s; the history
+  told in its guide is the story the program is told in. The program itself is real: it does what the guide says,
+  the methods are cited, and the results are tested. It is made the way a program for the PCs of the early 1990s
+  could have been made, and it also runs, unchanged, on Windows&nbsp;11.</p>
+</div>
+
+<h2>What it does</h2>
+<p>StarStereo plots and analyses orientation data on the stereographic net: joints and bedding, faults and their
+slips, fold axes, lineations, the planes logged down a drill core.</p>
+<ul>
+  <li>Equal-area and equal-angle nets; poles, great circles, and any number of datasets as layers.</li>
+  <li>Contours: Kamb, 1% counting, modified Kamb, and kernel density.</li>
+  <li>Statistics: the orientation tensor, Fisher, Bingham and Kent; sets found by expectation-maximisation; Terzaghi
+    weighting; two groups compared.</li>
+  <li>Folds, rotations and untilting, the geometry calculator, oriented drill core.</li>
+  <li>Faults: P and T axes, right dihedra, stress inversion, slip and dilation tendency, the Mohr diagram.</li>
+  <li>Kinematic analysis of rock slopes (planar, wedge and toppling), with the zones drawn on the net.</li>
+  <li>Reports in plain text or RTF, with every method cited and a fingerprint of the data; figures as PDF, EPS,
+    WMF, DXF or HP-GL.</li>
+  <li>A small scripting language, GCS, for repeating an analysis, and report templates.</li>
+</ul>
+
+<div class="pair">
+  <figure>
+    <img src="img/star93-kin-planar.png" width="1100" height="760" alt="Kinematic analysis of a slope face: the planar sliding zone hatched on the net, the planes that could slide ringed.">
+    <figcaption>Kinematic analysis of a slope: the planes that could slide, ringed.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/star19-welcome.png" width="640" height="480" alt="StarStereo 1.9 on a two-colour CGA screen: the same net and statistics, with patterned contours.">
+    <figcaption>The same data in StarStereo 1.9 on a CGA screen.</figcaption>
+  </figure>
+</div>
+
+<h2>Three programs, one engine</h2>
+<p>All three share one engine and do their arithmetic in whole numbers, with no floating point anywhere, so a
+number worked out in one is the same number, to the last digit, in the others, on any machine.</p>
+<table>
+  <tr><th>Program</th><th>Runs on</th></tr>
+  <tr><td><strong>StarStereo 93</strong><br><span class="mono">STAR93.EXE</span></td><td>Windows 95 and every Windows since, including 11; Windows 3.1 and 3.11 with Microsoft's Win32s 1.30c (not included).</td></tr>
+  <tr><td><strong>StarStereo 3.0</strong><br><span class="mono">STAR30.EXE</span></td><td>DOS on a 386 or better, with VGA. DOSBox works.</td></tr>
+  <tr><td><strong>StarStereo 1.9</strong>, Field Edition<br><span class="mono">STAR19.EXE</span></td><td>Any DOS PC from an 8086, with CGA, Hercules, EGA, VGA, a text screen, or a teletype.</td></tr>
+</table>
+<p>Each program is a single file and needs no installing: unzip and run <code>STAR93.EXE</code>. The disks and the
+ZIP also carry <code>SETUP.EXE</code>, which puts StarStereo in a folder of its own with a Start-menu group (no
+administrator needed) and can remove it again.</p>
+
+<h2>Downloads</h2>
+<table>
+  <tr><th>File</th><th class="hide-narrow">What it is</th><th>Size</th></tr>
+{{rows}}
+</table>
+<p>The disk images are ordinary floppy images for an emulator (QEMU, 86Box, PCem) or, written out, a real drive.
+The 1.2&nbsp;MB and 720&nbsp;KB sets are two disks each: Windows on the first, DOS on the second.</p>
+
+<h3>Checking a download</h3>
+<p>Every file's SHA-256 is listed below and in <a href="downloads/SHA256SUMS.TXT">SHA256SUMS.TXT</a>. To check one:
+<code>certutil -hashfile starstereo.zip SHA256</code> on Windows, <code>sha256sum starstereo.zip</code> on Linux,
+<code>shasum -a 256 starstereo.zip</code> on macOS.</p>
+<table>
+{{hashes}}
+</table>
+
+<h2>Source and licence</h2>
+<p>StarStereo is free software under the MIT licence. Its source, tests and the guide's sources are in the
+<a href="https://github.com/gentropic/auditable/tree/main/tools/starstereo">auditable repository</a>; this site holds
+only what is built from them.</p>
+<p>Windows, MS-DOS, Win32s and Word are Microsoft's. Other programs mentioned in the guide belong to their makers.
+None of them endorses StarStereo.</p>
+
+<footer>
+  StarStereo {{date}} · made by Arthur Endlein Correia, <a href="https://gentropic.org">Geoscientific Chaos Union</a>
+</footer>
+
+</main>
+</body>
+</html>

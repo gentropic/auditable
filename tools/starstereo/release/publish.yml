@@ -1,0 +1,54 @@
+# .github/workflows/publish.yml for gentropic/StarStereo (copied there by release/site.mjs).
+# The repo holds the page (index.html, img/, SHA256SUMS.TXT); the downloads -- the disk images, the ZIP, the
+# guide -- are the newest RELEASE's assets, fetched here at deploy time, so the repo's history never carries
+# megabytes of binaries per rebuild. Two jobs (build uploads, deploy publishes): one job doing both often found
+# no artifact (micro, 2026-11-25).
+name: Publish the StarStereo site
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Assemble the site, the downloads from the newest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p _site/downloads
+          cp -r index.html img .nojekyll _site/
+          cp SHA256SUMS.TXT _site/downloads/
+          gh release download --repo "$GITHUB_REPOSITORY" --dir _site/downloads --clobber
+          # every file the page lists must be there, and be the file its hash says
+          cd _site/downloads && sha256sum -c SHA256SUMS.TXT
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
