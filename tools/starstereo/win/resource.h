@@ -278,6 +278,11 @@
 #define IDC_K2        378
 #define IDC_K3        379
 #define IDC_KTLAT     3790                /* (flexural toppling's own lateral limits) */
+#define IDD_INSTALL   3800                /* STAR93 /INSTALL (INSTALL.C) */
+#define IDC_IDEST     3801
+#define IDC_IDOS      3802
+#define IDC_IGROUP    3803
+#define IDC_INOTE     3804
 #define IDD_TEND      380
 #define IDC_S1MAG     366
 #define IDC_S3MAG     367

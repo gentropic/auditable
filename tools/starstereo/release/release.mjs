@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+// RELEASE.MJS -- StarStereo's distribution, from the built programs (node build.mjs first): the disk sets, each format's
+// images, a ZIP of the same files, and SHA256SUMS.TXT. Into build/dist/.
+//   node release/release.mjs
+//
+// The sets (every file plain, as the guide promises -- each program runs from the disk as it is):
+//   1440, 2880   one disk: everything
+//   1200, 720    two disks: Windows (StarStereo 93, Setup) and DOS (3.0, 1.9); the samples and scripts on both
+//   360          one disk: the Field Edition alone -- the disk an 8086 took into the field
+// PACKING.LST on each disk says what is on which (STAR93 /INSTALL reads it).
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { makeFloppy, capacity, used } from './fat12.mjs';
+import { writeData } from '../docs/manual/data.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
+const out = path.join(root, 'build', 'dist');
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(out, { recursive: true });
+
+// the date on every file and in the ZIP: the commit's, so the same source makes the same bytes
+const when = new Date(execFileSync('git', ['log', '-1', '--format=%cI'], { cwd: root, encoding: 'utf8' }).trim());
+const date = new Date(Date.UTC(when.getUTCFullYear(), when.getUTCMonth(), when.getUTCDate(), 12, 0, 0));
+
+const crlf = (s) => Buffer.from(s.replace(/\r?\n/g, '\r\n'), 'latin1');
+const bin = (p) => { const f = path.join(root, p); if (!fs.existsSync(f)) throw new Error(`${p}: build it first (node build.mjs)`); return fs.readFileSync(f); };
+const text = (p) => crlf(fs.readFileSync(path.join(root, p), 'utf8'));
+
+// the samples and scripts, as the guide uses them
+const tmp = fs.mkdtempSync(path.join(out, 'samples-'));
+writeData(tmp);
+const samples = fs.readdirSync(tmp).filter((f) => /^[A-Z0-9_]{1,8}\.CSV$/.test(f)).sort().map((f) => ({ name: f, data: fs.readFileSync(path.join(tmp, f)) }));
+fs.rmSync(tmp, { recursive: true, force: true });
+const scripts = fs.readdirSync(path.join(root, 'docs', 'manual', 'scripts')).filter((f) => /\.(GCS|GCT)$/.test(f)).sort()
+  .map((f) => ({ name: f, data: text(path.join('docs', 'manual', 'scripts', f)) }));
+
+const F = (name, data) => ({ name, data });
+const WIN = [F('SETUP.EXE', bin('build/win/SETUP.EXE')), F('STAR93.EXE', bin('build/win/STAR93.EXE')), F('STAR93.INI', Buffer.alloc(0))];
+const DOS = [F('STAR30.EXE', bin('build/dos/STAR30.EXE')), F('STAR19.EXE', bin('build/field/STAR19.EXE')),
+  F('HELP.MOD', bin('build/field/HELP.MOD')), F('COM.MOD', bin('build/field/COM.MOD')), F('EXPORT.MOD', bin('build/field/EXPORT.MOD')),
+  F('README19.TXT', text('field/README.TXT'))];
+const DOCS = [F('README.TXT', text('release/README.TXT')), F('NOTE2026.TXT', text('release/NOTE2026.TXT')), F('LICENSE.TXT', text('release/LICENSE.TXT'))];
+const INSTALL = F('INSTALL.BAT', text('release/INSTALL.BAT'));
+
+// PACKING.LST: every file once, with its disk and its part
+function packing(disks) {
+  const lines = ['; PACKING.LST -- what is on the StarStereo disks, and which (STAR93 /INSTALL reads it)', ';', '; disk N  what it holds', '; FILE  DISK  PART (windows: always; dos: if asked for)'];
+  disks.forEach((d, i) => lines.push(`disk ${i + 1} ${d.what}`));
+  const seen = new Set();
+  disks.forEach((d, i) => d.files.forEach((f) => {
+    if (seen.has(f.name) || f.name === 'PACKING.LST') return;
+    seen.add(f.name);
+    lines.push(`${f.name.padEnd(13)}${i + 1}  ${d.dos?.has(f.name) ? 'dos' : 'windows'}`);
+  }));
+  return crlf(lines.join('\n') + '\n');
+}
+const dosNames = new Set(DOS.map((f) => f.name));
+
+const SETS = [
+  { id: '1440', label: '3½-inch 1.44 MB', disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
+  { id: '2880', label: '3½-inch 2.88 MB', disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
+  { id: '1200', label: '5¼-inch 1.2 MB', disks: [
+    { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
+    { what: 'DOS', files: [...DOS, INSTALL, F('README.TXT', text('release/README.TXT')), ...samples, ...scripts] }] },
+  { id: '720', label: '3½-inch 720 KB', disks: [
+    { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
+    { what: 'DOS', files: [...DOS, INSTALL, F('README.TXT', text('release/README.TXT')), ...samples, ...scripts] }] },
+  { id: '360', label: '5¼-inch 360 KB, the Field Edition', field: true, disks: [
+    { what: 'StarStereo 1.9, the Field Edition', files: [F('README.TXT', text('field/README.TXT')), F('NOTE2026.TXT', text('release/NOTE2026.TXT')),
+      F('LICENSE.TXT', text('release/LICENSE.TXT')), ...DOS.filter((f) => f.name !== 'STAR30.EXE' && f.name !== 'README19.TXT'), ...samples] }] },
+];
+
+const made = [];
+for (const set of SETS) {
+  set.disks.forEach((d) => { d.dos = dosNames; });
+  const list = set.field ? null : packing(set.disks);
+  set.disks.forEach((d, i) => {
+    const files = [...d.files, ...(list ? [F('PACKING.LST', list)] : [])];
+    const names = files.map((f) => f.name);
+    const dup = names.find((n, k) => names.indexOf(n) !== k);
+    if (dup) throw new Error(`${set.id} disk ${i + 1}: ${dup} twice`);
+    const u = used(set.id, files), cap = capacity(set.id);
+    if (u > cap) throw new Error(`${set.id} disk ${i + 1} doesn't fit: ${u} of ${cap} bytes`);
+    const label = set.field ? 'STARSTER 19' : set.disks.length > 1 ? `STARSTEREO${i + 1}` : 'STARSTEREO';
+    const img = makeFloppy(set.id, files, { label, date });
+    const name = `starstereo-${set.id}k${set.disks.length > 1 ? `-disk${i + 1}` : ''}.img`;
+    fs.writeFileSync(path.join(out, name), img);
+    made.push({ name, note: `${set.label}${set.disks.length > 1 ? `, disk ${i + 1} of ${set.disks.length} (${d.what})` : ''}`, free: cap - u });
+  });
+}
+
+// the ZIP: the 1.44 MB disk's files, in a folder of their own (stored by deflate; the same date on each)
+function zip(files, folder) {
+  const parts = [], dir = [];
+  let off = 0;
+  const t = ((date.getUTCHours() << 11) | (date.getUTCMinutes() << 5)), dd = (((date.getUTCFullYear() - 1980) << 9) | ((date.getUTCMonth() + 1) << 5) | date.getUTCDate());
+  for (const f of files) {
+    const name = Buffer.from(`${folder}/${f.name}`, 'latin1'), z = zlib.deflateRawSync(f.data, { level: 9 }), crc = zlib.crc32(f.data);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0, 6); h.writeUInt16LE(8, 8);
+    h.writeUInt16LE(t, 10); h.writeUInt16LE(dd, 12); h.writeUInt32LE(crc, 14); h.writeUInt32LE(z.length, 18); h.writeUInt32LE(f.data.length, 22);
+    h.writeUInt16LE(name.length, 26); h.writeUInt16LE(0, 28);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0, 8); c.writeUInt16LE(8, 10);
+    c.writeUInt16LE(t, 12); c.writeUInt16LE(dd, 14); c.writeUInt32LE(crc, 16); c.writeUInt32LE(z.length, 20); c.writeUInt32LE(f.data.length, 24);
+    c.writeUInt16LE(name.length, 28); c.writeUInt32LE(off, 42);
+    parts.push(h, name, z); dir.push(c, name);
+    off += 30 + name.length + z.length;
+  }
+  const cd = Buffer.concat(dir), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, e]);
+}
+const all = SETS[0].disks[0].files;
+fs.writeFileSync(path.join(out, 'starstereo.zip'), zip([...all, F('PACKING.LST', packing(SETS[0].disks))], 'STARSTEREO'));
+made.unshift({ name: 'starstereo.zip', note: 'the same files as the 1.44 MB disk, in a folder' });
+
+// the manual, if it has been built
+const pdf = path.join(root, 'docs', 'manual', 'build', 'starstereo-manual.pdf');
+if (fs.existsSync(pdf)) { fs.copyFileSync(pdf, path.join(out, 'starstereo-manual.pdf')); made.push({ name: 'starstereo-manual.pdf', note: "the User's Guide" }); }
+
+const sums = made.map((m) => `${crypto.createHash('sha256').update(fs.readFileSync(path.join(out, m.name))).digest('hex')}  ${m.name}`);
+fs.writeFileSync(path.join(out, 'SHA256SUMS.TXT'), sums.join('\n') + '\n');
+for (const m of made) console.log(`${m.name.padEnd(30)} ${String(fs.statSync(path.join(out, m.name)).size).padStart(9)}  ${m.note}${m.free !== undefined ? `  (${(m.free / 1024).toFixed(0)} KB free)` : ''}`);
+console.log(`into ${path.relative(root, out)}, dated ${date.toISOString().slice(0, 10)}; SHA256SUMS.TXT`);

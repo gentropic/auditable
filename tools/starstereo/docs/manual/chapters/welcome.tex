@@ -116,17 +116,24 @@ The 2007 release revises StarStereo~93 for the computers of its day, without lea
 \end{description}
 
 \section{Installing}
-\index{installing}\index{plain disks}% (index)
+\index{installing}\index{plain disks}\index{SETUP.EXE@\typed{SETUP.EXE}}\index{INSTALL.BAT@\typed{INSTALL.BAT}}\index{PACKING.LST@\typed{PACKING.LST}}% (index)
 
-StarStereo comes on a single 1.44 MB disk, and as a ZIP file with the same contents. Nothing on it needs installing:
-each program is one file, which runs from wherever you put it.
+StarStereo comes on one 1.44~MB disk (or one 2.88~MB disk), on two 1.2~MB or two 720~KB disks---Windows on the
+first, DOS on the second---and as a ZIP file with the same contents. Nothing on them needs installing: each program is
+one file, which runs from wherever it is, the disk included. \typed{PACKING.LST} on each disk says what is on which.
 
-\begin{procedure}{To put StarStereo on a Windows computer}
-  \item Make a folder for it---\typed{C:\textbackslash STEREO}, or anywhere you like.
-  \item Copy the files from the disk (or the ZIP) into it.
-  \item Start \typed{STAR93.EXE}: double-click it, or make a shortcut to it on the desktop or the Start menu
-    (in Windows~3.1, a Program Manager item).
+\begin{procedure}{To install StarStereo on Windows}
+  \item Run \typed{SETUP.EXE} from the disk: in Windows~3.1, \cmd{Run} on Program Manager's \cmd{File} menu,
+    \typed{A:\textbackslash SETUP}; in later Windows, a double click.
+  \item Choose the folder---\typed{C:\textbackslash STAR93} on Windows~3.1; on later Windows a folder of your own,
+    which needs no administrator---and whether the DOS editions come too, then \cmd{Install}. From a set of two
+    disks, Setup asks for the second when it needs it.
 \end{procedure}
+
+Setup copies the files and makes a group for them: in Program Manager, with StarStereo~93, the DOS editions, the
+README and \cmd{Remove StarStereo}; in the Start menu on later Windows. On Windows~2000 and later, StarStereo is
+also in Windows' own list of programs that can be removed. To do without Setup, copy the files into a folder and
+make a shortcut to \typed{STAR93.EXE} yourself; it is the same program either way.
 
 On Windows~3.1 and Windows for Workgroups 3.11, StarStereo~93 needs \emph{Win32s}, version 1.30c, Microsoft's
 extension that runs 32-bit programs on them. Install it first, from Microsoft's own disks. Without it, Windows
@@ -134,13 +141,14 @@ runs the part of \typed{STAR93.EXE} that is for DOS---the Field Edition---which 
 Windows with Win32s. Windows~95 and every Windows since run StarStereo~93 as it is.
 
 \begin{procedure}{To put StarStereo on a DOS computer}
-  \item Copy \typed{STAR30.EXE} (a 386 or better) or \typed{STAR19.EXE} (any PC) to the hard disk, with the
-    sample files if you want them---or run it straight from the floppy.
+  \item From the disk's drive, type \typed{INSTALL C:\textbackslash STEREO}: it copies the disk into that
+    directory (from a set of two, the DOS disk). Or copy \typed{STAR30.EXE} (a 386 or better) or \typed{STAR19.EXE}
+    (any PC) yourself---or run it straight from the floppy.
   \item Type \typed{STAR30 JOINTS.CSV} or \typed{STAR19 JOINTS.CSV} to start it with the road cut open.
 \end{procedure}
 
-\margin{A 5\(\frac14\)-inch drive}{STAR19.EXE and the samples fit a 360~KB disk with room to spare: copy them across
-for a PC that has only the older drives.}
+\margin{A 5\(\frac14\)-inch drive}{The Field Edition comes on a 360~KB disk of its own, with the samples: the disk for a
+PC that has only the older drives.}
 
 \subsection{What StarStereo remembers, and where}
 \index{STAR93.INI@\typed{STAR93.INI}}\index{portable use}\index{settings}% (index)
@@ -167,7 +175,12 @@ again undoes it. (It needs Windows~2000 or later; on Windows~3.1, File Manager's
 \subsection{Removing StarStereo}
 \index{removing StarStereo}% (index)
 
-Delete the folder. If you made StarStereo open \typed{.SSD} files, choose \cmd{Open .SSD files with StarStereo}
+If Setup installed it, choose \cmd{Remove StarStereo} in its group (or remove it from Windows' list of programs): the
+group goes, and so do the files Setup put in the folder, and the \typed{.SSD} files' association if it is this
+copy's. Anything else in the folder---documents you saved there---is yours, and stays. (On Windows~3.1 a program can't
+delete itself while it runs: delete \typed{STAR93.EXE} and the folder afterwards.)
+
+Otherwise, delete the folder. If you made StarStereo open \typed{.SSD} files, choose \cmd{Open .SSD files with StarStereo}
 again first, so that Windows forgets it; and if \typed{STAR93.INI} was not beside the program, delete the
 \typed{StarStereo} folder in your profile as well (or \typed{STAR93.INI} in the Windows directory).
 

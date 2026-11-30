@@ -327,6 +327,21 @@ BEGIN
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 128, 50, 14
 END
 
+IDD_INSTALL DIALOG 20, 20, 240, 132
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_CENTER
+CAPTION "StarStereo Setup"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "Setup copies StarStereo into a folder and makes a group for it. (Nothing needs installing: each program also runs from the disk as it is.)", -1, 8, 6, 224, 26
+    LTEXT           "&Folder:", -1, 8, 38, 30, 8
+    EDITTEXT        IDC_IDEST, 40, 36, 192, 12, ES_AUTOHSCROLL | WS_TABSTOP
+    CONTROL         "The &DOS editions too (StarStereo 3.0 and 1.9)", IDC_IDOS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 56, 224, 10
+    CONTROL         "A Program Manager &group", IDC_IGROUP, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 70, 224, 10
+    LTEXT           "", IDC_INOTE, 8, 88, 224, 16
+    DEFPUSHBUTTON   "&Install", IDOK, 118, 110, 54, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 178, 110, 54, 14
+END
+
 IDD_KIN DIALOG 20, 20, 236, 160
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Kinematic Analysis"

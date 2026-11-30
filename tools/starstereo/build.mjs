@@ -222,7 +222,7 @@ let dosStub = null;
     if (hit) throw new Error(`${src} (Windows): an x87 instruction — ${hit.trim()}`);
     return obj;
   };
-  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/mdrtf.c', 'core/result.c', 'core/rails.c', 'core/cmdline.c', 'core/command.c', 'core/dec.c', 'core/gcs_val.c', 'core/gcs_parse.c', 'core/gcs_run.c', 'core/gcs_lib.c', 'core/gcs_ss.c', 'core/fileio.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false), wcompile('win/textab.c', false), wcompile('win/console.c', false), wcompile('win/chart.c', false), wcompile('win/props.c', false), wcompile('win/toolpan.c', false), wcompile('win/lprops.c', false), wcompile('win/assoc.c', false), wcompile('win/wide.c', false), wcompile('win/form.c', false)];
+  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/mdrtf.c', 'core/result.c', 'core/rails.c', 'core/cmdline.c', 'core/command.c', 'core/dec.c', 'core/gcs_val.c', 'core/gcs_parse.c', 'core/gcs_run.c', 'core/gcs_lib.c', 'core/gcs_ss.c', 'core/fileio.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false), wcompile('win/textab.c', false), wcompile('win/console.c', false), wcompile('win/chart.c', false), wcompile('win/props.c', false), wcompile('win/toolpan.c', false), wcompile('win/lprops.c', false), wcompile('win/assoc.c', false), wcompile('win/wide.c', false), wcompile('win/form.c', false), wcompile('win/install.c', false)];
   const { makeIcon } = await import('./win/icon.mjs');
   fs.writeFileSync(path.join(wout, 'star93.ico'), makeIcon());
   const res = path.join(wout, 'star93.res');
@@ -259,4 +259,27 @@ let dosStub = null;
   }
   if (!imports.length) throw new Error('STAR93.EXE: no imports read (did wdump change its format?)');
   console.log(`built ${path.relative(here, exe)} (${(fs.statSync(exe).size / 1024).toFixed(1)} KB) — no x87, no float runtime; ${note}`);
+
+  // SETUP.EXE (win/setup.c): the disks' way in -- STAR93.EXE /INSTALL, run from beside it. The same checks
+  const sobj = path.join(wout, 'setup.obj'), sexe = path.join(wout, 'SETUP.EXE'), smap = path.join(wout, 'setup.map'), sres = path.join(wout, 'setup.res');
+  fs.writeFileSync(path.join(wout, 'setup.rc'), '1 ICON "star93.ico"\n1 24 "setup.manifest"\n');   // (24: the manifest -- asInvoker)
+  run('wcc386', [...WFLAGS, '-s', '-zl', `-fo=${sobj}`, path.join(here, 'win', 'setup.c')]);   // (-s -zl: no stack checks, no runtime named)
+  run('wrc', ['-q', '-r', '-bt=nt', `-i=${wout}`, `-i=${path.join(here, 'win')}`, `-fo=${sres}`, path.join(wout, 'setup.rc')]);
+  run('wlink', ['op', 'q', 'system', 'nt_win', 'name', sexe, 'op', `map=${smap}`, 'runtime', 'windows=3.10', 'op', `resource=${sres}`,
+    'op', 'nodefaultlibs', 'op', 'start=_setup_start', 'file', sobj, 'library', 'kernel32.lib', 'library', 'user32.lib']);   // (no C runtime)
+  if (floatRuntime(smap)) throw new Error('SETUP.EXE: the floating-point runtime was linked');
+  const simports = [];
+  dll = null;
+  for (const l of run('wdump', ['-a', sexe]).split('\n')) {
+    const d = l.match(/DLL name = <([^>]+)>/);
+    if (d) { dll = d[1].toUpperCase(); continue; }
+    const f = l.match(/^\s+[0-9A-F]{8}\s+\d+\s+([A-Za-z_][A-Za-z0-9_]*)\s*$/);
+    if (dll && f) simports.push([dll, f[1]]);
+  }
+  if (fs.existsSync(expFile)) {
+    const have = new Set(fs.readFileSync(expFile, 'utf8').split(/\r?\n/).map((l) => l.split(' ')[1]).filter(Boolean));
+    const missing = simports.filter(([, f]) => !have.has(f));
+    if (missing.length) throw new Error(`SETUP.EXE imports what Win32s 1.30c doesn't export: ${missing.map((x) => x.join(' ')).join(', ')}`);
+  }
+  console.log(`built ${path.relative(here, sexe)} (${(fs.statSync(sexe).size / 1024).toFixed(1)} KB) — ${simports.length} imports, all Win32s'`);
 }

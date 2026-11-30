@@ -1,0 +1,40 @@
+                         A note from 2026
+
+  StarStereo was written in 2026. There was no StarStereo in 1989, 1991,
+  1993 or 2007: those dates, and the history in the guide, are the story
+  the program is told in. The program itself is real, and does what the
+  guide says it does.
+
+  It is a stereonet program made the way one could have been made for the
+  PCs of the early 1990s -- three editions sharing one engine, in C, every
+  number worked out in whole numbers (no floating point anywhere), each
+  edition one file that fits on a floppy -- and that also runs, unchanged,
+  on the Windows of today:
+
+    STAR93.EXE   a 32-bit Windows program that runs on Windows 3.1 with
+                 Win32s and on Windows 11 alike
+    STAR30.EXE   a 32-bit DOS program for a 386
+    STAR19.EXE   a 16-bit DOS program for an 8086
+
+  They are tested on emulated machines of the period (QEMU running MS-DOS
+  6.22 and Windows for Workgroups 3.11 with Win32s; DOSBox) and on current
+  Windows; the three give the same answers, to the last digit, and the tests
+  check that they do.
+
+  The arithmetic and the methods are real and cited in the guide: Kamb's
+  contours and their modifications, Fisher, Bingham and Kent statistics, sets
+  by expectation-maximisation, fault-slip inversions, kinematic analysis of
+  slopes. Use it as you would any program you didn't write: check what
+  matters against another.
+
+  Some things in it are plainly of 2026, not of the 1990s: Unicode file
+  names, the dark title bar and other Windows 11 touches, the /PIPE mode and
+  the MCP adapter that lets an AI assistant drive it.
+
+  Win32s, MS-DOS, Windows and Word are Microsoft's; Win32s is not on these
+  disks. Other programs named in the guide belong to their makers. Nothing
+  here is endorsed by any of them.
+
+  Made by Arthur Endlein Correia, Geoscientific Chaos Union,
+  https://gentropic.org. Free to use and share under the MIT licence
+  (LICENSE.TXT).

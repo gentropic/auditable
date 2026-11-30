@@ -2067,6 +2067,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         if (dpi < 96) dpi = 96;
     }
     app_look_init();
+    {   int r = install_cmdline(cmd);                    /* Setup (INSTALL.C): the program's other job, then done */
+        if (r >= 0) return r; }
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
