@@ -83,6 +83,11 @@ function shots() {
   });
 }
 
+// the exported PDFs' colours as greys: the contour levels (teal, blue, orange, red: 1, 2, 4, 8) light to dark, the
+// constructions (purple) a mid-dark grey, the rose's petals (red) dark
+const PDF_GREY = { '0.000 0.627 0.627': 0.82, '0.000 0.470 0.784': 0.64, '0.901 0.509 0.000': 0.46, '0.784 0.000 0.000': 0.27,
+  '0.588 0.000 0.588': 0.35 };
+
 function texts() {
   const TEXTDIR = path.join(HERE, 'figures', 'texts'), nat = path.join(WORK, 'native');
   const which = TEXTS.filter((t) => !ONLY || ONLY.includes(t.name));
@@ -100,7 +105,20 @@ function texts() {
     fs.writeFileSync(path.join(dir, 'T.SCR'), t.script.join('\r\n') + '\r\n');
     run(exe, [t.file, '/RUN', 'T.SCR', '/BATCH'], { cwd: dir, stdio: 'ignore', env: { ...process.env, STARSTEREO_DATE: t.date || '' } });
     // (keep: files the script wrote, kept as they are -- a PDF the program exported, shown as the program drew it)
-    for (const [from, to] of Object.entries(t.keep || {})) { fs.mkdirSync(path.join(HERE, 'figures', 'vector'), { recursive: true }); fs.copyFileSync(path.join(dir, from), path.join(HERE, 'figures', 'vector', to)); }
+    // (a PDF goes in grey, as the shots' print copies do -- but not by luminance, which gives the four contour levels
+    // two greys: each of the program's colours (its "r g b rg"/"RG", uncompressed) is given its own grey, the levels
+    // light to dark as they rise; same length, so the file's offsets hold)
+    for (const [from, to] of Object.entries(t.keep || {})) {
+      const dest = path.join(HERE, 'figures', 'vector', to);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      let b = fs.readFileSync(path.join(dir, from));
+      if (/\.pdf$/i.test(to)) b = Buffer.from(b.toString('latin1').replace(/(\d\.\d{3}) (\d\.\d{3}) (\d\.\d{3}) (rg|RG)/g, (m, r, g, bl, op) => {
+        const k = `${r} ${g} ${bl}`, v = PDF_GREY[k] ?? (r === g && g === bl ? +r : 0.299 * r + 0.587 * g + 0.114 * bl);
+        const s = v.toFixed(3);
+        return `${s} ${s} ${s} ${op}`;
+      }), 'latin1');
+      fs.writeFileSync(dest, b);
+    }
     if (!t.out) { console.log(`texts: ${t.name}`); continue; }
     const body = fs.readFileSync(path.join(dir, t.out), 'latin1').replace(/\r\n/g, '\n').split('\n').flatMap(fold).join('\n');
     fs.writeFileSync(path.join(TEXTDIR, t.name + '.txt'), body);
