@@ -993,23 +993,40 @@ rest:
     pf_end = y;
 }
 
+#ifndef FIELD_EDITION
+/* the blocks below the net (the portrait way): the net's square side, its radius, the columns -- the blocks measured */
+static int below(canvas *c, int x, int w, int h, int *side, int *ncol)
+{
+    int u = c->u, need, colw = 200 * u, mg, r;           /* (a block's lines are narrower than the side panel's width) */
+    *ncol = (w - 12 * u) / colw; if (*ncol < 1) *ncol = 1;
+    need = pf_place(x + 6 * u, 0, *ncol, (w - 12 * u) / *ncol, 8 * u);
+    *side = h - need - 12 * u;                           /* (the room left for the net, a square) */
+    if (*side > w) *side = w;
+    if (*side < h / 2) *side = h / 2 < w ? h / 2 : w;    /* (never smaller than half the height: blocks that don't fit below
+                                                            are cut off at the bottom -- a narrow tall panel keeps a net) */
+    mg = *side / 10; if (mg > 30 * u) mg = 30 * u; if (mg < 16 * u) mg = 16 * u;   /* (the labels' margin, smaller in a small net) */
+    r = *side / 2 - mg;
+    return r < 20 * u ? 20 * u : r;
+}
+#endif
+
 void net_figure(canvas *c, int x, int y, int w, int h, const char *name, const char *hint)
 {
     int u = c->u, pw = 230 * u, nw, r;
 #ifndef FIELD_EDITION
-    if (h > w + w / 8) {                                 /* portrait: the net across the top, the panel's blocks below */
-        int ncol, need, side, colw = 200 * u;            /* (a block's lines are narrower than the side panel's width) */
-        pf_measure(c, name, hint);
-        ncol = (w - 12 * u) / colw; if (ncol < 1) ncol = 1;
-        need = pf_place(x + 6 * u, 0, ncol, (w - 12 * u) / ncol, 8 * u);
-        side = h - need - 12 * u;                        /* (the room left for the net, a square) */
-        if (side > w) side = w;
-        if (side < h / 2) side = h / 2 < w ? h / 2 : w;  /* (never smaller than half the height: blocks that don't fit below
-                                                            are cut off at the bottom -- a narrow tall panel keeps a net) */
+    int port = h > w + w / 8, side, ncol;
+    pf_measure(c, name, hint);
+    if (!port && h > w / 2) {                            /* a squarish place: the text below, if that gives a net bigger by
+                                                            an eighth (a wide one keeps it beside: the exports, the DOS screens) */
+        int p = pw, rs;
+        if (w < 2 * p) p = w / 3;
+        if (pf_maxw + 12 * u > p) p = pf_maxw + 12 * u < w / 2 ? pf_maxw + 12 * u : w / 2;
+        rs = ((w - p) < h ? (w - p) : h) / 2 - 30 * u;
+        if (below(c, x, w, h, &side, &ncol) > rs + rs / 8) port = 1;
+    }
+    if (port) {                                          /* portrait: the net across the top, the panel's blocks below */
+        r = below(c, x, w, h, &side, &ncol);
         {
-            int mg = side / 10; if (mg > 30 * u) mg = 30 * u; if (mg < 16 * u) mg = 16 * u;   /* (the labels' margin, smaller in a small net) */
-            r = side / 2 - mg;
-            if (r < 20 * u) r = 20 * u;
             c->cx = x + w / 2; c->cy = y + side / 2 + 6 * u; c->r = r; c->ry = 0;
             c->north_dy = c->lh + 6 * u;
             net_draw(c);
@@ -1025,9 +1042,7 @@ void net_figure(canvas *c, int x, int y, int w, int h, const char *name, const c
 #ifndef FIELD_EDITION
     {   /* a narrow place: the panel as wide as its widest line, up to half the width -- not clipped (the net gives way).
            A wide one is as ever (the exports unchanged to the byte) */
-        int need;
-        pf_measure(c, name, hint);
-        need = pf_maxw + 12 * u;
+        int need = pf_maxw + 12 * u;                     /* (measured above) */
         if (need > pw) pw = need < w / 2 ? need : w / 2;
     }
 #endif

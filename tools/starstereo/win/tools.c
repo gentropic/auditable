@@ -674,7 +674,7 @@ static void tools_sets_go(void)
         if (set_method) sprintf(e, "sets %s %d", set_method == 2 ? "kmeans" : "em", set_k); else strcpy(e, "sets auto");
         con_echo(e); }
     k = stat_find_sets(set_method == 2, set_method ? set_k : 0, out, "\r\n");
-    sprintf(title, "Sets - %.40s", ds_name[active]);
+    strcpy(title, "Sets");                               /* (the name the console gives it: one name, whichever way it came) */
     if (k < 0) { app_status(out); return; }
     if (k > 0 && set_split && stat_split_by("set", msg) > 0) app_status(msg);
     else app_status(k ? "the sets are in the column \"set\"; their means are drawn" : "no sets found");
@@ -761,7 +761,7 @@ static void tools_compare_go(void)
     char out[900], title[64];
     if (active < 0 || !ncols) { app_status("two groups are told apart by a column (a set, a station): this layer has none"); return; }
     if (!stat_compare_groups(cmp_col, cmp_a, cmp_b, out, "\r\n")) { app_status(out); return; }
-    sprintf(title, "Compare - %.40s", ds_name[active]);
+    strcpy(title, "Compare");
     tools_text(title, out);
 }
 
@@ -812,7 +812,7 @@ static void tools_spacing_go(void)
     char out[1200], title[64];
     if (active < 0 || !ncols) { app_status("set spacing needs a column of sets and one of distances along the line"); return; }
     if (!stat_set_spacing(sp_set, sp_pos, &sp_dir, out, "\r\n")) { app_status(out); return; }
-    sprintf(title, "Set Spacing - %.40s", ds_name[active]);
+    strcpy(title, "Set spacing");
     tools_text(title, out);
 }
 

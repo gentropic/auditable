@@ -7,7 +7,8 @@
 //       'hues' gives each colour its own grey, for pictures whose colours tell things apart
 const ID = { CORE: 1160, FOLD: 1161, REPORT: 1052, SETS: 1168, SPLIT: 1169, COMPARE: 1170, SPACING: 1171, BINGHAM: 1173,
   FAULTS: 1174, DIHEDRA: 1175, PTAXES: 1177, STRESS: 1178, TEND: 1185, MOHR: 1186, STRESSOPT: 1187, PHASES: 1188,
-  KIN: 1189, ROSE: 1190, HIST: 1191, UNC: 1192, NET: 1025, ACCOUNT: 1195, TABLE: 1090, KAMB: 1041 };
+  KIN: 1189, ROSE: 1190, HIST: 1191, UNC: 1192, NET: 1025, ACCOUNT: 1195, TABLE: 1090, KAMB: 1041,
+  CONSOLE: 1199, PROPS: 1201, FLOAT: 1202, LPROPWIN: 1085, LAYOUT: 1060 };
 // (the workspace, stage 5: an account opens in a tab -- nothing to close; the net brought forward with Window > The
 //  net; the slope, rose, histogram and uncertainty are forms in the Properties panel, part of the window -- a plain
 //  command, Enter is Compute; a drawn result's account is "Show the account", the latest made)
@@ -23,6 +24,19 @@ export const SCENES = [
     ['_kin', String(ID.KIN)], ['_k', 'k:135/60{ENTER}'], ['_w', '0'], ['star93-session-slope', '0'],
     ['_rep', `p:${ID.REPORT}`], ['star93-session-report', '0'] ],
     grey: { 'star93-session-sets': 'hues', 'star93-session-slope': 'hues' } },
+  // chapter 3: the workspace -- its parts (an account, Properties, the console open), a panel floated, the console at
+  // work, a layer's own properties window, and the window at 640 x 480
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['_sets', `p:${ID.SETS}`], ['_run', 'k:{ENTER}'], ['_x', 'k:{ESC}'], ['_props', String(ID.PROPS)], ['_con', String(ID.CONSOLE)],
+    ['_net', String(ID.NET)], ['star93-workspace-parts', '0'],
+    ['_con2', String(ID.CONSOLE)], ['_fl', String(ID.FLOAT)], ['star93-workspace-float', '0'] ],
+    grey: { 'star93-workspace-parts': 'hues', 'star93-workspace-float': 'hues' } },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['_con', String(ID.CONSOLE)], ['_t', 'k:sets auto{ENTER}'], ['_w', '0'], ['_t2', 'k:kinematic 135/60{ENTER}'], ['_w2', '0'],
+    ['_t3', 'k:results{ENTER}'], ['star93-workspace-console', '0'] ],
+    grey: { 'star93-workspace-console': 'hues' } },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [['star93-workspace-lprops', String(ID.LPROPWIN)]] },
+  { edition: 'win', file: 'JOINTS.CSV', width: 640, height: 480, steps: [['star93-workspace-vga', String(ID.KAMB)]] },
   // chapter 1: the three editions with the road cut and its Kamb contours
   { edition: 'win', file: 'JOINTS.CSV', steps: [['star93-welcome', '1041']] },
   { edition: 'dos', cmd: 'STAR30 JOINTS.CSV /KAMB /NOLOGO', keys: ['wait:6000'], keep: { 0: 'star30-welcome' } },

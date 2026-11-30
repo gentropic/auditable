@@ -1,5 +1,210 @@
-% The Workspace -- STUB: being written
+% The Workspace: the window's parts (annotated), panels and tabs, moving one (the drop zones, drawn), floats, results and
+% their tabs, Properties (the panel and a layer's own window), the console, files in, small screens, the layout kept.
+% Shots: star93-workspace-parts (annotated), -float, -lprops, -console, -vga.
 \chapter{The Workspace}
 \label{ch:workspace}
 
-\noindent\emph{This chapter is being written.}
+\textbf{One window, arranged your way.} StarStereo~93 keeps everything in one window: the net, the table, the list of
+layers, each analysis's account and chart, a form for whatever is selected, and a command line. Each of these is a
+\emph{panel}, and panels can be arranged however suits the work---side by side, stacked behind tabs, or floating over
+the rest. This chapter shows the window's parts, how to move them, and what each is for.
+
+\section{The parts of the window}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+  \node[anchor=south west, inner sep=0] (img) at (0,0) {\fcolorbox{ink}{white}{\includegraphics[width=0.94\linewidth]{star93-workspace-parts}}};
+  \begin{scope}[x={(img.south east)}, y={(img.north west)},
+      co/.style={circle, fill=white, draw=ink, line width=.8pt, inner sep=1.2pt, minimum size=13pt,
+                 font=\sffamily\bfseries\scriptsize}]
+    % (positions: the shot's pixels over its 1100 x 760)
+    \node[co] at (425/1100, 1-40/760) {1};
+    \node[co] at (370/1100, 1-65/760) {2};
+    \node[co] at (150/1100, 1-150/760) {3};
+    \node[co] at (150/1100, 1-400/760) {4};
+    \node[co] at (305/1100, 1-93/760) {5};
+    \node[co] at (580/1100, 1-200/760) {6};
+    \node[co] at (380/1100, 1-470/760) {7};
+    \node[co] at (520/1100, 1-655/760) {8};
+    \node[co] at (860/1100, 1-400/760) {9};
+    \node[co] at (560/1100, 1-742/760) {10};
+  \end{scope}
+\end{tikzpicture}
+\caption{StarStereo~93's window with the road cut, its sets found, the console and the Properties panel open.}
+\label{fig:workspace-parts}
+\end{figure}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[1 The menu bar] Every command is on a menu; the ones you use most also have a key, shown beside them.
+  \item[2 The toolbar] Open, print and copy; the equal-area and equal-angle nets; poles, great circles, Kamb and 1\%
+    contours, and the statistics beside the net. A button stays down while what it shows is on.
+  \item[3 The layers] Every dataset on the net, top first, with its colour and count; under each, the results worked
+    out from it. Chapter~\ref{ch:net} has more on layers and groups.
+  \item[4 Properties] The settings of whatever is selected in the layers---a layer's look, an analysis's settings and
+    notes---ready to change.
+  \item[5 Tabs] Panels that share a place are stacked behind tabs; click one to bring it forward.
+  \item[6 The net] The figure itself (Chapter~\ref{ch:net}).
+  \item[7 The net's text] What the figure shows, in numbers: the data, the projection, the statistics, the keys to
+    the contours and to whatever analyses are drawn.
+  \item[8 The console] StarStereo's command line (Section~\ref{sec:console}).
+  \item[9 An account] An analysis's answer in words and numbers, in a tab of its own.
+  \item[10 The status bar] What StarStereo just did, or what the pointer is on: over the net, the orientation under
+    it.
+\end{description}
+
+\section{Panels and tabs}
+
+The window is divided into places, and each place holds a stack of panels behind tabs. The bars between places are
+splitters: drag one to give a place more room. A panel with a close box on its tab (\(\times\)) can be put away;
+it comes back from the \cmd{Window} menu---\cmd{The layers}, \cmd{The net}, \cmd{The table}, \cmd{The console},
+\cmd{The properties}---where it was before. The net, the table and the layers have no close box: StarStereo always has them.
+
+\cmd{Reset the layout}, on the \cmd{Window} menu, puts every panel back where a new document starts it.
+
+\section{Moving a panel}
+
+Drag a panel by its tab. While you drag, an outline shows where it would go if you let go there; the place under the
+pointer decides (Figure~\ref{fig:dropzones}):
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=1cm, y=1cm, line join=round,
+    lab/.style={font=\sffamily\scriptsize, align=center},
+    zone/.style={pattern=north east lines, pattern color=rule}]
+  % the workspace, two stacks side by side
+  \draw[line width=.9pt, ink] (0,0) rectangle (11,5.2);
+  \draw[line width=.6pt, ink, fill=tint] (0.35,0.35) rectangle (5.35,4.85);
+  \draw[line width=.6pt, ink, fill=tint] (5.65,0.35) rectangle (10.65,4.85);
+  % stack A's strip, with two tabs and an insertion mark
+  \draw[line width=.5pt, ink, fill=white] (0.35,4.45) rectangle (5.35,4.85);
+  \draw[line width=.5pt, ink] (0.45,4.45) rectangle (1.45,4.8) (1.5,4.45) rectangle (2.5,4.8);
+  \node[lab] at (0.95,4.62) {Net}; \node[lab] at (2.0,4.62) {Table};
+  \draw[line width=1.6pt, ink] (2.6,4.47) -- (2.6,4.83);
+  \node[lab, anchor=west] at (2.75,4.64) {1: between its tabs};
+  % stack A: its middle, and its outer quarters
+  \fill[zone] (0.35,0.35) rectangle (1.6,4.45);
+  \fill[zone] (4.1,0.35) rectangle (5.35,4.45);
+  \fill[zone] (1.6,0.35) rectangle (4.1,1.45);
+  \node[lab, fill=tint, inner sep=2pt] at (2.85,2.95) {2: its middle\\into the stack};
+  \node[lab, fill=white, inner sep=1.5pt] at (0.98,2.4) {3: its side\\split};
+  \node[lab, fill=white, inner sep=1.5pt] at (4.72,2.4) {3};
+  \node[lab, fill=white, inner sep=1.5pt] at (2.85,0.9) {3};
+  % the workspace's edge
+  \fill[pattern=dots, pattern color=ink] (10.65,0) rectangle (11,5.2);
+  \node[lab, anchor=east, fill=white, inner sep=1.5pt] at (10.35,2.6) {4: the workspace's\\edge, the whole\\height};
+  % Ctrl: a float
+  \draw[line width=.6pt, ink, fill=white, dashed] (6.3,0.9) rectangle (9.0,2.3);
+  \node[lab] at (7.65,1.6) {5: with \textbf{Ctrl}\\a float of its own};
+\end{tikzpicture}
+\caption{Where a dragged tab goes. (1) Over a strip of tabs: into that stack, at that place among its tabs. (2) Over the
+middle of a panel: into its stack. (3) Over a panel's outer quarter: beside it, that side split off. (4) Along the
+edge of the workspace: a new column or row the whole height or width. (5) With \textbf{Ctrl} held: a floating panel,
+where you let go.}
+\label{fig:dropzones}
+\end{figure}
+
+Press \key{Esc} while dragging and nothing moves. The layout is kept with the document (Section~\ref{sec:layout}).
+
+\section{Floating panels}
+
+A panel can float over the others, in a small frame of its own: hold \key{Ctrl} as you drag its tab, or choose
+\cmd{Float or dock this panel} from the \cmd{Window} menu for the panel you are in. The tools of the \cmd{Analysis}
+menu---Find Sets, Rotate, Tendency and the rest---open floating, sized to their forms, so they can stay open beside
+the net while you try their settings.
+
+\screen{star93-workspace-float}{0.9\linewidth}{The console, floated over the net.}
+
+Drag a float by the empty part of its caption to move it, by its border to size it. Its caption has a minimise
+button, which shrinks it to its caption, and a maximise button, which spreads it over the workspace; pressed again,
+each puts it back. A double click on the caption docks it again. A click anywhere in it brings it to the top.
+
+A float docks again only where you aim it: drop its tab on another stack's tabs, or along the workspace's edge.
+Dragging it anywhere else just moves the float, so you can rearrange floats over the net without them dropping
+into the layout by accident.
+
+\section{Results}
+
+Every analysis you run makes a \emph{result}, listed in the layers under the dataset it was worked out from: a set
+search, a slope, a rose, the statistics. A result has an \emph{account}---its answer in words and numbers---and some
+have a \emph{chart} (a rose, a histogram) or are drawn on the net (a slope, the sets' means).
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Select it] (click its row): its settings and notes in the Properties panel.
+  \item[Double-click it] its account, in a tab of its own, titled with the result's name and \emph{(account)}.
+  \item[Right-click it] a menu: \cmd{Show the account}; \cmd{Drawn on the net}, on or off; \cmd{Notes};
+    \cmd{In the report}, on or off; \cmd{Remove}.
+\end{description}
+
+A chart has a tab of its own, titled with the result's name, like the net's: it prints, copies and exports as the net
+does (Chapter~\ref{ch:figures}). Results are kept with the document, and each goes into the report unless you take
+it out (Chapter~\ref{ch:reports}).
+
+\section{Properties}
+
+The \cmd{Properties} panel shows the settings of whatever is selected in the layers, and follows the selection: click a
+layer and it shows the layer's look; click a slope and it shows the slope's face and friction angle, and the slope's
+notes. Change something and choose \cmd{Apply}; the net is drawn again, and an analysis is worked out again with its
+new settings. A new analysis started from the \cmd{Analysis} menu opens its form here too, with \cmd{Compute} in place
+of \cmd{Apply}.
+
+To keep one layer's properties in view whatever you select, open them in a window of their own: right-click the
+layer and choose \cmd{Properties}, or double-click its row.
+
+\screen{star93-workspace-lprops}{0.9\linewidth}{A layer's own properties window, floating over the net: it stays
+with \typed{JOINTS.CSV} whatever is selected, so two layers' looks can be compared side by side.}
+
+A layer's window is titled with its name and \emph{(properties)}. Several can be open at once, up to eight. Each one
+follows its layer as layers are moved and others removed, closes when its layer is removed, and closes with \key{Esc}.
+When you apply a change in one, any other window or panel showing the same layer shows it too.
+
+\section{The console}
+\label{sec:console}
+
+The console is StarStereo's command line. Open it from the \cmd{Window} menu, or press \key{:} anywhere that you are
+not typing in a box. Type a command and press \key{Enter}: \typed{kinematic 135/60} analyses the slope, as the menu does;
+\typed{results} lists the results; \typed{help} lists every command. Appendix~\ref{ap:commands} has them all.
+
+\screen{star93-workspace-console}{0.9\linewidth}{The console after \typed{sets auto}, \typed{kinematic 135/60} and
+\typed{results}: the answers in the console, the results in the layers, the slope on the net.}
+
+The console speaks the same language as StarStereo~3.0's command line and as scripts run with \typed{/RUN}: what you
+type here works there, and a line that works there works here. Its answers appear in it, and what it makes---results,
+layers, figures---goes where the menus would put it.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\key{\(\uparrow\)} \key{\(\downarrow\)}] the lines typed before, the last 50.
+  \item[Pasting] several lines pastes a script; they run one after another.
+  \item[\typed{run SCRIPT}] the commands in a file.
+  \item[\typed{diary FILE}] everything in the console so far, written to a file: a record of the session.
+  \item[\typed{cls}] the console cleared.
+\end{description}
+
+The console keeps the last twenty thousand characters or so; older lines go from the top, so a long session costs
+the same as a short one. Write a \typed{diary} first if you want the whole record.
+
+\section{Bringing files in}
+
+\cmd{Open} (\key{F2}) opens a document or a file of measurements; \cmd{Add data as a layer} (\key{F8}) adds a file to the
+document as a new layer. The files you opened last are at the foot of the \cmd{File} menu.
+
+Files can also be dropped on the window, from File Manager or Explorer. A file of measurements dropped on it is added
+as a layer, as \cmd{Add} would; a document (\typed{.SSD}) is opened in place of the one you have, StarStereo asking first
+if that one has changes to save. Drop several files at once and the document is opened first, then the others are
+added to it.
+
+Double-clicking a document in Explorer opens it in a window of its own, once you have asked for that
+(Chapter~\ref{ch:welcome}). Each StarStereo window holds one document; open two to compare them side by side.
+
+\section{Small screens}
+
+The workspace works down to a screen of 640 by 480. On a small screen, or in a narrow place, the net's text moves
+below the net when that leaves the net more room, and its blocks are laid out in columns.
+
+\screen{star93-workspace-vga}{0.6\linewidth}{StarStereo~93 on a screen of 640 by 480.}
+
+\section{The layout, kept}
+\label{sec:layout}
+
+The arrangement of the panels is saved with the document, and comes back when it is opened. A new document starts
+with the layers on the left and the net in the middle; \cmd{Reset the layout} on the \cmd{Window} menu goes back to that.

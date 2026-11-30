@@ -52,7 +52,7 @@ function shots() {
       fs.mkdirSync(appdata, { recursive: true });
       run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(SS, 'test', 'wincap.ps1'),
         '-Exe', path.join(SS, 'build', 'win', 'STAR93.EXE'), '-File', sc.file, '-Out', out,
-        '-Steps', sc.steps.map(([n, s]) => `${n}:${s}`).join(',')], { cwd: dir, env: { ...process.env, APPDATA: appdata, STAR93_CLASSIC: '1' } });   // (the 1993 look: a 1993 guide)
+        '-Steps', sc.steps.map(([n, s]) => `${n}:${s}`).join(','), ...(sc.width ? ['-Width', String(sc.width), '-Height', String(sc.height)] : [])], { cwd: dir, env: { ...process.env, APPDATA: appdata, STAR93_CLASSIC: '1' } });   // (the 1993 look: a 1993 guide)
       for (const n of names) if (wanted(n)) fs.copyFileSync(path.join(out, n + '.png'), path.join(SHOTS, n + '.png'));
     } else {
       if (!fs.existsSync(shotDos)) { console.log(`shots: no shot-dos.mjs at ${shotDos} -- scene ${i} skipped`); return; }

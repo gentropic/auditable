@@ -454,7 +454,7 @@ int cmd_run(char *line)
             report_write(f, dot && lower_eq(dot, ".rtf"), cmdh.who, msg);
             return 0;
         }
-        cmd_report(text); cmdh.text("Report", text); return 0;
+        cmd_report(text); cmdh.text("Statistics", text); return 0;   /* (Analysis > Statistics' name for it) */
     }
     if (cl_is(w, "rtf")) {                             /* rtf IN [OUT]: a Markdown file (a report, notes) as RTF, for a word processor */
         char *in = cl_word(&p), *o = cl_word(&p);
