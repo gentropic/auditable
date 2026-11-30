@@ -97,4 +97,10 @@
 \renewcommand*{\thetable}{\thechapter-\arabic{table}}
 \renewcommand*{\tableformat}{Table~\thechapter-\arabic{table}}
 
+% ---- the PDF's own outline (chapters and sections as bookmarks) and its pages named as printed (14-3, Index-1);
+%      the contents, references and index entries are links, unmarked: the page looks as it would in print ----
+\RequirePackage[hidelinks, bookmarksnumbered, bookmarksopen, bookmarksopenlevel=0, pdfpagelabels, unicode]{hyperref}
+\hypersetup{pdftitle={StarStereo 93 User's Guide}, pdfauthor={Geoscientific Chaos Union},
+  pdfsubject={Stereographic analysis of structural data}}
+
 \endinput
