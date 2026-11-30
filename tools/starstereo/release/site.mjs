@@ -16,7 +16,7 @@ if (!fs.existsSync(path.join(dist, 'SHA256SUMS.TXT'))) throw new Error('build/di
 
 // what each download is, in the table's order
 const FILES = [
-  ['starstereo.zip', 'Everything, in a folder: the three programs, Setup, the samples and scripts'],
+  ['starstereo.zip', 'Everything, in a folder: the three programs, Setup, the samples and scripts, and the MCP adapter'],
   ['starstereo-manual.pdf', "The User's Guide"],
   ['starstereo-1440k.img', '3½-inch 1.44 MB disk: everything'],
   ['starstereo-1440k-boot.img', 'The same disk, which also starts a PC (FreeDOS): a menu of 3.0 and 1.9'],

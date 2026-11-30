@@ -154,7 +154,9 @@ function zip(files, folder) {
   return Buffer.concat([...parts, cd, e]);
 }
 const all = SETS[0].disks[0].files;
-fs.writeFileSync(path.join(out, 'starstereo.zip'), zip([...all, F('PACKING.LST', packing(SETS[0].disks))], 'STARSTEREO'));
+// (and the MCP adapter, a modern piece with a long name: the ZIP's, not the disks')
+fs.writeFileSync(path.join(out, 'starstereo.zip'), zip([...all, F('PACKING.LST', packing(SETS[0].disks)),
+  F('starstereo_mcp.py', fs.readFileSync(path.join(root, 'mcp', 'starstereo_mcp.py')))], 'STARSTEREO'));
 made.unshift({ name: 'starstereo.zip', note: 'the same files as the 1.44 MB disk, in a folder' });
 for (const z of Object.keys(FREEDOS)) {                  // FreeDOS's packages, sources inside: the GPL's source, beside the disks
   const n = `freedos-${z}`;
