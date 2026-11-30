@@ -46,6 +46,18 @@ function shots() {
     const names = sc.edition === 'win' ? sc.steps.map(([n]) => n) : Object.values(sc.keep);
     if (!names.some(wanted)) return;
     const dir = fresh(`scene${i}`), out = dir + '-out';   // (beside, not inside: shot-dos mounts every file in dir)
+    if (sc.edition === 'prn') {                           // the Field Edition's printout: its Epson codes, as the paper shows them
+      const runDos = path.join(path.dirname(shotDos), 'run-dos.mjs'), [[file, n]] = Object.entries(sc.keep);
+      if (!fs.existsSync(runDos)) { console.log(`shots: no run-dos.mjs -- scene ${i} skipped`); return; }
+      fs.copyFileSync(path.join(SS, 'build', 'field', 'STAR19.EXE'), path.join(dir, 'STAR19.EXE'));
+      const r = spawnSync(process.execPath, [runDos, dir, sc.cmd, file, '120000'], { maxBuffer: 1 << 26 });
+      if (r.status) { console.log(`shots: scene ${i}: ${r.stderr}`); return; }
+      fs.mkdirSync(out, { recursive: true });
+      fs.writeFileSync(path.join(out, file), r.stdout);
+      run(process.execPath, [path.join(SS, 'test', 'epson.mjs'), path.join(out, file), path.join(SHOTS, n + '.png')]);
+      console.log(`shots: ${n}`);
+      return;
+    }
     if (sc.edition === 'win') {
       if (process.platform !== 'win32') { console.log(`shots: scene ${i} needs Windows -- skipped`); return; }
       const appdata = path.join(dir, 'appdata');                  // a fresh STAR93.INI: no recent files, no last settings
@@ -57,8 +69,7 @@ function shots() {
     } else {
       if (!fs.existsSync(shotDos)) { console.log(`shots: no shot-dos.mjs at ${shotDos} -- scene ${i} skipped`); return; }
       const exe = sc.edition === 'field' ? 'STAR19.EXE' : 'STAR30.EXE';   // (the Field Edition's own machine: sc.machine, e.g. cga)
-      fs.copyFileSync(path.join(SS, 'build', sc.edition === 'field' ? 'field' : 'dos', exe), path.join(dir, exe));
-      fs.mkdirSync(out, { recursive: true });
+      fs.copyFileSync(path.join(SS, 'build', sc.edition === 'field' ? 'field' : 'dos', exe), path.join(dir, exe));      fs.mkdirSync(out, { recursive: true });
       run(process.execPath, [shotDos, dir, sc.cmd, path.join(out, 's'), ...sc.keys.map(String)], { env: { ...process.env, MACHINE: sc.machine || 'vgaonly' } });
       for (const [k, n] of Object.entries(sc.keep)) {
         if (!wanted(n)) continue;

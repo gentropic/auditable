@@ -1,5 +1,133 @@
-% The Field Edition -- STUB: being written
+% The Field Edition: STAR19 -- what it is (1.9, the last 1.x; the DOS part of STAR93.EXE), what it needs, the screens of
+% every machine, the command line, the printer (its own output), the cable, scripts and batch runs, its parts.
+% Shots: star19-herc, star19-text, star19-help, star19-printout (+ star19-welcome in ch. 1).
 \chapter{The Field Edition}
 \label{ch:field}
 
-\noindent\emph{This chapter is being written.}
+\textbf{StarStereo~1.9 goes where the other two can't.} It is the last of the 1.x line, from 1991: small enough for any
+PC that goes into the field---an 8086 with CGA, a Hercules portable, a PCjr, DOS~2. It plots planes and lines on the
+net, contours them, works out their statistics, prints the net on a dot-matrix printer and takes measurements typed
+in, read from a file or sent down a cable. Its numbers are the same as StarStereo~3.0's and StarStereo~93's, to the
+last digit: the same engine, compiled for the 8086.
+
+It is \typed{STAR19.EXE} on the plain disks, and it lives on inside \typed{STAR93.EXE} as its DOS part: run StarStereo~93
+on a PC without Windows and StarStereo~1.9 answers, saying so.
+
+\section{What it needs}
+
+An 8086 or better, DOS~2.0 or later, and 256\,KB; it runs in less, with room for fewer measurements, and draws a
+contoured figure in 96\,KB. Not only an IBM PC: any machine that runs MS-DOS. It finds the best screen there is by
+itself:
+
+\begin{center}\small
+\begin{tabularx}{0.92\linewidth}{@{}l X@{}}
+  \toprule
+  \textsf{\textbf{Screen}} & \textsf{\textbf{What it draws}} \\
+  \midrule
+  CGA & 640 by 200, two colours \\
+  Hercules & 720 by 348, two colours \\
+  EGA & 640 by 350, sixteen colours \\
+  MCGA & 640 by 480, two colours \\
+  VGA & 640 by 480, sixteen colours \\
+  Olivetti & the M24 and the AT\&T 6300: 640 by 400, two colours \\
+  Amstrad & the PC1512: 640 by 200, sixteen colours \\
+  PCjr & the IBM PCjr and the Tandy 1000s like it: 640 by 200, four colours \\
+  PC-98 & NEC's PC-9801 and its kin: 640 by 400, eight colours \\
+  text & any PC at all: the net in half blocks, the density shaded \\
+  plain DOS & any other MS-DOS machine---a Rainbow, a Tandy 2000, an Apricot: the net in letters, printed as on a
+    teletype, a command a line \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+The net stays round on all of them. A CGA pixel is 2.4 times as tall as it is wide, and the net is drawn narrower by
+as much; if it looks oval, it is the monitor's knobs.
+
+\screen{star19-herc}{0.62\linewidth}{On a Hercules portable: the road cut contoured, the four levels told apart by
+patterns---dotted, dashed, solid, thick---where sixteen colours would use colours.}
+
+\screen{star19-text}{0.62\linewidth}{On the text screen, for a PC with no graphics at all: the net in half blocks, the
+contours as shades.}
+
+\section{Starting it}
+
+\begin{Verbatim}[fontsize=\footnotesize, xleftmargin=0pt]
+STAR19 [file] [/CGA|/HERC|/EGA|/MCGA|/VGA|/TEXT|/PC98|/TTY|/OLI|/AMS|/JR]
+       [/WULFF] [/KAMB|/PCT] [/RUN script] [/EPS|/PDF|/DXF|/HPGL|/PRINT out] [/BATCH]
+\end{Verbatim}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\typed{STAR19 QUARRY.DAT}] the net, on the best screen there is.
+  \item[\typed{STAR19 QUARRY.DAT /KAMB /CGA}] contoured, on the CGA.
+  \item[\typed{STAR19 QUARRY.DAT /BATCH}] no screen: the statistics, as text.
+  \item[\typed{STAR19 QUARRY.DAT /KAMB /EPS Q.EPS}] the figure, and back to DOS.
+\end{description}
+
+\section{The command line}
+
+The net is always on the screen. Under it is the \typed{Command:} line, as in AutoCAD: type a command and press
+\key{Enter}. Any beginning of a command will do, as long as it isn't ambiguous---\typed{c} is \typed{circles},
+\typed{co} \typed{contour}. \key{\(\uparrow\)} brings back the last command, \key{Esc} clears the line. The line above it
+lists the commands, and says what the last one did.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\typed{open FILE}] read measurements: dip direction and dip for planes, trend and plunge for lines, from a
+    CSV, a DAT or a TXT file (Chapter~\ref{ch:data}).
+  \item[\typed{add 045/30 120/60 l 200/40}] type them in: planes, until an \typed{l}; then lines, until a \typed{p}.
+    \typed{30->120} is a line anywhere.
+  \item[\typed{list}, \typed{del N}] the measurements, numbered; delete one.
+  \item[\typed{save [FILE]}] save them as a field log, to the same file if no name is given.
+  \item[\typed{net schmidt|wulff}] the projection.
+  \item[\typed{poles}, \typed{circles}, \typed{stats on|off}] what is drawn; \typed{circles auto} draws great circles up
+    to 60 planes.
+  \item[\typed{contour kamb|1\%|off}] the contours. Counting every point at every node of the grid takes a while on an
+    8086, and the message line says \typed{counting...} while it does; it is done once, until the data or the net
+    changes.
+  \item[\typed{screen MODE}] another screen, if the machine has it.
+  \item[\typed{eps}, \typed{pdf}, \typed{dxf}, \typed{hpgl FILE}] the figure files of Chapter~\ref{ch:figures}.
+  \item[\typed{print [FILE]}] the dot-matrix printer (below).
+  \item[\typed{com [1|2]}] measurements down a cable (below).
+  \item[\typed{run SCRIPT}, \typed{dir}, \typed{help}, \typed{quit}] a script; the files here; the commands; leave.
+\end{description}
+
+\screen{star19-help}{0.62\linewidth}{\typed{help}: the commands, on one screen.}
+
+\section{Printing}
+
+\typed{print} sends the net to the printer on \typed{LPT1} in Epson codes, at 120 dots an inch: an Epson FX or MX, or
+any printer that understands them. The printer is asked first whether it is ready; if it isn't, nothing is sent, and
+the message line says so. \typed{print FILE} writes the same codes into a file, to copy to the printer later with
+\typed{COPY /B FILE PRN}---the way to print from a PC-98 or another machine whose printer port isn't an IBM PC's.
+
+No page is held in memory: the net is drawn again for each band of eight pin-rows, into 960 bytes, so a printout needs
+no more memory than the screen.
+
+\screen{star19-printout}{0.75\linewidth}{The road cut, contoured, as an Epson 9-pin puts it on paper from
+StarStereo~1.9's codes. With two colours, the graticule is dotted and the contour levels go from dotted to thick. (The
+line at the foot is text, in the printer's own letters, drawn here as a band.)}
+
+\section{The cable}
+
+\typed{com} takes measurements from another computer over a null-modem cable: a pocket computer, a portable, a
+calculator with a serial port. \typed{COM1} (\typed{com 2}: \typed{COM2}) at 9600 baud, 8 bits, no parity, 1 stop bit.
+One measurement a line, written as for \typed{add}; lines beginning \typed{;} or \typed{\#} are notes and are skipped.
+The sender ends with \key{Ctrl}+\key{Z}, or you end with \key{Esc}; then the lines are read and the net is drawn again.
+
+\section{Scripts and batch runs}
+
+A script is a text file of commands, one a line, \typed{;} or \typed{\#} for notes. \typed{run} reads one at the command
+line; \typed{/RUN} at the start---and a script that ends with \typed{quit} leaves its picture on the screen and returns
+to DOS. With \typed{/BATCH} and an output (\typed{/EPS}, \typed{/PRINT} \ldots), StarStereo~1.9 draws the figure and
+stops, without a screen: a whole field season of stations, from a batch file, as in Chapter~\ref{ch:dos}.
+
+\section{Its parts}
+
+StarStereo~1.9 keeps under 64\,KB in memory by leaving its rarer parts---the help, the cable, the figure files---in its
+own file until they are wanted, and reading them in then. If the program's disk has been taken out of the drive, such a
+command says so: put it back and try again.
+
+\section{Inside StarStereo 93}
+
+Run \typed{STAR93.EXE} on a PC without Windows---or under Windows~3.0, or 3.1 without Win32s---and StarStereo~1.9
+starts in its place, with a word on the message line: StarStereo~93 needs Windows (or Win32s), and this is 1.9. It is
+the whole Field Edition: the same commands, files, printing and cable.

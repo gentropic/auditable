@@ -141,6 +141,11 @@ export const SCENES = [
   { edition: 'dos', cmd: 'STAR30 JOINTS.CSV', keys: ['wait:4000', 299, 262, 262 /* View */, 76 /* L: Command line */,
     ...'SETS AUTO'.split('').map((c) => c === ' ' ? 32 : c.charCodeAt(0))],
     keep: { 13: 'star30-cmdline' } },
+  // chapter 15: the Field Edition -- on a Hercules portable, on the text screen, its help (a module), and its printout
+  { edition: 'field', machine: 'hercules', aspect: '4:3', cmd: 'STAR19 JOINTS.CSV /KAMB', keys: ['wait:9000', 256], keep: { 1: 'star19-herc' } },
+  { edition: 'field', aspect: '4:3', cmd: 'STAR19 JOINTS.CSV /KAMB /TEXT', keys: ['wait:9000', 256], keep: { 1: 'star19-text' } },
+  { edition: 'field', cmd: 'STAR19 JOINTS.CSV', keys: ['wait:6000', 72, 69, 76, 80, 257], keep: { 5: 'star19-help' } },
+  { edition: 'prn', cmd: 'STAR19 JOINTS.CSV /KAMB /PRINT NET.PRN /BATCH', keep: { 'NET.PRN': 'star19-printout' } },
   // chapter 14: the DOS edition -- its keys (F1), a menu (F10, along to Plot), the net's cursor, the table; the preview
   { edition: 'dos', cmd: 'STAR30 JOINTS.CSV /KAMB /NOLOGO', keys: ['wait:4000', 290 /* F1 */, 256, 299 /* F10 */, 262, 262, 262 /* Plot */,
     256, 256, 264 /* the cursor */, 264, 262, 258 /* Tab: the table */],
