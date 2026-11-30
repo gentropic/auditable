@@ -3,6 +3,10 @@
  * projection, smooth lines, the bars, where the window was, the files opened
  * last). One private INI through the profile calls every Windows has:
  *
+ *   STAR93.INI beside STAR93.EXE      if there is one: the portable way -- the
+ *                                     program and what it remembers on a
+ *                                     stick, nothing left on the machine
+ *                                     (make an empty one to start it)
  *   %APPDATA%\StarStereo\STAR93.INI   where APPDATA names a folder (2000 on --
  *                                     nothing written into Windows' own folders
  *                                     there, and an MSIX package redirects it)
@@ -22,9 +26,18 @@ static char ini[260];
 void ini_open(void)
 {
     char a[260];
-    DWORD n = GetEnvironmentVariable("APPDATA", a, sizeof a);
-    DWORD at = n && n < sizeof a - 32 ? GetFileAttributes(a) : 0xFFFFFFFFUL;
-    if (at != 0xFFFFFFFFUL && (at & FILE_ATTRIBUTE_DIRECTORY)) {
+    DWORD n;
+    if (GetModuleFileName(NULL, ini, sizeof ini - 16)) {    /* beside the program, if it is there: portable */
+        char *b = strrchr(ini, '\\');
+        DWORD at;
+        if (b) {
+            strcpy(b + 1, "STAR93.INI");
+            at = GetFileAttributes(ini);
+            if (at != 0xFFFFFFFFUL && !(at & FILE_ATTRIBUTE_DIRECTORY)) return;
+        }
+    }
+    n = GetEnvironmentVariable("APPDATA", a, sizeof a);
+    if (n && n < sizeof a - 32 && GetFileAttributes(a) != 0xFFFFFFFFUL && (GetFileAttributes(a) & FILE_ATTRIBUTE_DIRECTORY)) {
         sprintf(ini, "%s\\StarStereo", a);
         CreateDirectory(ini, NULL);                      /* (there already: no harm) */
         strcat(ini, "\\STAR93.INI");
