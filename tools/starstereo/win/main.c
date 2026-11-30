@@ -1336,6 +1336,48 @@ void app_figure(HDC dc, RECT *rc, int kind, int ri)
     if (!smooth_on(dc) || !smooth_picture(dc, rc, KS, base_name(), "", PAL, NULL)) picture(dc, rc, KS, 1, NULL);
     fig_kind = 1;
 }
+/* an account's text just copied (WM_COPY: the plain text): the same as Rich Text beside it, in the fixed-width font --
+   so its columns stay columns when it lands in Word (the plain text there takes Word's own, proportional font). Only
+   for read-only text of many lines: an account, the console's record */
+static void copy_rtf_too(HWND ed)
+{
+    DWORD a = 0, b = 0;
+    long n, k;
+    char *t;
+    FILE *md, *rtf;
+    HGLOBAL g;
+    UINT fmt;
+    LONG st = GetWindowLong(ed, GWL_STYLE);
+    if ((st & (ES_READONLY | ES_MULTILINE)) != (ES_READONLY | ES_MULTILINE)) return;
+    SendMessage(ed, EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
+    if (b <= a || !(fmt = RegisterClipboardFormat("Rich Text Format"))) return;
+    n = GetWindowTextLength(ed);
+    if (!(t = (char *)malloc((size_t)n + 1))) return;
+    GetWindowText(ed, t, (int)n + 1);
+    if ((long)b > n) b = (DWORD)n;
+    md = tmpfile(); rtf = tmpfile();
+    if (md && rtf) {
+        int bol = 1;
+        for (k = (long)a; k < (long)b; k++) {            /* each line indented four spaces: Markdown's code, kept as it is */
+            if (t[k] == '\r') continue;
+            if (bol) fputs("    ", md);
+            fputc(t[k], md);
+            bol = t[k] == '\n';
+        }
+        if (!bol) fputc('\n', md);
+        rewind(md);
+        if (md_to_rtf(md, rtf, "") && (n = ftell(rtf)) > 0 && (g = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, (DWORD)n + 1)) != 0) {
+            char *p = (char *)GlobalLock(g);
+            rewind(rtf);
+            n = (long)fread(p, 1, (size_t)n, rtf); p[n] = 0;
+            GlobalUnlock(g);
+            if (OpenClipboard(frame)) { SetClipboardData(fmt, g); CloseClipboard(); } else GlobalFree(g);   /* (added: the text stays) */
+        }
+    }
+    if (md) fclose(md);
+    if (rtf) fclose(rtf);
+    free(t);
+}
 static void do_copy(void)
 {
     HDC mf;
@@ -1740,7 +1782,7 @@ static void command_(int id)
     case IDM_COPY: {                                     /* what has the keyboard: a text's selection, the table, else the net */
         HWND fw = GetFocus();
         char cls[16];
-        if (fw && GetClassName(fw, cls, sizeof cls) && !lstrcmpi(cls, "Edit")) { SendMessage(fw, WM_COPY, 0, 0); break; }
+        if (fw && GetClassName(fw, cls, sizeof cls) && !lstrcmpi(cls, "Edit")) { SendMessage(fw, WM_COPY, 0, 0); copy_rtf_too(fw); break; }
         if (fw && fw == tablewin) { table_copy(); break; }
         fig_current(); do_copy(); break;
     }
