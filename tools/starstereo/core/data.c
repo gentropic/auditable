@@ -355,6 +355,8 @@ int num_decimals(const char *s)
     for (; *s && *s != ' '; s++) {
         if (*s >= '0' && *s <= '9') { digits++; if (dec >= 0) dec++; }
         else if ((*s == '.' || *s == ',') && dec < 0) dec = 0;
+        else if ((unsigned char)*s == 0xB0 && digits) { s++; break; }   /* (a degree sign after it: 120 deg, as a spreadsheet writes it) */
+        else if ((unsigned char)*s == 0xC2 && (unsigned char)s[1] == 0xB0 && digits) { s += 2; break; }
         else return -1;
     }
     while (*s == ' ') s++;
@@ -441,13 +443,17 @@ void cell_text(char *s, int size, const row *w, int c)
 
 /* ---- reading ---- */
 static int is_end(int c) { return c == 0 || c == '\r' || c == '\n'; }
-/* the fields of a line: if it has commas, semicolons or tabs, only those separate (a header's "dip direction"
-   keeps its space, and a "quoted, field" keeps its comma -- "" inside is a quote); else blanks and / do
-   ("045 30", "045/30") */
+/* the fields of a line: if it has semicolons, only they separate -- a Brazilian or European spreadsheet's ("120;35,5;J1":
+   its commas are decimal marks); else tabs, if it has them; else commas (a header's "dip direction" keeps its space,
+   and a "quoted, field" keeps its comma -- "" inside is a quote). With none of them, blanks and / do ("045 30",
+   "045/30"). A UTF-8 byte-order mark (Excel's "CSV UTF-8") is skipped */
 static int split(char *line, char **f, int max)
 {
-    int k = 0, csv = strpbrk(line, ",;\t") != 0;
+    int k = 0;
+    char sep = strchr(line, ';') ? ';' : strchr(line, '\t') ? '\t' : strchr(line, ',') ? ',' : 0;
+    int csv = sep != 0;
     char *p = line, *e, *o;
+    if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF) p += 3;
     while (*p && k < max) {
         while (*p == ' ' || (!csv && (*p == '/' || *p == '\t'))) p++;
         if (is_end(*p) || (*p == '#' && !csv)) break;
@@ -458,12 +464,12 @@ static int split(char *line, char **f, int max)
                 *o++ = *p++;
             }
             while (*p == ' ') p++;
-            if (*p == ',' || *p == ';' || *p == '\t') { *o = 0; p++; continue; }
+            if (*p == sep) { *o = 0; p++; continue; }
             *o = 0;
             break;
         }
         f[k++] = p;
-        while (!is_end(*p) && (csv ? (*p != ',' && *p != ';' && *p != '\t') : (*p != ' ' && *p != '/' && *p != '\t'))) p++;
+        while (!is_end(*p) && (csv ? *p != sep : (*p != ' ' && *p != '/' && *p != '\t'))) p++;
         for (e = p; e > f[k - 1] && e[-1] == ' '; e--) ;
         if (is_end(*p)) { *e = 0; break; }
         p++;
@@ -508,10 +514,18 @@ static void settle_type(int c)
 /* the next line of f: one put back first (GeoEAS needs to look ahead), or 0 at the end */
 static char back[1024];
 static int has_back;
+/* a line read, a UTF-8 byte-order mark (Excel's "CSV UTF-8") taken off its start -- before anything looks at its first
+   character: a comment (# or ;) right after one is still a comment, skipped whole */
+static char *read_line(FILE *f, char *line, int size)
+{
+    if (!fgets(line, size, f)) return 0;
+    if ((unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF) memmove(line, line + 3, strlen(line + 3) + 1);
+    return line;
+}
 static char *next_line(FILE *f, char *line, int size)
 {
     if (has_back) { has_back = 0; strcpy(line, back); return line; }
-    return fgets(line, size, f);
+    return read_line(f, line, size);
 }
 static int all_digits(const char *s)
 {
@@ -669,8 +683,8 @@ int data_header(const char *path, char names[][CNAME], int max)
     char line[1024], second[1024], *fld[MAXF];
     int nf = 0, k;
     if (!f) return 0;
-    while (fgets(line, sizeof line, f) && (line[0] == '#' || line[0] == ';')) ;
-    if (fgets(second, sizeof second, f) && all_digits(second)) {          /* GeoEAS */
+    while (read_line(f, line, sizeof line) && (line[0] == '#' || line[0] == ';')) ;
+    if (read_line(f, second, sizeof second) && all_digits(second)) {      /* GeoEAS */
         int nv = atoi(second);
         for (k = 0; k < nv && k < max && fgets(second, sizeof second, f); k++) {
             second[strcspn(second, "\r\n")] = 0;

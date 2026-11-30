@@ -394,6 +394,19 @@ o = run('JOINTS.CSV', `
   check('eps FILE alone: the figure shown, as before (the histogram, the last chart)', /Histogram: dip/.test(plain), plain.slice(0, 300));
 }
 
+// a Brazilian (or European) spreadsheet's CSV -- Excel's "CSV UTF-8": a byte-order mark, ';' between fields, ',' as the
+// decimal mark, a degree sign after a value -- reads as the same readings written the usual way: the same statistics
+{
+  const rows = [[120, 35.5, 'J1'], [125.25, 40, 'J2'], [118, 33.75, 'J3'], [300.5, 62, 'J4'], [305, 58.25, 'J5'], [298, 61, 'J6']];
+  fs.writeFileSync(path.join(work, 'PLAIN.CSV'), 'dip direction,dip,label\r\n' + rows.map((r) => r.join(',')).join('\r\n') + '\r\n');
+  fs.writeFileSync(path.join(work, 'BR.CSV'), Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from(
+    '# exported from the field sheet, comment lines skipped whole\r\ndireção do mergulho;mergulho °;rótulo\r\n# a remark between rows\r\n' + rows.map((r) => `${String(r[0]).replace('.', ',')}°;${String(r[1]).replace('.', ',')};${r[2]}`).join('\r\n') + '\r\n', 'utf8')]));
+  const stats = (f) => run(f, 'report').split('\n').filter((l) => !/CSV|^\s*$/.test(l)).join('\n');
+  const a = stats('PLAIN.CSV'), b = stats('BR.CSV');
+  check('a pt-BR CSV (BOM, a comment right after it, ";", decimal commas, degree signs): 6 planes, the statistics of the same data written plainly',
+    /6 planes, 0 lines/.test(run('BR.CSV', 'report')) && a.length > 200 && a === b, `plain:\n${a.slice(0, 500)}\n\npt-BR:\n${b.slice(0, 500)}`);
+}
+
 // another file opened: the results were the last one's, and go
 o = run('JOINTS.CSV', `
   kinematic 135/60
