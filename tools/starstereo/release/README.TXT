@@ -30,11 +30,12 @@
 
   A set of more than one disk says, in PACKING.LST, what is on each.
 
-  The 1.44 MB disk and the Field Edition's 360 KB disk also start a PC: put
-  one in drive A: and start the machine (or an emulator) from it, and
-  StarStereo runs, with no DOS needed on the machine. What starts it is
-  FreeDOS, whose files -- KERNEL.SYS, COMMAND.COM, CHOICE.EXE, AUTOEXEC.BAT --
-  are on those disks too. FREEDOS.TXT says what it is, and where its source is.
+  The 1.44 MB disk and the Field Edition's 360 KB disk also come as disks
+  that start a PC: put one in drive A: and start the machine (or an
+  emulator) from it, and StarStereo runs, with no DOS needed on the machine.
+  What starts it is FreeDOS, whose files -- KERNEL.SYS, COMMAND.COM,
+  CHOICE.EXE, AUTOEXEC.BAT -- are on those disks too; everything else on
+  them is as here. FREEDOS.TXT says what it is, and where its source is.
 
 
   WHAT IT NEEDS

@@ -97,7 +97,7 @@ function packing(disks) {
 const dosNames = new Set(DOS.map((f) => f.name));
 
 const SETS = [
-  { id: '1440', label: '3½-inch 1.44 MB, starts a PC (FreeDOS)', boot: [...FD, ...FDMENU], disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
+  { id: '1440', label: '3½-inch 1.44 MB', boot: [...FD, ...FDMENU], disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
   { id: '2880', label: '3½-inch 2.88 MB', disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
   { id: '1200', label: '5¼-inch 1.2 MB', disks: [
     { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
@@ -105,7 +105,7 @@ const SETS = [
   { id: '720', label: '3½-inch 720 KB', disks: [
     { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
     { what: 'DOS', files: [...DOS, INSTALL, F('README.TXT', text('release/README.TXT')), ...samples, ...scripts] }] },
-  { id: '360', label: '5¼-inch 360 KB, the Field Edition, starts a PC (FreeDOS)', field: true, boot: [...FD, ...FDFIELD], disks: [
+  { id: '360', label: '5¼-inch 360 KB, the Field Edition', field: true, boot: [...FD, ...FDFIELD], disks: [
     { what: 'StarStereo 1.9, the Field Edition', files: [F('README.TXT', text('field/README.TXT')), F('NOTE2026.TXT', text('release/NOTE2026.TXT')),
       F('LICENSE.TXT', text('release/LICENSE.TXT')), ...DOS.filter((f) => f.name !== 'STAR30.EXE' && f.name !== 'README19.TXT'), ...samples] }] },
 ];
@@ -114,19 +114,23 @@ const made = [];
 for (const set of SETS) {
   set.disks.forEach((d) => { d.dos = dosNames; });
   const list = set.field ? null : packing(set.disks);
-  set.disks.forEach((d, i) => {
-    const files = [...(set.boot || []), ...d.files, ...(list ? [F('PACKING.LST', list)] : [])];   // (FreeDOS's first, as SYS puts them)
+  set.disks.forEach((d, i) => for_each_kind(set, d, i, list));
+}
+// each disk plain; a set with set.boot also as a disk that starts a PC (-boot: FreeDOS's files first, as SYS puts them)
+function for_each_kind(set, d, i, list) {
+  for (const boot of set.boot ? [false, true] : [false]) {
+    const files = [...(boot ? set.boot : []), ...d.files, ...(list ? [F('PACKING.LST', list)] : [])];
     const names = files.map((f) => f.name);
     const dup = names.find((n, k) => names.indexOf(n) !== k);
     if (dup) throw new Error(`${set.id} disk ${i + 1}: ${dup} twice`);
     const u = used(set.id, files), cap = capacity(set.id);
-    if (u > cap) throw new Error(`${set.id} disk ${i + 1} doesn't fit: ${u} of ${cap} bytes`);
+    if (u > cap) throw new Error(`${set.id} disk ${i + 1}${boot ? ' (boot)' : ''} doesn't fit: ${u} of ${cap} bytes`);
     const label = set.field ? 'STARSTER 19' : set.disks.length > 1 ? `STARSTEREO${i + 1}` : 'STARSTEREO';
-    const img = makeFloppy(set.id, files, { label, date, boot: set.boot ? BOOT : null });
-    const name = `starstereo-${set.id}k${set.disks.length > 1 ? `-disk${i + 1}` : ''}.img`;
+    const img = makeFloppy(set.id, files, { label, date, boot: boot ? BOOT : null });
+    const name = `starstereo-${set.id}k${set.disks.length > 1 ? `-disk${i + 1}` : ''}${boot ? '-boot' : ''}.img`;
     fs.writeFileSync(path.join(out, name), img);
-    made.push({ name, note: `${set.label}${set.disks.length > 1 ? `, disk ${i + 1} of ${set.disks.length} (${d.what})` : ''}`, free: cap - u });
-  });
+    made.push({ name, note: `${set.label}${set.disks.length > 1 ? `, disk ${i + 1} of ${set.disks.length} (${d.what})` : ''}${boot ? ', starts a PC (FreeDOS)' : ''}`, free: cap - u });
+  }
 }
 
 // the ZIP: the 1.44 MB disk's files, in a folder of their own (stored by deflate; the same date on each)
