@@ -19,6 +19,8 @@
 #include "report.h"
 #include "result.h"
 
+#define EndDialog tool_end                               /* (a form ends as a dialog or as a panel: TOOLPAN.C) */
+
 /* ---- what is typed ---- */
 static int typed_dir(HWND d, int id, int kind, dvec *v, int *k_out)   /* a plane (its pole) or a line */
 {
@@ -85,7 +87,7 @@ static BOOL CALLBACK GeomDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
-void tools_geometry(void) { app_dialog(IDD_GEOM, (DLGPROC)GeomDlg); }
+void tools_geometry(void) { tool_open(T_GEOM); }
 
 /* ---- the fold ---- */
 static dvec fold_axis;
@@ -170,11 +172,11 @@ static BOOL CALLBACK BlindDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     if (m == WM_COMMAND && LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
     return FALSE;
 }
-void tools_blind(void)
+void tools_blind(void) { tool_open(T_BLIND); }
+static void tools_blind_go(void)
 {
     char t[120], a[12], b[12], c[12];
     long k;
-    if (app_dialog(IDD_BLIND, (DLGPROC)BlindDlg) != 1) return;
     k = ov_blind(bz_azi, bz_pl, bz_alpha);
     fdeg(a, bz_azi, 3); fval(b, bz_pl); fval(c, bz_alpha);
     sprintf(t, "a hole %s/%s's blind zone (alpha below %s): %ld of %ld planes plot in it", a, b, c, k, nplanes);
@@ -232,11 +234,11 @@ static BOOL CALLBACK RotDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
-void tools_rotate(void)
+void tools_rotate(void) { tool_open(T_ROT); }
+static void tools_rotate_go(void)
 {
     char name[40], t[160];
     if (active < 0 || !nrows) { app_status("nothing to rotate: open some data first"); return; }
-    if (app_dialog(IDD_ROT, (DLGPROC)RotDlg) != 1) return;
     sprintf(name, "%.20s (%s)", ds_name[active], rot.mode == ROT_UNTILT ? "untilted" : rot.mode == ROT_LEVEL ? "levelled" : rot.mode == ROT_DECL ? "true north" : "turned");
     rot_to_layer(&rot, name, t);
     app_status(t);
@@ -290,10 +292,12 @@ static BOOL CALLBACK WeightsDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
-void tools_weights(void)
+void tools_weights(void) { tool_open(T_WEIGHTS); }
+static void tools_weights_go(void)                       /* (the form weighs; this says how) */
 {
     if (active < 0 || !nrows) { app_status("no data to weigh"); return; }
-    if (app_dialog(IDD_WEIGHTS, (DLGPROC)WeightsDlg)) app_status(wmsg);
+    app_status(wmsg);
+    app_refresh();
 }
 void tools_cone(void) { char t[120]; stat_cone_overlays(t); app_status(t); }
 void tools_kent(void) { char t[120]; stat_kent_overlays(t); app_status(t); }
@@ -553,9 +557,13 @@ static BOOL CALLBACK TendDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 }
 void tools_tendency(void)
 {
+    if (!fault_have) { app_status("No stress held: Analysis > Stress inversion on a dataset of faults first"); return; }
+    tool_open(T_TEND);
+}
+static void tools_tendency_go(void)
+{
     static char out[2400];
     if (!fault_have) { app_status("No stress held: Analysis > Stress inversion on a dataset of faults first"); return; }
-    if (app_dialog(IDD_TEND, (DLGPROC)TendDlg) != 1) return;
     {   char e[80], a[16], b[16], c[16];
         if (fault_mags) { fval(a, fault_s1mag); fval(b, fault_s3mag); fval(c, fault_pf); sprintf(e, "tendency %s %s %s", a, b, c); con_echo(e); }
         sprintf(e, "tendency %s", show_tend == 1 ? "slip" : show_tend == 2 ? "dilation" : "off"); con_echo(e); }
@@ -654,12 +662,12 @@ static BOOL CALLBACK SetsDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
-void tools_sets(void)
+void tools_sets(void) { tool_open(T_SETS); }
+static void tools_sets_go(void)
 {
     char out[1400], msg[160], title[64];
     int k;
     if (active < 0 || n < 5) { app_status("sets need five measurements or more"); return; }
-    if (app_dialog(IDD_SETS, (DLGPROC)SetsDlg) != 1) return;
     {   char e[40];
         if (set_method) sprintf(e, "sets %s %d", set_method == 2 ? "kmeans" : "em", set_k); else strcpy(e, "sets auto");
         con_echo(e); }
@@ -700,9 +708,13 @@ static BOOL CALLBACK SplitDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 }
 void tools_split(void)
 {
+    if (active < 0 || !ncols) { app_status("a layer splits by one of its columns: this one has none"); return; }
+    tool_open(T_SPLIT);
+}
+static void tools_split_go(void)
+{
     char msg[160];
     if (active < 0 || !ncols) { app_status("a layer splits by one of its columns: this one has none"); return; }
-    if (app_dialog(IDD_SPLIT, (DLGPROC)SplitDlg) != 1) return;
     stat_split_by(split_col, msg);
     app_status(msg);
     app_refresh();
@@ -739,9 +751,13 @@ static BOOL CALLBACK CompareDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 }
 void tools_compare(void)
 {
+    if (active < 0 || !ncols) { app_status("two groups are told apart by a column (a set, a station): this layer has none"); return; }
+    tool_open(T_COMPARE);
+}
+static void tools_compare_go(void)
+{
     char out[900], title[64];
     if (active < 0 || !ncols) { app_status("two groups are told apart by a column (a set, a station): this layer has none"); return; }
-    if (app_dialog(IDD_COMPARE, (DLGPROC)CompareDlg) != 1) return;
     if (!stat_compare_groups(cmp_col, cmp_a, cmp_b, out, "\r\n")) { app_status(out); return; }
     sprintf(title, "Compare - %.40s", ds_name[active]);
     tools_text(title, out);
@@ -786,9 +802,13 @@ static BOOL CALLBACK SpacingDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 }
 void tools_spacing(void)
 {
+    if (active < 0 || !ncols) { app_status("set spacing needs a column of sets and one of distances along the line"); return; }
+    tool_open(T_SPACING);
+}
+static void tools_spacing_go(void)
+{
     char out[1200], title[64];
     if (active < 0 || !ncols) { app_status("set spacing needs a column of sets and one of distances along the line"); return; }
-    if (app_dialog(IDD_SPACING, (DLGPROC)SpacingDlg) != 1) return;
     if (!stat_set_spacing(sp_set, sp_pos, &sp_dir, out, "\r\n")) { app_status(out); return; }
     sprintf(title, "Set Spacing - %.40s", ds_name[active]);
     tools_text(title, out);
@@ -819,4 +839,18 @@ void tools_form_go(int kind, int ri)
     else if (kind == RK_HIST) tools_rose_go(1);
     else if (kind == RK_UNC) tools_unc_go();
     res_into = -1;
+}
+
+/* the tools, defined for TOOLPAN.C: each one's form (its dialog), its tab, its Run */
+void tools_define(void)
+{
+    tool_def(T_GEOM, IDD_GEOM, (DLGPROC)GeomDlg, "Geometry", 0, 0);
+    tool_def(T_BLIND, IDD_BLIND, (DLGPROC)BlindDlg, "Blind Zone", "&Run", tools_blind_go);
+    tool_def(T_ROT, IDD_ROT, (DLGPROC)RotDlg, "Rotate", "&Run", tools_rotate_go);
+    tool_def(T_WEIGHTS, IDD_WEIGHTS, (DLGPROC)WeightsDlg, "Weights", "&Apply", tools_weights_go);
+    tool_def(T_TEND, IDD_TEND, (DLGPROC)TendDlg, "Tendency", "&Run", tools_tendency_go);
+    tool_def(T_SETS, IDD_SETS, (DLGPROC)SetsDlg, "Find Sets", "&Run", tools_sets_go);
+    tool_def(T_SPLIT, IDD_SPLIT, (DLGPROC)SplitDlg, "Split", "&Run", tools_split_go);
+    tool_def(T_COMPARE, IDD_COMPARE, (DLGPROC)CompareDlg, "Compare", "&Run", tools_compare_go);
+    tool_def(T_SPACING, IDD_SPACING, (DLGPROC)SpacingDlg, "Set Spacing", "&Run", tools_spacing_go);
 }

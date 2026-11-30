@@ -30,6 +30,8 @@
 #include "ocdata.h"
 #include "report.h"
 #include "result.h"
+
+#define EndDialog tool_end                               /* (a form ends as a dialog or as a panel: TOOLPAN.C) */
 #include "tools.h"
 #include "statdata.h"
 #include "fault.h"
@@ -1050,11 +1052,16 @@ static BOOL CALLBACK CoreDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
+static void do_core_go(void);
 static void do_core(void)
+{
+    if (active < 0 || !ncols) { set_status("Oriented core works on a core log: a dataset with alpha and beta columns"); return; }
+    tool_open(T_CORE);
+}
+static void do_core_go(void)
 {
     char name[40], t[200];
     if (active < 0 || !ncols) { set_status("Oriented core works on a core log: a dataset with alpha and beta columns"); return; }
-    if (app_dialog(IDD_CORE, (DLGPROC)CoreDlg) != 1) return;
     sprintf(name, "%.20s (%s)", ds_name[active], core_sp.lines ? "lines" : "planes");
     oc_to_layer(&core_sp, name, t);
     set_status(t);
@@ -1825,7 +1832,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
-        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() || !chart_register() || !props_register() ||
+        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() || !chart_register() || !props_register() || !tool_register() ||
         !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL) || !table_register(icon)) return 1;
     STAGE(1, "the window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
@@ -1852,6 +1859,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     data_new();
     res_hook = res_news;                                 /* (a result's account changed, or it went: its tabs follow) */
     res_charts_many = 1;                                 /* (each chart its own tab, beside the net) */
+    tools_define();                                      /* (the tools as panels) */
+    tool_def(T_CORE, IDD_CORE, (DLGPROC)CoreDlg, "Oriented Core", "&Run", do_core_go);
     ssd_layout_out = work_layout_text; ssd_layout_in = work_layout_load;   /* (the workspace kept with the document) */
     make_panels();
     work_reset();                                        /* the layers, the net, the table: where a document starts them */
@@ -1885,7 +1894,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             if (!f || !GetClassName(f, cls, sizeof cls) || lstrcmpi(cls, "Edit")) { con_open(); continue; }
         }
         {   HWND pf = props_form();                      /* the Properties form: Tab and Enter, as a modeless dialog's */
-            if (pf && (mg.hwnd == pf || IsChild(pf, mg.hwnd)) && IsDialogMessage(pf, &mg)) continue; }
+            if (pf && (mg.hwnd == pf || IsChild(pf, mg.hwnd)) && IsDialogMessage(pf, &mg)) continue;
+            if ((pf = tool_form_of(mg.hwnd)) != 0 && IsDialogMessage(pf, &mg)) continue; }   /* (a tool's, the same) */
         /* (a cell being edited keeps its keys: Ctrl+Z there undoes the typing, not the data) */
         if (GetFocus() == table_editor() && table_editor() || !TranslateAccelerator(frame, acc, &mg)) {
             TranslateMessage(&mg);

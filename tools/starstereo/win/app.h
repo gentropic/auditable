@@ -97,6 +97,17 @@ void props_news(int what, int uid);      /* RESULT.H's res_hook, for the panel *
 HWND props_form(void);                   /* the form showing (for IsDialogMessage), or 0 */
 void app_tree_refresh(void);             /* the layers' list drawn again (a result's notes marker) */
 
+/* the tools as panels (toolpan.c): each a dialog's form, floating, Run and Close */
+enum { T_GEOM, T_BLIND, T_ROT, T_WEIGHTS, T_TEND, T_SETS, T_SPLIT, T_COMPARE, T_SPACING, T_CORE, NTOOL };
+#define TAB_TOOL0 50                            /* a tool's panel: + its T_ */
+int  tool_register(void);
+void tool_def(int t, int dlg, DLGPROC proc, const char *title, const char *run, void (*go)(void));
+void tool_open(int t);
+void tool_end(HWND d, int r);                   /* a dialog's EndDialog -- or a panel's Run (r) / Close */
+HWND tool_form_of(HWND h);
+void tools_define(void);                        /* TOOLS.C's tools, defined (main.c's Oriented Core too) */
+void work_float_new(int tab, int cw, int ch);   /* a panel as a float sized to cw x ch (a form) -- or brought forward */
+
 /* the table (table.c) */
 extern HWND tablewin;
 int  table_register(HICON icon);

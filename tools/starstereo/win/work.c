@@ -957,3 +957,24 @@ void work_layout_load(const char *t)
     ws = L;
     work_layout();
 }
+
+/* a panel as a float sized to hold cw x ch (a tool's form), in the upper middle -- or, in the layout already, brought
+   forward (docked or floating, wherever it was put) */
+void work_float_new(int tab, int cw, int ch)
+{
+    if (rl_find_tab(&ws, tab, 0) < 0) {
+        RECT rc;
+        rl_target t;
+        long w = cw + 2 * FB, h = ch + 2 * FB + TAB_H;
+        GetClientRect(workwin, &rc);
+        memset(&t, 0, sizeof t);
+        t.to = RL_TO_NEWFLOAT; t.w = w; t.h = h;
+        t.x = (rc.right - w) / 2 + (ws.nfl % 6) * DPX(24); t.y = (rc.bottom - h) / 3 + (ws.nfl % 6) * DPX(24);   /* (cascaded: one more down and right, as 3.1 placed new windows) */
+        if (t.x + w > rc.right) t.x = rc.right - w;
+        if (t.y + h > rc.bottom) t.y = rc.bottom - h;
+        if (t.x < 0) t.x = 0;
+        if (t.y < 0) t.y = 0;
+        rl_add(&ws, tab, &t);
+    }
+    work_show(tab);
+}
