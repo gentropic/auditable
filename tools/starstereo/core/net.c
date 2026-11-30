@@ -792,15 +792,28 @@ static void pf_measure(canvas *c, const char *name, const char *hint)
 }
 /* the blocks placed in ncol columns from (x, y), columns colw apart, balanced, gap between blocks in a column: the
    height they take */
-static int pf_place(int x, int y, int ncol, int colw, int gap)
+/* the blocks, in order, into columns: the columns a height T needs (a block starts a new column when it would pass T) */
+static int pf_cols(int T, int gap)
 {
-    int k, col = 0, cy = y, tot = 0, tall = 0, target, most = 0;
-    for (k = 0; k < pf_n; k++) { int h = pf_e[k] - pf_s[k]; tot += h + gap; if (h > tall) tall = h; }
-    target = (tot + ncol - 1) / ncol;
-    if (target < tall) target = tall;
+    int k, cols = 1, used = 0;
     for (k = 0; k < pf_n; k++) {
         int h = pf_e[k] - pf_s[k];
-        if (cy > y && cy - y + h > target && col + 1 < ncol) { col++; cy = y; }
+        if (used && used + gap + h > T) { cols++; used = h; }
+        else used += (used ? gap : 0) + h;
+    }
+    return cols;
+}
+static int pf_place(int x, int y, int ncol, int colw, int gap)
+{
+    int k, col = 0, cy = y, lo = 0, hi = 0, most = 0;
+    for (k = 0; k < pf_n; k++) { int h = pf_e[k] - pf_s[k]; hi += h + gap; if (h > lo) lo = h; }
+    while (lo < hi) {                                    /* the least height that takes them in ncol columns (in order) */
+        int mid = (lo + hi) / 2;
+        if (pf_cols(mid, gap) <= ncol) hi = mid; else lo = mid + 1;
+    }
+    for (k = 0; k < pf_n; k++) {
+        int h = pf_e[k] - pf_s[k];
+        if (cy > y && cy - y + h > lo && col + 1 < ncol) { col++; cy = y; }
         pf_bx[k] = x + col * colw; pf_by[k] = cy;
         cy += h + gap;
         if (cy - gap - y > most) most = cy - gap - y;

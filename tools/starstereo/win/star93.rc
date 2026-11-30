@@ -119,7 +119,7 @@ BEGIN
         MENUITEM "&Kinematic analysis (a slope)...", IDM_KIN
         MENUITEM "&Uncertainty (the readings' error)...", IDM_UNC
         MENUITEM SEPARATOR
-        MENUITEM "&Report...",                      IDM_REPORT
+        MENUITEM "Stat&istics",                     IDM_REPORT
     END
     POPUP "&Window"
     BEGIN

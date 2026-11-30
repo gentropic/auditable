@@ -7,13 +7,22 @@
 //       'hues' gives each colour its own grey, for pictures whose colours tell things apart
 const ID = { CORE: 1160, FOLD: 1161, REPORT: 1052, SETS: 1168, SPLIT: 1169, COMPARE: 1170, SPACING: 1171, BINGHAM: 1173,
   FAULTS: 1174, DIHEDRA: 1175, PTAXES: 1177, STRESS: 1178, TEND: 1185, MOHR: 1186, STRESSOPT: 1187, PHASES: 1188,
-  KIN: 1189, ROSE: 1190, HIST: 1191, UNC: 1192, NET: 1025, ACCOUNT: 1195 };
+  KIN: 1189, ROSE: 1190, HIST: 1191, UNC: 1192, NET: 1025, ACCOUNT: 1195, TABLE: 1090, KAMB: 1041 };
 // (the workspace, stage 5: an account opens in a tab -- nothing to close; the net brought forward with Window > The
 //  net; the slope, rose, histogram and uncertainty are forms in the Properties panel, part of the window -- a plain
 //  command, Enter is Compute; a drawn result's account is "Show the account", the latest made)
 const ANALYSIS = [299, 263, 263];                        // F10, then left twice: Analysis
 
 export const SCENES = [
+  // chapter 2: a first session -- one sitting with the road cut, each picture the state the steps before left
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['star93-session-open', '0'],
+    ['star93-session-table', String(ID.TABLE)], ['_net', String(ID.NET)],
+    ['star93-session-kamb', String(ID.KAMB)],
+    ['_sets', `p:${ID.SETS}`], ['_run', 'k:{ENTER}'], ['_x', 'k:{ESC}'], ['_net2', String(ID.NET)], ['star93-session-sets', '0'],
+    ['_kin', String(ID.KIN)], ['_k', 'k:135/60{ENTER}'], ['_w', '0'], ['star93-session-slope', '0'],
+    ['_rep', `p:${ID.REPORT}`], ['star93-session-report', '0'] ],
+    grey: { 'star93-session-sets': 'hues', 'star93-session-slope': 'hues' } },
   // chapter 1: the three editions with the road cut and its Kamb contours
   { edition: 'win', file: 'JOINTS.CSV', steps: [['star93-welcome', '1041']] },
   { edition: 'dos', cmd: 'STAR30 JOINTS.CSV /KAMB /NOLOGO', keys: ['wait:6000'], keep: { 0: 'star30-welcome' } },

@@ -1,5 +1,143 @@
-% A First Session -- STUB: being written
+% A First Session: an hour with the road cut, from opening the file to the report. One sitting, each picture the state
+% the steps before it left. Shots: star93-session-open, -table, -kamb, -sets, -slope, -report.
 \chapter{A First Session}
 \label{ch:session}
 
-\noindent\emph{This chapter is being written.}
+\textbf{An hour with a road cut.} A new road has been blasted through jointed rock, and its east wall is to stand at
+\(60^\circ\), facing south-east. You measured 195 joints along it. This chapter takes them from the file to a report:
+where they lie, what sets they make, and whether the wall will lose blocks. Every step is one you will meet again in
+the chapters that explain it; here the point is to see them work together.
+
+You need StarStereo~93 (Chapter~\ref{ch:welcome}) and \typed{JOINTS.CSV}, from the disk.
+
+\section{Opening the joints}
+
+\begin{procedure}{To open the road cut}
+  \item Start StarStereo~93.
+  \item Choose \cmd{Open} from the \cmd{File} menu (or press \key{F2}), and pick \typed{JOINTS.CSV}.
+\end{procedure}
+
+\screen{star93-session-open}{0.9\linewidth}{The road cut opened: 195 joints, each the pole of its plane, on an
+equal-area net of the lower hemisphere.}
+
+Each dot is a joint---not the plane itself, but its \emph{pole}, the line square to it, where it pierces the lower
+half of a sphere; the net is that half-sphere seen from above, flattened so that equal areas stay equal. A steep
+joint has its pole near the rim, a gentle one near the middle; a joint dipping south-east has its pole to the
+north-west. Chapter~\ref{ch:net} shows how the projection is built.
+
+Even unprocessed, the net says a lot: the poles gather in three clusters, three families of parallel joints, with a
+scatter of odd ones between. The numbers beside the net describe all 195 together: \(S_1\), \(S_2\) and \(S_3\) are
+how strongly the poles crowd round each of three axes, and \(K\) calls the whole a \emph{cluster} (Chapter~\ref{ch:statistics}
+says what those mean). On the left, the \cmd{Layers} panel lists what is on the net: so far the one file.
+
+\section{The readings themselves}
+
+Behind the net is a table, one row a joint. Click the \cmd{Table} tab, or press \key{F9}.
+
+\screen{star93-session-table}{0.9\linewidth}{The same 195 joints as a table: each a plane, given by its dip
+direction and dip.}
+
+Each row is a \emph{plane}, given by its \emph{dip direction}---the way it slopes down, as a compass bearing---and
+its \emph{dip}, how steeply. You can edit a reading here, type new ones at the bottom, and add columns of your own;
+the net follows as you type (Chapter~\ref{ch:data}). Click the \cmd{Net} tab to go back.
+
+\section{Contours}
+
+Three clusters are easy to see in 195 poles; in two thousand they would be a smudge. Contours show where the poles
+crowd.
+
+\begin{procedure}{To contour the poles}
+  \item Choose \cmd{Kamb (3 sigma cone)} from the \cmd{Plot} menu.
+\end{procedure}
+
+\screen{star93-session-kamb}{0.9\linewidth}{Kamb contours over the poles, at 2, 4, 6 and 8 sigma: the three sets stand
+out, and the odd joints between them don't reach the first contour.}
+
+Kamb's method counts the poles near each point of the net and asks how unlikely that many would be if the joints
+had no preferred direction at all. The contours are drawn at 2, 4, 6 and 8 times the count's standard deviation
+(\emph{sigma}), so they mean the same whatever the number of readings: anything inside the 2-sigma line is more than
+chance. Chapter~\ref{ch:net} has the details, and the alternative, 1\% counting.
+
+\section{The three sets}
+
+Seeing three clusters is one thing; saying which joint belongs to which, and how tight each set is, is another.
+
+\begin{procedure}{To find the sets}
+  \item Choose \cmd{Find sets} from the \cmd{Analysis} menu. Its panel opens over the net.
+  \item Leave its settings as they are, and choose \cmd{Run}.
+  \item Choose \cmd{Close} (or press \key{Esc}) to put the panel away.
+\end{procedure}
+
+\screen{star93-session-sets}{0.9\linewidth}{The sets found. The account, in a tab of its own on the right, gives each
+set's mean plane and pole, its spread (\(\kappa\)) and its share; on the net, each set's mean is marked, with its plane.}
+
+StarStereo tried every number of sets from none to six and chose three, the number that explains the joints best
+without inventing detail (the asterisk beside 3 in the account). Set~1, 82 joints, strikes north-east and dips
+\(69^\circ\) south-east---parallel to the road cut, and \emph{that} will matter in a moment. Set~2 dips \(60^\circ\)
+to the south-west, set~3 is nearly flat. Thirteen joints fit no set. Each joint's set is now in a new column of the
+table, \typed{set}, so you can select a set, plot it alone or give it a layer of its own (Chapter~\ref{ch:statistics}).
+
+The account is a \emph{result}: it appears under the layer in the \cmd{Layers} panel, it is saved with the document,
+and it goes into the report.
+
+\section{Will the wall stand?}
+
+The wall faces south-east at \(60^\circ\). A block can slide out of it on a joint that dips out of the face, less
+steeply than the face, more steeply than the joints' friction allows, and roughly the same way as the face looks.
+
+\begin{procedure}{To analyse the slope}
+  \item Choose \cmd{Kinematic analysis (a slope)} from the \cmd{Analysis} menu. Its form opens in the
+    \cmd{Properties} panel.
+  \item Type the face, \typed{135/60}: dip direction 135, dip 60. Leave the friction angle at 30 and the lateral
+    limits at \(\pm20^\circ\).
+  \item Choose \cmd{Compute}.
+\end{procedure}
+
+\screen{star93-session-slope}{0.9\linewidth}{Planar sliding on the road cut: the face's great circle, the friction
+circle and the daylight envelope drawn on the net; the eight joints that could slide, ringed, in the hatched zone. The
+net's text gives the count: 8 of 195, 4.1\%.}
+
+Eight joints could slide---all of them from set~1, the set parallel to the face: its gentler members, dipping
+\(48^\circ\) to \(59^\circ\), shallower than the face, so that they daylight in it. That is a small share, but they
+belong to a set that runs the length of the cut, so the engineer's question becomes where along the wall they crop
+out. The form stays in the \cmd{Properties} panel: change the face to \typed{140/55} and choose \cmd{Apply}, and
+the analysis is done again. \cmd{Wedge} and \cmd{Toppling} under \cmd{Drawn on the net} show the other two ways a slope
+fails (Chapter~\ref{ch:rock}).
+
+\section{The numbers in full}
+
+\begin{procedure}{To see the statistics}
+  \item Choose \cmd{Statistics} from the \cmd{Analysis} menu.
+\end{procedure}
+
+\screen{star93-session-report}{0.9\linewidth}{The statistics of all 195 joints, in a tab beside the sets' account:
+the orientation tensor, the fabric's shape, Fisher's mean and cones, Kent's and Bingham's distributions.}
+
+For three sets lumped together these numbers say mostly that the joints are \emph{not} one population---Fisher's
+test rejects them, as it should. On one set alone they would be the set's mean and its confidence cone, the figures
+that go in a report. Chapter~\ref{ch:statistics} reads them a block at a time.
+
+\section{Keeping the work}
+
+\begin{procedure}{To save the session}
+  \item Choose \cmd{Save the document} from the \cmd{File} menu (\key{Ctrl}+\key{S}), and give it a name:
+    \typed{ROADCUT.SSD}.
+\end{procedure}
+
+The document keeps the joints with their new \typed{set} column, the sets' account and the slope, and how the net
+was drawn; opened again, it is all as you left it. \typed{JOINTS.CSV} is not changed.
+
+\begin{procedure}{To write the report}
+  \item Choose \cmd{Save the report} from the \cmd{File} menu.
+  \item Choose \cmd{Rich Text, for Word} under \cmd{Save as type}, and name it \typed{ROADCUT.RTF}.
+\end{procedure}
+
+The report holds everything computed---the sets, the slope, the statistics---with the net and the methods' papers,
+headed by the data's \emph{fingerprint}, so that anyone with \typed{JOINTS.CSV} can check every number in it. Open it in
+Word and write your conclusions round it. Chapter~\ref{ch:reports} shows what is in it.
+
+\section{What next}
+
+In an hour you have used most of what StarStereo does every day. The chapters that follow take each step in full:
+the workspace you have been moving round (Chapter~\ref{ch:workspace}), the data and its table (\ref{ch:data}), the net
+(\ref{ch:net}), and choosing rows to analyse apart (\ref{ch:choosing}). After them come the analyses themselves.
