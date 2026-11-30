@@ -47,11 +47,25 @@ int net_dir(const canvas *c, int sx, int sy, dvec *d)
 static void path(canvas *c, const dvec *v, int k, int col, int dash)
 {
     int i, x0 = 0, y0 = 0, x1, y1, have = 0;
+#ifndef FIELD_EDITION
+    long qx0 = 0, qy0 = 0, qx1, qy1;
+#endif
     dvec w;
     for (i = 0; i < k; i++) {
         if (v[i].u > (1L << 22)) { have = 0; continue; }
         w = v[i];
         if (w.u > 0) w.u = 0;          /* on the horizon, give or take a rounding: not the antipode */
+#ifndef FIELD_EDITION
+        if (c->lineq && !dash) {       /* a smooth canvas: the points unrounded, in 16ths of a pixel, so a curve is a curve */
+            s32 px, py;
+            st_project(&w, proj, &px, &py);
+            qx1 = ((long)c->cx << 4) + mulsh(px, c->r << 4, 30);
+            qy1 = ((long)c->cy << 4) - mulsh(py, (c->ry ? c->ry : c->r) << 4, 30);
+            if (have) c->lineq(c, qx0, qy0, qx1, qy1, col);
+            qx0 = qx1; qy0 = qy1; have = 1;
+            continue;
+        }
+#endif
         net_dot(c, &w, &x1, &y1);
         if (have) { if (dash) c->dline(c, x0, y0, x1, y1, col, 3 * c->u, 3 * c->u); else c->line(c, x0, y0, x1, y1, col); }
         x0 = x1; y0 = y1; have = 1;
@@ -864,7 +878,7 @@ static void no_text(canvas *c, int x, int y, const char *s, int col, int tall)  
 static void pf_measure(canvas *c, const char *name, const char *hint)
 {
     canvas d = *c;
-    d.line = no_line; d.dline = no_dline; d.circle = no_circle; d.fill = no_line; d.rect = no_line; d.text = no_text; d.poly = 0; d.clip = 0;
+    d.line = no_line; d.dline = no_dline; d.circle = no_circle; d.fill = no_line; d.rect = no_line; d.text = no_text; d.poly = 0; d.clip = 0; d.lineq = 0;
     pf_mode = 1; pf_n = 1; pf_s[0] = 0; pf_maxw = 0;
     net_panel(&d, 0, 0, name, hint);
     if (pf_n <= PF_MAX) pf_e[pf_n - 1] = pf_end;

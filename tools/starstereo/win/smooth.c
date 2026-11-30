@@ -67,14 +67,70 @@ static void thick(smooth *s, int u, int x0, int y0, int x1, int y1, COLORREF c, 
     }
 }
 
+/* Wu between points in 16ths of a pixel: the curves' vertices unrounded, so a great circle bends where it bends and
+   not where a rounding put it */
+static void wuq(smooth *s, long x0, long y0, long x1, long y1, COLORREF c)
+{
+    int steep = (y1 > y0 ? y1 - y0 : y0 - y1) > (x1 > x0 ? x1 - x0 : x0 - x1);
+    long t, dx, dy, grad, ip, x, xs, xe;
+    if (steep) { t = x0; x0 = y0; y0 = t; t = x1; x1 = y1; y1 = t; }
+    if (x0 > x1) { t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; }
+    dx = x1 - x0; dy = y1 - y0;
+    if (!dx) return;
+    grad = (dy << 16) / dx;                              /* (rise a pixel, Q16: |grad| <= 1) */
+    xs = (x0 + 15) >> 4; xe = x1 >> 4;                   /* the pixel columns whose centres it crosses */
+    ip = (y0 << 12) + ((((xs << 4) - x0) * grad) >> 4);
+    for (x = xs; x <= xe; x++, ip += grad) {
+        int y = (int)(ip >> 16), f = (int)((ip >> 8) & 255);
+        if (steep) { blend(s, y, (int)x, c, 256 - f); blend(s, y + 1, (int)x, c, f); }
+        else { blend(s, (int)x, y, c, 256 - f); blend(s, (int)x, y + 1, c, f); }
+    }
+}
+static unsigned long isqrt(unsigned long v)
+{
+    unsigned long r = 0, b = 1UL << 30;
+    while (b > v) b >>= 2;
+    while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; }
+    return r;
+}
+
 /* ---- the canvas ---- */
 static smooth *S_(canvas *c) { return (smooth *)c->ctx; }
 static void s_line(canvas *c, int x0, int y0, int x1, int y1, int col) { thick(S_(c), c->u, x0, y0, x1, y1, S_(c)->pal[col], 1, 0); }
 static void s_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off) { thick(S_(c), c->u, x0, y0, x1, y1, S_(c)->pal[col], on * c->u, off * c->u); }
+static void s_lineq(canvas *c, long x0, long y0, long x1, long y1, int col)
+{
+    int k, u = c->u, steep = (y1 > y0 ? y1 - y0 : y0 - y1) > (x1 > x0 ? x1 - x0 : x0 - x1);
+    for (k = 0; k < u; k++) {                            /* (u pixels thick: side by side, across the long axis) */
+        long d = (long)(k - (u - 1) / 2) << 4;
+        if (steep) wuq(S_(c), x0 + d, y0, x1 + d, y1, S_(c)->pal[col]); else wuq(S_(c), x0, y0 + d, x1, y1 + d, S_(c)->pal[col]);
+    }
+}
+/* a circle from each pixel's own distance to the centre (in 16ths): round all the way round, u pixels thick */
+static void ring(canvas *c, int xc, int yc, int r, int col)
+{
+    smooth *s = S_(c);
+    int u = c->u, y;
+    long out = r + u + 1, in = r - u - 1 > 0 ? r - u - 1 : 0;
+    for (y = -(int)out; y <= (int)out; y++) {
+        long y2 = (long)y * y, xo, xi, x;
+        xo = (long)isqrt((unsigned long)(out * out - y2));
+        xi = in * in > y2 ? (long)isqrt((unsigned long)(in * in - y2)) : 0;
+        for (x = -xo; x <= xo; x++) {
+            long d, a;
+            if (x > -xi && x < xi) { x = xi - 1; continue; }   /* (inside the ring: nothing) */
+            d = (long)isqrt((unsigned long)((x * x + y2) << 8)) - ((long)r << 4);   /* off the circle, 16ths */
+            if (d < 0) d = -d;
+            a = ((long)u * 8 + 8 - d) * 16;              /* full within half the width, fading over a pixel */
+            if (a > 0) blend(s, xc + (int)x, yc + y, s->pal[col], a > 256 ? 256 : (int)a);
+        }
+    }
+}
 static void s_circle(canvas *c, int xc, int yc, int r, int col)
 {
     int k, n = r < 8 ? 16 : r < 60 ? 48 : 180, x0 = xc + r, y0 = yc, x1, y1;
     s32 co, si;
+    if (r >= 8) { ring(c, xc, yc, r, col); return; }
     for (k = 1; k <= n; k++) {
         cordic_rot((s32)((360L << 16) / n * k), &co, &si);
         x1 = xc + (int)mulsh(co, r, 30); y1 = yc - (int)mulsh(si, r, 30);
@@ -133,6 +189,7 @@ int smooth_picture(HDC dc, const RECT *rc, int u, const char *name, const char *
     memset(&c, 0, sizeof c);
     c.ctx = s; c.u = u; c.lh = tm.tmHeight + 4 * u; c.cw = 8 * u;
     c.line = s_line; c.dline = s_dline; c.circle = s_circle; c.fill = s_fill; c.rect = s_rect; c.text = s_text; c.twidth = s_twidth;
+    c.lineq = s_lineq;                                   /* (the curves unrounded) */
     c.clip = 0;                                          /* the engine cuts the contours at the rim itself */
     c.poly = s_poly;
     net_figure(&c, rc->left, rc->top, s->w, s->h, name, hint);

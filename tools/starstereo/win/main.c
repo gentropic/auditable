@@ -248,7 +248,7 @@ static void picture(HDC dc, const RECT *rc, int u, int clipping, canvas *out)
     {   RECT all = *rc; FillRect(dc, &all, g.brush[C_BG]); }
     prepare();
     c.u = u; c.mini = 0; c.tall = 0; c.lh = g.th + 4 * u; c.cw = 8 * u;
-    c.line = g_line; c.dline = g_dline; c.circle = g_circle; c.fill = g_fill; c.rect = g_rect; c.text = g_text; c.clip = g_clip; c.twidth = g_twidth;
+    c.line = g_line; c.dline = g_dline; c.circle = g_circle; c.fill = g_fill; c.rect = g_rect; c.text = g_text; c.clip = g_clip; c.twidth = g_twidth; c.lineq = 0;
     c.poly = g_poly;
     net_figure(&c, rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top, base_name(), "File > Open (F2)");
     if (out) *out = c;

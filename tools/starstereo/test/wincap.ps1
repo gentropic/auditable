@@ -87,7 +87,8 @@ foreach ($s in ($Steps -join ",").Split(",")) {
   # PrintWindow draws it black: the picture is cut to the frame DWM shows (DWMWA_EXTENDED_FRAME_BOUNDS, 9)
   $f = New-Object W+RECT
   if ([W]::DwmGetWindowAttribute($cap, 9, [ref]$f, 16) -eq 0 -and $f.R -gt $f.L) {
-    $crop = New-Object System.Drawing.Rectangle ($f.L - $r.L), ($f.T - $r.T), ($f.R - $f.L), ($f.B - $f.T)
+    # (and Windows 11's own one-pixel border at the left, right and bottom, which DWM draws and PrintWindow leaves black)
+    $crop = New-Object System.Drawing.Rectangle ($f.L - $r.L + 1), ($f.T - $r.T), ($f.R - $f.L - 2), ($f.B - $f.T - 1)
     $cut = $bmp.Clone($crop, $bmp.PixelFormat); $bmp.Dispose(); $bmp = $cut
   }
   $png = Join-Path $Out "$name.png"; $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()

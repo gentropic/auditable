@@ -49,6 +49,8 @@ struct canvas {
     void (*clip)(canvas *c, int cx, int cy, int r);   /* draw only inside this circle (r 0: anywhere); null: the engine cuts at the rim itself */
     void (*poly)(canvas *c, const int *xy, int k, int col);   /* a CONVEX polygon filled solid (k x,y pairs, k up to 64); null: the
                                                                  engine fills another way (lines). Not in the Field Edition */
+    void (*lineq)(canvas *c, long x0, long y0, long x1, long y1, int col);   /* a line between points in 16ths of a pixel
+                                                                 (the curves, unrounded: a smooth canvas's); null: line */
 };
 
 void net_draw(canvas *c);
