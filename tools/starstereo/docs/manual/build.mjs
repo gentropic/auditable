@@ -88,6 +88,9 @@ function texts() {
     const dir = fresh('text-' + t.name);
     fs.writeFileSync(path.join(dir, 'T.SCR'), t.script.join('\r\n') + '\r\n');
     run(exe, [t.file, '/RUN', 'T.SCR', '/BATCH'], { cwd: dir, stdio: 'ignore', env: { ...process.env, STARSTEREO_DATE: t.date || '' } });
+    // (keep: files the script wrote, kept as they are -- a PDF the program exported, shown as the program drew it)
+    for (const [from, to] of Object.entries(t.keep || {})) { fs.mkdirSync(path.join(HERE, 'figures', 'vector'), { recursive: true }); fs.copyFileSync(path.join(dir, from), path.join(HERE, 'figures', 'vector', to)); }
+    if (!t.out) { console.log(`texts: ${t.name}`); continue; }
     const body = fs.readFileSync(path.join(dir, t.out), 'latin1').replace(/\r\n/g, '\n').split('\n').flatMap(fold).join('\n');
     fs.writeFileSync(path.join(TEXTDIR, t.name + '.txt'), body);
     console.log(`texts: ${t.name}`);

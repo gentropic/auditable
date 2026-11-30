@@ -24,6 +24,9 @@ export const SCENES = [
     ['_kin', String(ID.KIN)], ['_k', 'k:135/60{ENTER}'], ['_w', '0'], ['star93-session-slope', '0'],
     ['_rep', `p:${ID.REPORT}`], ['star93-session-report', '0'] ],
     grey: { 'star93-session-sets': 'hues', 'star93-session-slope': 'hues' } },
+  // chapter 13: figures -- a rose made, then the console's figure list
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['_rose', String(ID.ROSE)], ['_ok', 'k:{ENTER}'], ['_con', String(ID.CONSOLE)], ['_t', 'k:figures{ENTER}'], ['star93-fig-list', '0'] ] },
   // chapter 7: geometry and rotations -- the calculator; the fold read, then levelled; a hole's blind zone
   { edition: 'win', file: 'JOINTS.CSV', steps: [
     ['_g', 'p:1163'], ['_k', 'k:{DOWN}{DOWN}{TAB}135/35{TAB}260/70{ENTER}'], ['star93-geom-calc', '0'] ] },
@@ -145,6 +148,9 @@ export const SCENES = [
 // (STARSTEREO_DATE) so the sample doesn't change by the day. Long lines are folded at FOLD columns, as a page must.
 export const FOLD = 76;
 export const TEXTS = [
+  // chapter 13: the program's own PDFs -- the net (kernel density, filled) and a rose, as figure files
+  { name: 'export-pdfs', file: 'JOINTS.CSV', keep: { 'NET.PDF': 'export-net.pdf', 'ROSE.PDF': 'export-rose.pdf' }, script: [
+    'contour kernel', 'contour filled on', 'pdf NET.PDF', 'rose strike', 'pdf ROSE.PDF figure 2'] },
   { name: 'report-slope', file: 'JOINTS.CSV', date: '2007-03-14 10:20', out: 'REPORT.TXT', script: [
     'gcs 1',
     'kinematic 135/60',

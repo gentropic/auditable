@@ -1,5 +1,85 @@
-% Figures and Printing -- STUB: being written
+% Figures and Printing: what a figure is (the tab shown), numbered figures, the five figure files (the program's own PDFs
+% shown as figures), pictures, copying, printing; the Epson is the Field Edition's. Shots: star93-fig-list; vector:
+% export-net.pdf, export-rose.pdf (the texts phase: STAR30 writes them).
 \chapter{Figures and Printing}
 \label{ch:figures}
 
-\noindent\emph{This chapter is being written.}
+\textbf{A net is made to be shown.} In a report, on a poster, in a CAD drawing beside the plan of the pit. StarStereo
+writes its figures in the formats that go to those places, drawn by the same code that draws the window: what you see
+is what the file holds, line for line.
+
+\section{Which figure}
+
+A figure is whatever the active tab shows: the net, a rose or histogram, the Mohr diagram. With the net in front,
+\cmd{Export} writes the net; with a rose in front, the rose. On the net, everything drawn goes in---every visible layer,
+the contours, the constructions, the text---so set the net up as you want it first.
+
+The console numbers the figures. \typed{figures} lists them: 1 is always the net, then each chart in the order it was
+made, then the Mohr diagram when a stress is held.
+
+\screen{star93-fig-list}{0.85\linewidth}{A rose made, and the console's \typed{figures}: the net is 1, the rose 2,
+marked as the one shown.}
+
+A command can then write any of them without bringing it to the front: \typed{pdf ROSE.PDF figure 2}. The report places
+the same figures in its RTF, each after the result it belongs to (Chapter~\ref{ch:reports}).
+
+\section{Figure files}
+
+\cmd{Export the net} on the \cmd{File} menu writes the figure in one of five formats, chosen under \cmd{Save as type}---or
+by the name's own extension: \typed{FIG.PDF} is a PDF whatever the list says.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Encapsulated PostScript (\typed{.eps})] the journals' format: placed in a page layout or a \TeX\ document, sent
+    to a PostScript printer or an imagesetter. Lines and text, at any size.
+  \item[PDF (\typed{.pdf})] one page, the figure's size, Helvetica text: it opens in Acrobat Reader and prints anywhere.
+    Figures~\ref{fig:export-net} and~\ref{fig:export-rose} are StarStereo's own PDFs, placed in this guide as they
+    were written.
+  \item[AutoCAD DXF (\typed{.dxf})] Release~12, in millimetres, each kind of element on a layer of its own:
+    \typed{NET}, \typed{GRATICULE}, \typed{POLES}, \typed{GREAT\_CIRCLES}, \typed{CONTOUR\_1} and up, and so on. Turn
+    the graticule off in the CAD program, or recolour the contours, without touching the rest.
+  \item[HP-GL (\typed{.plt})] for a pen plotter, one pen for each colour; the language most plotters, and many CAD
+    programs, still read.
+  \item[Windows metafile (\typed{.wmf})] a picture a word processor takes---\cmd{Insert}, \cmd{Picture} in Word---that
+    stays sharp when it is scaled and prints at the printer's own resolution.
+\end{description}
+
+\begin{figure}[h]
+\centering
+\fcolorbox{rule}{white}{\includegraphics[width=0.8\linewidth]{export-net}}
+\caption{The road cut contoured by kernel density, filled, as StarStereo writes it to a PDF: every line and letter is the
+program's, scaled to fit this page.}
+\label{fig:export-net}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\fcolorbox{rule}{white}{\includegraphics[width=0.62\linewidth]{export-rose}}
+\caption{The road cut's strikes as a rose, figure 2, written to a PDF by \typed{pdf ROSE.PDF figure 2}.}
+\label{fig:export-rose}
+\end{figure}
+
+\section{Pictures}
+
+\cmd{Save the net as a picture} writes a bitmap (\typed{.bmp}), 1000 by 700 pixels in full colour, for programs that
+take only pictures: a slide, a web page. For print, a figure file is better at any size.
+
+\section{Copying}
+
+Click on the net and press \key{Ctrl}+\key{C} (or \cmd{Copy the net} on the \cmd{Edit} menu): the figure goes on the
+clipboard twice over, as a picture at 14 by 10 centimetres and as a bitmap. Paste into Word, and Word takes the picture;
+paste into Paint, and Paint takes the bitmap. \key{Ctrl}+\key{C} in the table copies its rows instead
+(Chapter~\ref{ch:data}), and in a text---an account, the console---the text selected.
+
+\section{Printing}
+
+\cmd{Print the net} on the \cmd{File} menu (\key{Ctrl}+\key{P}) prints the figure across the page, with a margin of a
+twelfth of the paper all round, at the printer's own resolution: on a laser printer, a net as sharp as the figure files.
+The printer, the paper and how many copies are chosen in Windows' own \cmd{Print} dialog.
+
+StarStereo~1.9 prints on a dot-matrix printer, an Epson or any that speaks its codes; Chapter~\ref{ch:field} shows how.
+
+\section{In the console}
+
+\typed{eps FILE}, \typed{pdf FILE}, \typed{dxf FILE}, \typed{hpgl FILE} and \typed{wmf FILE} write the figure shown;
+\typed{figure N} after the name writes figure \(N\) instead. \typed{figures} lists them. In a script
+(Appendix~\ref{ap:commands}), this is how a night's work leaves its figures on the disk for the morning.

@@ -70,7 +70,7 @@
 
 % ---- screenshots: the print copies (figures/print, greyscale), taken from the programs themselves by build.mjs.
 %      A shot not taken yet prints as a labelled box, so the book always builds ----
-\graphicspath{{figures/print/}{../figures/print/}}
+\graphicspath{{figures/print/}{../figures/print/}{figures/vector/}{../figures/vector/}}
 \newcommand\screen[3]{\begin{figure}[H]\centering
   \IfFileExists{figures/print/#1.png}{\fcolorbox{ink}{white}{\includegraphics[width=#2]{#1}}}%
     {\IfFileExists{../figures/print/#1.png}{\fcolorbox{ink}{white}{\includegraphics[width=#2]{#1}}}%

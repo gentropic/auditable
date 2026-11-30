@@ -7,13 +7,13 @@ the program as it is, screenshots taken by the build, and bugs found on the way 
 | # | file | chapter | covers | state |
 |---|---|---|---|---|
 | — | front | Title, notices, contents, About this guide | the family, how the guide is arranged, conventions | **written** |
-| 1 | welcome | Welcome to StarStereo | the three editions; what's new; installing (plain disks / the ZIP: copy and run; a STAR93.INI beside the EXE makes it portable; Win32s on 3.1; what DOS needs) | stub |
-| 2 | session | A First Session | the road cut's joints, from opening the file to the report: a tutorial | stub |
-| 3 | workspace | The Workspace | panels and tabs, docking and floats, Properties (panel and bound windows), the console, accounts and charts as tabs, drag-and-drop, file associations | stub |
-| 4 | data | Your Data | files (CSV, pt-BR CSVs, GeoEAS, field logs), column mapping, the table, typed columns, entry and conventions (dip direction, right-hand rule, quadrants), undo, Unicode names | stub |
-| 5 | net | The Net | projections and the hemisphere, poles and circles, contours, layers and groups, the net's text | stub |
-| 6 | choosing | Choosing Rows | pick, lasso, cone, band, expressions; a selection into a layer | stub |
-| 7 | geometry | Geometry and Rotations | the calculator, rotate / untilt / level / declination, folds and the hinge surface, blind zone, the data's history | stub |
+| 1 | welcome | Welcome to StarStereo | the three editions; what's new; installing (plain disks / the ZIP: copy and run; a STAR93.INI beside the EXE makes it portable; Win32s on 3.1; what DOS needs) | **written** |
+| 2 | session | A First Session | the road cut's joints, from opening the file to the report: a tutorial | **written** |
+| 3 | workspace | The Workspace | panels and tabs, docking and floats, Properties (panel and bound windows), the console, accounts and charts as tabs, drag-and-drop, file associations | **written** |
+| 4 | data | Your Data | files (CSV, pt-BR CSVs, GeoEAS, field logs), column mapping, the table, typed columns, entry and conventions (dip direction, right-hand rule, quadrants), undo, Unicode names | **written** |
+| 5 | net | The Net | projections and the hemisphere, poles and circles, contours, layers and groups, the net's text | **written** |
+| 6 | choosing | Choosing Rows | pick, lasso, cone, band, expressions; a selection into a layer | **written** |
+| 7 | geometry | Geometry and Rotations | the calculator, rotate / untilt / level / declination, folds and the hinge surface, blind zone, the data's history | **written** |
 | 8 | statistics | Statistics | tensor, shape, Lisle, uniformity, Fisher, is-it-Fisher, Kent, Bingham, cones, weights, sets, two groups, set spacing | **written** |
 | 9 | core | Oriented Core | alpha/beta/gamma, core logs, the hole's direction, surveys | **written** |
 | 10 | faults | Faults | slip arrows, P/T, kinematic axes, right dihedra, stress, tendencies, Mohr, several stresses | **written** |
