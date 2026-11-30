@@ -213,12 +213,14 @@ static int run_script(const char *path, const char *const *params, int np)
     if (g < 0) { free(text); cmd_no(err); return 0; }
     if (g) {
         if (in_gcs) { free(text); cmd_no("a script is running: another is used (use \"x.gcs\" as x), not run"); return 0; }
-        gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = 0; gcsh.changed = gcs_changed;
+        gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = 0; gcsh.changed = gcs_changed; gcsh.form = win_form;
         in_gcs = 1;
-        r = gcs_run(text, path, params, np, err, sizeof err);
+        r = gcs_run(text, path, params, np, !np && !getenv("STAR93_NOFORM"), err, sizeof err);   /* (nothing given: the form;
+                                                    STAR93_NOFORM for the tests, which run it unattended) */
         in_gcs = 0;
         free(text);
         if (r == 1) gcs_print(err);
+        if (r == 2) gcs_print("(not run)");
         host_init();
         cmsg[0] = 0;
         return r < 0 ? -1 : 0;

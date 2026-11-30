@@ -15,6 +15,23 @@
 #ifndef GCS_H
 #define GCS_H
 
+/* a script's parameters as a form: one field a `param`, in order, under its `group` -- what each takes from its default
+   (a number, a plane, true or false ...) or its clauses (choose: one of a list; file: a file's name) */
+enum { GF_TEXT, GF_NUM, GF_BOOL, GF_PLANE, GF_LINE, GF_CHOOSE, GF_FILE };
+#define GCS_MAXFIELD 32
+#define GCS_MAXCHOICE 12
+typedef struct gcs_field_ {
+    const char *name;                     /* the param's name */
+    char label[64];                       /* its label, else its name */
+    char group[64];                       /* its group's heading ("" none) */
+    int  kind;                            /* GF_ */
+    char value[160];                      /* the default, as text; then what was typed (true / false for GF_BOOL) */
+    char hint[64];                        /* what it takes: "0 to 60", "dip direction/dip (120/35)" */
+    char choices[GCS_MAXCHOICE][40]; int nchoices;
+    int  required;                        /* no default: must be filled in */
+    char lo[24], hi[24];                  /* a range's ends ("" none) */
+} gcs_field;
+
 /* what the program running a script lends it */
 typedef struct {
     int  (*command)(char *line, char *why, int size);   /* a command line, run as if typed (shown, its answer shown):
@@ -23,7 +40,11 @@ typedef struct {
     int  (*ask)(const char *name, char *val, int size);   /* a parameter's value from the user (0: none -- cancelled, or
                                              no one to ask: a batch run) */
     void (*changed)(void);                /* the layers or the data changed under it (STAR93: the tree, the net) */
+    int  (*form)(const char *title, gcs_field *f, int n);   /* the parameters asked, all at once: 1 OK (the values
+                                             filled in, each passed gcs_field_check), 0 cancelled. 0: no form here */
 } gcs_host;
+/* is what was typed in a field what it takes? 0: no, and why (the form says it and stays) */
+int  gcs_field_check(const gcs_field *f, char *why, int size);
 extern gcs_host gcsh;
 
 #define GCS_MAXPARAM 16
@@ -32,9 +53,10 @@ extern gcs_host gcsh;
    version (err says so); 0 an old command script */
 int  gcs_is_script(const char *text, char *err);
 /* run a script read whole (text: as read, any line ends, UTF-8 or Windows' code page). path: its name, for messages and
-   its folder (the box). params: "name=value", n of them. 0 done; -1 the script said quit; 1 an error (err holds it:
-   where, the line, a point under the place -- three lines, \n between) */
-int  gcs_run(const char *text, const char *path, const char *const *params, int nparams, char *err, int errsz);
+   its folder (the box). params: "name=value", n of them. form: ask for the parameters first (gcsh.form), with their
+   defaults filled in -- someone is there, and none was given. 0 done; -1 the script said quit; 1 an error (err holds
+   it: where, the line, a point under the place -- three lines, \n between); 2 the form cancelled (nothing ran) */
+int  gcs_run(const char *text, const char *path, const char *const *params, int nparams, int form, char *err, int errsz);
 /* the console's `? expr`: its value as print shows it, in out; 0 an error (out says what) */
 int  gcs_query(const char *expr, char *out, int size);
 /* help for a function or keyword (one source: the console's `help NAME` and Appendix B): 0 if there's none */

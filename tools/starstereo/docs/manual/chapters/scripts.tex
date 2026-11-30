@@ -54,7 +54,8 @@ script's output: it is kept, as the menus keep it, among the results, and the re
 \section{Running one}
 \index{scripts!running}\index{run@\typed{run}}\index{/RUN@\typed{/RUN}}\index{parameters (scripts)}\index{undo!a script}% (index)
 
-At the console (in StarStereo~3.0, \key{:} on the net):
+\cmd{Run a script} on the \cmd{File} menu picks one and runs it. At the console (in StarStereo~3.0, \key{:} on the
+net) it is
 
 \begin{center}\small\typed{run SETS.GCS}\qquad\typed{run SETS.GCS minimum=30}\end{center}
 
@@ -68,10 +69,10 @@ standard output, to be sent to a file (\typed{> SETS.OUT}). In Windows the comma
 as if typed, with their answers, so the record reads as the session would have.
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
-  \item[Parameters] \typed{name=value} after the script's name sets a \typed{param}, read as its default is: a
-    number for a number, a plane for a plane (\typed{face=140/55}), \typed{true} or \typed{false}. A
-    \typed{param} with no default must be given: StarStereo~3.0 asks for it in a box; Windows, and a batch run, stop
-    and say what to type.
+  \item[Parameters] A script run with someone there to answer asks for its parameters first, in a form
+    (below). \typed{name=value} after the script's name gives one instead, read as its default is: a number for a
+    number, a plane for a plane (\typed{face=140/55}), \typed{true} or \typed{false}---and a script given its values
+    so, or run with \typed{/BATCH}, asks nothing. A batch run missing one stops, saying what to type.
   \item[One undo] \cmd{Undo} after a script takes back its changes to the data in one step---not its last command
     only.
   \item[The report] Each account a script makes says so: \typed{*Made by the script SETS.GCS (minimum=30).*} sits
@@ -80,6 +81,43 @@ as if typed, with their answers, so the record reads as the session would have.
 
 \margin{Help}{\typed{help functions} lists every function, \typed{help sets} says one---the same table
 Appendix~\ref{ap:commands} is printed from.}
+
+\subsection{The form}
+\index{scripts!the form}\index{parameters (scripts)!the form}\index{label@\typed{label}}\index{range@\typed{range}}\index{choose@\typed{choose}}\index{group@\typed{group}}% (index)
+
+The form is made from the script's \typed{param} lines: a row each, in their order, its default filled in, each row
+what its value is---an edit, a check box for \typed{true} or \typed{false}, a list to choose from. A few words after a
+\typed{param} say more:
+
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.36\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\typed{label "The face"} & what the form calls it (its name, without one) \\
+\typed{range 0 to 90} & a number between the two, both included \\
+\typed{choose "planar", "wedge"} & one of these, from a list \\
+\typed{file} & a file's name, with \cmd{Browse} to find it \\
+\typed{group "The slope"} & on a line of its own: a heading over the parameters below it \\
+\bottomrule
+\end{tabularx}}
+
+\par\medskip
+The range and the list hold however the value comes---typed in the form, given on the run line, or the default
+itself: \typed{slope.gcs line 5, col 1: limits=100: 0 to 90 is wanted}.
+
+\screen{star93-script-form}{0.62\linewidth}{\typed{SLOPE.GCS}'s form in Windows: three groups; the hint for the
+field with the focus at its foot.}
+
+\cmd{Run} (\key{Enter}) checks every field: one that is wrong is said, and takes the cursor; the script runs only when
+all are right. \cmd{Cancel} (\key{Esc}) runs nothing. StarStereo~3.0 has the same form on its screen: \key{$\uparrow$}
+and \key{$\downarrow$} go from field to field, \key{Space} ticks a box, \key{$\leftarrow$} and \key{$\rightarrow$} go
+through a list, \key{F2} looks for a file, and the field's hint is on the status line.
+
+\screen{star30-script-form}{0.62\linewidth}{The same form in StarStereo~3.0, the focus on \cmd{Drawn on the net}.}
+
+\script{SLOPE.GCS}{\typed{SLOPE.GCS}: the road cut's west wall as the friction angle falls---its parameters in
+three groups, a table written as a CSV file, and the net, at the lowest angle, as a PDF.}
+
+\screen{star93-script-console}{0.85\linewidth}{\typed{SLOPE.GCS} run from Windows' form: what it printed, and the
+two commands at its end, in the console; the net as the last of them left it.}
 
 \section{Values}
 \index{GCS!values}\index{planes and lines (as values)}% (index)
@@ -187,7 +225,8 @@ remark; a line starting with \typed{;} is one too.
   \item[\typed{print a, b}] A line out, the values a space apart.
   \item[\typed{assert n > 5, "too few: \{n\}"}] A check: false stops the script with the message.
   \item[\typed{use "stereo.gcs" as st}] Another script's subs and functions, as \typed{st.name}.
-  \item[\typed{param}, \typed{with layer}, \typed{seed n}, \typed{stop}] A value given from outside; a block on
+  \item[\typed{param}, \typed{with layer}, \typed{seed n}, \typed{stop}] A value given from outside (with
+    \typed{label}, \typed{range}, \typed{choose}, \typed{file} for its form, and \typed{group} over it); a block on
     one layer; \typed{random()} from the start of \(n\); the end, quietly.
 \end{description}
 
@@ -223,12 +262,13 @@ The commands that compute have \emph{twins}---functions that give back the numbe
 \par\medskip
 Doing things---selecting, adding rows, setting up the net---stays with the commands. One way to change a thing, not two.
 
-\script{SLOPE.GCS}{\typed{SLOPE.GCS}: the road cut's west wall, the friction angle from 60 down to 20; a table of it
-written as a CSV file.}
+\typed{SLOPE.GCS} (Figure~\ref{fig:script-SLOPE.GCS}) uses both: \typed{kinematic(face, phi, limits)}, the twin, for
+the numbers at each angle, then the command \typed{kinematic \{face\} \{lo\} \{limits\} \{mode\}} for the net.
 
-\sample{gcs-slope}{\typed{SLOPE.GCS} as it is.}
+\sample{gcs-slope}{\typed{SLOPE.GCS} with its defaults (\typed{/BATCH}: no form).}
 
-\sample{gcs-slope2}{\ldots{} and given another face, and wider limits: \typed{/RUN SLOPE.GCS face=215/75 limits=30}.}
+\sample{gcs-slope2}{\ldots{} and given another face, wider limits, and fewer angles: \typed{/RUN SLOPE.GCS
+face=215/75 limits=30 by=20}.}
 
 \section{When something is wrong}
 \index{GCS!errors}\index{errors in scripts}% (index)

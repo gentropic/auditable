@@ -16,7 +16,7 @@ enum {
     CMD_SCHMIDT, CMD_WULFF, CMD_COFF, CMD_CKAMB, CMD_CPCT,
     CMD_OFPLANES, CMD_OFLINES, CMD_REPORT, CMD_KEYS, CMD_ABOUT, CMD_UNDO, CMD_REDO,
     CMD_SELALL, CMD_SELNONE, CMD_SELINV, CMD_SELEXPR, CMD_SELDEL, CMD_CORE,
-    CMD_FOLD, CMD_BLIND, CMD_ROTATE, CMD_CLEAROV, CMD_WEIGHTS, CMD_CONE, CMD_SETS, CMD_CMDLINE, CMD_KENT, CMD_BINGHAM, CMD_G0, CMD_G1, CMD_G2, CMD_G3, CMD_G4, CMD_G5, CMD_G6, CMD_G7, CMD_G8, CMD_G9, CMD_FAULTS, CMD_CDIH, CMD_SLIP, CMD_PTAX, CMD_STRESS, CMD_TEND, CMD_MOHR, CMD_PHASES, CMD_KIN, CMD_ROSE, CMD_HIST, CMD_UNC, CMD_SAVEREP, CMD_CMOD, CMD_CKER, CMD_CFILL
+    CMD_FOLD, CMD_BLIND, CMD_ROTATE, CMD_CLEAROV, CMD_WEIGHTS, CMD_CONE, CMD_SETS, CMD_CMDLINE, CMD_KENT, CMD_BINGHAM, CMD_G0, CMD_G1, CMD_G2, CMD_G3, CMD_G4, CMD_G5, CMD_G6, CMD_G7, CMD_G8, CMD_G9, CMD_FAULTS, CMD_CDIH, CMD_SLIP, CMD_PTAX, CMD_STRESS, CMD_TEND, CMD_MOHR, CMD_PHASES, CMD_KIN, CMD_ROSE, CMD_HIST, CMD_UNC, CMD_SAVEREP, CMD_CMOD, CMD_CKER, CMD_CFILL, CMD_RUNSCR
 };
 
 void ui_menubar(gfx *g, int open);                     /* the bar, with menu `open` highlighted (-1 none) */
@@ -42,5 +42,9 @@ int  ui_cmdline(gfx *g, const gfx *base, char *buf, int max, char (*hist)[80], i
 
 /* the file browser (BROWSE.C): a file, picked or typed. save: a new name is fine, and an old one is asked about */
 int  browse(gfx *g, const gfx *base, const char *title, char *path, int save);
+
+/* a GCS script's parameters as a form (GCS.H): 1 Run (each field checked), 0 Esc */
+#include "gcs.h"
+int  ui_form(gfx *g, const gfx *base, const char *title, gcs_field *f, int n);
 
 #endif

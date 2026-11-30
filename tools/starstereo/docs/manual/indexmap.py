@@ -123,6 +123,7 @@ MAP = {
  'scripts': {
   'A first script': ['scripts!GCS', 'GCS', T('param'), T('with layer')],
   'Running one': ['scripts!running', T('run'), T('/RUN'), 'parameters (scripts)', 'undo!a script'],
+  'The form': ['scripts!the form', 'parameters (scripts)!the form', T('label'), T('range'), T('choose'), T('group')],
   'Values': ['GCS!values', 'planes and lines (as values)'],
   'Numbers': ['GCS!numbers', 'decimal arithmetic'],
   'Lists, records and tables': ['GCS!lists', 'GCS!tables', T('rows()')],

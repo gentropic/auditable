@@ -107,6 +107,7 @@ static void *with_font(const BYTE *t, DWORD size)
     }
     return out;
 }
+void *app_template_font(const void *t, unsigned long size) { ask_font(); return face[0] ? with_font((const BYTE *)t, (DWORD)size) : NULL; }
 int app_dialog(int id, DLGPROC proc)
 {
     HRSRC r;

@@ -420,6 +420,7 @@ static gnode *interp(const char *s, const char *e, const char *at)
 
 /* ---- statements ---- */
 static int in_func, in_loop, top_level = 1;
+static gnode *GROUP;                               /* the group the params read now are under (group "...") */
 static const char **SUBS; static int NSUBS;       /* the subs and functions, found before reading (a sub called before it's defined) */
 static const char *ALIAS[8]; static int NALIAS;   /* the used scripts' names here */
 static int is_alias(const char *w, int k) { int i; char t[64]; if (k > 63) return 0; memcpy(t, w, (size_t)k); t[k] = 0; for (i = 0; i < NALIAS; i++) if (name_eq(ALIAS[i], t)) return 1; return 0; }
@@ -621,10 +622,46 @@ static gnode *statement(void)
         return n;
     }
     if (kw("param")) {
+        /* param name [= default] [label "text"] [range LO to HI] [choose A, B, ...] [file]: what the form shows */
         if (!top_level || in_func) perr("param is for the script's top");
         n = mk(S_PARAM, s); n->name = name("the parameter's name");
         if (op("=")) n->a = expr();
+        n->els = GROUP;
+        for (;;) {
+            const char *c;
+            sp(); c = P;
+            if (kw("label")) {
+                sp();
+                if (*P != '"') perr("label \"what the form calls it\"");
+                {   const char *e = str_end(P); gv_drop(&n->v); n->v = gv_text(P + 1, (long)(e - P - 2)); P = e; }
+            } else if (kw("range")) {
+                if (n->b) perr("one range a parameter");
+                n->b = expr();
+                if (!kw("to")) perr("to expected here: range 0 to 60");
+                n->c = expr();
+            } else if (kw("choose")) {
+                gnode **t = &n->body;
+                if (n->body) perr("one choose a parameter");
+                do { *t = expr(); t = &(*t)->next; } while (op(","));
+            } else if (kw("file")) n->quoted = 1;
+            else { if (!at_eol() && *P != ':') perr("label, range, choose or file expected here (or the line's end)"); break; }
+            (void)c;
+        }
+        if (n->quoted && n->a && n->a->k == N_LIT && n->a->v.t != T_TEXT) perr("a file parameter's default is a text: its name");
         return n;
+    }
+    if (word_len(P) == 5 && peek_kw("group")) {        /* group "The slope": a heading for the params under it */
+        const char *q = P + 5;
+        while (*q == ' ') q++;
+        if (*q == '"') {
+            const char *e;
+            if (!top_level || in_func) perr("group is for the script's top, over its params");
+            kw("group"); sp();
+            e = str_end(P);
+            GROUP = lit(gv_text(P + 1, (long)(e - P - 2)), P);
+            P = e;
+            return mk(S_NOP, s);
+        }
     }
     if (kw("print")) {
         gnode **t;
@@ -735,7 +772,8 @@ static void chk(const gnode *n, nset *s)          /* one node (its own chain lef
         break;
     case N_LIST: case N_INTERP: case S_PRINT: case S_CMD: chks(n->a, s); break;
     case N_REC: { const gnode *a; for (a = n->a; a; a = a->next) chk(a->a, s); } break;
-    case N_UNARY: case N_FIELD: case S_PARAM: case S_RETURN: case S_SEED: chk(n->a, s); break;
+    case N_UNARY: case N_FIELD: case S_RETURN: case S_SEED: chk(n->a, s); break;
+    case S_PARAM: chk(n->a, s); chk(n->b, s); chk(n->c, s); chks(n->body, s); break;
     case N_BIN: case N_INDEX: case S_ASSERT: chk(n->a, s); chk(n->b, s); break;
     case N_SLICE: chk(n->a, s); chk(n->b, s); chk(n->c, s); break;
     case S_ASSIGN: chk_target(n->a, s); chk(n->b, s); break;
@@ -777,7 +815,7 @@ gscript *gcs_read(const char *text, const char *file, int expr_only, char *err, 
     gscript *g = (gscript *)calloc(1, sizeof *g);
     int i;
     FILE_ = file; ERR = err; ERRSZ = errsz; err[0] = 0;
-    NODES = 0; in_func = in_loop = 0; top_level = 1;
+    NODES = 0; in_func = in_loop = 0; top_level = 1; GROUP = 0;
     lines_of(text);
     SUBS = (const char **)malloc(sizeof(char *) * (NLL + 1)); NSUBS = 0; NALIAS = 0;
     g->file = file; g->lines = PL; g->nlines = NPL;

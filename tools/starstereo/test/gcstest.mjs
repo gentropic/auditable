@@ -73,6 +73,11 @@ const E = [
   ['a refused command stops it, with its own message', 'gcs 1\nnet frob\nprint "after"\n', /line 2, col 1: net schmidt \| net wulff(?![\s\S]*after)/],
   ['a text is not changed in place', 'gcs 1\ns = "abc"\ns[0] = "x"\n', /a text can't be changed in place/],
   ['stop: quietly', 'gcs 1\nprint 1\nstop\nprint 2\n', /^1\n$/],
+  ['a param past its range', 'gcs 1\nparam phi = 95 label "Friction" range 0 to 90\n', /line 2, col 1: phi=95: 0 to 90 is wanted/],
+  ['a param not among its choices', 'gcs 1\nparam m = "x" choose "planar", "wedge"\n', /m=x: one of "planar", "wedge" is wanted/],
+  ['a param clause misspelt', 'gcs 1\nparam m = 1 lable "M"\n', /line 2, col 13: label, range, choose or file expected here/],
+  ['a file param\'s default is a name', 'gcs 1\nparam f = 3 file\n', /a file parameter's default is a text: its name/],
+  ['group and label: the script runs as it would', 'gcs 1\ngroup "The slope"\nparam phi = 30 label "Friction angle" range 0 to 90\ngroup = 2\nprint phi + group\n', /^32\n$/],
 ];
 for (const [what, text, re] of E) { const o = runText(text); check(`error: ${what}`, re.test(o), o); }
 

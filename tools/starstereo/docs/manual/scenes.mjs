@@ -71,6 +71,12 @@ export const SCENES = [
   // chapter 1: the three editions with the road cut and its Kamb contours
   { edition: 'win', file: 'JOINTS.CSV', steps: [['star93-welcome', '1041']] },
   { edition: 'dos', cmd: 'STAR30 JOINTS.CSV /KAMB /NOLOGO', keys: ['wait:6000'], keep: { 0: 'star30-welcome' } },
+  // chapter 14: a script's parameters as a form -- STAR30 (Down twice: the focus on a ranged one, its hint on the status
+  // line; Enter runs it, its output in a box) and STAR93 (the dialog; Enter, the console with what it printed)
+  { edition: 'dos', cmd: 'STAR30 JOINTS.CSV /RUN SLOPE.GCS /NOLOGO', scripts: ['SLOPE.GCS'], keys: ['wait:6000', 264, 264, 257, 'wait:12000', 265],
+    keep: { 2: 'star30-script-form', 4: 'star30-script-out' } },
+  { edition: 'win', file: 'JOINTS.CSV', argline: 'JOINTS.CSV /RUN SLOPE.GCS', scripts: ['SLOPE.GCS'], steps: [
+    ['star93-script-form', '0'], ['_run', 'k:{ENTER}'], ['star93-script-console', '0'] ] },
   { edition: 'field', machine: 'cga', aspect: '4:3', cmd: 'STAR19 JOINTS.CSV /KAMB', keys: ['wait:8000'], keep: { 0: 'star19-welcome' } },
   { edition: 'win', file: 'CORE.CSV', steps: [
     ['star93-oriented-core-panel', `p:${ID.CORE}`],              // (a tool: its panel; Enter runs it, Escape closes it)
@@ -164,7 +170,7 @@ export const TEXTS = [
   // chapter 14: GCS scripts (docs/manual/scripts, printed in the book as they are) and what they printed
   { name: 'gcs-sets', file: 'JOINTS.CSV', scriptFile: 'SETS.GCS', stdout: true },
   { name: 'gcs-slope', file: 'JOINTS.CSV', scriptFile: 'SLOPE.GCS', stdout: true },
-  { name: 'gcs-slope2', file: 'JOINTS.CSV', scriptFile: 'SLOPE.GCS', args: ['face=215/75', 'limits=30'], stdout: true },
+  { name: 'gcs-slope2', file: 'JOINTS.CSV', scriptFile: 'SLOPE.GCS', args: ['face=215/75', 'limits=30', 'by=20'], stdout: true },
   { name: 'gcs-faces', file: 'JOINTS.CSV', scriptFile: 'FACES.GCS', stdout: true },
   { name: 'report-slope', file: 'JOINTS.CSV', date: '2007-03-14 10:20', out: 'REPORT.TXT', script: [
     'gcs 1',

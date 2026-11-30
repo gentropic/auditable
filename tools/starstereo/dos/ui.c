@@ -5,6 +5,7 @@
 #include <string.h>
 #include "app.h"
 #include "ui.h"
+#include "gcs.h"
 
 typedef struct mi { const char *label, *key; int cmd; const struct mi *sub; int radio; } mi;
 
@@ -14,7 +15,7 @@ static const mi m_cont[] = { { "~Off", "", CMD_COFF, 0, 1 }, { "~Kamb (3 sigma c
 static const mi m_of[] = { { "~Planes (their poles)", "", CMD_OFPLANES, 0, 1 }, { "~Lines", "", CMD_OFLINES, 0, 1 }, { 0, 0, 0, 0, 0 } };
 static const mi m_file[] = {
     { "~Open...", "F2", CMD_OPEN, 0, 0 }, { "~Save", "Ctrl-S", CMD_SAVE, 0, 0 }, { "Save ~as...", "", CMD_SAVEAS, 0, 0 },
-    { "~New", "", CMD_NEW, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Export picture (PCX)...", "F8", CMD_PCX, 0, 0 }, { "Save ~report...", "", CMD_SAVEREP, 0, 0 },
+    { "~New", "", CMD_NEW, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Export picture (PCX)...", "F8", CMD_PCX, 0, 0 }, { "Save ~report...", "", CMD_SAVEREP, 0, 0 }, { "Run a scri~pt...", "", CMD_RUNSCR, 0, 0 },
     { "-", 0, 0, 0, 0 }, { "E~xit", "Alt-X", CMD_EXIT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_edit[] = {
     { "~Undo", "Ctrl-Z", CMD_UNDO, 0, 0 }, { "~Redo", "Ctrl-Y", CMD_REDO, 0, 0 }, { "-", 0, 0, 0, 0 },
@@ -498,4 +499,88 @@ void ui_splash(gfx *g, const gfx *base)
     vga_show(g);
     if (!t0) return;                                   /* no BIOS clock here (a native build) */
     while (vga_ticks() - t0 < 45 && vga_ticks() >= t0) if (vga_keyready()) { vga_key(); break; }   /* 2.5 s, or a key */
+}
+
+/* ---- a script's parameters as a form (GCS.H): each field a row, its label left and its value right, under its group's
+   heading; Up and Down (Tab) go from one to the next, typing changes it -- Space ticks a box, Left and Right go through
+   a list, F2 looks for a file -- and the focused one's hint sits on the status line. Enter checks them all
+   (gcs_field_check): one that's wrong says so and takes the cursor; all good, the script runs. Esc: it doesn't ---- */
+static int form_(gfx *g, const gfx *base, const char *title, gcs_field *f, int n)
+{
+    int h = CH(g), t = TALL(g), w = g->w - (g->w >= 640 ? 64 : 16), rows = 0, i, cur = 0, c, x, y, lw, fx, fw;
+    char err[160], st[200];
+    const char *grp = "";
+    for (i = 0; i < n; i++) { if (strcmp(f[i].group, grp)) { rows++; grp = f[i].group; } rows++; }
+    x = (g->w - w) / 2; y = (g->h - (rows + 5) * h) / 2; if (y < h) y = h;
+    lw = (w - 32) * 2 / 5; fx = x + 16 + lw; fw = w - 32 - lw;
+    err[0] = 0;
+    for (;;) {
+        int ry = y + h + h / 2, len;
+        gcs_field *F = &f[cur];
+        ui_heal(g, base);
+        ui_box(g, x, y, w, (rows + 5) * h, title);
+        grp = "";
+        for (i = 0; i < n; i++) {
+            char v[80];
+            int sel = i == cur, shown = fw / 8 - 2;
+            if (strcmp(f[i].group, grp)) {                 /* the group's heading, and a rule under it */
+                grp = f[i].group;
+                g_text(g, x + 16, ry, grp, C_POLE, t);
+                g_fill(g, x + 16 + 8 * ((int)strlen(grp) + 1), ry + h / 2, x + w - 17, ry + h / 2, C_DIM);
+                ry += h;
+            }
+            g_text(g, x + 24, ry, f[i].label, C_INK, t);
+            if (f[i].required && !f[i].value[0]) g_text(g, x + 16, ry, "*", C_POLE, t);
+            g_fill(g, fx, ry, fx + fw - 1, ry + h - 1, sel ? C_BG : C_GRID);
+            if (f[i].kind == GF_BOOL) sprintf(v, "[%c]", f[i].value[0] == 't' ? 'X' : ' ');
+            else if (f[i].kind == GF_CHOOSE) sprintf(v, "%c %.60s %c", sel ? '<' : ' ', f[i].value, sel ? '>' : ' ');
+            else { len = (int)strlen(f[i].value); strcpy(v, len > shown ? f[i].value + len - shown : f[i].value); }
+            g_text(g, fx + 4, ry, v, C_INK, t);
+            if (sel && f[i].kind != GF_BOOL && f[i].kind != GF_CHOOSE) {
+                len = (int)strlen(v);
+                g_fill(g, fx + 4 + 8 * len, ry + h - 3, fx + 11 + 8 * len, ry + h - 2, C_INK);
+            }
+            ry += h;
+        }
+        if (err[0]) g_text(g, x + 16, ry + h / 2, err, C_POLE, t);
+        sprintf(st, "%.60s%s  Enter Run  Esc Cancel%s", F->hint[0] ? F->hint : F->kind == GF_BOOL ? "Space ticks it" : F->kind == GF_CHOOSE ? "Left Right choose" : "",
+                F->hint[0] || F->kind == GF_BOOL || F->kind == GF_CHOOSE ? " " : "", F->kind == GF_FILE ? "  F2 Look" : "");
+        ui_status(g, st);
+        ui_flush(g);
+        c = vga_key();
+        len = (int)strlen(F->value);
+        if (c == K_ESC) return 0;
+        if (c == K_ENTER) {
+            for (i = 0; i < n; i++) if (!gcs_field_check(&f[i], err, sizeof err)) { cur = i; break; }
+            if (i == n) return 1;
+            continue;
+        }
+        if (c == K_UP || c == K_STAB) { cur = (cur + n - 1) % n; err[0] = 0; }
+        else if (c == K_DOWN || c == K_TAB) { cur = (cur + 1) % n; err[0] = 0; }
+        else if (F->kind == GF_BOOL && (c == ' ' || c == K_LEFT || c == K_RIGHT)) strcpy(F->value, F->value[0] == 't' ? "false" : "true");
+        else if (F->kind == GF_CHOOSE && F->nchoices && (c == ' ' || c == K_LEFT || c == K_RIGHT)) {
+            int k;
+            for (k = 0; k < F->nchoices && strcmp(F->choices[k], F->value); k++) ;
+            k = c == K_LEFT ? (k + F->nchoices - 1) % F->nchoices : (k + 1) % F->nchoices;
+            strcpy(F->value, F->choices[k]);
+        }
+        else if (F->kind == GF_FILE && c == K_F2) {
+            char p[160];
+            strcpy(p, F->value);
+            ui_end(g, base); ui_begin();
+            if (browse(g, base, F->label, p, 0)) strcpy(F->value, p);
+        }
+        else if (F->kind != GF_BOOL && F->kind != GF_CHOOSE) {
+            if (c == K_BKSP) { if (len) F->value[len - 1] = 0; }
+            else if (c >= 32 && c < 127 && len < (int)sizeof F->value - 1) { F->value[len] = (char)c; F->value[len + 1] = 0; }
+        }
+    }
+}
+int ui_form(gfx *g, const gfx *base, const char *title, gcs_field *f, int n)
+{
+    int r;
+    ui_begin();
+    r = form_(g, base, title, f, n);
+    ui_end(g, base);
+    return r;
 }

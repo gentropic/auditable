@@ -1,15 +1,30 @@
 gcs 1
 # SLOPE.GCS -- the west wall, as the friction angle falls
-param face = plane"220/70"        # /RUN SLOPE.GCS face=215/75
-param limits = 20
+group "The slope"
+param face = plane"220/70" label "The face"
+param limits = 20 label "Lateral limits" range 0 to 90
+param mode = "planar" label "Drawn on the net" _
+      choose "planar", "wedge", "toppling"
+group "The friction angle"
+param hi = 60 label "From" range 0 to 90
+param lo = 20 label "Down to" range 0 to 90
+param by = 10 label "In steps of" range 1 to 45
+group "Written"
+param out = "SLOPE.CSV" label "The table" file
+param figure = true label "The net, as a PDF"
 
+assert lo <= hi, "the angles go down: from {hi} to {lo}?"
 rows_ = []
 print "the face " & face & ", lateral limits " & limits
-for phi = 60 to 20 step -10
+for phi = hi to lo step -by
   k = kinematic(face, phi, limits)
   print "phi " & phi, k.planar, "planar (" & k.planar_pct & "%)", _
         k.wedge, "wedges"
   append rows_, {phi: phi, planar: k.planar, wedge: k.wedge}
 next
-csv.write("SLOPE.CSV", rows_)
-print "SLOPE.CSV: " & len(rows_) & " rows"
+csv.write(out, rows_)
+print out & ": " & len(rows_) & " rows"
+if figure then
+  kinematic {face} {lo} {limits} {mode}
+  pdf "SLOPE.PDF"
+end if

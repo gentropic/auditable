@@ -392,45 +392,106 @@ static void run_command(const gnode *s)
     sb_free(&sb);
 }
 
-/* ---- statements ---- */
-static void param(const gnode *s)
+/* ---- parameters: given on the run line (name=value), from the form, or their defaults; each read as its default is
+   (a number, a plane ...), a text otherwise -- and one that may name a file anywhere (the box) ---- */
+static int convert(const char *given, int t, gval *out, char *why)
 {
-    char val[200];
-    const char *given = 0;
+    if (t == T_NUM) {
+        dec d; int u;
+        while (*given == ' ') given++;
+        if (dec_parse(given, &u, &d) != DEC_OK || !u || given[u]) { strcpy(why, "a number is wanted"); return 0; }
+        *out = gv_num(&d); return 1;
+    }
+    if (t == T_BOOL) {
+        if (name_eq(given, "true")) { *out = gv_bool(1); return 1; }
+        if (name_eq(given, "false")) { *out = gv_bool(0); return 1; }
+        strcpy(why, "true or false is wanted"); return 0;
+    }
+    if (t == T_PLANE || t == T_LINE) {
+        char src[240], e[300];
+        gscript *g;
+        grun *keep = GR;
+        sprintf(src, "%s\"%.200s\"", t == T_LINE ? "line" : "plane", given);
+        g = gcs_read(src, "parameter", 1, e, sizeof e);
+        if (!g) {
+            char *m = strstr(e, ": "), *nl;
+            strncpy(why, m ? m + 2 : e, 199); why[199] = 0;
+            if ((nl = strchr(why, '\n')) != 0) *nl = 0;
+            return 0;
+        }
+        *out = g->body->v; gv_ref(out);          /* (a literal: read, not run) */
+        gcs_free(g);
+        GR = keep;
+        return 1;
+    }
+    *out = gv_text(given, -1); out->path = 1;
+    return 1;
+}
+/* its range and choices, if it has them: is v one of what it takes? */
+static int allowed(const gnode *s, const gval *v, char *why)
+{
+    if (s->b) {
+        gval lo, hi;
+        char a[DEC_TEXT], b[DEC_TEXT];
+        gx_eval(s->b, &lo); gx_eval(s->c, &hi);
+        gx_need(s->b, &lo, T_NUM, "a range's ends: numbers"); gx_need(s->c, &hi, T_NUM, "a range's ends: numbers");
+        dec_text(&lo.u.n, a); dec_text(&hi.u.n, b);
+        if (v->t != T_NUM || dec_cmp(&v->u.n, &lo.u.n) < 0 || dec_cmp(&v->u.n, &hi.u.n) > 0) { sprintf(why, "%s to %s is wanted", a, b); return 0; }
+    }
+    if (s->body) {
+        const gnode *c;
+        sbuf sb;
+        sb.s = 0; sb.n = sb.cap = 0; sb_add(&sb, "one of ", -1);
+        for (c = s->body; c; c = c->next) {
+            gval x;
+            int eq;
+            gx_eval(c, &x);
+            eq = x.t == v->t && gv_equal(&x, v);
+            if (c != s->body) sb_add(&sb, ", ", 2);
+            gv_show(&sb, &x, 1, 1);
+            gv_drop(&x);
+            if (eq) { sb_free(&sb); return 1; }
+        }
+        sb_add(&sb, " is wanted", -1);
+        strncpy(why, sb.s, 199); why[199] = 0;
+        sb_free(&sb);
+        return 0;
+    }
+    return 1;
+}
+static const char *given_for(const char *name)
+{
     long i;
-    gval def, *v;
-    size_t k = strlen(s->name);
+    size_t k = strlen(name);
     for (i = 0; i < GR->nparams; i++) {
         const char *p = GR->params[i];
-        if (strlen(p) > k && p[k] == '=') {
-            char nm[64];
-            if (k < sizeof nm) { memcpy(nm, p, k); nm[k] = 0; if (name_eq(nm, s->name)) { given = p + k + 1; break; } }
-        }
+        char nm[64];
+        if (strlen(p) > k && p[k] == '=' && k < sizeof nm) { memcpy(nm, p, k); nm[k] = 0; if (name_eq(nm, name)) return p + k + 1; }
     }
+    return 0;
+}
+static void param(const gnode *s)
+{
+    char val[200], why[200];
+    const char *given = given_for(s->name);
+    gval def, *v, x;
     def = G_NOTHING;
     if (s->a) gx_eval(s->a, &def);
-    v = var_make(s->name);
-    gv_drop(v);
     if (!given && def.t == T_NOTHING) {
         if (!gcsh.ask || !gcsh.ask(s->name, val, sizeof val)) gx_error(s, "the parameter %s has no value: /RUN script %s=VALUE", s->name, s->name);
         given = val;
     }
-    /* as its default's type (a number, a plane ...); a text otherwise, and one that may name a file anywhere */
-    if (!given) { *v = def; def = G_NOTHING; }
-    else if (def.t == T_NUM) { dec d; int u; if (dec_parse(given, &u, &d) != DEC_OK || !u || given[u]) gx_error(s, "%s=%s: a number is wanted", s->name, given); *v = gv_num(&d); }
-    else if (def.t == T_BOOL) { if (name_eq(given, "true")) *v = gv_bool(1); else if (name_eq(given, "false")) *v = gv_bool(0); else gx_error(s, "%s=%s: true or false is wanted", s->name, given); }
-    else if (def.t == T_PLANE || def.t == T_LINE) {
-        char src[240];
-        gscript *g;
-        char e[300];
-        gval r;
-        sprintf(src, "%s\"%.200s\"", def.t == T_LINE ? "line" : "plane", given);
-        g = gcs_read(src, "parameter", 1, e, sizeof e);
-        if (!g) gx_error(s, "%s=%s: a %s is wanted (%s)", s->name, given, def.t == T_LINE ? "line" : "plane", def.t == T_LINE ? "35->120" : "120/35");
-        gx_eval(g->body, &r); gcs_free(g);
-        *v = r;
-    } else { *v = gv_text(given, -1); v->path = 1; }
+    if (!given) { x = def; def = G_NOTHING; }
+    else if (!convert(given, def.t, &x, why)) gx_error(s, "%s=%s: %s", s->name, given, why);
+    if (s->quoted && x.t == T_TEXT) x.path = 1;
+    if (!allowed(s, &x, why)) {
+        sbuf b; b.s = 0; b.n = b.cap = 0; sb_add(&b, "", 0); gv_show(&b, &x, 1, 0);
+        gx_error(s, "%s=%s: %s", s->name, b.s, why);
+    }
     gv_drop(&def);
+    v = var_make(s->name);
+    gv_drop(v);
+    *v = x;
     {   /* the report says which values made its results: "slope.gcs (face=140/50, minimum=30)" */
         sbuf b; size_t k2 = strlen(res_script);
         b.s = 0; b.n = b.cap = 0; sb_add(&b, "", 0);
@@ -442,6 +503,98 @@ static void param(const gnode *s)
         else if (k2 + 5 < sizeof res_script) strcpy(res_script + k2, "...)");
         sb_free(&b); }
 }
+
+/* ---- the form: the parameters, all at once, before the script runs ---- */
+static int field_kind(const gnode *s, const gval *def)
+{
+    if (s->quoted) return GF_FILE;
+    if (s->body) return GF_CHOOSE;
+    switch (def->t) { case T_NUM: return GF_NUM; case T_BOOL: return GF_BOOL; case T_PLANE: return GF_PLANE; case T_LINE: return GF_LINE; }
+    return GF_TEXT;
+}
+static void field_of(const gnode *s, gcs_field *f)
+{
+    gval def;
+    sbuf b;
+    memset(f, 0, sizeof *f);
+    f->name = s->name;
+    def = G_NOTHING;
+    if (s->a) gx_eval(s->a, &def);
+    strncpy(f->label, s->v.t == T_TEXT ? gv_s(&s->v) : s->name, sizeof f->label - 1);
+    if (s->els && s->els->v.t == T_TEXT) strncpy(f->group, gv_s(&s->els->v), sizeof f->group - 1);
+    f->kind = field_kind(s, &def);
+    f->required = def.t == T_NOTHING;
+    b.s = 0; b.n = b.cap = 0; sb_add(&b, "", 0);
+    if (def.t != T_NOTHING) gv_show(&b, &def, 1, 0);
+    strncpy(f->value, b.s, sizeof f->value - 1);
+    sb_free(&b);
+    if (s->b) {
+        gval lo, hi;
+        gx_eval(s->b, &lo); gx_eval(s->c, &hi);
+        gx_need(s->b, &lo, T_NUM, "a range's ends: numbers"); gx_need(s->c, &hi, T_NUM, "a range's ends: numbers");
+        dec_text(&lo.u.n, f->lo); dec_text(&hi.u.n, f->hi);
+        sprintf(f->hint, "%s to %s", f->lo, f->hi);
+    }
+    else if (f->kind == GF_NUM) strcpy(f->hint, "a number");
+    else if (f->kind == GF_PLANE) strcpy(f->hint, "dip direction/dip (120/35)");
+    else if (f->kind == GF_LINE) strcpy(f->hint, "plunge->trend (35->120)");
+    else if (f->kind == GF_FILE) strcpy(f->hint, "a file's name");
+    if (s->body) {
+        const gnode *c;
+        for (c = s->body; c && f->nchoices < GCS_MAXCHOICE; c = c->next) {
+            gval x;
+            gx_eval(c, &x);
+            b.s = 0; b.n = b.cap = 0; sb_add(&b, "", 0);
+            gv_show(&b, &x, 1, 0);
+            strncpy(f->choices[f->nchoices++], b.s, sizeof f->choices[0] - 1);
+            sb_free(&b); gv_drop(&x);
+        }
+    }
+    /* (bound now, so a later default may use it) */
+    {   gval *v = var_make(s->name); gv_drop(v); *v = def; }
+}
+int gcs_field_check(const gcs_field *f, char *why, int size)
+{
+    char w[200];
+    gval x;
+    int t = f->kind == GF_NUM ? T_NUM : f->kind == GF_BOOL ? T_BOOL : f->kind == GF_PLANE ? T_PLANE : f->kind == GF_LINE ? T_LINE : T_TEXT;
+    const char *v = f->value;
+    while (*v == ' ') v++;
+    if (!*v && (f->required || t != T_TEXT)) { sprintf(w, "%.60s: it needs a value", f->label); goto no; }
+    if (f->kind == GF_CHOOSE) {
+        int i;
+        for (i = 0; i < f->nchoices; i++) if (!strcmp(f->choices[i], f->value)) return 1;
+        sprintf(w, "%.60s: one of the list", f->label); goto no;
+    }
+    if (!convert(v, t, &x, w)) { char m[200]; sprintf(m, "%.60s: %s", f->label, w); strcpy(w, m); goto no; }
+    if (t == T_NUM && f->lo[0]) {
+        dec lo, hi; int u;
+        dec_parse(f->lo, &u, &lo); dec_parse(f->hi, &u, &hi);
+        if (dec_cmp(&x.u.n, &lo) < 0 || dec_cmp(&x.u.n, &hi) > 0) { gv_drop(&x); sprintf(w, "%.60s: %s to %s", f->label, f->lo, f->hi); goto no; }
+    }
+    gv_drop(&x);
+    return 1;
+no:
+    strncpy(why, w, (size_t)size - 1); why[size - 1] = 0;
+    return 0;
+}
+static int ask_form(void)                          /* 1 run, 0 cancelled (no params: no form, run) */
+{
+    static gcs_field f[GCS_MAXFIELD];
+    static char given[GCS_MAXFIELD][230];
+    static const char *ptr[GCS_MAXFIELD];
+    const gnode *s;
+    int n = 0, i;
+    for (s = GR->top->body; s; s = s->next) if (s->k == S_PARAM && n < GCS_MAXFIELD) field_of(s, &f[n++]);
+    frame_free(&GR->glob);                         /* (the defaults were worked out for the form: the run starts clean) */
+    if (!n) return 1;
+    if (!gcsh.form(GR->top->file, f, n)) return 0;
+    for (i = 0; i < n; i++) { sprintf(given[i], "%.60s=%.160s", f[i].name, f[i].value); ptr[i] = given[i]; }
+    GR->params = ptr; GR->nparams = n;
+    return 1;
+}
+
+/* ---- statements ---- */
 static void each(const gnode *s)
 {
     gval coll, *var;
@@ -678,7 +831,7 @@ static void run_end(void)
     for (g = GR->scripts; g; g = gn) { gn = g->next; gcs_free(g); }
     GR = 0;
 }
-int gcs_run(const char *text, const char *path, const char *const *params, int nparams, char *err, int errsz)
+int gcs_run(const char *text, const char *path, const char *const *params, int nparams, int form, char *err, int errsz)
 {
     static char dir[260];
     char *t;
@@ -711,6 +864,7 @@ int gcs_run(const char *text, const char *path, const char *const *params, int n
         run_end();
         return r;
     }
+    if (form && gcsh.form && !ask_form()) { run_end(); return 2; }   /* (cancelled: nothing ran) */
     exec(g->body);
     run_end();
     return 0;

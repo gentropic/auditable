@@ -19,6 +19,10 @@ int app_quality(void);
    shown in that font, the title bar dark when the user's apps are */
 const char *app_ui_face(void);
 int  app_dialog(int id, DLGPROC proc);
+void *app_template_font(const void *t, unsigned long size);   /* LOOK.C: a dialog template in the interface's font
+                                                                 (malloc'd; 0: keep its own -- the classic look) */
+int  file_dialog(OPENFILENAME *of, int save);                  /* WIDE.C: the Open/Save dialogs, Unicode on NT */
+int  win_form(const char *title, struct gcs_field_ *f, int n); /* FORM.C: a script's parameters (GCS.H) */
 void app_title_theme(HWND w);
 void app_look_init(void);                /* before the first window (STAR93_CLASSIC: the 1993 look) */
 /* the theme where there is one (XP on, themes on): NULL otherwise -- then draw as in 1993 */

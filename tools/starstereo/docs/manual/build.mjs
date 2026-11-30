@@ -46,6 +46,7 @@ function shots() {
     const names = sc.edition === 'win' ? sc.steps.map(([n]) => n) : Object.values(sc.keep);
     if (!names.some(wanted)) return;
     const dir = fresh(`scene${i}`), out = dir + '-out';   // (beside, not inside: shot-dos mounts every file in dir)
+    for (const s of sc.scripts || []) fs.copyFileSync(path.join(HERE, 'scripts', s), path.join(dir, s));   // (GCS scripts it runs)
     if (sc.edition === 'prn') {                           // the Field Edition's printout: its Epson codes, as the paper shows them
       const runDos = path.join(path.dirname(shotDos), 'run-dos.mjs'), [[file, n]] = Object.entries(sc.keep);
       if (!fs.existsSync(runDos)) { console.log(`shots: no run-dos.mjs -- scene ${i} skipped`); return; }

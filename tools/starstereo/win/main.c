@@ -1439,6 +1439,21 @@ static void do_saverep(void)
     report_write(p, dot ? lstrcmpi(dot, ".txt") != 0 : of.nFilterIndex != 2, PRODUCT " for Windows", msg);
     set_status(msg);
 }
+/* File > Run a script: picked, then run in the console as if typed (run "PATH") -- a GCS script's form first */
+static void do_runscript(void)
+{
+    OPENFILENAME of;
+    char p[260] = "", line[300];
+    memset(&of, 0, sizeof of);
+    of.lStructSize = sizeof of; of.hwndOwner = frame;
+    of.lpstrFilter = "Scripts (*.gcs, *.scr)\0*.gcs;*.scr\0All files (*.*)\0*.*\0";
+    of.lpstrFile = p; of.nMaxFile = sizeof p;
+    of.lpstrTitle = "Run a script";
+    of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
+    if (!file_dialog(&of, 0)) return;
+    sprintf(line, "\"%.280s\"", p);
+    con_run(line);
+}
 /* the net as a figure file: the dialog's file type picks the format (the engine writes it: core/export.c) */
 static void do_export(void)
 {
@@ -1685,6 +1700,7 @@ static void command_(int id)
     case IDM_SAVEBMP: fig_current(); do_savebmp(); break;
     case IDM_EXPORT: fig_current(); do_export(); break;
     case IDM_SAVEREP: do_saverep(); break;
+    case IDM_RUNSCRIPT: do_runscript(); break;
     case IDM_PRINT: fig_current(); do_print(); break;
     case IDM_EXIT: PostMessage(frame, WM_CLOSE, 0, 0); break;
     case IDM_COPY: {                                     /* what has the keyboard: a text's selection, the table, else the net */

@@ -417,9 +417,11 @@ static int gcs_command(char *line, char *why, int size)
     msg[0] = 0;
     r = command(line);
     if (cmd_failed || cl_refused) { strncpy(why, msg, (size_t)size - 1); why[size - 1] = 0; msg[0] = 0; return r < 0 ? -1 : 1; }
-    if (in_batch && msg[0]) printf("%s\n", msg);
+    if (msg[0]) gcs_print(msg);                    /* (a command's answer, with what the script prints: stdout, or the box) */
+    msg[0] = 0;
     return r < 0 ? -1 : 0;
 }
+static int gcs_form(const char *title, gcs_field *f, int n) { return !in_batch && ui_form(&scr, &base, title, f, n); }
 static int gcs_ask(const char *name, char *val, int size)
 {
     char p[80];
@@ -451,10 +453,11 @@ static int run_script(const char *path)          /* -1: the script said quit */
     if (g) {                                       /* GCS 1 */
         if (in_gcs) { free(text); cmd_no("a script is running: another is used (use \"x.gcs\" as x), not run"); return 0; }
         in_gcs = 1; goutn = 0;
-        r = gcs_run(text, path, gparams, ngparams, err, sizeof err);
+        r = gcs_run(text, path, gparams, ngparams, !in_batch && !ngparams, err, sizeof err);   /* (someone there, nothing given: the form) */
         in_gcs = 0;
         free(text);
         ngparams = 0;
+        if (r == 2) { sprintf(msg, "%.60s not run", path); return 0; }
         if (r == 1) {
             if (in_batch) printf("%s\n", err);
             else { if (goutn) { gcs_print(""); gcs_print(err); show_text("Script stopped", gout); } else show_text("Script stopped", err); }
@@ -606,7 +609,7 @@ static void host_init(void)                      /* (COMMAND.H: lent once at the
     cmdh.msg = msg; cmdh.msgsz = sizeof msg;
     cmdh.text = host_text; cmdh.columns = host_columns; cmdh.replaced = host_replaced; cmdh.verb = host_verb;
     cmdh.product = PRODUCT; cmdh.engine = ENGINE; cmdh.who = PRODUCT " " ENGINE;
-    gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = gcs_ask; gcsh.changed = 0;
+    gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = gcs_ask; gcsh.changed = 0; gcsh.form = gcs_form;
     cmdh.batch = in_batch;
 }
 static int command(char *line)
@@ -672,6 +675,7 @@ const char *ui_command_of(int cmd)
     case CMD_HIST: return "histogram";
     case CMD_UNC: return "uncertainty";
     case CMD_SAVEREP: return "report save";
+    case CMD_RUNSCR: return "run SCRIPT [name=value ...]";
     case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
@@ -779,6 +783,13 @@ static int run(int cmd)
         dot = strrchr(f, '.');
         report_write(f, dot && lower_eq(dot, ".rtf"), PRODUCT " " ENGINE, msg);
         light = 1;
+        break;
+    }
+    case CMD_RUNSCR: {                                   /* File > Run a script: picked, its form (a GCS script's), run */
+        static char sp[160] = "";
+        if (!browse(&scr, &base, "Run a script", sp, 0)) { light = 1; break; }
+        ngparams = 0;
+        if (run_script(sp) < 0) return 1;
         break;
     }
     case CMD_KEYS: for (text[0] = 0, i = 0; HELP[i]; i++) strcat(text, HELP[i]); ui_textbox(&scr, &base, "Keys", text); light = 1; break;

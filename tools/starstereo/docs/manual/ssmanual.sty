@@ -88,10 +88,10 @@
   \nopagebreak\captionof{figure}{#2}\label{fig:#1}\medskip}
 % ---- a GCS script (docs/manual/scripts: the file the build runs, so its output is what this one prints), its lines
 %      numbered as the error messages count them ----
-\newcommand\script[2]{\par\medskip
+\newcommand\script[2]{\par\medskip\noindent\begin{minipage}{\linewidth}   % (a script's lines and its caption: one page)
   \VerbatimInput[fontsize=\fontsize{7.6}{9.2}\selectfont, numbers=left, numbersep=5pt, frame=lines, framerule=0.4pt,
     rulecolor=\color{rule}, framesep=6pt, xleftmargin=14pt]{scripts/#1}%
-  \nopagebreak\captionof{figure}{#2}\label{fig:script-#1}\medskip}
+  \captionof{figure}{#2}\label{fig:script-#1}\end{minipage}\par\medskip}
 \renewcommand*{\figureformat}{Figure~\thechapter-\arabic{figure}}
 \renewcommand*{\thefigure}{\thechapter-\arabic{figure}}   % (a reference as the caption reads: Figure 11-14)
 \renewcommand*{\thetable}{\thechapter-\arabic{table}}
