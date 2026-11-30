@@ -97,7 +97,11 @@ static int add_one(const char *t, int kind)
 
 int cl_common(const char *w, char **p, char *msg)
 {
-    static const char *const V[] = { "add", "del", "save", "net", "poles", "circles", "stats", "contour", "eps", "pdf", "dxf", "hpgl", "gcs", 0 };
+    static const char *const V[] = { "add", "del", "save", "net", "poles", "circles", "stats", "contour", "eps", "pdf", "dxf", "hpgl",
+#ifndef FIELD_EDITION
+        "wmf",                                           /* (a Windows metafile: not in 1.9's EXPORT module) */
+#endif
+        "gcs", 0 };
     char *a;
     int k;
     for (k = 0; V[k] && !cl_is(w, V[k]); k++) ;
@@ -152,8 +156,13 @@ int cl_common(const char *w, char **p, char *msg)
 #endif
         cdirty = 1; return CL_DRAW;
     }
+#ifndef FIELD_EDITION
+    if (cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl") || cl_is(w, "wmf")) {
+        int f = cl_is(w, "eps") ? EXP_EPS : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : cl_is(w, "wmf") ? EXP_WMF : EXP_HPGL;
+#else
     if (cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl")) {
         int f = cl_is(w, "eps") ? EXP_EPS : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : EXP_HPGL;
+#endif
         if (!a) { sprintf(msg, "%s FILE", w); return CL_DONE; }
         net_export(a, f, cl_base(), msg);
         return CL_DONE;

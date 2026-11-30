@@ -389,6 +389,7 @@ static void table_menu(int x, int y)
     if (k > 1) sprintf(t, "&Delete %ld rows\tCtrl+Del", k); else strcpy(t, "&Delete the row\tCtrl+Del");
     AppendMenu(m, MF_STRING | (nrows && (k || crow < nrows) ? 0 : MF_GRAYED), IDM_TDELETE, t);
     AppendMenu(m, MF_STRING | (crow < nrows ? 0 : MF_GRAYED), IDM_TSELECT, "&Select the row\tShift+Space");
+    AppendMenu(m, MF_STRING | (nrows ? 0 : MF_GRAYED), IDM_COPY, k ? "&Copy the selected rows\tCtrl+C" : "&Copy the table\tCtrl+C");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
     AppendMenu(m, MF_STRING | (ncols < MAXCOL ? 0 : MF_GRAYED), IDM_TADDCOL, "&Add a column...");
     AppendMenu(m, MF_STRING | (own ? 0 : MF_GRAYED), IDM_TRENAME, "&Rename the column...");
@@ -404,6 +405,7 @@ static void table_command(int id)
     case IDM_TINSERT: insert_row(); break;
     case IDM_TDELETE: delete_rows(); break;
     case IDM_TSELECT: toggle_sel(crow); break;
+    case IDM_COPY: SetFocus(tablewin); SendMessage(frame, WM_COMMAND, IDM_COPY, 0); break;   /* (the frame's: it copies what has the keyboard) */
     case IDM_TADDCOL: column_dialog(-1); break;
     case IDM_TRENAME: if (ccol >= FIXED) column_dialog(ccol - FIXED); break;
     case IDM_TDELCOL:

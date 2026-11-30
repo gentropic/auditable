@@ -18,5 +18,10 @@
 unsigned long report_fingerprint(void);                  /* the active dataset's (CRC-32) */
 /* the report into path: rtf 1 RTF, 0 text; who: "StarStereo 93 for Windows 1.0" and the like. 1 written; 0 (msg why) */
 int  report_write(const char *path, int rtf, const char *who, char *msg);
+/* the figures, numbered: 1 the net; then each chart (a rose, a histogram) as made; then the Mohr diagram, if a stress
+   is held. Figure n -> what net_figure draws for it (NET.H's fig_kind, fig_res) and its name; 0: no such. An RTF report
+   has them in it (Windows metafiles): the net after the heading, a chart after its own account, the Mohr diagram
+   after the stress's; the text report is text only */
+int  report_figure(int n, int *kind, int *ri, char *name);
 
 #endif

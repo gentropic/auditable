@@ -699,7 +699,7 @@ int main(int argc, char **argv)
     scr.px = base.px = 0;
     for (i = 1; i < argc; i++)                           /* a batch run reads no STAR30.CFG: its picture is the same every time */
         if (lower_eq(argv[i], "/batch") || lower_eq(argv[i], "-batch") || lower_eq(argv[i], "/pcx") || lower_eq(argv[i], "-pcx")
-            || lower_eq(argv[i], "/eps") || lower_eq(argv[i], "/pdf") || lower_eq(argv[i], "/dxf") || lower_eq(argv[i], "/hpgl")) batch = 1;
+            || lower_eq(argv[i], "/eps") || lower_eq(argv[i], "/pdf") || lower_eq(argv[i], "/dxf") || lower_eq(argv[i], "/hpgl") || lower_eq(argv[i], "/wmf")) batch = 1;
     if (!batch) cfg_read();
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -717,8 +717,8 @@ int main(int argc, char **argv)
             else if (lower_eq(a, "nologo")) nologo = 1;
             else if (lower_eq(a, "pcx") && i + 1 < argc) pcx = argv[++i];
             else if (lower_eq(a, "run") && i + 1 < argc) script = argv[++i];
-            else if ((lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "dxf") || lower_eq(a, "hpgl")) && i + 1 < argc) {
-                xfmt = lower_eq(a, "eps") ? EXP_EPS : lower_eq(a, "pdf") ? EXP_PDF : lower_eq(a, "dxf") ? EXP_DXF : EXP_HPGL;
+            else if ((lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "dxf") || lower_eq(a, "hpgl") || lower_eq(a, "wmf")) && i + 1 < argc) {
+                xfmt = lower_eq(a, "eps") ? EXP_EPS : lower_eq(a, "pdf") ? EXP_PDF : lower_eq(a, "dxf") ? EXP_DXF : lower_eq(a, "wmf") ? EXP_WMF : EXP_HPGL;
                 xfile = argv[++i];
             }
             else if (lower_eq(a, "rtf") && i + 1 < argc) {      /* /RTF IN [OUT]: Markdown made into RTF, and done (no screen) */
@@ -728,7 +728,7 @@ int main(int argc, char **argv)
                 return ok ? 0 : 1;
             }
             else if (lower_eq(a, "?") || lower_eq(a, "h")) {
-                printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL out] [/RUN script] [/BATCH] [/NOLOGO]\n", PRODUCT, ENGINE);
+                printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL | /WMF out] [/RUN script] [/BATCH] [/NOLOGO]\n", PRODUCT, ENGINE);
                 return 0;
             } else { printf("STAR30: unknown switch %s (STAR30 /? for help)\n", argv[i]); return 1; }
         } else file = a;

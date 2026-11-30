@@ -8,6 +8,8 @@
 #include "doc.h"
 #include "result.h"
 #include "mdrtf.h"
+#include "export.h"
+#include "fault.h"
 
 /* CRC-32 (the zip polynomial), by a small table built once */
 static unsigned long crc_tab[256];
@@ -139,6 +141,44 @@ static void w_code(const char *s)                        /* an account: a code b
     w_raw("\n");
 }
 
+int report_figure(int n, int *kind, int *ri, char *name)
+{
+    int i, k = 1;
+    if (n == 1) { *kind = 1; *ri = -1; strcpy(name, "the net"); return 1; }
+    for (i = 0; i < nres; i++) if ((results[i].kind == RK_ROSE || results[i].kind == RK_HIST) && results[i].pay)
+        if (++k == n) { *kind = 2; *ri = i; strcpy(name, results[i].name); return 1; }
+    if (fault_have && ++k == n) { *kind = 3; *ri = -1; strcpy(name, "the Mohr diagram"); return 1; }
+    return 0;
+}
+
+/* ---- the figures of an RTF report: each drawn as a metafile beside it (~FIGn.WMF), a picture line in the Markdown;
+   the files gone again once the RTF holds them ---- */
+static const char *figdir;                               /* where they go (the report's folder); 0: a text report, none */
+static int nfigs;
+static void fig_path(char *p, int n) { sprintf(p, "%.240s~FIG%d.WMF", figdir, n); }
+static void w_figure(int n)
+{
+    char p[260], name[48], msg[120], t[120];
+    int kind, ri, ok, k0 = fig_kind, r0 = fig_res;
+    if (!figdir || !report_figure(n, &kind, &ri, name)) return;
+    fig_path(p, n);
+    fig_kind = kind; fig_res = ri;
+    ok = net_export(p, EXP_WMF, fname[0] ? base_of(fname) : "(untitled)", msg);
+    fig_kind = k0; fig_res = r0;
+    if (!ok) return;
+    if (n > nfigs) nfigs = n;
+    sprintf(t, "![Figure %d: %.60s](~FIG%d.WMF)\n\n", n, name, n);
+    w_raw(t);
+}
+static void figures_after(int ri)                        /* the figures that go under result ri's account */
+{
+    int n, kind, r;
+    char name[48];
+    if (!figdir) return;
+    for (n = 2; report_figure(n, &kind, &r, name); n++)
+        if ((kind == 2 && r == ri) || (kind == 3 && res_same_title(results[ri].title, "Stress"))) w_figure(n);
+}
+
 static int write_md(const char *who)
 {
     char t[200];
@@ -157,6 +197,7 @@ static int write_md(const char *who)
     sprintf(t, "%s net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge", proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)");
     w_raw("- "); w_line(t);
     w_raw("\n");
+    w_figure(1);                                         /* (RTF: the net, as it is drawn now) */
     for (o = 0; o < nord; o++) {                         /* (the tree's order: each layer's results under its name) */
         const result *r = &results[i = ord[o]];
         if (sub && r->ds != lastds) {
@@ -169,6 +210,7 @@ static int write_md(const char *who)
             w_raw(t);
         }
         w_code(r->text);
+        figures_after(i);
         if (r->notes) { w_raw("**Notes:** "); w_line(r->notes); w_raw("\n"); }
     }
     for (k = 0; k < NREFS; k++) used[k] = 0;             /* the methods' references, for the accounts given */
@@ -195,6 +237,7 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
     if (i == nres) { strcpy(msg, "nothing computed yet: run an analysis first"); return 0; }
     {   int ord[MAXRES]; if (!res_report_order(ord)) { strcpy(msg, "every result is left out of the report: put one back in"); return 0; } }
     if (!(f = fopen(path, "wb"))) { sprintf(msg, "can't write %.100s", path); return 0; }
+    figdir = 0; nfigs = 0;
     if (!rtf) { wf = f; ok = write_md(who); }
     else {                                               /* RTF: the Markdown, written aside, converted (MDRTF.C) */
         char dir[260];
@@ -202,10 +245,13 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
         for (p = path; *p; p++) if (*p == '/' || *p == '\\' || *p == ':') b = p + 1;
         sprintf(dir, "%.*s", (int)(b - path) < 250 ? (int)(b - path) : 250, path);
         if (!(wf = tmpfile())) { fclose(f); sprintf(msg, "can't write %.50s (no room for the Markdown it's made from)", path); return 0; }
+        figdir = dir;
         ok = write_md(who);
         rewind(wf);
         ok = ok && md_to_rtf(wf, f, dir);
         fclose(wf);
+        for (i = 1; i <= nfigs; i++) { char p[260]; fig_path(p, i); remove(p); }   /* (the RTF holds them now) */
+        figdir = 0;
     }
     if (fclose(f) || !ok) { sprintf(msg, "couldn't write %.100s", path); return 0; }
     sprintf(msg, "the report is in %.100s", path);

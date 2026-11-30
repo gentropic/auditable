@@ -447,10 +447,19 @@ static int is_end(int c) { return c == 0 || c == '\r' || c == '\n'; }
    its commas are decimal marks); else tabs, if it has them; else commas (a header's "dip direction" keeps its space,
    and a "quoted, field" keeps its comma -- "" inside is a quote). With none of them, blanks and / do ("045 30",
    "045/30"). A UTF-8 byte-order mark (Excel's "CSV UTF-8") is skipped */
+static char line_sep(const char *s)                      /* ';' if the line has one outside quotes; else tab; else ','; else 0 */
+{
+    int q = 0, semi = 0, tab = 0, comma = 0;
+    for (; *s; s++) {
+        if (*s == '"') q = !q;
+        else if (!q) { if (*s == ';') semi = 1; else if (*s == '\t') tab = 1; else if (*s == ',') comma = 1; }
+    }
+    return semi ? ';' : tab ? '\t' : comma ? ',' : 0;
+}
 static int split(char *line, char **f, int max)
 {
     int k = 0;
-    char sep = strchr(line, ';') ? ';' : strchr(line, '\t') ? '\t' : strchr(line, ',') ? ',' : 0;
+    char sep = line_sep(line);                           /* (a quoted "J1; north" doesn't make the file a ';' one) */
     int csv = sep != 0;
     char *p = line, *e, *o;
     if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF) p += 3;
@@ -702,11 +711,13 @@ int data_header(const char *path, char names[][CNAME], int max)
 #endif
 
 /* ---- saving: wuffle's field-log columns, so a file edited here opens in wuffle; then the dataset's own ---- */
-/* a CSV for a Brazilian or European spreadsheet: ';' between fields, ',' the decimal mark -- only data_save_eu asks
-   for it; the field-log CSV (and an .SSD's copy of the data) is always ',' and '.' */
+/* the separator and decimal mark: ',' and '.' for the field-log CSV (and an .SSD's copy of the data); data_write_as
+   asks for others -- ';' and ',' for a Brazilian or European spreadsheet, a tab and Windows' own mark for the
+   clipboard -- and for the selected rows only */
 #ifndef FIELD_EDITION
-static char csep = ',';
-static void eu_num(char *t) { if (csep == ';') for (; *t; t++) if (*t == '.') *t = ','; }
+static char csep = ',', cdec = '.';
+static int csel = 0;
+static void eu_num(char *t) { if (cdec != '.') for (; *t; t++) if (*t == '.') *t = cdec; }
 #else
 #define csep ','
 #define eu_num(t) ((void)0)
@@ -730,6 +741,9 @@ long data_write(FILE *f)                                 /* the rows (with an at
     fputc('\n', f);
     for (i = 0; i < nrows; i++) {
         if (!data_valid(&rows[i])) continue;
+#ifndef FIELD_EDITION
+        if (csel && !(rows[i].flags & ROW_SEL)) continue;
+#endif
         fval(v1, rows[i].a1); fval(v2, rows[i].a2); eu_num(v1); eu_num(v2);
         fprintf(f, "%s%c%s%c%s", rows[i].kind ? "line" : "plane", csep, v1, csep, v2);
         put_field(f, rows[i].label);
@@ -756,10 +770,18 @@ int data_save(const char *path, char *m)
 int data_save_eu(const char *path, char *m)              /* ... for a Brazilian or European spreadsheet: ';' and decimal commas */
 {
     int ok;
-    csep = ';';
+    csep = ';'; cdec = ',';
     ok = data_save(path, m);
-    csep = ',';
+    csep = ','; cdec = '.';
     if (ok) strcat(m, " (';' and decimal commas)");
     return ok;
+}
+long data_write_as(FILE *f, char sep, char dec, int selonly)
+{
+    long w;
+    csep = sep; cdec = dec; csel = selonly;
+    w = data_write(f);
+    csep = ','; cdec = '.'; csel = 0;
+    return w;
 }
 #endif

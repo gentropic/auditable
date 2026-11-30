@@ -39,23 +39,15 @@ void cmd_say(const char *s) { strncpy(msg, s, cmdh.msgsz - 1); msg[cmdh.msgsz - 
 
 /* ---- the figures, numbered: 1 the net; then each chart (a rose, a histogram) as made; then the Mohr diagram, if a
    stress is held. Figure n -> what net_figure draws for it (NET.H's fig_kind, fig_res) and its name; 0: no such ---- */
-int cmd_figure(int n, int *kind, int *ri, char *name)
-{
-    int i, k = 1;
-    if (n == 1) { *kind = 1; *ri = -1; strcpy(name, "the net"); return 1; }
-    for (i = 0; i < nres; i++) if ((results[i].kind == RK_ROSE || results[i].kind == RK_HIST) && results[i].pay)
-        if (++k == n) { *kind = 2; *ri = i; strcpy(name, results[i].name); return 1; }
-    if (fault_have && ++k == n) { *kind = 3; *ri = -1; strcpy(name, "the Mohr diagram"); return 1; }
-    return 0;
-}
-/* eps|pdf|dxf|hpgl FILE figure N: that figure, drawn for the file alone (what is shown is left as it was); 1 if the
+int cmd_figure(int n, int *kind, int *ri, char *name) { return report_figure(n, kind, ri, name); }   /* (REPORT.C's: the report places them) */
+/* eps|pdf|dxf|hpgl|wmf FILE figure N: that figure, drawn for the file alone (what is shown is left as it was); 1 if the
    line was one of these (said or refused), 0 if not (CMDLINE.C's export takes it: the figure shown) */
 static int export_figure(const char *w, char *p)
 {
     char *q = p, *file = cl_word(&q), *f = cl_word(&q), *a = cl_word(&q), name[48];
     int fmt, n, k, ri, ok, ok0 = fig_kind, or0 = fig_res;
     if (!file || !f || !cl_is(f, "figure")) return 0;
-    fmt = cl_is(w, "eps") ? EXP_EPS : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : EXP_HPGL;
+    fmt = cl_is(w, "eps") ? EXP_EPS : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : cl_is(w, "wmf") ? EXP_WMF : EXP_HPGL;
     n = a ? atoi(a) : 0;
     if (!cmd_figure(n, &k, &ri, name)) { sprintf(msg, "no figure %.6s: \"figures\" numbers them", a ? a : ""); return 1; }
     fig_kind = k; fig_res = ri;
@@ -237,7 +229,7 @@ int cmd_run(char *line)
     msg[0] = 0;
     if (!w) return 0;
     if ((r = cmdh.verb(0, w, &p)) != CMD_NOT) return r;   /* (the program's own, first: open list) */
-    if ((cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl")) && export_figure(w, p)) return 0;   /* (... FILE figure N) */
+    if ((cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl") || cl_is(w, "wmf")) && export_figure(w, p)) return 0;   /* (... FILE figure N) */
     if ((r = cl_common(w, &p, msg)) != CL_NO) return 0;  /* add del save net poles circles stats contour eps pdf dxf hpgl */
     if ((r = cmdh.verb(1, w, &p)) != CMD_NOT) return r;   /* (after the shared verbs: new table pcx) */
     if (cl_is(w, "of")) {

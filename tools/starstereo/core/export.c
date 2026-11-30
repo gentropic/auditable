@@ -7,6 +7,9 @@
  *   DXF     AutoCAD R12 (1992) DXF -- one CAD layer per element (GRATICULE,
  *           POLES, CONTOUR_1 ...), millimetres
  *   HP-GL   the pen plotter's language (1977) -- one pen per colour
+ *   WMF     a Windows metafile (3.0, 1990), placeable -- what a word processor
+ *           takes as a picture (in an RTF report: \wmetafile8), what the
+ *           clipboard carries. Written as bytes, without GDI: so DOS writes it too
  *
  * Every coordinate is an integer in the format's own fine unit (0.1 pt, 0.01
  * mm, the plotter's 0.025 mm): no floating point here either. Contours are cut
@@ -54,6 +57,11 @@ struct vx {
     long len;                        /* PDF: the content stream's length, as it goes */
     int instream;
     long off[7];                     /* PDF: where each object starts */
+#ifndef EXPORT_MODULE
+    unsigned char used[16];          /* WMF: the object table's slots taken (Windows gives a new object the lowest free) */
+    int nobj, pen, pw;               /* ... the most slots ever taken; the pen's slot; its width */
+    long words, maxrec;              /* ... the metafile's size so far, its largest record (in 16-bit words) */
+#endif
     void (*out)(vx *v, const char *s, unsigned n);   /* the file: written to ... */
     long (*tell)(vx *v);                              /* ... and where it is */
     void *f;
@@ -111,11 +119,44 @@ static void put(vx *v, const char *f, ...)
 static void sput(char *s, const char *f, ...) { va_list ap; va_start(ap, f); fmt(s, f, ap); va_end(ap); }
 static void unit3(char *s, int c) { long m = (long)c * 1000 / 255; sput(s, "%ld.%03ld", m / 1000, m % 1000); }
 static void cent(char *s, long x) { sput(s, "%s%ld.%02ld", x < 0 ? "-" : "", (x < 0 ? -x : x) / 100, (x < 0 ? -x : x) % 100); }
+#ifndef EXPORT_MODULE
+/* ---- WMF: little-endian 16-bit words; a record is its size (a 32-bit count of words, itself included), its
+   function, its parameters ---- */
+static void wb16(vx *v, long x) { char b[2]; b[0] = (char)(x & 255); b[1] = (char)((x >> 8) & 255); v->out(v, b, 2); v->words++; }
+static void wrec(vx *v, unsigned fn, long n)            /* a record's head: n words of parameters to follow */
+{
+    long size = n + 3;
+    wb16(v, size & 0xFFFFL); wb16(v, size >> 16); wb16(v, (long)fn);
+    if (size > v->maxrec) v->maxrec = size;
+}
+static int wobj(vx *v) { int k; for (k = 0; k < 15 && v->used[k]; k++) ; v->used[k] = 1; if (k + 1 > v->nobj) v->nobj = k + 1; return k; }
+static void wsel(vx *v, int k) { wrec(v, 0x012D, 1); wb16(v, k); }                      /* SELECTOBJECT */
+static void wdel(vx *v, int k) { wrec(v, 0x01F0, 1); wb16(v, k); v->used[k] = 0; }      /* DELETEOBJECT */
+static void wrgb(vx *v, int col) { wb16(v, RGB[col][0] | (long)RGB[col][1] << 8); wb16(v, RGB[col][2]); }   /* a COLORREF */
+static int wbrush(vx *v, int col)                       /* CREATEBRUSHINDIRECT: solid, in col (its slot) */
+{
+    int k = wobj(v);
+    wrec(v, 0x02FC, 4); wb16(v, 0); wrgb(v, col); wb16(v, 0);
+    return k;
+}
+static void wxy(vx *v, long x, long y) { wb16(v, y); wb16(v, x); }   /* (the records with a point take it y first) */
+#endif
 static void colour(vx *v, int col)
 {
     char r[8], g[8], b[8];
     if (v->col == col) return;
     v->col = col;
+#ifndef EXPORT_MODULE
+    if (v->fmt == EXP_WMF) {                             /* a new pen, chosen; the old one deleted; the text's colour */
+        int k = wobj(v);
+        wrec(v, 0x02FA, 5); wb16(v, 0); wb16(v, v->pw); wb16(v, 0); wrgb(v, col);
+        wsel(v, k);
+        if (v->pen >= 0) wdel(v, v->pen);
+        v->pen = k;
+        wrec(v, 0x0209, 2); wrgb(v, col);                /* SETTEXTCOLOR */
+        return;
+    }
+#endif
     if (v->fmt == EXP_HPGL) { put(v, "SP%d;", PEN[col]); return; }
     if (v->fmt == EXP_DXF) return;                       /* (DXF: the layer carries it) */
     unit3(r, RGB[col][0]); unit3(g, RGB[col][1]); unit3(b, RGB[col][2]);
@@ -143,6 +184,9 @@ static void w_line(vx *v, int x0, int y0, int x1, int y1, int col)
     case EXP_EPS: put(v, "%d %ld %d %ld L\n", x1, Y1, x0, Y0); break;
     case EXP_PDF: put(v, "%d %ld m %d %ld l S\n", x0, Y0, x1, Y1); break;
     case EXP_HPGL: put(v, "PU%d,%ld;PD%d,%ld;\n", x0, Y0, x1, Y1); break;
+#ifndef EXPORT_MODULE
+    case EXP_WMF: wrec(v, 0x0214, 2); wxy(v, x0, y0); wrec(v, 0x0213, 2); wxy(v, x1, y1); break;   /* MOVETO, LINETO */
+#endif
     case EXP_DXF:
         cent(a, x0); cent(b, Y0); cent(d, x1); cent(e, Y1);
         put(v, "0\nLINE\n8\n%s\n10\n%s\n20\n%s\n30\n0.0\n11\n%s\n21\n%s\n31\n0.0\n", LAYER[col], a, b, d, e);
@@ -172,6 +216,9 @@ static void w_circle(vx *v, int x, int y, int r, int col)
         put(v, "%ld %ld %ld %ld %ld %ld c S\n", x + k, Y - r, (long)x + r, Y - k, (long)x + r, Y);
         break;
     case EXP_HPGL: put(v, "PU%d,%ld;CI%d;\n", x, Y, r); break;
+#ifndef EXPORT_MODULE
+    case EXP_WMF: wrec(v, 0x0418, 4); wb16(v, (long)y + r); wb16(v, (long)x + r); wb16(v, (long)y - r); wb16(v, (long)x - r); break;   /* ELLIPSE (the null brush in: hollow) */
+#endif
     case EXP_DXF:
         cent(a, x); cent(b, Y); cent(d, r);
         put(v, "0\nCIRCLE\n8\n%s\n10\n%s\n20\n%s\n30\n0.0\n40\n%s\n", LAYER[col], a, b, d);
@@ -185,6 +232,15 @@ static void w_fill(vx *v, int x0, int y0, int x1, int y1, int col)
     colour(v, col);
     switch (v->fmt) {
     case EXP_EPS: put(v, "%d %ld %ld %ld rectfill\n", x0, Y0, w, h); break;
+#ifndef EXPORT_MODULE
+    case EXP_WMF: {                                     /* RECTANGLE with a brush of the colour (its right and bottom edges left out: +1) */
+        int k = wbrush(v, col);
+        wsel(v, k);
+        wrec(v, 0x041B, 4); wb16(v, (long)y1 + 1); wb16(v, (long)x1 + 1); wb16(v, y0); wb16(v, x0);
+        wsel(v, 0); wdel(v, k);
+        break;
+    }
+#endif
     case EXP_PDF: put(v, "%d %ld %ld %ld re f\n", x0, Y0, w, h); break;
     case EXP_HPGL: {                                    /* plain HP-GL has no fill: strokes across, a pen apart */
         long y;
@@ -213,6 +269,15 @@ static void w_text(vx *v, int x, int y, const char *s, int col)
     case EXP_EPS: put(v, "%d %ld moveto ", x, base); str(v, s); put(v, " show\n"); break;
     case EXP_PDF: put(v, "BT /F1 %d Tf %d %ld Td ", v->th, x, base); str(v, s); put(v, " Tj ET\n"); break;
     case EXP_HPGL: put(v, "PU%d,%ld;LB%s\003\n", x, base, s); break;
+#ifndef EXPORT_MODULE
+    case EXP_WMF: {                                     /* TEXTOUT: the count, the bytes (to a whole word), then y, x -- the top left */
+        long n = (long)strlen(s), k;
+        wrec(v, 0x0521, 1 + (n + 1) / 2 + 2); wb16(v, n);
+        for (k = 0; k < n; k += 2) wb16(v, (unsigned char)s[k] | (long)(k + 1 < n ? (unsigned char)s[k + 1] : 0) << 8);
+        wxy(v, x, y);
+        break;
+    }
+#endif
     case EXP_DXF:
         cent(a, x); cent(b, base); cent(d, v->th);
         put(v, "0\nTEXT\n8\n%s\n10\n%s\n20\n%s\n30\n0.0\n40\n%s\n1\n%s\n", col == C_INK ? "LABELS" : LAYER[col], a, b, d, s);
@@ -225,6 +290,9 @@ static int size_of(int fmt, long *W, long *H, int *u)
 {
     switch (fmt) {
     case EXP_EPS: case EXP_PDF: *W = 5600; *H = 3920; *u = 6; return 1;   /* 560 x 392 pt, in 0.1 pt */
+#ifndef EXPORT_MODULE
+    case EXP_WMF: *W = 5600; *H = 3920; *u = 6; return 1;                /* the same, 720 to the inch */
+#endif
     case EXP_DXF: *W = 20000; *H = 14000; *u = 20; return 1;              /* 200 x 140 mm, in 0.01 mm */
     case EXP_HPGL: *W = 8000; *H = 5600; *u = 8; return 1;                /* 200 x 140 mm, in 0.025 mm */
     }
@@ -259,6 +327,35 @@ static void head(vx *v, long W, long H, int u, const char *name)
         for (k = 0; k < NCOL; k++) put(v, "0\nLAYER\n2\n%s\n70\n0\n62\n%d\n6\nCONTINUOUS\n", LAYER[k], ACI[k]);
         put(v, "0\nLAYER\n2\nLABELS\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
         break;
+#ifndef EXPORT_MODULE
+    case EXP_WMF: {
+        /* the placeable header (the box, 720 units to the inch; its checksum, the XOR of its words), then the
+           metafile's own -- its size, objects and largest record written again at the end (net_export) */
+        long ph[10];
+        unsigned sum = 0;
+        ph[0] = 0xCDD7; ph[1] = 0x9AC6; ph[2] = 0; ph[3] = 0; ph[4] = 0; ph[5] = W; ph[6] = H; ph[7] = 720; ph[8] = 0; ph[9] = 0;
+        for (k = 0; k < 10; k++) { wb16(v, ph[k]); sum ^= (unsigned)(ph[k] & 0xFFFF); }
+        wb16(v, (long)sum);
+        v->words = 0;
+        wb16(v, 1); wb16(v, 9); wb16(v, 0x0300); wb16(v, 0); wb16(v, 0); wb16(v, 0); wb16(v, 0); wb16(v, 0); wb16(v, 0);
+        wrec(v, 0x020B, 2); wxy(v, 0, 0);                /* SETWINDOWORG */
+        wrec(v, 0x020C, 2); wxy(v, W, H);                /* SETWINDOWEXT */
+        wrec(v, 0x0102, 1); wb16(v, 1);                  /* SETBKMODE: transparent */
+        wrec(v, 0x012E, 1); wb16(v, 0);                  /* SETTEXTALIGN: the top left */
+        k = wobj(v); wrec(v, 0x02FC, 4); wb16(v, 1); wb16(v, 0); wb16(v, 0); wb16(v, 0); wsel(v, k);   /* the null brush: slot 0 */
+        k = wobj(v);                                     /* CREATEFONTINDIRECT: Arial, the text's height */
+        wrec(v, 0x02FB, 9 + 16);
+        wb16(v, -(long)v->th); wb16(v, 0); wb16(v, 0); wb16(v, 0); wb16(v, 400);
+        wb16(v, 0); wb16(v, 0);                          /* (italic, underline; strikeout, the ANSI character set) */
+        wb16(v, 0); wb16(v, 0x2200L);                    /* (precisions; quality, swiss and variable pitch) */
+        {   static const char face[32] = "Arial";
+            int j;
+            for (j = 0; j < 32; j += 2) wb16(v, (unsigned char)face[j] | (long)(unsigned char)face[j + 1] << 8); }
+        wsel(v, k);
+        v->pen = -1;
+        break;
+    }
+#endif
     case EXP_HPGL:
         cent(t1, (long)v->th * 25 / 100 * 6 / 10); cent(t2, (long)v->th * 25 / 100);
         put(v, "IN;SP1;SI%s,%s;\n", t1, t2);             /* (SI: the characters' width, height in cm) */
@@ -273,6 +370,9 @@ static void tail(vx *v)
     case EXP_EPS: put(v, "grestore\nshowpage\n%%%%EOF\n"); break;
     case EXP_DXF: put(v, "0\nENDSEC\n0\nEOF\n"); break;
     case EXP_HPGL: put(v, "PU;SP0;\n"); break;
+#ifndef EXPORT_MODULE
+    case EXP_WMF: wrec(v, 0, 0); break;                 /* the end-of-file record */
+#endif
     case EXP_PDF:                                        /* the stream closed; its length, the font, the offsets */
         v->instream = 0;
         put(v, "\nendstream\nendobj\n");
@@ -308,6 +408,16 @@ static void w_poly(vx *v, const int *xy, int k, int col)
         put(v, "h f\n");
         break;
     case EXP_HPGL: net_spans(xy, k, 8, w_span, v); put(v, "\n"); break;
+#ifndef EXPORT_MODULE
+    case EXP_WMF: {                                     /* POLYGON with a brush of the colour */
+        int b = wbrush(v, col);
+        wsel(v, b);
+        wrec(v, 0x0324, 1 + 2L * k); wb16(v, k);
+        for (i = 0; i < k; i++) { wb16(v, xy[2 * i]); wb16(v, xy[2 * i + 1]); }
+        wsel(v, 0); wdel(v, b);
+        break;
+    }
+#endif
     case EXP_DXF:
         for (i = 1; i + 1 < k; i++) {                    /* SOLID: three corners, the third twice (1 2 4 3) */
             cent(a, xy[0]); cent(b, v->H - xy[1]); cent(d, xy[2 * i]); cent(e, v->H - xy[2 * i + 1]); cent(f, xy[2 * i + 2]); cent(g, v->H - xy[2 * i + 3]);
@@ -342,7 +452,7 @@ int net_export(const char *path, int fmt, const char *name, char *msg)
     memset(&v, 0, sizeof v);
     v.fmt = fmt; v.col = -1; v.out = f_out; v.tell = f_tell;
     if (!size_of(fmt, &W, &H, &u)) { strcpy(msg, "no such format"); return 0; }
-    v.H = H; v.th = 14 * u;
+    v.H = H; v.th = 14 * u; v.pw = u * 6 / 10 > 0 ? u * 6 / 10 : 1;
     if (!(v.f = fopen(path, "wb"))) { sprintf(msg, "can't write %s", path); return 0; }
     memset(&c, 0, sizeof c);
     c.ctx = &v; c.u = u; c.lh = v.th + 4 * u; c.cw = 8 * u;
@@ -353,6 +463,16 @@ int net_export(const char *path, int fmt, const char *name, char *msg)
     head(&v, W, H, u, name);
     net_figure(&c, 0, 0, (int)W, (int)H, name, 0);
     tail(&v);
+    if (fmt == EXP_WMF) {                                /* the metafile header's size, objects, largest record: known now */
+        unsigned char h[10];
+        long w = v.words;
+        h[0] = (unsigned char)(w & 255); h[1] = (unsigned char)(w >> 8 & 255); h[2] = (unsigned char)(w >> 16 & 255); h[3] = (unsigned char)(w >> 24 & 255);
+        h[4] = (unsigned char)v.nobj; h[5] = 0;
+        w = v.maxrec;
+        h[6] = (unsigned char)(w & 255); h[7] = (unsigned char)(w >> 8 & 255); h[8] = (unsigned char)(w >> 16 & 255); h[9] = (unsigned char)(w >> 24 & 255);
+        fseek((FILE *)v.f, 22L + 6, SEEK_SET);
+        fwrite(h, 1, 10, (FILE *)v.f);
+    }
     k = !ferror((FILE *)v.f);
     fclose((FILE *)v.f);
     if (!k) { sprintf(msg, "couldn't write %s", path); return 0; }

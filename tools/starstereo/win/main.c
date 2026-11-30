@@ -1313,6 +1313,34 @@ static void do_copy(void)
     CloseClipboard();
     set_status("the net is on the clipboard (a picture, and a bitmap)");
 }
+/* the table on the clipboard as text: tab-separated, the decimal mark Windows uses ([intl] in WIN.INI: 3.1 on, and
+   mapped to the registry since) -- it pastes into a spreadsheet's cells. The selected rows, or all of them */
+static void table_copy(void)
+{
+    FILE *f = tmpfile();
+    long i, k = 0, w, n;
+    char dec[4], *p, t[100];
+    HGLOBAL g;
+    int c;
+    if (!f) { set_status("couldn't copy: no room"); return; }
+    for (i = 0; i < nrows; i++) if (rows[i].flags & ROW_SEL) k++;
+    GetProfileString("intl", "sDecimal", ".", dec, sizeof dec);
+    w = data_write_as(f, '\t', dec[0] ? dec[0] : '.', k > 0);
+    n = ftell(f);
+    rewind(f);
+    if (!(g = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, (DWORD)(2 * n + 1)))) { fclose(f); set_status("couldn't copy: no room"); return; }
+    p = (char *)GlobalLock(g);
+    while ((c = fgetc(f)) != EOF) { if (c == '\n') *p++ = '\r'; *p++ = (char)c; }   /* (the clipboard's lines end CR LF) */
+    *p = 0;
+    GlobalUnlock(g);
+    fclose(f);
+    if (!OpenClipboard(frame)) { GlobalFree(g); return; }
+    EmptyClipboard();
+    SetClipboardData(CF_TEXT, g);
+    CloseClipboard();
+    sprintf(t, "%ld %s on the clipboard, tab-separated: they paste into a spreadsheet", w, k ? (w == 1 ? "selected row" : "selected rows") : (w == 1 ? "row" : "rows"));
+    set_status(t);
+}
 static int write_bmp(const char *path, HBITMAP bm, int w, int h)
 {
     BITMAPINFO bi;
@@ -1376,16 +1404,16 @@ static void do_export(void)
 {
     OPENFILENAME of;
     char p[260] = "NET.EPS";
-    static const char *const ext[] = { "eps", "pdf", "dxf", "plt" };
+    static const char *const ext[] = { "eps", "pdf", "dxf", "plt", "wmf" };
     memset(&of, 0, sizeof of);
     of.lStructSize = sizeof of; of.hwndOwner = frame;
-    of.lpstrFilter = "Encapsulated PostScript (*.eps)\0*.eps\0PDF (*.pdf)\0*.pdf\0AutoCAD R12 DXF (*.dxf)\0*.dxf\0HP-GL plotter file (*.plt)\0*.plt\0";
+    of.lpstrFilter = "Encapsulated PostScript (*.eps)\0*.eps\0PDF (*.pdf)\0*.pdf\0AutoCAD R12 DXF (*.dxf)\0*.dxf\0HP-GL plotter file (*.plt)\0*.plt\0Windows metafile (*.wmf)\0*.wmf\0";
     of.nFilterIndex = 1;
     of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "eps";
     of.lpstrTitle = "Export the net";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     if (!GetSaveFileName(&of)) return;
-    if (of.nFilterIndex < 1 || of.nFilterIndex > 4) of.nFilterIndex = 1;
+    if (of.nFilterIndex < 1 || of.nFilterIndex > 5) of.nFilterIndex = 1;
     {   /* the name says the format when it can: B.PDF typed with the list still on EPS is a PDF (it was an EPS named
            .pdf). A name without an extension gets the list's (a 3.1 dialog doesn't change it with the file type) */
         char *dot = strrchr(p, '.'), *slash = strrchr(p, '\\'), e[8];
@@ -1394,11 +1422,11 @@ static void do_export(void)
         else if (strlen(dot + 1) < sizeof e) {
             for (k = 0; dot[1 + k]; k++) e[k] = (char)(dot[1 + k] >= 'A' && dot[1 + k] <= 'Z' ? dot[1 + k] + 32 : dot[1 + k]);
             e[k] = 0;
-            for (k = 0; k < 4; k++) if (!strcmp(e, ext[k])) of.nFilterIndex = (DWORD)(k + 1);
+            for (k = 0; k < 5; k++) if (!strcmp(e, ext[k])) of.nFilterIndex = (DWORD)(k + 1);
             /* (no .ps or .hpgl: a newer dialog adds the list's extension to a name whose own isn't on the list) */
         }
     }
-    net_export(p, (int)of.nFilterIndex, base_name(), msg);   /* EXP_EPS 1, EXP_PDF 2, EXP_DXF 3, EXP_HPGL 4 */
+    net_export(p, (int)of.nFilterIndex, base_name(), msg);   /* EXP_EPS 1, EXP_PDF 2, EXP_DXF 3, EXP_HPGL 4, EXP_WMF 5 */
     set_status(msg);
 }
 static void do_print(void)
@@ -1617,7 +1645,13 @@ static void command_(int id)
     case IDM_SAVEREP: do_saverep(); break;
     case IDM_PRINT: fig_current(); do_print(); break;
     case IDM_EXIT: PostMessage(frame, WM_CLOSE, 0, 0); break;
-    case IDM_COPY: fig_current(); do_copy(); break;
+    case IDM_COPY: {                                     /* what has the keyboard: a text's selection, the table, else the net */
+        HWND fw = GetFocus();
+        char cls[16];
+        if (fw && GetClassName(fw, cls, sizeof cls) && !lstrcmpi(cls, "Edit")) { SendMessage(fw, WM_COPY, 0, 0); break; }
+        if (fw && fw == tablewin) { table_copy(); break; }
+        fig_current(); do_copy(); break;
+    }
     case IDM_POINTS: if (cur()) cur()->points = !cur()->points; break;
     case IDM_CIRCLES: if (cur()) cur()->circles = circles_on(cur()) ? 0 : 1; break;
     case IDM_STATS: if (cur()) cur()->stats = !cur()->stats; break;

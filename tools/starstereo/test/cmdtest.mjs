@@ -354,6 +354,24 @@ o = run('JOINTS.CSV', `
   check('result 9: refused, saying the form', /result N show\|hide\|remove\|report on\|off\|notes TEXT/.test(o), o);
 }
 
+// wmf: the net as a Windows metafile (placeable, its header's numbers right); an RTF report with its figures in it --
+// the net after the heading, the rose after its account -- the text report without; no ~FIGn.WMF left behind
+{
+  o = run('JOINTS.CSV', 'contour kamb\nwmf NET.WMF\nkinematic 135/60\nrose strike\nwmf ROSE.WMF figure 2\nreport save FIG.RTF\nreport save FIG.TXT');
+  const w = fs.readFileSync(path.join(work, 'NET.WMF'));
+  let sum = 0; for (let k = 0; k < 10; k++) sum ^= w.readUInt16LE(2 * k);
+  const words = w.readUInt32LE(22 + 6), body = (w.length - 22) / 2;
+  check('wmf FILE: a placeable metafile (key, 5600 x 3920 at 720 to the inch, its checksum), its size and the end record right',
+    w.readUInt32LE(0) === 0x9AC6CDD7 && w.readInt16LE(10) === 5600 && w.readInt16LE(12) === 3920 && w.readUInt16LE(14) === 720 && w.readUInt16LE(20) === sum
+    && w.readUInt16LE(22) === 1 && w.readUInt16LE(24) === 9 && words === body && w.readUInt32LE(w.length - 6) === 3 && w.readUInt16LE(w.length - 2) === 0
+    && /Rose: strike is in ROSE\.WMF/.test(o), `${w.length} bytes, header says ${words} words of ${body}; ${o.slice(-300)}`);
+  const r = fs.readFileSync(path.join(work, 'FIG.RTF'), 'latin1'), t = fs.readFileSync(path.join(work, 'FIG.TXT'), 'latin1');
+  const picts = r.match(/\{\\pict\\wmetafile8/g) || [];
+  check('report save FILE.RTF: the figures in it (the net before the accounts, the rose after its own), the text report none, no ~FIG files left',
+    picts.length === 2 && r.indexOf('Figure 1: the net') < r.indexOf('Kinematic analysis') && r.indexOf('Figure 2: Rose: strike') > r.indexOf('Rose diagram')
+    && !/FIG\d|\.WMF/.test(t) && !fs.readdirSync(work).some((f) => /^~FIG/i.test(f)), `${picts.length} pictures`);
+}
+
 // rtf IN [OUT]: the text report (Markdown) made into RTF -- by the command, and by STAR30 /RTF (no screen, no data)
 {
   o = run(null, 'rtf RES.TXT RES.RTF\nrtf NOPE.TXT');
@@ -416,6 +434,10 @@ o = run('JOINTS.CSV', `
     '# exported from the field sheet, comment lines skipped whole\r\ndireção do mergulho;mergulho °;rótulo\r\n# a remark between rows\r\n' + rows.map((r) => `${String(r[0]).replace('.', ',')}°;${String(r[1]).replace('.', ',')};${r[2]}`).join('\r\n') + '\r\n', 'utf8')]));
   const stats = (f) => run(f, 'report').split('\n').filter((l) => !/CSV|^\s*$/.test(l)).join('\n');
   const a = stats('PLAIN.CSV'), b = stats('BR.CSV');
+  // a plain CSV whose label has a ';' in quotes: still a ',' file (the separator is chosen outside the quotes)
+  fs.writeFileSync(path.join(work, 'QUOTED.CSV'), 'dip direction,dip,label\r\n' + rows.map((r, k) => `${r[0]},${r[1]},${k ? r[2] : '"J1; north end"'}`).join('\r\n') + '\r\n');
+  check('a plain CSV with "J1; north end" in quotes: read with commas, the label whole, the same statistics',
+    stats('QUOTED.CSV') === a && /J1; north end/.test(run('QUOTED.CSV', 'list')), run('QUOTED.CSV', 'list').slice(0, 400));
   // ... and written back for one: "save FILE excel" -- ';' between fields, decimal commas, a label with a ';' quoted;
   // read again, the same statistics
   run('PLAIN.CSV', 'save EU.CSV excel');
