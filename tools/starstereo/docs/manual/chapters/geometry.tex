@@ -1,5 +1,171 @@
-% Geometry and Rotations -- STUB: being written
+% Geometry and Rotations: the calculator (ten questions of the desk), a fold read from its poles, the four rotations as
+% new layers with their history, the blind zone of a hole. Drawn: untilting in section; the blind zone. Shots: star93-geom-*.
 \chapter{Geometry and Rotations}
 \label{ch:geometry}
 
-\noindent\emph{This chapter is being written.}
+\textbf{Much of structural geology is turning directions about.} Where two planes meet; how steep a bed looks in a road
+cut that doesn't run down its dip; what the cross-beds looked like before the beds were tilted. These are the questions
+of the desk, once answered with a net, a tracing sheet and a pin. StarStereo answers them by calculation, says the answer
+in words, and draws it on the net if you ask.
+
+\section{The geometry calculator}
+
+\cmd{Geometry} on the \cmd{Analysis} menu opens the calculator. Choose a question under \cmd{What}, type the attitudes
+it needs---in any of the forms of Chapter~\ref{ch:data}---and click \cmd{Work it out}. \cmd{Draw it} puts the
+construction on the net: the planes as great circles, the lines as points, labelled.
+
+\screen{star93-geom-calc}{0.85\linewidth}{Where two planes meet: \typed{135/35} and \typed{260/70} meet in the line
+180/26 (its trend and plunge).}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Angle between two lines, or two planes] the acute angle between them (between their poles, for planes).
+  \item[Line where two planes meet] their intersection: the hinge of two limbs, the line along which two joint sets
+    meet---a wedge's line of sliding (Chapter~\ref{ch:rock}).
+  \item[Plane through two lines] the plane holding both: two lineations on one surface.
+  \item[True dip from two apparent dips] two apparent dips, each a line---its plunge seen on a face, in that face's
+    direction---give the plane that holds both: the bed's true attitude from two quarry walls.
+  \item[Apparent dip in a section] how steeply a plane appears to dip in a vertical section of a given trend: the line
+    where the plane meets the section.
+  \item[Line from a rake] the line in a plane at a given rake, measured in the plane from its strike by the right-hand
+    rule, 0 to 180: a slickenline from its rake.
+  \item[Rake of a line in a plane] the reverse; if the line is more than \(2^\circ\) off the plane, StarStereo says by
+    how much.
+  \item[Cone through three lines] the small circle through three directions: its axis and half-angle---three lines on a
+    conical fold.
+  \item[Three points: the plane] the plane through three points given by their east, north and height: a contact met at
+    three places on a map, or in three holes.
+\end{description}
+
+\section{A fold}
+
+\cmd{Fold (pi diagram)} on the \cmd{Analysis} menu reads a fold from the poles of its bedding (or of the selected
+planes, when some are selected). Poles to the beds of a cylindrical fold lie on a great circle, the \(\pi\) girdle; the
+fold's axis is that girdle's pole, which is the third eigenvector of the poles (Chapter~\ref{ch:statistics}).
+
+\screen{star93-geom-fold}{0.6\linewidth}{\typed{FOLD.CSV} read as a fold: its axis, how near cylindrical it is, the two
+limbs, the interlimb angle and the axial plane, named as Fleuty (1964) names them.}
+
+The fold's account gives:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[The axis] and how far, on average, the poles lie off the girdle: under \(5^\circ\), cylindrical.
+  \item[The limbs] the poles split into two groups either side of the axis, with each limb's mean attitude.
+  \item[The interlimb angle] between the limbs, and its name: gentle, open, close, tight, isoclinal.
+  \item[The axial plane] the plane through the axis that bisects the limbs, and the fold's attitude: upright,
+    inclined, recumbent; plunging or not.
+  \item[The axis's 95\% cone] how well the data fix the axis (Bingham's cone; Chapter~\ref{ch:statistics}).
+\end{description}
+
+The girdle, the axial plane and the axis are drawn on the net; \cmd{Clear the constructions} on the \cmd{Plot} menu
+takes them off.
+
+Given lines instead of planes---fold axes measured on several folds---the same command finds the \emph{hinge surface},
+the plane they lie on.
+
+\section{Rotations}
+
+\cmd{Rotate} on the \cmd{Layer} menu turns the active layer's data and makes the result a new layer, drawn over the
+old one. The original is never changed. Each new layer carries a \emph{history}, every step that made it from the file
+(\typed{untilted by 090/30; declination +12.5}), kept in the document and written in the report, so a restoration done
+in stages is written down as it goes.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[About an axis] turns everything by an angle about a line, right-handed: looking down the line, clockwise.
+  \item[Untilt by the bedding] turns the bedding back to horizontal about its strike, and everything else with it:
+    cross-beds, flute casts, a lineation on the beds, as they were when the beds were laid down (Figure~\ref{fig:untilt}).
+  \item[Level a fold axis] turns a plunging fold axis up to horizontal about the horizontal line square to it: a
+    plunging fold seen as if it didn't plunge. The fold just read is offered.
+  \item[Declination] turns every direction about the vertical: readings taken with a compass set to magnetic north, made
+    true. East declinations are positive.
+\end{description}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=1cm, y=1cm, line cap=round, line join=round, >={Stealth[length=5pt]},
+    lab/.style={font=\sffamily\scriptsize, align=center}]
+  % (a) a bed dipping 30 to the right, cross-beds inside it at 25 to its base
+  \begin{scope}[rotate=-30]
+    \fill[tint] (-2,0) rectangle (2,0.9);
+    \draw[line width=1pt] (-2,0) -- (2,0); \draw[line width=1pt] (-2,0.9) -- (2,0.9);
+    \begin{scope} \clip (-2,0) rectangle (2,0.9);
+      \foreach \x in {-2.2,-1.4,-0.6,0.2,1.0,1.8} \draw[line width=.5pt] (\x,0.9) -- ++(-25:2.2); \end{scope}
+  \end{scope}
+  \draw[line width=.6pt, rule] (-2.4,0) -- (2.4,0);
+  \draw[line width=.5pt] (-1.3,0) arc (180:150:1.3); \node[lab] at (-1.65,0.3) {30};
+  \node[lab] at (0,-2.2) {\sffamily\bfseries\small (a) as found: the beds dip 30};
+  % the arrow between
+  \draw[->, line width=1pt] (2.8,0.1) -- (4.1,0.1) node[midway, above, lab] {untilt by\\the bedding};
+  % (b) the bed horizontal, the cross-beds at their true angle
+  \begin{scope}[shift={(6.6,0)}]
+    \fill[tint] (-2,0) rectangle (2,0.9);
+    \draw[line width=1pt] (-2,0) -- (2,0); \draw[line width=1pt] (-2,0.9) -- (2,0.9);
+    \begin{scope} \clip (-2,0) rectangle (2,0.9);
+      \foreach \x in {-2.2,-1.4,-0.6,0.2,1.0,1.8} \draw[line width=.5pt] (\x,0.9) -- ++(-25:2.2); \end{scope}
+    \node[lab] at (0.05,-2.2) {\sffamily\bfseries\small (b) restored: the cross-beds as laid};
+    \node[lab, anchor=west] at (2.05,0.45) {flow\\\(\rightarrow\)};
+  \end{scope}
+\end{tikzpicture}
+\caption{Untilting, in a section along the dip. (a) Cross-beds measured in beds dipping \(30^\circ\): their dips are the
+sum of two tilts. (b) Turned back about the bedding's strike until the beds are flat, the cross-beds show the slope they
+were laid on, and their dip direction the way the current flowed.}
+\label{fig:untilt}
+\end{figure}
+
+\screen{star93-geom-level}{0.85\linewidth}{The fold just read (its girdle and axial plane drawn), and \cmd{Rotate} set
+to level its axis, 089/29, which it offers.}
+
+\screen{star93-geom-levelled}{0.85\linewidth}{The fold levelled: a new layer, its poles now on the north--south
+vertical girdle, the axis (S3) horizontal at 269/00. The status bar gives the history; the original is untouched below.}
+
+Rotating a rotated layer adds a step to the history. To undo a rotation, remove its layer.
+
+\section{The blind zone of a hole}
+
+A drill hole meets a plane at an angle---alpha, the core angle (Chapter~\ref{ch:core}). A plane nearly parallel to the
+hole meets it at a small alpha, along a long ellipse; it is crossed rarely, and logged more rarely still. The joints
+that run along the hole are under-counted, however many there are (Figure~\ref{fig:blind}).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=1cm, y=1cm, line cap=round, line join=round, >={Stealth[length=5pt]},
+    lab/.style={font=\sffamily\scriptsize, align=center}]
+  % the same hole twice, each time in a set of planes 0.6 apart: at 20 from the horizontal (alpha 70), at 80 (alpha 10)
+  \foreach \th/\sx/\name in {20/0/{(a) alpha 70: met at every plane}, 80/5/{(b) alpha 10: met once}} {
+    \begin{scope}[shift={(\sx,0)}]
+      \begin{scope}
+        \clip (-1.9,-2.4) rectangle (1.9,2.4);
+        \foreach \k in {-12,...,12} \draw[line width=.55pt] ({-\k*0.6*sin(\th) - 5*cos(\th)}, {\k*0.6*cos(\th) - 5*sin(\th)}) -- ++(\th:10);
+      \end{scope}
+      \draw[line width=.4pt, rule] (-1.9,-2.4) rectangle (1.9,2.4);
+      \fill[white] (-0.16,-2.4) rectangle (0.16,2.4);
+      \draw[line width=.8pt] (-0.16,-2.4) -- (-0.16,2.4); \draw[line width=.8pt] (0.16,-2.4) -- (0.16,2.4);
+      \foreach \k in {-12,...,12} {
+        \pgfmathsetmacro\yy{\k*0.6/cos(\th)}
+        \ifdim \yy pt < 2.35pt \ifdim \yy pt > -2.35pt \fill (0,\yy) circle (2pt); \fi\fi }
+      \node[lab, anchor=south] at (0,2.45) {the hole};
+      \node[lab, font=\sffamily\bfseries\small] at (0,-2.75) {\name};
+    \end{scope}}
+\end{tikzpicture}
+\caption{Two joint sets, equally spaced, in a section along a hole; the dots are where the hole meets a joint. (a) A set
+crossing the hole at a large angle is met at every joint. (b) A set nearly parallel to the hole, just as closely spaced,
+is met once in the same length of core. Its poles lie near the great circle square to the hole: the blind zone.}
+\label{fig:blind}
+\end{figure}
+
+\cmd{Blind zone of a hole} on the \cmd{Analysis} menu draws that zone on the net, for a hole's azimuth and plunge (down,
+positive) and an alpha below which planes are hardly seen: the band of poles within that alpha of the great circle
+square to the hole. The status bar counts the planes plotting in it. An empty blind zone in a core log means nothing:
+it is where the log is blind.
+
+\screen{star93-geom-blind}{0.85\linewidth}{The blind zone of a hole plunging \(60^\circ\) to the north, alpha below
+\(15^\circ\), over the road cut: the band between the two circles, the hole marked. Six of the 195 poles plot in it.}
+
+A survey of holes in several directions, or Terzaghi weights (Chapter~\ref{ch:statistics}), are the cures; the blind
+zone tells you where they are needed.
+
+\section{In the console}
+
+\typed{rotate axis 30->045 60}, \typed{rotate untilt 090/30}, \typed{rotate level 29->089}, \typed{rotate north 12.5},
+\typed{fold}, \typed{blind 000/60 15}; the calculator's questions are \typed{angle}, \typed{meet}, \typed{plane},
+\typed{truedip}, \typed{apparent}, \typed{rake}, \typed{rakeof}, \typed{cone3} and \typed{points}, each followed by its
+attitudes (Appendix~\ref{ap:commands}).

@@ -59,6 +59,9 @@ int  doc_add(const char *path, int want, char *msg);   /* a file as a new datase
 int  doc_add_map(const char *path, int want, const int *map, char *msg);   /* ... with the columns chosen by hand */
 int  doc_changed(void);                                /* anything not saved, in any dataset */
 int  doc_layer_by_uid(int uid);                        /* the layer with that uid (its index), or -1: gone */
+#ifndef FIELD_EDITION
+const char *doc_history(int d);                         /* how dataset d was made from its source (rotations), or "" */
+#endif
 int  doc_new(const char *name);                        /* an empty dataset + a layer on top, active (to fill). 0: no room */
 void doc_select(int i);                                /* dataset i becomes the active one */
 void doc_remove(int layer_index);                      /* a layer and its dataset */

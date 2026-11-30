@@ -24,6 +24,16 @@ export const SCENES = [
     ['_kin', String(ID.KIN)], ['_k', 'k:135/60{ENTER}'], ['_w', '0'], ['star93-session-slope', '0'],
     ['_rep', `p:${ID.REPORT}`], ['star93-session-report', '0'] ],
     grey: { 'star93-session-sets': 'hues', 'star93-session-slope': 'hues' } },
+  // chapter 7: geometry and rotations -- the calculator; the fold read, then levelled; a hole's blind zone
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['_g', 'p:1163'], ['_k', 'k:{DOWN}{DOWN}{TAB}135/35{TAB}260/70{ENTER}'], ['star93-geom-calc', '0'] ] },
+  { edition: 'win', file: 'FOLD.CSV', steps: [
+    ['star93-geom-fold', 'p:1161'], ['_ok', 'k:{ENTER}'], ['star93-geom-foldnet', '0'],
+    ['star93-geom-rotate', 'p:1164'], ['_lv', 'k:{DOWN}'], ['star93-geom-level', '0'], ['_run', 'k:{ENTER}'], ['_x', 'k:{ESC}'],
+    ['star93-geom-levelled', '0'] ], grey: { 'star93-geom-foldnet': 'hues', 'star93-geom-levelled': 'hues' } },
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['star93-geom-blindform', 'p:1162'], ['_run', 'k:{ENTER}'], ['_x', 'k:{ESC}'], ['star93-geom-blind', '0'] ],
+    grey: { 'star93-geom-blind': 'hues' } },
   // chapter 6: choosing rows -- a lasso round the north-west set, the selection made a layer; an expression on the scanline
   { edition: 'win', file: 'JOINTS.CSV', steps: [
     ['star93-choose-lasso', 'm:105/120;215/105;250/190;205/260;120/250;95/180;105/120'],

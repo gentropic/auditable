@@ -90,6 +90,9 @@ check('rotate untilt, axis, north: new rows each time', (o.match(/rows into a ne
 check('rotate with no way given: explained', /rotate axis LINE ANGLE \| untilt/.test(o), o);
 check('weights terzaghi, then none', /Terzaghi weights/.test(o) && /unweighted/.test(o), o);
 check('blind zone: a count', /blind zone .* planes plot in it/.test(o), o);
+o = run('JOINTS.CSV', 'rotate untilt 090/30\nrotate north 12\nreport\nreport save HIST.TXT');
+{ const h = fs.existsSync(path.join(work, 'HIST.TXT')) ? fs.readFileSync(path.join(work, 'HIST.TXT'), 'latin1') : '(none)';
+  check("a rotated layer's history in the report: every step", /[Mm]ade from its source: untilted by 090\/30; declination \+12/.test(h), h + o); }
 o = run('CORELOG.CSV', 'core\ncore 225/45\nlist');
 check('core with no direction: asks for one', /the hole's direction\?/.test(o), o);
 check('core 225/45: planes made', /planes, 0 lines/.test(o) && !/alpha, beta/.test(o.split('\n').pop()), o);

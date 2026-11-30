@@ -72,6 +72,14 @@ static void adopt(const char *name)
     layers[nlayers++] = L;
 }
 int doc_layer_by_uid(int uid) { int i; for (i = 0; i < nlayers; i++) if (uid && layers[i].uid == uid) return i; return -1; }
+#ifndef FIELD_EDITION
+/* how dataset d was made from its source (a rotated layer's steps), or "" */
+const char *doc_history(int d)
+{
+    if (d < 0 || d >= ndocs) return "";
+    return d == active ? data_hist : ds[d].hist;
+}
+#endif
 /* anything not saved: the active dataset's edits, or another's */
 int doc_changed(void)
 {

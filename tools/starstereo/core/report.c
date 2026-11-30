@@ -197,6 +197,7 @@ static int write_md(const char *who)
     w_raw("- "); w_line(t);
     sprintf(t, "%s net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge", proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)");
     w_raw("- "); w_line(t);
+    if (!sub && data_hist[0]) { sprintf(t, "made from its source: %.150s", data_hist); w_raw("- "); w_line(t); }   /* (the active dataset's) */
     w_raw("\n");
     w_figure(1);                                         /* (RTF: the net, as it is drawn now) */
     for (o = 0; o < nord; o++) {                         /* (the tree's order: each layer's results under its name) */
@@ -204,6 +205,7 @@ static int write_md(const char *who)
         if (sub && r->ds != lastds) {
             lastds = r->ds;
             w_head(2, r->ds >= 0 && r->ds < ndocs ? ds_name[r->ds] : "(no dataset)");
+            if (doc_history(r->ds)[0]) { sprintf(t, "*Made from its source: %.150s.*\n\n", doc_history(r->ds)); w_raw(t); }
         }
         w_head(sub ? 3 : 2, r->title);
         if (res_stale(i)) {
