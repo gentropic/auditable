@@ -85,7 +85,7 @@ static int compare(void)
     /* the literal in the field's own units */
     if (f == F_A1 || f == F_A2) { int m = st_parse_deg(lit, &n->v); if (!m || lit[m]) return fail("an angle was expected"); n->isnum = 1; }
     else if (f >= 0 && cols[f].type == CT_NUM) { if (!parse_num(lit, cols[f].dec, &n->v)) { sprintf(ERR, "%s is a number column", cols[f].name); return -1; } n->isnum = 1; }
-    else if (f >= 0 && cols[f].type == CT_DATE) { if (!parse_date(lit, &n->v)) { sprintf(ERR, "%s is a date column (2026-11-28)", cols[f].name); return -1; } n->isnum = 1; }
+    else if (f >= 0 && cols[f].type == CT_DATE) { if (!parse_date(lit, &n->v)) { sprintf(ERR, "%s is a date column (2007-03-14)", cols[f].name); return -1; } n->isnum = 1; }
     else if (f == F_TYPE) {
         if (n->cmp != C_EQ && n->cmp != C_NE) return fail("type is = or != plane / line");
         if (lower_eq(lit, "plane") || lower_eq(lit, "p")) n->v = 0; else if (lower_eq(lit, "line") || lower_eq(lit, "l")) n->v = 1;

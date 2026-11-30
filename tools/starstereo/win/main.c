@@ -1554,7 +1554,7 @@ static BOOL CALLBACK SetColDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             ed_end();
             if (!ok) {                                   /* a value the column won't take: nothing set */
                 ed_undo(0);
-                MessageBox(d, cols[c].type == CT_DATE ? "That isn't a date (2026-11-28, 28/11/2026)." : "That isn't a number.", "Set a Column", MB_OK | MB_ICONEXCLAMATION);
+                MessageBox(d, cols[c].type == CT_DATE ? "That isn't a date (2007-03-14, 14/03/2007)." : "That isn't a number.", "Set a Column", MB_OK | MB_ICONEXCLAMATION);
                 SetFocus(GetDlgItem(d, IDC_SVAL));
                 return TRUE;
             }

@@ -229,7 +229,7 @@ static int put(long r, int c, const char *text)
     case 3: ed_label(r, text); return 1;
     default:
         if (ed_cell(r, c - FIXED, text)) return 1;
-        strcpy(why, cols[c - FIXED].type == CT_DATE ? "not a date (2026-11-28, 28/11/2026)" : "not a number in this column");
+        strcpy(why, cols[c - FIXED].type == CT_DATE ? "not a date (2007-03-14, 14/03/2007)" : "not a number in this column");
         break;
     }
     MessageBeep(0);

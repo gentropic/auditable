@@ -253,7 +253,7 @@ static int commit(void)
     if (col == 3) { ed_label(cur, buf); return 1; }
     if (col >= FIXED) {
         if (ed_cell(cur, col - FIXED, buf)) return 1;
-        sprintf(msg, "\"%s\" isn't %s", buf, cols[col - FIXED].type == CT_DATE ? "a date (2026-11-28, 28/11/2026)" : "a number");
+        sprintf(msg, "\"%s\" isn't %s", buf, cols[col - FIXED].type == CT_DATE ? "a date (2007-03-14, 14/03/2007)" : "a number");
         return 0;
     }
     if (!buf[0]) { ed_attitude(cur, w->kind, col == 1 ? NOVAL : w->a1, col == 2 ? NOVAL : w->a2); return 1; }

@@ -1,5 +1,93 @@
-% Messages -- STUB: being written
+% Messages (appendix): what the status line (and the DOS editions' message line) can say, grouped by when it is said,
+% with what to do. Taken from the program's own strings; a message's words here are its words there.
 \chapter{Messages}
 \label{ap:messages}
 
-\noindent\emph{This chapter is being written.}
+\textbf{StarStereo says what it did, and why it didn't.} Its messages are on the status line in Windows and on the
+message line in DOS, in words, never as a number to look up. Most say what to do as well; this appendix gives the
+rest, grouped by when they are said. A message's words here are its words on the screen; \typed{FILE}, \typed{N} and
+the like stand for what it names.
+
+\newcommand\msg[2]{\item[\typed{#1}] #2}
+
+\section{Opening and reading}
+
+\begin{description}[font=\sffamily\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \msg{FILE: 195 planes, 0 lines}{Read. \typed{(rows skipped)} after it: some lines held no attitude StarStereo could
+    read---a dip over 90, a word where a number belongs. The table shows what was read; look in the file for the rest.}
+  \msg{can't open FILE}{The file isn't there, or another program holds it. Check the name, and close it elsewhere.}
+  \msg{FILE is a StarStereo 93 document: open it in Windows ...}{StarStereo~3.0 and~1.9 read data files, not documents.
+    In Windows, save the layer's data as CSV, and open that.}
+  \msg{FILE isn't a StarStereo document}{Opened as a document (\typed{.SSD}), it doesn't start as one: perhaps a data
+    file renamed. Open it under its own type.}
+  \msg{N rows of a core log (alpha, beta): Oriented core makes them planes}{A core log has no attitudes yet:
+    Chapter~\ref{ch:core}.}
+  \msg{FILE: more than 16 datasets}{A document holds sixteen layers; the rest were left out.}
+  \msg{a document holds 16 datasets at most}{Remove a layer, or start another document.}
+  \msg{a dataset holds 32 columns of its own at most}{The file's further columns were not kept.}
+  \msg{out of memory at N rows}{The file is bigger than the memory left. In DOS, free conventional memory (fewer
+    resident programs); on the Field Edition, a smaller file or fewer columns.}
+\end{description}
+
+\section{Typing}
+
+\begin{description}[font=\sffamily\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \msg{a direction is 0 to 360 (or type a whole attitude ...)}{The cell takes a number from 0 to 360, or a whole
+    attitude in any of the forms of Chapter~\ref{ch:data}.}
+  \msg{a dip is 0 to 90}{As it says. A negative dip, or one over 90, is a mistake in the reading.}
+  \msg{the type is plane or line (p, l)}{The type column takes \typed{plane} or \typed{line}, or their first letters.}
+  \msg{not a number in this column}{The column holds numbers; a word won't go in. Add a text column for it.}
+  \msg{not a date (2007-03-14, 14/03/2007)}{A date column takes the year, month and day, or the day first.}
+  \item[\typed{type a plane: 090/30}, \typed{type a line: 30->045}] A box wanted the other kind: a plane is dip
+    direction and dip, a line plunge and trend with the arrow.
+\end{description}
+
+\section{Analyses}
+
+\begin{description}[font=\sffamily\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \msg{sets need five measurements or more}{Find Sets needs something to find them in.}
+  \msg{a fold needs three planes or more ...}{The \(\pi\) girdle needs at least three poles: select more, or none to
+    use them all.}
+  \msg{Oriented core works on a core log ...}{The active layer has no \typed{alpha} and \typed{beta} columns: make the
+    log the active layer.}
+  \msg{lines need a gamma column}{Lineations on a core need their angle \(\gamma\) too.}
+  \msg{No stress held: Analysis > Stress inversion first}{The Mohr diagram and the tendencies use the stress found from
+    a fault dataset: run the inversion on it first (Chapter~\ref{ch:faults}).}
+  \msg{the slip tendency needs magnitudes ...}{The stress's shape is known, not its size: give \(\sigma_1\) and
+    \(\sigma_3\) (and the fluid pressure, if any).}
+  \msg{set spacing needs a column of sets and one of distances ...}{Find the sets first, or name the columns.}
+  \msg{two groups are told apart by a column ...}{Compare needs a column saying which group a row is in.}
+  \msg{a layer splits by one of its columns: this one has none}{As it says.}
+  \msg{Nothing computed yet: run an analysis first}{The report reports results; there are none yet.}
+  \msg{Drawing the readings again, many times...}{The uncertainty analysis at work; on an old machine, a while.}
+  \msg{counting...}{The Field Edition counting the contours: a minute or so on an 8086.}
+\end{description}
+
+\section{Saving, figures and printing}
+
+\begin{description}[font=\sffamily\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\typed{saved FILE: N datasets}, \typed{saved FILE: N rows}] Saved.
+  \item[\typed{can't write FILE}, \typed{couldn't write FILE}] The disk is full, the diskette write-protected, or the
+    folder isn't yours to write in. The file named may be incomplete: save again elsewhere.
+  \msg{the net is on the clipboard (a picture, and a bitmap)}{Paste it (Chapter~\ref{ch:figures}).}
+  \msg{the printer refused the page}{Windows' printer said no: check it is on and set up, and print again.}
+  \msg{pcx is STAR30's: here eps, pdf, dxf or hpgl ...}{A DOS command typed in the Windows console: Windows saves
+    pictures from the \cmd{File} menu.}
+  \msg{screen is STAR30's (its video modes): a window is any size}{As it says.}
+\end{description}
+
+\section{The command language}
+
+A command typed wrongly is answered with its own form and an example: \typed{rotate untilt PLANE: rotate untilt
+090/30}. A command that isn't one: \typed{help} lists them. In a script with \typed{gcs 1}, abbreviations are refused
+(Appendix~\ref{ap:commands}). \typed{scripts run scripts four deep at most}: a script that runs itself, or a chain
+too long.
+
+\section{The Field Edition's parts}
+
+\begin{description}[font=\sffamily\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \msg{can't read the program's own file (is its disk in the drive?)}{The help, the cable and the figure files are read
+    from \typed{STAR19.EXE} when wanted: put its diskette back.}
+  \msg{not enough memory for that part}{Free some conventional memory, or open fewer measurements.}
+  \msg{that part isn't in this copy of the program}{A copy cut down to the core; use the full one.}
+\end{description}
