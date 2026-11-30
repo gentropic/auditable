@@ -33,7 +33,10 @@ void app_track_leave(HWND w);            /* WM_MOUSELEAVE when the mouse leaves 
 
 void app_refresh(void);                  /* the data or a setting changed: the net, the list, the table, the bar */
 int  app_save_doc(const char *p, char *m);   /* the document saved as p (an .SSD); m: what happened */
-void app_open(const char *path);         /* a file opened as the document (an .SSD, or data: a new one) -- the changes asked about */
+int  app_open(const char *path);         /* 1 opened */
+const char *app_status_text(void);       /* what the status line says */
+int  con_piping(void);                   /* STAR93 /PIPE running: no one to ask */
+void app_open_dummy_(void);         /* a file opened as the document (an .SSD, or data: a new one) -- the changes asked about */
 void app_status(const char *s);
 const char *app_dataset_name(void);      /* the active dataset's name, for titles */
 const COLORREF *app_palette(HDC dc);     /* the roles' colours for this device (16-colour safe on a VGA) */

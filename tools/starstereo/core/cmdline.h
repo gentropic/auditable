@@ -21,6 +21,8 @@ int   cl_is(const char *w, const char *name);     /* w names it: a beginning of 
 int   cl_onoff(const char *w, int *v, int autov); /* on | off (| auto, when autov): 0 if neither */
 void  cl_auto_circles(void);                      /* great circles by themselves: on for 60 planes or fewer */
 const char *cl_base(void);                        /* the data's name, as the screens show it */
+int cl_pipe_dot(const char *line);                 /* /PIPE: a reply line given a dot in front (it starts with one,
+                                                     is "ok", or starts "error:" -- what would read as its end) */
 
 /* the verbs every edition has: add del save net poles circles contour stats eps pdf dxf hpgl, and gcs (the version
    line). w: the verb, *p the rest. CL_NO: not one of these; CL_DONE: done, msg says how; CL_DRAW: done, and the

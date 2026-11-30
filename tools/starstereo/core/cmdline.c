@@ -67,6 +67,14 @@ int cl_onoff(const char *w, int *v, int autov)
     return 1;
 }
 
+#ifndef FIELD_EDITION
+int cl_pipe_dot(const char *s)
+{
+    if (s[0] == '.') return 1;
+    if (s[0] == 'o' && s[1] == 'k' && (!s[2] || s[2] == '\n' || s[2] == '\r')) return 1;
+    return !strncmp(s, "error:", 6);
+}
+#endif
 const char *cl_base(void)
 {
     const char *b = strrchr(fname, '\\');

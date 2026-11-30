@@ -242,7 +242,7 @@ static void bout(const char *t)
     int start = 1;
     for (; *t; t++) {
         if (*t == '\r') continue;
-        if (in_pipe && start && *t == '.') putchar('.');
+        if (in_pipe && start && cl_pipe_dot(t)) putchar('.');   /* (a line that could be taken for the reply's end) */
         putchar(*t);
         start = *t == '\n';
     }
@@ -886,7 +886,7 @@ int main(int argc, char **argv)
             msg[0] = 0; cmd_failed = 0; cl_refused = 0; script_failed = 0;
             r = command(line);
             if (script_failed) printf("error: %s\n", script_err);
-            else if (cmd_failed || cl_refused) printf("error: %s\n", msg[0] ? msg : "refused");
+            else if (cmd_failed || cl_refused) { const char *e = msg[0] ? msg : "refused"; printf("error: %.*s\n", (int)strcspn(e, "\r\n"), e); }
             else { if (msg[0]) bout(msg); printf("ok\n"); }
             fflush(stdout);
         }

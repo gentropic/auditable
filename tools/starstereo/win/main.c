@@ -952,7 +952,7 @@ static void save_csv(void)
 static int keep_changes(void)
 {
     int r;
-    if (!doc_changed()) return 1;
+    if (!doc_changed() || con_piping()) return 1;        /* (a pipe: no one to ask -- its own save is the way) */
     r = MessageBox(frame, "Save the changes to the document?", PRODUCT, MB_YESNOCANCEL | MB_ICONQUESTION);
     return r == IDCANCEL ? 0 : r == IDYES ? save_doc(0) : 1;
 }
@@ -1096,30 +1096,33 @@ static void do_core_go(void)
 }
 
 /* a file into the document: an .SSD in its place (fresh or not); data as a new layer (fresh: a new document first) */
-static void load(const char *p, int fresh)
+static int load(const char *p, int fresh)
 {
+    int ok = 1;
     if (is_ssd(p)) {
-        if (ssd_load(p, msg)) { ini_recent_add(p); recent_menu(); }
+        if (ssd_load(p, msg)) { ini_recent_add(p); recent_menu(); } else ok = 0;
         set_status(msg);
     } else {
         if (fresh) { doc_clear(); ssd_path[0] = 0; }
         if (doc_add(p, -1, msg)) {
             ini_recent_add(p); recent_menu();
             if (!nplanes && !nlines && skipped && (map_n = data_header(p, map_names, MAXCOL + 8)) >= 2 &&
-                ((map_nn = data_first_numbers(p, map_num, MAXCOL + 8)) >= 0) &&
+                ((map_nn = data_first_numbers(p, map_num, MAXCOL + 8)) >= 0) && !con_piping() &&
                 app_dialog(IDD_MAP, (DLGPROC)MapDlg) == 1) {
                 doc_remove(doc_layer_of(active));        /* the empty try, out: read again by the chosen columns */
                 doc_add_map(p, -1, map_cols, msg);
             }
             if (!nplanes && !nlines && nrows) set_status(msg);    /* (a core log: it says so) */
             else { sprintf(status_text, "%s: %ld planes, %ld lines", base_name(), nplanes, nlines); set_status(status_text); }
-        } else set_status(msg);
+        } else { set_status(msg); ok = 0; }
     }
     frame_title();
     open_net();
     refresh();
+    return ok;
 }
-void app_open(const char *p) { if (keep_changes()) load(p, 1); }
+int app_open(const char *p) { return keep_changes() && load(p, 1); }
+const char *app_status_text(void) { return status_text; }
 static void pick_file(int fresh)
 {
     OPENFILENAME of;

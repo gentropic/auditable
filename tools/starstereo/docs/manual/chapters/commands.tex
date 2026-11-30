@@ -209,10 +209,14 @@ ok
 \end{Verbatim}
 \end{minipage}\end{center}
 
-A line of an answer that starts with a dot is given a second one, so that no answer can be taken for its last line.
+A line of an answer that could be taken for its last---one that is \typed{ok}, or starts \typed{error:}, or starts
+with a dot---is given a dot in front; take one leading dot off any line that has one, and what is left is what was
+said.
 Figures and reports go to files, as always (\typed{pdf NET.PDF}, \typed{report save R.TXT}); the answer says
 where. The session ends with \typed{quit}, or when its input does. StarStereo~3.0 and StarStereo~93 answer the same
-lines alike, word for word---it is tested---so a program written against one drives the other.
+lines alike, word for word---it is tested---so a program written against one drives the other. One such program comes with StarStereo:
+\typed{STARSTEREO\_MCP.PY}, which offers \typed{/PIPE} to an AI assistant through the Model Context Protocol---the
+commands, the figures as pictures, the report---and keeps all of that outside the program itself.
 
 \section{GCS's functions}
 \index{GCS!functions}\index{help functions@\typed{help functions}}% (index)

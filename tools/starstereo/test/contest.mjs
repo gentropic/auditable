@@ -132,7 +132,7 @@ fails += gf;
 // ---- /PIPE: one session, both programs -- commands, ? values, a refusal, sets, a GCS script, quit ----
 {
   const { spawnSync } = await import('node:child_process');
-  fs.writeFileSync(path.join(work, 'P.GCS'), 'gcs 1\nfor each s in sets()\n  print s.number, s.plane, s.count\nnext\n');
+  fs.writeFileSync(path.join(work, 'P.GCS'), 'gcs 1\nfor each s in sets()\n  print s.number, s.plane, s.count\nnext\nprint "ok"\nprint "error: not one"\nprint ".dot"\n');
   const input = ['net wulff', '? angle(plane"120/35", plane"300/40")', '? ".dot"', 'frob', 'sets auto', 'run P.GCS', 'select dip > 60',
     'kinematic 135/60', 'add 045/30', 'list', 'quit'].join('\r\n') + '\r\n';
   const p30 = spawnSync(exe, ['JOINTS.CSV', '/PIPE'], { cwd: work, input, encoding: 'utf8' }).stdout.replace(/\r\n/g, '\n');

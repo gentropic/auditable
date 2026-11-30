@@ -98,11 +98,21 @@ static void pipe_write(const char *s)
     DWORD w;
     for (; *s; s++) {
         if (*s == '\r') continue;
-        if (start && *s == '.') WriteFile(pipe_out, ".", 1, &w, NULL);
+        if (start && cl_pipe_dot(s)) WriteFile(pipe_out, ".", 1, &w, NULL);   /* (a line that could be taken for the end) */
         if (*s == '\n') WriteFile(pipe_out, "\r\n", 2, &w, NULL); else WriteFile(pipe_out, s, 1, &w, NULL);
         start = *s == '\n';
     }
     if (!start) WriteFile(pipe_out, "\r\n", 2, &w, NULL);
+}
+int con_piping(void) { return piping; }
+/* a reply's last line, as it is: ok, or error: and why (its first line) */
+static void pipe_status(const char *why)
+{
+    DWORD w;
+    if (!why) { WriteFile(pipe_out, "ok\r\n", 4, &w, NULL); return; }
+    WriteFile(pipe_out, "error: ", 7, &w, NULL);
+    WriteFile(pipe_out, why, (DWORD)strcspn(why, "\r\n"), &w, NULL);
+    WriteFile(pipe_out, "\r\n", 2, &w, NULL);
 }
 
 void con_print(const char *s)
@@ -275,7 +285,11 @@ static int host_verb(int stage, const char *w, char **pp)
 {
     char *p = *pp, *a;
     if (stage == 0) {
-        if (cl_is(w, "open")) { if (!(a = cl_word(&p))) { cmd_say("open FILE"); return 0; } app_open(a); return 0; }
+        if (cl_is(w, "open")) {                          /* (the status line said, as STAR30 says it; refused if not opened) */
+            if (!(a = cl_word(&p))) { cmd_say("open FILE"); return 0; }
+            if (app_open(a)) cmd_say(app_status_text()); else cmd_no(app_status_text());
+            return 0;
+        }
         if (cl_is(w, "list")) {                          /* the table; through a pipe, the rows (as STAR30's batch runs) */
             long i;
             char t1[16], t2[16], l[120];
@@ -479,7 +493,7 @@ void con_pipe(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
     char line[512], c;
-    DWORD got, w;
+    DWORD got;
     int k = 0, r = 0, more = 1;
     pipe_out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (in == INVALID_HANDLE_VALUE || pipe_out == INVALID_HANDLE_VALUE) return;
@@ -496,8 +510,8 @@ void con_pipe(void)
             while (*q == ' ') q++;
             if (q[0] == '?' && q[1] && q[1] != '?') {    /* ? EXPR */
                 char out[600];
-                if (gcs_query(q + 1, out, sizeof out)) { pipe_write(out); pipe_write("ok"); }
-                else { char *nl = strchr(out, '\n'); if (nl) *nl = 0; WriteFile(pipe_out, "error: ", 7, &w, NULL); pipe_write(out); }
+                if (gcs_query(q + 1, out, sizeof out)) { pipe_write(out); pipe_status(0); }
+                else pipe_status(out);
                 continue;
             } }
         app_sync(0);
@@ -505,9 +519,9 @@ void con_pipe(void)
         r = cmd_run(line);
         running = 0;
         app_sync(1);
-        if (script_failed) { WriteFile(pipe_out, "error: ", 7, &w, NULL); pipe_write(script_err); }
-        else if (cmd_failed || cl_refused) { WriteFile(pipe_out, "error: ", 7, &w, NULL); pipe_write(cmsg[0] ? cmsg : "refused"); }
-        else { if (cmsg[0]) pipe_write(cmsg); pipe_write("ok"); }
+        if (script_failed) pipe_status(script_err);
+        else if (cmd_failed || cl_refused) pipe_status(cmsg[0] ? cmsg : "refused");
+        else { if (cmsg[0]) pipe_write(cmsg); pipe_status(0); }
         {   MSG m; while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessage(&m); } }
     }
     piping = 0;

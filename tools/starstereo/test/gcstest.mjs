@@ -157,6 +157,14 @@ check('report template T.GCT: reports from then on made by it; alone, says which
     /\nerror: FACES\.GCS line 3, col 25: "140\/95" isn't a plane/.test(o) && o.endsWith('\nok\n') && !/net schmidt/.test(o) && (o.match(/^ok$/gm) || []).length === 5, o);
 }
 
+// ---- /PIPE: what a script prints that could read as a reply's end -- ok, error:, a dot -- given a dot ----
+{
+  fs.writeFileSync(path.join(work, 'OK.GCS'), 'gcs 1\nprint "ok"\nprint "error: not really"\nprint ".dot"\nprint "okay"\n');
+  const r = spawnSync(exe, ['JOINTS.CSV', '/PIPE'], { cwd: work, input: 'run OK.GCS\r\n', encoding: 'utf8' });
+  const o = r.stdout.replace(/\r\n/g, '\n');
+  check('/PIPE: a printed ok, error: or dot line comes with a dot in front; the reply still ends at its own ok', o === '.ok\n.error: not really\n..dot\nokay\nok\n', o);
+}
+
 // ---- the help's examples are true: each "x  -> y" in `help functions`, worked out by ? x, gives y ----
 {
   fs.writeFileSync(path.join(work, 'H.SCR'), 'help functions\r\n');
