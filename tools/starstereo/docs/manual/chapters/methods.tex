@@ -1,5 +1,213 @@
-% Methods and References -- STUB: being written
+% Methods and References (appendix): what each computation is, with its formula where that helps, and the papers --
+% the report's own list (core/report.c REFS) and the guide's further citations, one alphabetical list.
 \chapter{Methods and References}
 \label{ap:methods}
 
-\noindent\emph{This chapter is being written.}
+\textbf{Every number StarStereo gives can be worked by hand.} This appendix says how: what each method computes,
+with the papers it comes from. The report cites the same papers under the results that use them
+(Chapter~\ref{ch:reports}).
+
+\section{The arithmetic}
+
+StarStereo computes in integers: fixed-point numbers of 32 bits, angles in units of \(2^{-16}\) of a degree, unit
+vectors in units of \(2^{-30}\). Sines and cosines come from CORDIC rotations, square roots and logarithms
+from integer recurrences. No floating-point unit is needed, and none is used, which is why StarStereo~1.9 runs on an
+8086 without a coprocessor---and why the three editions give the same answer to the last digit: the same integer
+operations, in the same order, on any processor. StarStereo's tests compare the three editions' output byte for
+byte.
+
+The precision is far beyond any compass's: an angle is held to about a hundred-thousandth of a degree, and a
+statistic is reported to the digits the data can bear.
+
+\section{The net}
+
+A direction is a unit vector \((e, n, u)\) with \(u \le 0\), the lower hemisphere. At an angle \(\theta\) from the
+vertical, it plots at a distance \(r\) from the centre of a net of radius \(R\), towards its trend:
+\[
+  \mbox{equal area:}\quad r = \sqrt2\,R\,\sin\frac\theta2, \qquad\qquad \mbox{equal angle:}\quad r = R\,\tan\frac\theta2 .
+\]
+A plane plots as its pole, the line square to it, or as the great circle of the lines in it.
+
+\section{Statistics}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[The orientation tensor] For \(n\) directions \(\mathbf x_i\), \(T = \frac1n\sum \mathbf x_i \mathbf x_i^{\mathsf T}\).
+    Its eigenvalues \(S_1 \ge S_2 \ge S_3\) (summing to 1) and eigenvectors are the axes of the fabric: \(S_1\) the
+    cluster's axis, \(S_3\) a girdle's pole. Woodcock's (1977) \(K = \ln(S_1/S_2)/\ln(S_2/S_3)\) and
+    \(C = \ln(S_1/S_3)\): \(K > 1\) a cluster, \(K < 1\) a girdle, \(C\) the strength. Vollmer's (1990) \(P\), \(G\)
+    and \(R\) say how much is point, girdle and random; Lisle's (1985) intensity \(I\) runs from 0 (uniform) to 5
+    (one direction).
+  \item[The mean and Fisher's distribution] The resultant \(\mathbf R = \sum \mathbf x_i\), folded to the cluster
+    (axial data: each direction taken in whichever sense lies nearer \(S_1\)). Its length over \(n\), \(\bar R\), and
+    Fisher's (1953) \(\kappa \approx (n-1)/(n-R)\); the 95\% cone \(\alpha_{95}\), and a bootstrap cone from 200
+    resamples. Whether the data are Fisher at all is tested by the colatitude and longitude statistics of Fisher,
+    Lewis \& Embleton (1987).
+  \item[Kent and Bingham] Kent's (1982) distribution adds an oval to Fisher's circle; Bingham's (1974) fits an axial
+    fabric with its own cones about \(S_1\) and \(S_3\).
+  \item[Uniformity] Bingham's test of \(T\) against a uniform spread (Mardia \& Jupp 2000).
+  \item[Weights] Terzaghi's (1965) \(1/\cos\delta\), \(\delta\) the angle between a plane's pole and the scanline or
+    hole, capped (Yow 1987); or a column's values.
+  \item[Sets] A mixture of bipolar Fisher distributions---each a Fisher and its antipode, as a joint's pole and its
+    opposite are one plane, \(f(\mathbf x) = \kappa\cosh(\kappa\,\mathbf x\cdot\mu)/(4\pi\sinh\kappa)\)---fitted
+    by EM (Dempster, Laird \& Rubin 1977), the number of sets the one with the least Bayesian information criterion
+    (Schwarz 1978); a reading less likely under the mixture than under a uniform spread is an outlier. Or \(k\)-means on
+    the sphere, the distance \(1 - |\cos|\).
+  \item[Two groups] Whether two groups share a mean direction (Fisher, Lewis \& Embleton 1987).
+  \item[Spacing] Apparent spacings along a line, corrected to normal spacings (Priest \& Hudson 1976).
+\end{description}
+
+\section{Contours}
+
+All four methods count on a grid of 40 by 40 nodes over the net.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[Kamb] A cone of half-angle \(\theta\) about each node, with \(\cos\theta = 1 - 9/(n + 9)\), holds on average
+    \(E = 9n/(n+9)\) of \(n\) uniform directions with standard deviation \(\sigma = \sqrt{E(1 - E/n)}\), which makes
+    \(E = 3\sigma\) (Kamb 1959). The lines are drawn where the count exceeds \(E\) by \(2\sigma\), \(4\sigma\),
+    \(6\sigma\) and \(8\sigma\): at \(5\sigma\), \(7\sigma\), \(9\sigma\) and \(11\sigma\) of count.
+  \item[1\% counting] The fraction of the directions within a circle of 1\% of the hemisphere's area (Schmidt 1925).
+  \item[Modified Kamb] Each direction adds \(e^{f(|\cos\psi| - 1)}\) at an angle \(\psi\) from the node, with
+    \(f = 2(1 + n/9)\): a smooth weight with the same mean and spread as Kamb's cone (Vollmer 1995). The same sigma
+    levels.
+  \item[Kernel density] The same weight with \(f = \kappa\) chosen by maximising the leave-one-out likelihood
+    \(\prod_i \hat g_{-i}(\mathbf x_i)\) (Diggle \& Fisher 1985), \(\kappa\) at most 730 (a \(3^\circ\) kernel). Levels in
+    multiples of a uniform density.
+  \item[Right dihedra] For each fault, the quadrants of compression and extension its slip allows; each node counted by
+    how many faults put it in compression (Angelier \& Mechler 1977).
+\end{description}
+
+\section{Geometry}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[Intersections and planes] Cross products: two planes meet in \(\mathbf p_1 \times \mathbf p_2\); the plane
+    through two lines has the pole \(\mathbf l_1 \times \mathbf l_2\).
+  \item[Rotations] Rodrigues's formula about any axis; untilting turns about the bedding's strike by its dip;
+    levelling, about the horizontal line square to the axis.
+  \item[Folds] The axis is the \(\pi\) girdle's pole, \(S_3\); the limbs are the poles either side of the axis's
+    plane; the interlimb angle and the attitude are named after Fleuty (1964).
+  \item[The core] Alpha, beta and gamma turned into the world's frame by the hole's direction (Chapter~\ref{ch:core}).
+\end{description}
+
+\section{Faults}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[Kinematic axes] For each fault, the P, T and B axes at \(45^\circ\) to the plane in the plane of slip; their
+    tensor's eigenvectors are the set's (Marrett \& Allmendinger 1990).
+  \item[Stress] The Wallace--Bott hypothesis (Wallace 1951; Bott 1959): slip along the resolved shear stress. Michael's
+    (1984) linear inversion gives the reduced stress tensor, with confidence from refitting resampled data; the
+    optimised method refines it by a grid search on the misfit (Delvaux \& Sperner 2003). Several stresses: Yamaji's
+    (2000) multiple inverse method.
+  \item[Tendencies] Slip tendency \(\tau/\sigma_n\) and dilation tendency \((\sigma_1 - \sigma_n)/(\sigma_1 - \sigma_3)\)
+    (Morris, Ferrill \& Henderson 1996; Ferrill et al.\ 1999), against Byerlee's (1978) friction.
+\end{description}
+
+\section{Slopes, roses and uncertainty}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[Kinematic analysis] Markland's (1972) test, as Hoek \& Bray (1981), Goodman (1976) and Wyllie \& Mah (2004)
+    draw it: planar sliding, wedge sliding along the intersections, flexural toppling.
+  \item[Roses] Counts or areas by bin; the axial mean, \(\bar R\), and Rayleigh's test (Mardia \& Jupp 2000; Zar 1999).
+  \item[Uncertainty] Each reading redrawn with normal errors in azimuth and dip (Box \& Muller 1958), as a compass reading
+    is in error (Allmendinger et al.\ 2017), and every answer computed again for each draw.
+\end{description}
+
+\section{References}
+
+{\small\setlength{\parindent}{-1.2em}\setlength{\leftskip}{1.2em}\setlength{\parskip}{3pt}
+
+Allmendinger, R.W., Siron, C.R., Scott, C.P. 2017. Structural data collection with mobile devices: accuracy,
+redundancy, and best practices. \emph{Journal of Structural Geology} 102, 98--112.
+
+Angelier, J., Mechler, P. 1977. Sur une méthode graphique de recherche des contraintes principales également utilisable
+en tectonique et en séismologie: la méthode des dièdres droits. \emph{Bulletin de la Société Géologique de France} 19,
+1309--1318.
+
+Bingham, C. 1974. An antipodally symmetric distribution on the sphere. \emph{Annals of Statistics} 2, 1201--1225.
+
+Bott, M.H.P. 1959. The mechanics of oblique slip faulting. \emph{Geological Magazine} 96, 109--117.
+
+Box, G.E.P., Muller, M.E. 1958. A note on the generation of random normal deviates. \emph{Annals of Mathematical
+Statistics} 29, 610--611.
+
+Byerlee, J. 1978. Friction of rocks. \emph{Pure and Applied Geophysics} 116, 615--626.
+
+Delvaux, D., Sperner, B. 2003. New aspects of tectonic stress inversion with reference to the TENSOR program.
+\emph{Geological Society, London, Special Publications} 212, 75--100.
+
+Dempster, A.P., Laird, N.M., Rubin, D.B. 1977. Maximum likelihood from incomplete data via the EM algorithm.
+\emph{Journal of the Royal Statistical Society B} 39, 1--38.
+
+Diggle, P.J., Fisher, N.I. 1985. SPHERE: a contouring program for spherical data. \emph{Computers \& Geosciences} 11,
+725--766.
+
+Ferrill, D.A., and others 1999. Stressed rock strains groundwater at Yucca Mountain, Nevada. \emph{GSA Today} 9(5),
+1--8.
+
+Fisher, N.I., Lewis, T., Embleton, B.J.J. 1987. \emph{Statistical Analysis of Spherical Data}. Cambridge University
+Press.
+
+Fisher, R.A. 1953. Dispersion on a sphere. \emph{Proceedings of the Royal Society of London A} 217, 295--305.
+
+Fleuty, M.J. 1964. The description of folds. \emph{Proceedings of the Geologists' Association} 75, 461--492.
+
+Goodman, R.E. 1976. \emph{Methods of Geological Engineering in Discontinuous Rocks}. West Publishing, St Paul.
+
+Hoek, E., Bray, J.W. 1981. \emph{Rock Slope Engineering}, 3rd edition. Institution of Mining and Metallurgy, London.
+
+Hudson, J.A., Harrison, J.P. 1997. \emph{Engineering Rock Mechanics: An Introduction to the Principles}. Pergamon,
+Oxford.
+
+Kamb, W.B. 1959. Ice petrofabric observations from Blue Glacier, Washington, in relation to theory and experiment.
+\emph{Journal of Geophysical Research} 64, 1891--1909.
+
+Kent, J.T. 1982. The Fisher--Bingham distribution on the sphere. \emph{Journal of the Royal Statistical Society B} 44,
+71--80.
+
+Lisle, R.J. 1985. The use of the orientation tensor for the description and statistical testing of fabrics.
+\emph{Journal of Structural Geology} 7, 115--117.
+
+Mardia, K.V., Jupp, P.E. 2000. \emph{Directional Statistics}. Wiley, Chichester.
+
+Markland, J.T. 1972. A useful technique for estimating the stability of rock slopes when the rigid wedge sliding type
+of failure is expected. \emph{Imperial College Rock Mechanics Research Report} 19.
+
+Marrett, R., Allmendinger, R.W. 1990. Kinematic analysis of fault-slip data. \emph{Journal of Structural Geology} 12,
+973--986.
+
+Michael, A.J. 1984. Determination of stress from slip data: faults and folds. \emph{Journal of Geophysical Research}
+89, 11517--11526.
+
+Morris, A., Ferrill, D.A., Henderson, D.B. 1996. Slip-tendency analysis and fault reactivation. \emph{Geology} 24,
+275--278.
+
+Priest, S.D., Hudson, J.A. 1976. Discontinuity spacings in rock. \emph{International Journal of Rock Mechanics and
+Mining Sciences} 13, 135--148.
+
+Schmidt, W. 1925. Gefügestatistik. \emph{Tschermaks Mineralogische und Petrographische Mitteilungen} 38, 392--423.
+
+Schwarz, G. 1978. Estimating the dimension of a model. \emph{Annals of Statistics} 6, 461--464.
+
+Terzaghi, R.D. 1965. Sources of error in joint surveys. \emph{Géotechnique} 15, 287--304.
+
+Vollmer, F.W. 1990. An application of eigenvalue methods to structural domain analysis. \emph{Geological Society of
+America Bulletin} 102, 786--791.
+
+Vollmer, F.W. 1995. C program for automatic contouring of spherical orientation data using a modified Kamb method.
+\emph{Computers \& Geosciences} 21, 31--49.
+
+Wallace, R.E. 1951. Geometry of shearing stress and relation to faulting. \emph{Journal of Geology} 59, 118--130.
+
+Woodcock, N.H. 1977. Specification of fabric shapes using an eigenvalue method. \emph{Geological Society of America
+Bulletin} 88, 1231--1236.
+
+Wyllie, D.C., Mah, C.W. 2004. \emph{Rock Slope Engineering}, 4th edition. Spon Press, London.
+
+Yamaji, A. 2000. The multiple inverse method: a new technique to separate stresses from heterogeneous fault-slip data.
+\emph{Journal of Structural Geology} 22, 441--452.
+
+Yow, J.L. 1987. Blind zones in the acquisition of discontinuity orientation data. \emph{International Journal of Rock
+Mechanics and Mining Sciences \& Geomechanics Abstracts} 24, 317--318.
+
+Zar, J.H. 1999. \emph{Biostatistical Analysis}, 4th edition. Prentice Hall, Upper Saddle River.
+
+}

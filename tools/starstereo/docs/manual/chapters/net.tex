@@ -104,7 +104,8 @@ smooth lines. (c) The kernel density's smoothing chosen by the data themselves. 
   \item[Kamb (3 sigma cone)] Counts the poles in a cone round each point of the net, the cone's size chosen so that, if
     the poles had no preferred direction at all, the count would be expected to be three times its own standard
     deviation (Kamb 1959). The levels are in multiples of that standard deviation---\emph{sigma}---so they mean the
-    same however many poles there are: a pole count above 2 sigma is unlikely by chance. StarStereo's classic, and
+    same however many poles there are: the 2 sigma line is where the count is two standard deviations above what a
+    uniform spread would give, and seldom reached by chance (Appendix~\ref{ap:methods}). StarStereo's classic, and
     StarStereo~1.9's.
   \item[Modified Kamb] Kamb's idea with a smooth weight in place of the cone's hard edge: each pole counts
     \(e^{f(|\cos\theta| - 1)}\) at an angle \(\theta\) from the point, \(f = 2(1 + n/9)\) (Vollmer 1995). The same sigma
