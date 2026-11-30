@@ -950,7 +950,7 @@ static int keep_changes(void)
 
 /* the columns, when StarStereo can't tell them: chosen in a dialog from the file's header */
 static char map_names[MAXCOL + 8][CNAME];
-static int map_n, map_cols[6];
+static int map_n, map_cols[6], map_num[MAXCOL + 8], map_nn;   /* (map_num: the columns holding numbers, map_nn of them read) */
 static BOOL CALLBACK MapDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 {
     static const int ids[4] = { IDC_MDIR, IDC_MDIP, IDC_MTYPE, IDC_MLABEL };
@@ -960,8 +960,16 @@ static BOOL CALLBACK MapDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     case WM_INITDIALOG:
         for (c = 0; c < 4; c++) {
             if (c >= 2) SendDlgItemMessage(d, ids[c], CB_ADDSTRING, 0, (LPARAM)"(none)");
-            for (k = 0; k < map_n; k++) SendDlgItemMessage(d, ids[c], CB_ADDSTRING, 0, (LPARAM)map_names[k]);
-            SendDlgItemMessage(d, ids[c], CB_SETCURSEL, (WPARAM)(c == 0 ? 0 : c == 1 ? (map_n > 1) : 0), 0);
+            for (k = 0; k < map_n; k++) SendDlgItemMessage(d, ids[c], CB_ADDSTRING, 0, (LPARAM)ui_copy(map_names[k]));
+        }
+        {   /* the first guess: the first two columns holding numbers (else the first two) */
+            int a = -1, b = -1;
+            for (k = 0; k < map_n && k < map_nn; k++) if (map_num[k]) { if (a < 0) a = k; else if (b < 0) b = k; }
+            if (a < 0 || b < 0) { a = 0; b = map_n > 1; }
+            SendDlgItemMessage(d, IDC_MDIR, CB_SETCURSEL, (WPARAM)a, 0);
+            SendDlgItemMessage(d, IDC_MDIP, CB_SETCURSEL, (WPARAM)b, 0);
+            SendDlgItemMessage(d, IDC_MTYPE, CB_SETCURSEL, 0, 0);
+            SendDlgItemMessage(d, IDC_MLABEL, CB_SETCURSEL, 0, 0);
         }
         CheckRadioButton(d, IDC_MDD, IDC_MSTRIKE, IDC_MDD);
         CheckRadioButton(d, IDC_MPLANES, IDC_MLINES, IDC_MPLANES);
@@ -1089,6 +1097,7 @@ static void load(const char *p, int fresh)
         if (doc_add(p, -1, msg)) {
             ini_recent_add(p); recent_menu();
             if (!nplanes && !nlines && skipped && (map_n = data_header(p, map_names, MAXCOL + 8)) >= 2 &&
+                ((map_nn = data_first_numbers(p, map_num, MAXCOL + 8)) >= 0) &&
                 app_dialog(IDD_MAP, (DLGPROC)MapDlg) == 1) {
                 doc_remove(doc_layer_of(active));        /* the empty try, out: read again by the chosen columns */
                 doc_add_map(p, -1, map_cols, msg);

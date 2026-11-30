@@ -48,7 +48,7 @@ static const char *col_name(int c)
 {
     static const char *const P[FIXED] = { "Type", "Dip dir", "Dip", "Label" }, *const L[FIXED] = { "Type", "Trend", "Plunge", "Label" };
     if (c < FIXED) return (akind ? L : P)[c];
-    return cols[c - FIXED].name;
+    return ui_copy(cols[c - FIXED].name);                /* (a name in UTF-8: the screen's code page) */
 }
 static int col_right(int c) { return c == 1 || c == 2 || (c >= FIXED && cols[c - FIXED].type != CT_TEXT); }   /* numbers right-aligned */
 
@@ -177,6 +177,7 @@ static void paint(HDC dc, const RECT *all)
             MoveToEx(dc, b.right - 1, b.top, NULL); LineTo(dc, b.right - 1, b.bottom - 1); LineTo(dc, b.left - 1, b.bottom - 1);
             cell_show(t, sizeof t, r, c);
             if (!t[0]) continue;
+            ui_text(t);
             SetTextColor(dc, r == crow && c == ccol && GetFocus() == tablewin ? GetSysColor(COLOR_HIGHLIGHTTEXT)
                            : c == 0 ? pal[rows[r].kind ? C_LINE : C_POLE] : RGB(0, 0, 0));
             b.left += 4; b.right -= 5;

@@ -87,4 +87,9 @@ export function writeData(dir) {
     put('TWOPHASE.CSV', toCsv(M).trim().split(/\r?\n/));
   }
   put('SURVEY.CSV', ['Hole,Depth,Azimuth,Dip', 'DH1,0,225,-45', 'DH1,100,225,-45', 'DH2,0,0,-90']);
+  // a Brazilian field sheet as Excel saves it ("CSV UTF-8"): a byte-order mark, ';' between fields, decimal commas,
+  // headers StarStereo doesn't know -- the column-mapping dialog's example
+  fs.writeFileSync(path.join(dir, 'CAMPO.CSV'), Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from(['Ponto;Rumo;Inclinação;Tipo;Observação',
+    'P1;120;35,5;fratura;parede leste', 'P2;125;40;fratura;', 'P3;118;33,5;fratura;preenchida', 'P4;300;62;fratura;', 'P5;305;58;fratura;',
+    'P6;212;61;foliação;xisto', 'P7;208;57;foliação;xisto', 'P8;215;64;foliação;'].join('\r\n') + '\r\n', 'utf8')]));
 }

@@ -710,6 +710,27 @@ int data_load(const char *path, int want, char *m) { return data_load_map(path, 
 #ifndef FIELD_EDITION                                    /* (the 16-bit field edition has no mapping dialog) */
 /* a file's column names, as the mapping dialog offers them: its header's fields (GeoEAS: its variable names); 0 if
    it has no header */
+#ifndef FIELD_EDITION
+/* which of a file's columns hold numbers, judged on the first row of data under its header (comments skipped):
+   isnum[k] 1 or 0; the row's fields, or 0 -- the column-mapping dialog's first guess (the first two numeric columns:
+   a station name in the first column is no direction) */
+int data_first_numbers(const char *path, int *isnum, int max)
+{
+    FILE *f = file_open(path, "r");
+    char line[1024], *fld[MAXF];
+    int nf = 0, k, rowsseen = 0;
+    if (!f) return 0;
+    while (read_line(f, line, sizeof line)) {
+        if (line[0] == '#' || line[0] == ';' || line[0] == '\r' || line[0] == '\n') continue;
+        if (!rowsseen++) continue;                       /* (the header) */
+        nf = split(line, fld, MAXF);
+        for (k = 0; k < nf && k < max; k++) isnum[k] = num_decimals(fld[k]) >= 0;
+        break;
+    }
+    fclose(f);
+    return nf < max ? nf : max;
+}
+#endif
 int data_header(const char *path, char names[][CNAME], int max)
 {
     FILE *f = file_open(path, "r");

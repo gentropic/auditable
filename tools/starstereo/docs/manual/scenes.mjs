@@ -24,6 +24,10 @@ export const SCENES = [
     ['_kin', String(ID.KIN)], ['_k', 'k:135/60{ENTER}'], ['_w', '0'], ['star93-session-slope', '0'],
     ['_rep', `p:${ID.REPORT}`], ['star93-session-report', '0'] ],
     grey: { 'star93-session-sets': 'hues', 'star93-session-slope': 'hues' } },
+  // chapter 4: your data -- a Brazilian field sheet whose headers StarStereo can't place (the mapping dialog), and a
+  // table with columns of its own
+  { edition: 'win', file: 'CAMPO.CSV', steps: [['star93-data-map', '0'], ['_ok', 'k:{ENTER}'], ['star93-data-campo', String(ID.TABLE)]] },
+  { edition: 'win', file: 'SCAN.CSV', steps: [['star93-data-table', String(ID.TABLE)]] },
   // chapter 3: the workspace -- its parts (an account, Properties, the console open), a panel floated, the console at
   // work, a layer's own properties window, and the window at 640 x 480
   { edition: 'win', file: 'JOINTS.CSV', steps: [

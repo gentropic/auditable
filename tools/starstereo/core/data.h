@@ -57,6 +57,9 @@ int  data_load_map(const char *path, int want, const int *map, char *msg);   /* 
 int  data_read(FILE *f, int want, const int *map, char *stop, char *msg);  /* from an open file (stop: at a [section]) */
 long data_write(FILE *f);                                                   /* to one; the rows written */
 int  data_header(const char *path, char names[][CNAME], int max);         /* a file's column names (0: no header) */
+#ifndef FIELD_EDITION
+int  data_first_numbers(const char *path, int *isnum, int max);           /* which columns hold numbers (the first row's) */
+#endif
 int  data_save(const char *path, char *msg);
 int  data_save_eu(const char *path, char *msg);
 long data_write_as(FILE *f, char sep, char dec, int selonly);   /* data_write's rows with another separator and decimal

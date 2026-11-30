@@ -8,7 +8,8 @@
  * everything is the ...A way as ever.
  *
  * On screen the windows are 8-bit too: ui_text turns UTF-8 into the code page there (what it lacks shows as ?), so a
- * name opens and saves whole and shows as well as the screen can. The UTF-8 is decoded here, not by Windows (NT 3.51
+ * name opens and saves whole and shows as well as the screen can -- on every Windows, Win32s and 9x too (a file saved
+ * as UTF-8 by Excel has its headers and labels in it, whatever reads it). The UTF-8 is decoded here, not by Windows (NT 3.51
  * has no CP_UTF8).
  */
 #include <windows.h>
@@ -92,8 +93,7 @@ void ui_text(char *s)
     unsigned char *p = (unsigned char *)s, *o = (unsigned char *)s;
     unsigned cp;
     int k;
-    if (!wide_on()) return;
-    while (*p) {
+    while (*p) {                                         /* (every Windows: a UTF-8 file's names are as garbled on 3.1 as on NT) */
         if ((k = utf8_at(p, &cp)) > 1) {
             wchar_t w = (wchar_t)cp;
             char b[4];
