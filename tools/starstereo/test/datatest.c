@@ -269,7 +269,7 @@ int main(int argc, char **argv)
         doc_clear();
         check(doc_add(out, -1, m) && doc_add(in, -1, m) && nlayers == 2, "a document of two datasets");
         layers[0].contour = 1; layers[0].stats = 1;
-        layers[1].pcol = C_L1 + 3; layers[1].gcol = layers[1].pcol; layers[1].circles = 1; layers[1].visible = 0;
+        layers[1].pcol = C_L1 + 3; layers[1].gcol = layers[1].pcol; layers[1].circles = 1; layers[1].visible = 0; layers[1].intext = 0;
         doc_select(1); data_conv = 1;
         proj = ST_EQUAL_ANGLE;
         check(ssd_save(doc, m) && !changed, "saved as a document");
@@ -278,6 +278,7 @@ int main(int argc, char **argv)
         check(proj == ST_EQUAL_ANGLE, "... the projection");
         check(layers[0].contour == 1 && layers[0].stats == 1 && layers[0].visible && layers[0].circles == -1, "... the first layer's settings");
         check(layers[1].pcol == C_L1 + 3 && layers[1].gcol == layers[1].pcol && layers[1].circles == 1 && !layers[1].visible, "... the second's");
+        check(layers[0].intext && !layers[1].intext, "... statistics in the net's text: the first's there, the second left out");
         doc_select(layers[0].ds);
         check(nrows == 3 && ncols == 5 && cell_is(0, col_named("notes"), "wet, mossy") && cell_is(2, col_named("depth"), "-0.25") && !data_conv, "... the first's rows and columns, its convention");
         check(!strcmp(ds_name[layers[0].ds], "saved.csv") && strstr(fname, "saved.csv") != 0, "... its name and where it came from");
