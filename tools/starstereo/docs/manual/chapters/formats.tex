@@ -1,5 +1,142 @@
-% File Formats -- STUB: being written
+% File Formats (appendix): what StarStereo reads and writes -- data files (CSV both ways, plain lists, GeoEAS, field
+% logs, other programs' exports), the document (.SSD), the report (Markdown, RTF), pictures and figure files, settings.
 \chapter{File Formats}
 \label{ap:formats}
 
-\noindent\emph{This chapter is being written.}
+\textbf{Every file StarStereo writes is one you can read without it.} The data are text, the document is text, the
+report is text; the figure files are the formats' own published ones. Nothing is kept in a form only StarStereo
+understands.
+
+\section{Data files}
+
+\subsection{CSV, with a header}
+
+The first line names the columns; each line after it is a reading. StarStereo finds the attitude by the names,
+ignoring capitals:
+
+\begin{center}\small
+\begin{tabularx}{0.95\linewidth}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}X@{}}
+  \toprule
+  \textsf{\textbf{The column}} & \textsf{\textbf{Its names}} \\
+  \midrule
+  the direction & \typed{dip direction}, \typed{dipdir}, \typed{dip\_dir}, \typed{dd}, \typed{dip dir}, \typed{dip azimuth},
+    \typed{azimuth}, \typed{azi}, \typed{az}, \typed{ddir}, \typed{dip\_dir\_or\_trend} \ldots \\
+  the strike & \typed{strike} (right-hand rule): read as the dip direction less 90 \\
+  the angle & \typed{dip}, \typed{inclination}, \typed{dip\_or\_plunge} \\
+  a line's & \typed{trend} and \typed{plunge}, where the file has no plane's columns \\
+  plane or line & \typed{type} or \typed{kind}: \typed{line}, \typed{l} or \typed{lineation} for a line, anything else a plane \\
+  the label & \typed{label}, \typed{name}, \typed{id}, \typed{station}, \typed{note}, \typed{comment} \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+Every other column is kept as the dataset's own, under its own name, typed by what it holds (Chapter~\ref{ch:data}).
+Beside a plane's columns, \typed{trend} and \typed{plunge} are kept too: in a fault file they are the slip
+(Chapter~\ref{ch:faults}). A file with \typed{alpha} and \typed{beta} is a core log (Chapter~\ref{ch:core}).
+
+Fields are separated by commas; or, when a line has a semicolon in it, by semicolons only, its commas being decimal
+marks (the way spreadsheets in Brazil and most of Europe write CSV); or by tabs. A field in double quotes may hold the
+separator. A line starting with \typed{\#} or \typed{;} is a remark. A byte-order mark at the start is skipped, and a
+degree sign after a number is read past. A row whose angles can't be read---a dip over 90, a word where a number
+belongs---is skipped, and the count of skipped rows is given when the file is read.
+
+When the header names no attitude columns StarStereo can find, it asks which they are (Section~\ref{sec:mapping}).
+
+\subsection{Field logs}
+
+What StarStereo writes, and wuffle reads and writes:
+
+\begin{Verbatim}[fontsize=\small, xleftmargin=1.6em]
+type,dip_dir_or_trend,dip_or_plunge,label,set,distance
+plane,316,89,,2,0.84
+line,30,045,f3,,
+\end{Verbatim}
+
+\noindent A plane as dip direction and dip, a line as trend and plunge, then the label and the dataset's own columns.
+Saved for a Brazilian or European spreadsheet, the same with semicolons and decimal commas.
+
+\subsection{Plain lists and GeoEAS}
+
+A file without a header is read as two columns, dip direction and dip (or trend and plunge, if StarStereo is told the
+rows are lines). A GeoEAS file---a title line, the number of variables, their names a line each, then the data, as
+geostatistics programs write it---is read with its names as the header.
+
+\subsection{Other programs' files}
+
+Dips, Stereonet, OpenStereo and the rest export CSV or text with a header row. StarStereo reads it by its column names
+where they are among those above; where they aren't, the column-mapping dialog takes them by hand, once.
+
+\section{The document (\typed{.SSD})}
+
+A document is a text file, in the form of a Windows \typed{.INI}: sections in brackets, \typed{name=value} lines.
+
+\begin{Verbatim}[fontsize=\footnotesize, xleftmargin=1.6em]
+; StarStereo 93 document
+[StarStereo]
+version=1
+projection=schmidt
+
+[dataset 1]
+name=JOINTS.CSV
+source=C:\FIELD\JOINTS.CSV
+convention=dipdir
+statistics=planes
+shown=1
+points=1
+circles=auto
+contours=kernel
+eigenvectors=1
+colour=1
+circle colour=green
+
+[data 1]
+type,dip_dir_or_trend,dip_or_plunge,label
+plane,123,64,
+...
+
+[result 1]
+kind=kinematic
+title=Slope 135/60
+face=135/60
+friction=30
+...
+\end{Verbatim}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\typed{[StarStereo]}] the projection; the contour levels and filling, when set.
+  \item[\typed{[group N]}] the layer list's groups: a name, the group it is in, open or closed.
+  \item[\typed{[dataset N]}, \typed{[data N]}] each layer, bottom first: how it is drawn, its history, its weights;
+    then its rows, as a field log. A program that knows only CSV can cut a \typed{[data]} section out with an editor.
+  \item[\typed{[stress]}] the stress held, if one was found: its axes, its shape ratio, its size.
+  \item[\typed{[result N]}] each result: what was asked---a slope's face and friction, a rose's bins---and the
+    fingerprint of the data it was computed on. The answers aren't stored: on opening, each result is computed again
+    from its question, so a document never holds an answer its data no longer give.
+  \item[\typed{[workspace]}] the arrangement of the window's panels (StarStereo~93 only).
+\end{description}
+
+\section{The report}
+
+\cmd{Save the report} writes plain text in Markdown, the form people write in e-mail: headings underlined, lists with
+dashes, the figures of an account indented. As \typed{.RTF} the same report is Rich Text for a word processor, with the
+figures as Windows metafiles in their places (Chapter~\ref{ch:reports}). \typed{STAR30 /RTF} or the console's
+\typed{rtf} turns any such text into Rich Text.
+
+\section{Pictures and figures}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[EPS, PDF, DXF, HP-GL, WMF] the figure files of Chapter~\ref{ch:figures}: Encapsulated PostScript~3.0;
+    PDF~1.0 with Helvetica; AutoCAD Release~12 DXF in millimetres; HP-GL; a placeable Windows metafile.
+  \item[BMP] StarStereo~93's picture of the net, 24 bits.
+  \item[PCX] StarStereo~3.0's picture of the screen, as Paintbrush reads it.
+  \item[Epson codes] StarStereo~1.9's \typed{print FILE}: the printer's own bytes, for \typed{COPY /B} to the printer.
+\end{description}
+
+\section{Settings}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\typed{STAR93.INI}] StarStereo~93's: the window, the panels, the last files, the look. Beside
+    \typed{STAR93.EXE} if there is one there---which makes a copy on a diskette or a stick carry its settings with
+    it---otherwise in the user's application data, or on Windows~3.1 the Windows directory.
+  \item[\typed{STAR30.CFG}] StarStereo~3.0's, in the current directory: the screen, the net, the contours, what is
+    shown, the last directory.
+\end{description}

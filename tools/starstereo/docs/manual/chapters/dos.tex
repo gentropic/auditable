@@ -17,9 +17,11 @@ install: copy it to a directory and run it. A mouse isn't used.
 
 \section{Starting it}
 
-\begin{Verbatim}[fontsize=\small, xleftmargin=1.6em]
-STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/NOLOGO]
-STAR30 file [/RUN script] [/BATCH] [/PCX out.pcx] [/EPS|/PDF|/DXF|/HPGL|/WMF out]
+\begin{Verbatim}[fontsize=\footnotesize, xleftmargin=0pt]
+STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT]
+       [/NOLOGO]
+STAR30 file [/RUN script] [/BATCH] [/PCX out.pcx]
+            [/EPS | /PDF | /DXF | /HPGL | /WMF out]
 STAR30 /RTF in.txt [out.rtf]
 \end{Verbatim}
 
@@ -114,7 +116,7 @@ longer than a line opens in a window over the net, which the arrows scroll.
 
 \typed{/BATCH} turns StarStereo~3.0 into a tool for a batch file. A night's work:
 
-\begin{Verbatim}[fontsize=\footnotesize, xleftmargin=0pt]
+\begin{Verbatim}[fontsize=\scriptsize, xleftmargin=0pt]
 FOR %%F IN (*.CSV) DO STAR30 %%F /RUN NIGHT.SCR /BATCH >>NIGHT.LOG
 \end{Verbatim}
 

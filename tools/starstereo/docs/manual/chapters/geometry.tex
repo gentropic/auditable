@@ -81,6 +81,7 @@ in stages is written down as it goes.
 
 \begin{figure}[h]
 \centering
+\resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[x=1cm, y=1cm, line cap=round, line join=round, >={Stealth[length=5pt]},
     lab/.style={font=\sffamily\scriptsize, align=center}]
   % (a) a bed dipping 30 to the right, cross-beds inside it at 25 to its base
@@ -104,7 +105,7 @@ in stages is written down as it goes.
     \node[lab] at (0.05,-2.2) {\sffamily\bfseries\small (b) restored: the cross-beds as laid};
     \node[lab, anchor=west] at (2.05,0.45) {flow\\\(\rightarrow\)};
   \end{scope}
-\end{tikzpicture}
+\end{tikzpicture}}
 \caption{Untilting, in a section along the dip. (a) Cross-beds measured in beds dipping \(30^\circ\): their dips are the
 sum of two tilts. (b) Turned back about the bedding's strike until the beds are flat, the cross-beds show the slope they
 were laid on, and their dip direction the way the current flowed.}
