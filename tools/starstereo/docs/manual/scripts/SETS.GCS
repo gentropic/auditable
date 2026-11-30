@@ -1,0 +1,21 @@
+gcs 1
+# SETS.GCS -- each layer's joint sets: a line each, and a figure
+param minimum = 20                # /RUN SETS.GCS minimum=30
+
+for each L in layers
+  if L.planes < minimum then
+    print L.name & ": too few planes, left out"
+    continue
+  end if
+  with layer L.name
+    sets auto
+    print L.name & ": " & len(sets()) & " sets"
+    for each s in sets()
+      print "  J" & s.number, s.plane, _
+            "kappa " & fmt(s.kappa, 1), s.count, "planes"
+    next
+    name = split(L.name, ".")[0]  # JOINTS.CSV -> JOINTS
+    pdf "{name}.PDF"
+  end with
+next
+report save "SETS.TXT"

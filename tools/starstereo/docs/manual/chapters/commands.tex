@@ -168,11 +168,12 @@ eps UNTILTED.EPS
 \end{minipage}
 \end{center}
 
-The first line, \typed{gcs 1}, says which version of the language the script is written in, and asks for its
-commands in full: in a script that has it, \typed{s} is not \typed{save} but an error. Abbreviations are for the
-keyboard. A script meant to be kept should spell its words out, so that a command added to a later StarStereo can
-never change what one of them meant. (Older scripts, without the line, may still abbreviate; a line starting with
-\typed{;} is a remark in them too.)
+The first line, \typed{gcs 1}, makes the file a GCS script---the language of Chapter~\ref{ch:scripts}: names and
+values, decisions, loops, functions, the commands among them. Its commands are spelled in full: in a script that has
+the line, \typed{s} is not \typed{save} but an error. Abbreviations are for the keyboard; a script meant to be kept
+spells its words out, so that a command added to a later StarStereo can never change what one of them meant. A
+file without the line is a list of commands, one a line, abbreviations allowed, as here (a line starting with
+\typed{;} is a remark in it too).
 
 The Field Edition takes the same switches: \typed{STAR19 /BATCH /RUN NIGHT.SCR} (\typed{/BATCH} first). Windows
 takes \typed{/RUN}: \typed{STAR93 ROADCUT.CSV /RUN NIGHT.SCR} runs the script in the console as it starts, each line
@@ -180,6 +181,22 @@ shown as if typed---a script and its answers, ready for \typed{diary}.
 
 \margin{Scripts in scripts}{A script may \typed{run} another, four deep. \typed{quit} ends the script, and in a batch
 run the program.}
+
+\section{GCS's functions}
+\index{GCS!functions}\index{help functions@\typed{help functions}}% (index)
+
+Every function a GCS script has (Chapter~\ref{ch:scripts}), with an example; where the example shows a value, it is
+the value the program gives. This table is the program's own---\typed{help functions} at the console prints it, and
+\typed{help NAME} one line of it.
+
+{\small\sffamily
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.56\linewidth}@{}}
+\toprule
+\endhead
+\bottomrule
+\endlastfoot
+\IfFileExists{figures/texts/gcs-functions.tex}{\input{figures/texts/gcs-functions.tex}}{[ gcs-functions ] & \\}
+\end{longtable}}
 
 \section{The keys}
 \index{keys}% (index)

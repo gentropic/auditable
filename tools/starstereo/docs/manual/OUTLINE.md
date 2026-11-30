@@ -20,8 +20,9 @@ the program as it is, screenshots taken by the build, and bugs found on the way 
 | 11 | rock | Rock and Roses | kinematic slope analysis, roses and histograms, uncertainty | **written** |
 | 12 | reports | Reports | results and notes, writing the report, Markdown and Rich Text, figures in it, your own notes as RTF, checking one | **written** (split from 11) |
 | 13 | figures | Figures and Printing | figures numbered, EPS/PDF/DXF/HP-GL/WMF, pictures, copying, printing, the Epson | **written** |
-| 14 | dos | The DOS Edition | STAR30's screen, keys and menus, the command line, what differs from Windows | **written** |
-| 15 | field | The Field Edition | STAR19: an 8086 and a floppy, CGA to VGA, the command line, scripts, /BATCH, the modules | **written** |
+| 14 | scripts | Scripts | GCS 1: a first script, running one (parameters, one undo, the report's stamp), values (decimal numbers, text, planes and lines, lists, records, tables), expressions, statements, commands and their twins, errors, the box, the same everywhere, the console as a calculator | **written** |
+| 15 | dos | The DOS Edition | STAR30's screen, keys and menus, the command line, what differs from Windows | **written** |
+| 16 | field | The Field Edition | STAR19: an 8086 and a floppy, CGA to VGA, the command line, scripts, /BATCH, the modules | **written** |
 | A | formats | File Formats | .SSD, CSV (both kinds), field logs, GeoEAS, Dips/Stereonet/OpenStereo | **written** |
 | B | commands | Keys and Commands | the command language; the keys of each edition | **written** (commands, scripts, keys) |
 | C | methods | Methods and References | the mathematics, with the papers | **written** |
@@ -29,7 +30,8 @@ the program as it is, screenshots taken by the build, and bugs found on the way 
 | E | trouble | Troubleshooting | | **written** |
 | — | | Index | | **built** (indexmap.py: entries by heading) |
 
-GCS (the language) gets its chapter when it is built; until then Appendix B is the command language.
+GCS's functions in Appendix B are the program's own table (`help functions`, made by the texts phase): never typed twice.
+The chapter's example scripts are `scripts/*.GCS`, run by the build: their output in the book is what they printed.
 
 The index is kept as data in `indexmap.py` (heading -> entries); run it after a heading changes.
 

@@ -1,0 +1,285 @@
+% Scripts: GCS 1, the language (core/gcs_*.c). The examples are docs/manual/scripts/*.GCS, run by the build (texts:
+% gcs-sets, gcs-slope, gcs-slope2, gcs-faces); the functions' table is the program's own (texts: gcs-functions,
+% Appendix B). The design of record: spec_inbox/gcs-v1-SPEC.md.
+\chapter{Scripts}
+\label{ch:scripts}
+
+\textbf{An afternoon's work, written down, is a morning's next time.} Open the data, find the sets, write each one's
+figure, try the slope at three friction angles, save the report: a script does it the same way every time, on this
+season's data and on next. StarStereo's scripts are written in GCS~1, the GCU Command System---the commands you
+type at the console, and around them a small language: names that hold values, decisions, loops, functions of your
+own, tables in and out.
+
+A script is a text file. Its first line says which language it is in:
+
+\begin{center}\small\typed{gcs 1}\end{center}
+
+A file without that line is an older command script---a command a line, as Appendix~\ref{ap:commands} has
+them---and runs as it always did.
+
+\margin{Not on the 8086}{The Field Edition speaks the commands, not the language: its scripts are the older kind.
+GCS is StarStereo~3.0's and StarStereo~93's.}
+
+\section{A first script}
+\index{scripts!GCS}\index{GCS}\index{param@\typed{param}}\index{with layer@\typed{with layer}}% (index)
+
+\script{SETS.GCS}{\typed{SETS.GCS}: the sets of every layer with enough planes, a line each, and each layer's figure.}
+
+Line by line:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[3] \typed{param minimum = 20} is a value the script can be given when it is run; 20 if it isn't.
+  \item[5] \typed{for each L in layers} goes through the layers, one at a time, \typed{L} each in turn: a
+    \emph{record} with its \typed{name}, its \typed{planes}, its \typed{lines}, whether it is \typed{shown}.
+  \item[6--9] \typed{if \ldots then \ldots end if}: a layer with too few planes is said so, and \typed{continue} goes
+    on to the next.
+  \item[10] \typed{with layer L.name} makes that layer the one the commands work on, until \typed{end with}---and
+    then puts back the one that was.
+  \item[11] \typed{sets auto} is the command, as typed at the console: it finds the sets and fills the
+    \typed{set} column.
+  \item[12--16] \typed{sets()} is its \emph{twin}: the same sets, as values---a list of records, one a set---to be
+    printed, compared, written to a file. A line ending in \typed{\_} goes on in the next.
+  \item[17--18] The file's name without its extension, made into a figure's: \typed{\{name\}} in a command is filled
+    in from the script before the command runs.
+\end{description}
+
+On the road cut, it prints:
+
+\sample{gcs-sets}{What \typed{SETS.GCS} printed (\typed{STAR30 JOINTS.CSV /RUN SETS.GCS /BATCH}).}
+
+The first line is \typed{sets auto}'s own answer. Its account---the table of the sets, with the BIC---is not in the
+script's output: it is kept, as the menus keep it, among the results, and the report written at the end has it.
+\emph{What a script says is what it prints.}
+
+\section{Running one}
+\index{scripts!running}\index{run@\typed{run}}\index{/RUN@\typed{/RUN}}\index{parameters (scripts)}\index{undo!a script}% (index)
+
+At the console (in StarStereo~3.0, \key{:} on the net):
+
+\begin{center}\small\typed{run SETS.GCS}\qquad\typed{run SETS.GCS minimum=30}\end{center}
+
+or when the program starts, with the data:
+
+\begin{center}\small\typed{STAR30 ROADCUT.CSV /RUN SETS.GCS minimum=30 /BATCH}\\[2pt]
+\typed{STAR93 ROADCUT.CSV /RUN SETS.GCS minimum=30}\end{center}
+
+What it prints goes to the console in Windows; in StarStereo~3.0 to a box when it ends, or with \typed{/BATCH} to the
+standard output, to be sent to a file (\typed{> SETS.OUT}). In Windows the commands it runs are shown in the console
+as if typed, with their answers, so the record reads as the session would have.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Parameters] \typed{name=value} after the script's name sets a \typed{param}, read as its default is: a
+    number for a number, a plane for a plane (\typed{face=140/55}), \typed{true} or \typed{false}. A
+    \typed{param} with no default must be given: StarStereo~3.0 asks for it in a box; Windows, and a batch run, stop
+    and say what to type.
+  \item[One undo] \cmd{Undo} after a script takes back its changes to the data in one step---not its last command
+    only.
+  \item[The report] Each account a script makes says so: \typed{*Made by the script SETS.GCS (minimum=30).*} sits
+    under its heading in the report, with the values it was given. The .SSD keeps it.
+\end{description}
+
+\margin{Help}{\typed{help functions} lists every function, \typed{help sets} says one---the same table
+Appendix~\ref{ap:commands} is printed from.}
+
+\section{Values}
+\index{GCS!values}\index{planes and lines (as values)}% (index)
+
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.3\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+a number & \typed{12  -0.5  1.25e-3} & decimal: 16 digits, exactly as written \\
+a text & \typed{"Lodz"  "say ""hi"""} & UTF-8; \typed{\{braces\}} filled in \\
+true or false & \typed{true  false} & what \typed{if} and \typed{while} take \\
+a plane & \typed{plane"120/35"} & as StarStereo reads one: \typed{plane"N30E 35SE"}, \typed{plane"030/35 rhr"} \\
+a line & \typed{line"35->120"} & plunge and trend; \typed{line"35/120"} too \\
+a list & \typed{[1, 2, 3]  []} & numbered from 0: \typed{xs[0]} is the first \\
+a record & \typed{\{name: "J1", dip: 35\}} & named fields: \typed{r.dip} \\
+a table & \typed{rows()  csv.read(...)} & columns by name, rows as records \\
+nothing & \typed{nothing} & a function with no answer, an empty cell \\
+\bottomrule
+\end{tabularx}}
+
+\subsection{Numbers}
+\index{GCS!numbers}\index{decimal arithmetic}% (index)
+
+Numbers are \emph{decimal}, the way measurements are written: \typed{0.1 + 0.2} is \typed{0.3}, exactly, and a sum
+comes out as a calculator shows it. They are worked out by the program itself, never by the machine's coprocessor,
+so every computer gives the same digits---an 8086 with no 8087, a 386 in DOS, Windows~11. They hold 16 significant
+digits; past \(9.999\ldots \times 10^{384}\) a number is an error, not infinity.
+
+\typed{print} shows ten significant digits, so a third prints as \typed{0.3333333333}; \typed{text(x)} gives
+all of them, and \typed{fmt(x, 2)} exactly two decimals, rounded half to even (\typed{fmt(2.675, 2)} is
+\typed{2.68}, \typed{fmt(2.5, 0)} is \typed{2}). A decimal comma is never written, except where a spreadsheet wants
+one (\typed{csv.write(\ldots, excel: true)}).
+
+Numbers the program computes---a tensor's values, a kappa, an angle from the statistics---come as it holds them, to
+four decimals.
+
+\margin{Checked}{Every \typed{+ - * /}, square root, logarithm and exponential is tested against Python's
+\typed{decimal} module, digit for digit; the angles against a reference of eighty digits.}
+
+\subsection{Text}
+
+Between quotes, a quote doubled inside. A value in braces is filled in: \typed{"\{L.name\} has \{L.planes\} planes"}.
+\typed{\textbackslash\{} is a brace itself. \typed{len("Lodz")} counts letters, not bytes: an accented name is as
+long as it looks. Two texts are equal when they are the same letters, an accent typed either way.
+
+Texts are put in order by a written-down rule, the same on every computer whatever its language: letter by letter, a
+letter's accents and its case set aside first (\typed{e} with \typed{é}, \typed{L} with \typed{Ł}); equal so, capitals
+before small letters, the plain letter before its accented ones.
+
+\subsection{Planes and lines}
+
+\typed{plane"120/35"} is read the way StarStereo reads a typed attitude---any of the ways of
+Chapter~\ref{ch:data}---and checked when the script is read: \typed{plane"120/95"} stops it before anything runs.
+Two planes are equal when they are the same plane: \typed{plane"120/35" = plane"N30E 35SE"} is \typed{true}. From
+numbers: \typed{plane(dd, dip)}, \typed{line(plunge, trend)}. They print as StarStereo prints them, with no more
+decimals than they need (two at most): \typed{120/35}, \typed{29.93->049.41}.
+
+\subsection{Lists, records and tables}
+\index{GCS!lists}\index{GCS!tables}\index{rows()@\typed{rows()}}% (index)
+
+A list is numbered from 0; \typed{xs[1 to 2]} is a piece of it, both ends included. \typed{append xs, 5} adds to
+\typed{xs} itself; \typed{append(xs, 5)} is a new list with 5 at the end, \typed{xs} as it was. A list given to
+another name is a copy: \typed{ys = xs}, then changing \typed{xs}, leaves \typed{ys} alone.
+
+A table's column is a list (\typed{t.dip}), its row a record (\typed{t[0]}), and \typed{for each r in t} goes through
+the rows. Every row knows its number as the table shows it: \typed{r.row} is 1 for the first---so ``reading 12'' is
+\typed{r.row = 12}, never a position to work out.
+
+\section{Expressions}
+
+From what binds last to what binds first:
+
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.3\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\typed{or}, \typed{and}, \typed{not} & \typed{true} and \typed{false} only \\
+\typed{= <> < <= > >=} & \typed{=} compares anything; the others numbers, or texts in their order \\
+\typed{\&} & joins texts (a number joined is its \typed{text}) \\
+\typed{+ -} & numbers \\
+\typed{* /}, \typed{mod}, \typed{div} & \typed{-30 mod 360} is 330; \typed{7 div 2} is 3 \\
+\typed{-} (in front) & \\
+\typed{\^{}} & a power: \typed{2 \^{} 10} \\
+\typed{.field}, \typed{[i]}, \typed{f(x)} & \\
+\bottomrule
+\end{tabularx}}
+
+\par\medskip
+Nothing turns into anything else by itself: \typed{"1" + 2} is an error (\typed{\&} joins texts), and
+\typed{if n then} with a number is one too (\typed{if n <> 0 then}). A list and a number, or two lists of one length,
+work item by item: \typed{t.dip + 5}, \typed{mean(t.dip)}.
+
+\section{Statements}
+\index{GCS!statements}\index{sub@\typed{sub}}\index{function@\typed{function}}% (index)
+
+One a line; \typed{:} puts two on one line, and a line ending in \typed{\_} goes on in the next. \typed{\#} begins a
+remark; a line starting with \typed{;} is one too.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\typed{x = expression}] A name is made by giving it a value; \typed{xs[i] = \ldots} and
+    \typed{r.f = \ldots} change a part.
+  \item[\typed{if \ldots{} then \ldots{} elseif \ldots{} else \ldots{} end if}] Or on one line:
+    \typed{if n > 3 then print n}.
+  \item[\typed{for i = 1 to 10 [step 2] \ldots{} next}] \typed{for each x in list \ldots{} next}; a table goes row
+    by row, a text letter by letter.
+  \item[\typed{while \ldots{} end while}] \typed{break} leaves the loop, \typed{continue} goes on to its next turn.
+  \item[\typed{sub name(a, b) \ldots{} end sub}] Called as \typed{name 1, 2}. \typed{function name(a) \ldots{}
+    return x \ldots{} end function} gives a value. Names made inside one are its own; it reads the script's.
+  \item[\typed{print a, b}] A line out, the values a space apart.
+  \item[\typed{assert n > 5, "too few: \{n\}"}] A check: false stops the script with the message.
+  \item[\typed{use "stereo.gcs" as st}] Another script's subs and functions, as \typed{st.name}.
+  \item[\typed{param}, \typed{with layer}, \typed{seed n}, \typed{stop}] A value given from outside; a block on
+    one layer; \typed{random()} from the start of \(n\); the end, quietly.
+\end{description}
+
+Blocks end in words---\typed{end if}, \typed{next}, \typed{end while}---so a mistake can say what it closes: ``this
+next doesn't close the while opened at line 4''.
+
+\section{Commands in a script}
+\index{GCS!commands}\index{twins (functions)}\index{sets()@\typed{sets()}}\index{kinematic()@\typed{kinematic()}}% (index)
+
+A line that starts with a command's name is that command, run as if typed at the console---its words spelled out in
+full (\typed{select}, not \typed{se}). What is in braces is worked out first and put in; a value with a space in it is
+quoted for you:
+
+\begin{center}\small\typed{pdf "\{name\}-\{phi\}.PDF"}\qquad\typed{kinematic \{face\} \{phi\} 20}\qquad\typed{select set = \{n\}}\end{center}
+
+A name given a value wins over a command of the same name: \typed{net = 5} makes a name, \typed{net wulff} is the
+command. A command that refuses stops the script, with its own words.
+
+The commands that compute have \emph{twins}---functions that give back the numbers instead of an account:
+
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.27\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\typed{stats()} & the tensor: \typed{s1 s2 s3} (each a \typed{value} and an \typed{axis}), \typed{k}, \typed{shape}, \typed{mean}, \typed{r}; Woodcock's \typed{c}, Vollmer's \typed{p g b}, Lisle's \typed{i} \\
+\typed{fisher()} \typed{kent()} \typed{bingham()} & their numbers, as the account gives them \\
+\typed{sets()} & the sets found last: \typed{number}, \typed{pole}, \typed{plane}, \typed{count}, \typed{kappa}, \typed{share} \\
+\typed{kinematic(face, phi[, limits])} & planes and pairs counted: \typed{planar}, \typed{topple}, \typed{wedge}, and their percentages \\
+\typed{rose(width)} & the strikes' bins: \typed{from}, \typed{to}, \typed{count} \\
+\typed{stress()} & the stress held: \typed{s1 s2 s3}, \typed{phi}, \typed{misfit} \\
+\typed{layers}, \typed{rows()}, \typed{figures()} & the layers; the active one's data as a table; the figures, numbered \\
+\bottomrule
+\end{tabularx}}
+
+\par\medskip
+Doing things---selecting, adding rows, setting up the net---stays with the commands. One way to change a thing, not two.
+
+\script{SLOPE.GCS}{\typed{SLOPE.GCS}: the road cut's west wall, the friction angle from 60 down to 20; a table of it
+written as a CSV file.}
+
+\sample{gcs-slope}{\typed{SLOPE.GCS} as it is.}
+
+\sample{gcs-slope2}{\ldots{} and given another face, and wider limits: \typed{/RUN SLOPE.GCS face=215/75 limits=30}.}
+
+\section{When something is wrong}
+\index{GCS!errors}\index{errors in scripts}% (index)
+
+A mistake the reading can find---a word misspelt, a plane that can't be one, a name that is never given a value, a
+block not closed---is found before anything runs. A mistake that only running finds---a division by zero, a field a
+record hasn't got, a file not there, a command refused---stops the script where it happens. Either way the message
+says the script, the line, the column, and points:
+
+\script{FACES.GCS}{A dip of 95 on line 3.}
+
+\sample{gcs-faces}{What \typed{FACES.GCS} printed: nothing ran.}
+
+There is no catching an error inside a script: check first---\typed{file.exists}, \typed{len}, \typed{assert}. At the
+console, an error leaves you at the prompt with everything done so far still there.
+
+\section{What a script can reach}
+\index{GCS!the box}\index{box, a script's}% (index)
+
+A script runs in a box. It can't start another program, and it has no network. The files it reads and writes---by
+\typed{csv.read}, by \typed{save}, by \typed{pdf}, by any command---are in the script's own folder, or in folders
+under it; \typed{C:\textbackslash{}} and \typed{..} are refused. The two ways out are given from outside: a path that
+came in as a parameter (\typed{/RUN NIGHT.GCS out=D:\textbackslash{}REPORTS\textbackslash{}SITE4.TXT}), and the data
+that was open when it started, which it may save. So a script someone sends you can do nothing to your computer but
+what its own folder holds.
+
+\section{The same everywhere}
+\index{GCS!the same everywhere}\index{random numbers}\index{seed@\typed{seed}}% (index)
+
+The same script, the same data and the same parameters give the same output, byte for byte, on any machine, now and
+later. That rests on the decimal arithmetic; on random numbers that are a specified sequence (PCG32: \typed{seed
+1993} gives the same \typed{random()}s anywhere, and a script that sets none starts from seed 0); on a sort that keeps
+equal items in their order and a written-down order for text; and on a script's having no clock and no language
+settings---it can't read the date (the report has its own date line) or be told to write decimal commas. It is
+tested: the scripts that test the language are run by StarStereo~3.0 on DOS (a 386 with no coprocessor) and natively,
+and by StarStereo~93, and give the same answers.
+
+\section{The console as a calculator}
+\index{console!calculator}\index{?@\typed{?}}% (index)
+
+\typed{?} and an expression gives its value:
+
+\begin{center}\small\begin{minipage}{0.8\linewidth}
+\begin{verbatim}
+> ? angle(plane"120/35", plane"300/40")
+75
+> ? meet(plane"045/30", plane"120/60")
+29.93->049.41
+> ? sqrt(2) * 100
+141.4213562
+\end{verbatim}
+\end{minipage}\end{center}
+
+Every function a script has is here, with \typed{help NAME} to say what it takes.

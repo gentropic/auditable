@@ -120,6 +120,19 @@ MAP = {
   'Copying': ['copying!the net', 'clipboard!the net'],
   'Printing': ['printing'],
  },
+ 'scripts': {
+  'A first script': ['scripts!GCS', 'GCS', T('param'), T('with layer')],
+  'Running one': ['scripts!running', T('run'), T('/RUN'), 'parameters (scripts)', 'undo!a script'],
+  'Values': ['GCS!values', 'planes and lines (as values)'],
+  'Numbers': ['GCS!numbers', 'decimal arithmetic'],
+  'Lists, records and tables': ['GCS!lists', 'GCS!tables', T('rows()')],
+  'Statements': ['GCS!statements', T('sub'), T('function')],
+  'Commands in a script': ['GCS!commands', 'twins (functions)', T('sets()'), T('kinematic()')],
+  'When something is wrong': ['GCS!errors', 'errors in scripts'],
+  'What a script can reach': ['GCS!the box', 'box, a script\'s'],
+  'The same everywhere': ['GCS!the same everywhere', 'random numbers', T('seed')],
+  'The console as a calculator': ['console!calculator', T('?')],
+ },
  'dos': {
   'What it needs': ['StarStereo 3.0!requirements'],
   'Starting it': ['StarStereo 3.0!switches', 'switches'],
@@ -154,6 +167,7 @@ MAP = {
   'The command language': ['GCS', 'command language'],
   'The commands': ['commands!list'],
   'Scripts, and the night shift': ['scripts', T('gcs 1')],
+  "GCS's functions": ['GCS!functions', T('help functions')],
   'The keys': ['keys'],
  },
  'methods': {

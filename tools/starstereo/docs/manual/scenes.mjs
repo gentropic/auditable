@@ -161,6 +161,11 @@ export const TEXTS = [
   // chapter 13: the program's own PDFs -- the net (kernel density, filled) and a rose, as figure files
   { name: 'export-pdfs', file: 'JOINTS.CSV', keep: { 'NET.PDF': 'export-net.pdf', 'ROSE.PDF': 'export-rose.pdf' }, script: [
     'contour kernel', 'contour filled on', 'pdf NET.PDF', 'rose strike', 'pdf ROSE.PDF figure 2'] },
+  // chapter 14: GCS scripts (docs/manual/scripts, printed in the book as they are) and what they printed
+  { name: 'gcs-sets', file: 'JOINTS.CSV', scriptFile: 'SETS.GCS', stdout: true },
+  { name: 'gcs-slope', file: 'JOINTS.CSV', scriptFile: 'SLOPE.GCS', stdout: true },
+  { name: 'gcs-slope2', file: 'JOINTS.CSV', scriptFile: 'SLOPE.GCS', args: ['face=215/75', 'limits=30'], stdout: true },
+  { name: 'gcs-faces', file: 'JOINTS.CSV', scriptFile: 'FACES.GCS', stdout: true },
   { name: 'report-slope', file: 'JOINTS.CSV', date: '2007-03-14 10:20', out: 'REPORT.TXT', script: [
     'gcs 1',
     'kinematic 135/60',

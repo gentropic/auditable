@@ -1,0 +1,15 @@
+gcs 1
+# SLOPE.GCS -- the west wall, as the friction angle falls
+param face = plane"220/70"        # /RUN SLOPE.GCS face=215/75
+param limits = 20
+
+rows_ = []
+print "the face " & face & ", lateral limits " & limits
+for phi = 60 to 20 step -10
+  k = kinematic(face, phi, limits)
+  print "phi " & phi, k.planar, "planar (" & k.planar_pct & "%)", _
+        k.wedge, "wedges"
+  append rows_, {phi: phi, planar: k.planar, wedge: k.wedge}
+next
+csv.write("SLOPE.CSV", rows_)
+print "SLOPE.CSV: " & len(rows_) & " rows"

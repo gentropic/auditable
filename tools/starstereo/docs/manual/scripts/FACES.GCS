@@ -1,0 +1,6 @@
+gcs 1
+# FACES.GCS -- three faces of the pit, one of them mistyped
+faces = [plane"135/60", plane"140/95", plane"150/65"]
+for each f in faces
+  print f, kinematic(f, 30).planar
+next

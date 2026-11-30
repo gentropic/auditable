@@ -115,8 +115,21 @@ function texts() {
   const fold = (line) => { const o = [], ind = ' '.repeat(/^(\s*(- )?)/.exec(line)[1].length); let l = line; while (l.length > FOLD) { let k = l.lastIndexOf(' ', FOLD); if (k <= ind.length + FOLD / 2) k = FOLD; o.push(l.slice(0, k)); l = ind + l.slice(k).trimStart(); } o.push(l); return o; };
   for (const t of which) {
     const dir = fresh('text-' + t.name);
-    fs.writeFileSync(path.join(dir, 'T.SCR'), t.script.join('\r\n') + '\r\n');
-    run(exe, [t.file, '/RUN', 'T.SCR', '/BATCH'], { cwd: dir, stdio: 'ignore', env: { ...process.env, STARSTEREO_DATE: t.date || '' } });
+    // (a GCS script from docs/manual/scripts -- the book prints the same file -- and what it printed, when stdout)
+    let printed = '';
+    if (t.scriptFile) {
+      fs.copyFileSync(path.join(HERE, 'scripts', t.scriptFile), path.join(dir, t.scriptFile));
+      const r = spawnSync(exe, [...(t.file ? [t.file] : []), '/RUN', t.scriptFile, ...(t.args || []), '/BATCH'], { cwd: dir, encoding: 'utf8', env: { ...process.env, STARSTEREO_DATE: t.date || '' } });
+      printed = r.stdout.replace(/\r\n/g, '\n');
+    } else {
+      fs.writeFileSync(path.join(dir, 'T.SCR'), t.script.join('\r\n') + '\r\n');
+      run(exe, [t.file, '/RUN', 'T.SCR', '/BATCH'], { cwd: dir, stdio: 'ignore', env: { ...process.env, STARSTEREO_DATE: t.date || '' } });
+    }
+    if (t.stdout) {
+      fs.writeFileSync(path.join(TEXTDIR, t.name + '.txt'), printed.replace(/\n+$/, '').split('\n').flatMap(fold).join('\n') + '\n');
+      console.log(`texts: ${t.name}`);
+      continue;
+    }
     // (keep: files the script wrote, kept as they are -- a PDF the program exported, shown as the program drew it)
     // (a PDF goes in grey, as the shots' print copies do -- but not by luminance, which gives the four contour levels
     // two greys: each of the program's colours (its "r g b rg"/"RG", uncompressed) is given its own grey, the levels
