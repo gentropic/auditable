@@ -60,7 +60,11 @@ const page = fs.readFileSync(path.join(here, 'site.html'), 'utf8')
   .replace('{{rows}}', rows.join('\n')).replace('{{hashes}}', hashes.join('\n'))
   .replace('{{zipKB}}', String(Math.round(fs.statSync(path.join(dist, 'starstereo.zip')).size / 1024)))
   .replace('{{pdfMB}}', (fs.statSync(path.join(dist, 'starstereo-manual.pdf')).size / 1048576).toFixed(1))
-  .replace('{{date}}', `built ${when}`);
+  .replace('{{date}}', `built ${when}`)
+  .replace(/\{\{size:([^}]+)\}\}/g, (m, n) => {           // a picture's own width and height (a PNG's IHDR)
+    const b = fs.readFileSync(path.join(out, 'img', n));
+    return `width="${b.readUInt32BE(16)}" height="${b.readUInt32BE(20)}"`;
+  });
 if (/\{\{/.test(page)) throw new Error('a {{field}} was left unfilled');
 fs.writeFileSync(path.join(out, 'index.html'), page);
 fs.writeFileSync(path.join(out, '.nojekyll'), '');

@@ -16,6 +16,7 @@ using System; using System.Runtime.InteropServices;
 public static class W {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int size);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool repaint);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -36,6 +37,7 @@ public static class W {
 [W]::SetProcessDPIAware() | Out-Null
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $args = @(); if ($File) { $args = @("`"$File`"") }; if ($ArgLine) { $args = @($ArgLine) }
+$env:STAR93_LIGHT = "1"                              # (the title bar light, whatever this machine's theme: the guide's shots alike)
 $p = if ($args.Count) { Start-Process -FilePath $Exe -ArgumentList $args -PassThru } else { Start-Process -FilePath $Exe -PassThru }
 for ($i = 0; $i -lt 50 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $p.Refresh() }
 $h = $p.MainWindowHandle
@@ -81,6 +83,13 @@ foreach ($s in ($Steps -join ",").Split(",")) {
   $g = [System.Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc()
   [W]::PrintWindow($cap, $dc, 2) | Out-Null          # 2: PW_RENDERFULLCONTENT
   $g.ReleaseHdc($dc); $g.Dispose()
+  # Windows 10 and 11 count an invisible resize border (~7 px left, right and bottom) in the window's rectangle, and
+  # PrintWindow draws it black: the picture is cut to the frame DWM shows (DWMWA_EXTENDED_FRAME_BOUNDS, 9)
+  $f = New-Object W+RECT
+  if ([W]::DwmGetWindowAttribute($cap, 9, [ref]$f, 16) -eq 0 -and $f.R -gt $f.L) {
+    $crop = New-Object System.Drawing.Rectangle ($f.L - $r.L), ($f.T - $r.T), ($f.R - $f.L), ($f.B - $f.T)
+    $cut = $bmp.Clone($crop, $bmp.PixelFormat); $bmp.Dispose(); $bmp = $cut
+  }
   $png = Join-Path $Out "$name.png"; $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
   Write-Output "$png"
 }

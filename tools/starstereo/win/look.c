@@ -191,6 +191,9 @@ void app_title_theme(HWND w)
         if (RegQueryValueEx(k, "AppsUseLightTheme", NULL, &t, (LPBYTE)&v, &n) != ERROR_SUCCESS || t != REG_DWORD) v = 1;
         RegCloseKey(k);
     }
+    {   char e[4];                                       /* STAR93_LIGHT=1: light whatever the user's apps are (the
+                                                            guide's screenshots, the same on any machine) */
+        if (GetEnvironmentVariable("STAR93_LIGHT", e, sizeof e) > 0 && e[0] != '0') v = 1; }
     dark = v == 0;
     if (set(w, 20, &dark, sizeof dark) != S_OK) set(w, 19, &dark, sizeof dark);
 }
