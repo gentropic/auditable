@@ -14,6 +14,7 @@
  * coordinates within 16 bits.
  */
 #include <windows.h>
+#include <shellapi.h>
 #include <commdlg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -261,6 +262,7 @@ static void refresh(void)
     if (bar) InvalidateRect(bar, NULL, FALSE);
     net_title();
     chart_sync();                                        /* (the charts' tabs follow the results) */
+    lprops_sync();                                       /* (a layer gone: its properties window with it) */
 }
 static void set_status(const char *s) { strncpy(status_text, s, sizeof status_text - 1); if (sbar) InvalidateRect(sbar, NULL, FALSE); }
 /* app.h: what the table (table.c) needs from here */
@@ -597,7 +599,7 @@ static LRESULT CALLBACK TreeProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
                 cur_group = -1;
                 doc_select(layers[trow[sel].index].ds);
                 refresh();
-                if (HIWORD(wp) == LBN_DBLCLK) layer_props();
+                if (HIWORD(wp) == LBN_DBLCLK) lprops_open(trow[sel].index);   /* (a double click: its own window, bound to it) */
                 else props_show_layer();                 /* (selected: its properties in the panel, if the panel is up) */
             }
             return 0;
@@ -1120,7 +1122,7 @@ static void layer_menu(HWND w, LPARAM lp)
     layer *L = cur();
     int li = doc_layer_of(active);
     if (!m || !L) return;
-    AppendMenu(m, MF_STRING, IDM_LPROPS, "&Properties...");
+    AppendMenu(m, MF_STRING, IDM_LPROPWIN, "&Properties...");
     AppendMenu(m, MF_STRING | (L->visible ? MF_CHECKED : 0), IDM_LVIS, "&Shown");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
     AppendMenu(m, MF_STRING | (li < nlayers - 1 ? 0 : MF_GRAYED), IDM_LUP, "Move &up");
@@ -1212,9 +1214,18 @@ static BOOL CALLBACK GroupDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     return FALSE;
 }
 static const char *const COLOURS[8] = { "Red", "Blue", "Green", "Magenta", "Orange", "Teal", "Brown", "Navy" };
+/* the layer a properties form is about: a bound one's (its uid, given at its making and kept in it), else the current */
+static layer *form_layer(HWND d, UINT m, LPARAM lp)
+{
+    int uid, li;
+    if (m == WM_INITDIALOG) SetWindowLong(d, DWL_USER, (LONG)lp);
+    uid = (int)GetWindowLong(d, DWL_USER);
+    if (!uid) return cur();
+    return (li = doc_layer_by_uid(uid)) >= 0 ? &layers[li] : 0;
+}
 static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 {
-    layer *L = cur();
+    layer *L = form_layer(d, m, lp);
     int k;
     if ((m == WM_CTLCOLORDLG || m == WM_CTLCOLORSTATIC || m == WM_CTLCOLORBTN) && (GetWindowLong(d, GWL_STYLE) & WS_CHILD))
         return (BOOL)SendMessage(GetParent(d), m, wp, lp);   /* (the Properties panel's form: the panel's colours) */
@@ -1241,15 +1252,23 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             L->contour = IsDlgButtonChecked(d, IDC_C1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_C2) == BST_CHECKED ? 2 :
                          IsDlgButtonChecked(d, IDC_C3) == BST_CHECKED ? 3 : 0;
             L->faults = (IsDlgButtonChecked(d, IDC_SLIP) == BST_CHECKED) | (IsDlgButtonChecked(d, IDC_PTAX) == BST_CHECKED ? 2 : 0);
-            if (GetWindowLong(d, GWL_STYLE) & WS_CHILD) { changed = 1; refresh(); props_show_layer(); return TRUE; }   /* (the panel's Apply) */
+            if (GetWindowLong(d, GWL_STYLE) & WS_CHILD) {   /* (a panel's Apply: this form stays as typed; the others showing the layer filled again) */
+                int uid = L->uid;
+                changed = 1; refresh();
+                if (GetWindowLong(d, DWL_USER)) { if (cur() && cur()->uid == uid) props_show_layer(); }
+                else props_layer_heading();
+                lprops_changed(uid, d);
+                return TRUE;
+            }
             EndDialog(d, 1);
             return TRUE;
         }
-        if (LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+        if (LOWORD(wp) == IDCANCEL) { if (GetWindowLong(d, DWL_USER)) lprops_close(d); else EndDialog(d, 0); return TRUE; }   /* (a bound window: Escape closes it) */
         break;
     }
     return FALSE;
 }
+HWND app_layer_form_for(HWND parent, int uid) { return CreateDialogParam(hinst, MAKEINTRESOURCE(IDD_PLAYER), parent, (DLGPROC)LayerDlg, (LPARAM)uid); }
 HWND app_layer_form(HWND parent) { return cur() ? CreateDialog(hinst, MAKEINTRESOURCE(IDD_PLAYER), parent, (DLGPROC)LayerDlg) : 0; }
 static void layer_props(void)
 {
@@ -1667,6 +1686,7 @@ static void command_(int id)
     case IDM_CNEXT: if (cur()) cur()->contour = (cur()->contour + 1) % 3; break;
     case IDM_ADD: pick_file(0); break;
     case IDM_LPROPS: layer_props(); break;
+    case IDM_LPROPWIN: lprops_open(doc_layer_of(active)); break;   /* (a layer's right click: a window bound to it) */
     case IDM_LVIS: if (cur()) cur()->visible = !cur()->visible; break;
     case IDM_LUP: case IDM_LDOWN:                        /* the selected group or layer, past its neighbour in the tree */
         if (cur_group >= 0) doc_step(1, cur_group, id == IDM_LUP); else doc_step(0, doc_layer_of(active), id == IDM_LUP);
@@ -1777,6 +1797,32 @@ static void menu_state(void)
 }
 
 /* ---------------------------------------------------------------- the frame */
+/* files dropped on the window (from the File Manager, Explorer): a document (.SSD) opens in its place -- the first one,
+   unsaved changes asked about as Open asks -- and data comes in as layers, onto it. One window, one document: a file
+   double-clicked opens a window of its own; a file dropped goes into this one */
+static void drop_files(HDROP h)
+{
+    char p[260], t[300];
+    UINT n = DragQueryFile(h, 0xFFFFFFFFU, NULL, 0), k;
+    int docs = 0, added = 0, skipped = 0;
+    for (k = 0; k < n; k++) {                            /* the document first, whatever order they came in */
+        if (!DragQueryFile(h, k, p, sizeof p) || !is_ssd(p)) continue;
+        if (docs++) { skipped++; continue; }
+        if (!keep_changes()) { DragFinish(h); return; }
+        sprintf(t, "open \"%.280s\"", p); con_echo(t);
+        load(p, 1);
+    }
+    for (k = 0; k < n; k++) {
+        if (!DragQueryFile(h, k, p, sizeof p) || is_ssd(p)) continue;
+        load(p, 0);
+        added++;
+    }
+    DragFinish(h);
+    SetForegroundWindow(frame);
+    if (skipped) { sprintf(t, "one document at a time: %d other .SSD file%s not opened (each opens in its own window)", skipped, skipped == 1 ? "" : "s"); set_status(t); }
+    else if (added > 1) { sprintf(t, "%d files added as layers", added); set_status(t); }
+}
+
 static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     if (m == WM_APP_REFRESH) { refresh(); return 0; }
@@ -1800,6 +1846,7 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (workwin) MoveWindow(workwin, 0, top, rc.right, bottom - top, TRUE);
         return 0;
     }
+    case WM_DROPFILES: drop_files((HDROP)wp); return 0;
     case WM_INITMENUPOPUP: menu_state(); break;
     case WM_MENUSELECT: hover_text[0] = 0; break;
     case WM_COMMAND:
@@ -1892,7 +1939,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
     STAGE(8, "the icon");
     if (!reg("StarStereoFrame", FrameProc, (HBRUSH)(COLOR_APPWORKSPACE + 1), icon) ||
-        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() || !chart_register() || !props_register() || !tool_register() ||
+        !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() || !chart_register() || !props_register() || !tool_register() || !lprops_register() ||
         !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL) || !table_register(icon)) return 1;
     STAGE(1, "the window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
@@ -1913,6 +1960,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     if (!frame) return 1;
     STAGE(3, "the frame created");
     app_title_theme(frame);
+    DragAcceptFiles(frame, TRUE);                        /* (files dropped on it: DROP_FILES) */
     ShowWindow(frame, show);
     UpdateWindow(frame);
     STAGE(4, "the frame shown");
@@ -1955,7 +2003,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         }
         {   HWND pf = props_form();                      /* the Properties form: Tab and Enter, as a modeless dialog's */
             if (pf && (mg.hwnd == pf || IsChild(pf, mg.hwnd)) && IsDialogMessage(pf, &mg)) continue;
-            if ((pf = tool_form_of(mg.hwnd)) != 0 && IsDialogMessage(pf, &mg)) continue; }   /* (a tool's, the same) */
+            if ((pf = tool_form_of(mg.hwnd)) != 0 && IsDialogMessage(pf, &mg)) continue;
+            if ((pf = lprops_form_of(mg.hwnd)) != 0 && IsDialogMessage(pf, &mg)) continue; }   /* (a tool's, the same) */
         /* (a cell being edited keeps its keys: Ctrl+Z there undoes the typing, not the data) */
         if (GetFocus() == table_editor() && table_editor() || !TranslateAccelerator(frame, acc, &mg)) {
             TranslateMessage(&mg);

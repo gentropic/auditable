@@ -50,6 +50,7 @@ static void build(int ri, int kind, int isnew)
     char t[200];
     HWND f0 = GetFocus();
     int had = f0 && propswin && IsChild(propswin, f0) && f0 != notes;   /* (the typing was in the form: it stays there) */
+    SendMessage(propswin, WM_SETREDRAW, FALSE, 0);       /* (the old form on screen until the new one is whole: no blank) */
     if (form) { DestroyWindow(form); form = 0; }
     pkind = -1; puid = 0; pnew = 0;
     if (kind == -2) {                                    /* the active layer's properties */
@@ -72,6 +73,8 @@ static void build(int ri, int kind, int isnew)
     SetWindowText(hdr, t);
     if (form) ShowWindow(form, SW_SHOW);
     place();
+    SendMessage(propswin, WM_SETREDRAW, TRUE, 0);
+    RedrawWindow(propswin, NULL, NULL, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
     if ((isnew || had) && form) {                        /* (a new one, or Apply pressed: the typing in its first box) */
         HWND f = GetNextDlgTabItem(form, NULL, FALSE);
         if (f) { SetFocus(f); SendMessage(f, EM_SETSEL, 0, -1); }
@@ -147,6 +150,13 @@ static void ask(int ri, int kind, int isnew)
     if (propswin) PostMessage(propswin, WM_PROPS_REBUILD, 0, 0);
 }
 void props_show_layer(void) { if (propswin) ask(-1, -2, 0); }
+void props_layer_heading(void)                           /* a layer's Apply: the heading again (its name may have changed), the form kept */
+{
+    char t[200];
+    if (!propswin || pkind != -1 || puid || pnew || !form) return;
+    sprintf(t, "%.40s\n%ld planes, %ld lines", app_dataset_name(), nplanes, nlines);
+    SetWindowText(hdr, t);
+}
 void props_layer(void) { props_make(); ask(-1, -2, 0); work_show(TAB_PROPS); }
 void props_show(int ri) { if (ri >= 0 && puid && ri < nres && results[ri].uid == puid && !pnew) return; ask(ri, -1, 0); }
 void props_new(int kind)                                 /* Analysis > ...: a new one's form, in the panel brought forward */

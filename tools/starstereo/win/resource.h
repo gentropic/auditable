@@ -40,6 +40,7 @@
 #define IDM_LUP       1082
 #define IDM_LDOWN     1083
 #define IDM_LREMOVE   1084
+#define IDM_LPROPWIN  1085
 
 #define IDD_LAYER     200
 #define IDC_NAME      201

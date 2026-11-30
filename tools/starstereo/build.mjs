@@ -222,14 +222,14 @@ let dosStub = null;
     if (hit) throw new Error(`${src} (Windows): an x87 instruction — ${hit.trim()}`);
     return obj;
   };
-  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/mdrtf.c', 'core/result.c', 'core/rails.c', 'core/cmdline.c', 'core/command.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false), wcompile('win/textab.c', false), wcompile('win/console.c', false), wcompile('win/chart.c', false), wcompile('win/props.c', false), wcompile('win/toolpan.c', false)];
+  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/mdrtf.c', 'core/result.c', 'core/rails.c', 'core/cmdline.c', 'core/command.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false), wcompile('win/textab.c', false), wcompile('win/console.c', false), wcompile('win/chart.c', false), wcompile('win/props.c', false), wcompile('win/toolpan.c', false), wcompile('win/lprops.c', false)];
   const { makeIcon } = await import('./win/icon.mjs');
   fs.writeFileSync(path.join(wout, 'star93.ico'), makeIcon());
   const res = path.join(wout, 'star93.res');
   run('wrc', ['-q', '-r', '-bt=nt', `-i=${path.join(W, 'h')}`, `-i=${path.join(W, 'h', 'nt')}`, `-i=${path.join(here, 'win')}`, `-i=${wout}`, `-fo=${res}`, path.join(here, 'win', 'star93.rc')]);
   const exe = path.join(wout, 'STAR93.EXE'), map = path.join(wout, 'star93.map');
   run('wlink', ['op', 'q', 'system', 'nt_win', 'name', exe, 'op', `map=${map}`, 'runtime', 'windows=3.10', 'op', `resource=${res}`,
-    ...objs.flatMap((o) => ['file', o]), 'library', 'comdlg32.lib']);
+    ...objs.flatMap((o) => ['file', o]), 'library', 'comdlg32.lib', 'library', 'shell32.lib']);
   graftDos(exe, dosStub);
   const bad = floatRuntime(map);
   if (bad) throw new Error(`STAR93.EXE: the floating-point runtime was linked — ${bad}`);

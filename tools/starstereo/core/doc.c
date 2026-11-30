@@ -68,8 +68,10 @@ static void adopt(const char *name)
     L.ds = k; L.visible = 1; L.points = 1; L.circles = -1; L.contour = 0; L.stats = nlayers == 0; L.faults = 1;
     L.pcol = next_colour(); L.gcol = nlayers == 0 ? C_GC : L.pcol;
     L.group = -1;
+    {   static int seq = 0; L.uid = ++seq; }
     layers[nlayers++] = L;
 }
+int doc_layer_by_uid(int uid) { int i; for (i = 0; i < nlayers; i++) if (uid && layers[i].uid == uid) return i; return -1; }
 /* anything not saved: the active dataset's edits, or another's */
 int doc_changed(void)
 {

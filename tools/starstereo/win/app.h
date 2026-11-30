@@ -96,6 +96,7 @@ void props_apply(void);                  /* the form's Apply / Compute (TOOLS.C'
 void props_news(int what, int uid);      /* RESULT.H's res_hook, for the panel */
 HWND props_form(void);                   /* the form showing (for IsDialogMessage), or 0 */
 void props_show_layer(void);             /* the active layer's properties, in the panel (if it is shown) */
+void props_layer_heading(void);          /* ... after its Apply: the heading again, the form as it is */
 void props_layer(void);                  /* ... the panel brought forward, the typing in its form */
 HWND app_layer_form(HWND parent);        /* the active layer's form (main.c's LayerDlg, as a child) */
 void app_tree_refresh(void);             /* the layers' list drawn again (a result's notes marker) */
@@ -103,6 +104,16 @@ void app_tree_refresh(void);             /* the layers' list drawn again (a resu
 /* the tools as panels (toolpan.c): each a dialog's form, floating, Run and Close */
 enum { T_GEOM, T_BLIND, T_ROT, T_WEIGHTS, T_TEND, T_SETS, T_SPLIT, T_COMPARE, T_SPACING, T_CORE, NTOOL };
 #define TAB_TOOL0 50                            /* a tool's panel: + its T_ */
+#define TAB_LPROP0 70                           /* a layer's properties window: + its slot (LPROPS.C) */
+#define NLPROP 8
+int  lprops_register(void);
+void lprops_open(int li);                /* layer li's properties in a window bound to it */
+void lprops_changed(int uid, HWND except); /* layer uid's settings changed: its windows filled again (not except) */
+void lprops_sync(void);                  /* a window whose layer is gone, closed */
+int  lprops_uid_of(HWND d);              /* a bound form's layer uid, or 0 */
+void lprops_close(HWND d);
+HWND lprops_form_of(HWND h);
+HWND app_layer_form_for(HWND parent, int uid);   /* MAIN.C's LayerDlg as a child, bound to layer uid (0: the current one) */
 int  tool_register(void);
 void tool_def(int t, int dlg, DLGPROC proc, const char *title, const char *run, void (*go)(void));
 void tool_open(int t);

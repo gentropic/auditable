@@ -23,6 +23,8 @@ typedef struct {
     int stats;                            /* eigenvectors (and the beta circle) */
     int pcol, gcol;                       /* colour roles: the points, the great circles */
     int group;                            /* the group it's in (GROUPS below), -1 none: the top of the tree */
+    int uid;                              /* this session's name for it, kept while layers move and others go (a window
+                                             bound to it finds it by this); not saved */
 } layer;
 
 /* ---- groups: the layer list as a tree (STAR93's list; OpenStereo's and wuffle's nested layers). A group has a name, a
@@ -55,6 +57,7 @@ extern char ds_name[MAXDS][32];
 int  doc_add(const char *path, int want, char *msg);   /* a file as a new dataset + a layer on top; it becomes active. 0: refused */
 int  doc_add_map(const char *path, int want, const int *map, char *msg);   /* ... with the columns chosen by hand */
 int  doc_changed(void);                                /* anything not saved, in any dataset */
+int  doc_layer_by_uid(int uid);                        /* the layer with that uid (its index), or -1: gone */
 int  doc_new(const char *name);                        /* an empty dataset + a layer on top, active (to fill). 0: no room */
 void doc_select(int i);                                /* dataset i becomes the active one */
 void doc_remove(int layer_index);                      /* a layer and its dataset */

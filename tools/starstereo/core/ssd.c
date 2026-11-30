@@ -192,7 +192,7 @@ int ssd_load(const char *path, char *msg)
             strcpy(data_hist, hist);
             if (wname[0]) { for (k = 0; k < ncols; k++) if (lower_eq(cols[k].name, wname)) { data_wcol = k; data_refresh(); break; } }
             if (of >= 0 && ((of == 0 && nplanes) || (of == 1 && nlines))) { akind = of; data_refresh(); }
-            props.ds = active;
+            props.ds = active; props.uid = layers[nlayers - 1].uid;   /* (the look read; the uid the layer was made with) */
             layers[nlayers - 1] = props;
             changed = 0;
             in_set = 0; sect = 3; n++;                   /* (keys after the rows, before a heading: nobody's) */
