@@ -1,5 +1,95 @@
-% Troubleshooting -- STUB: being written
+% Troubleshooting (appendix): what goes wrong, by symptom, and what to do -- starting, reading files, letters and
+% names, the net and contours, DOS, printing.
 \chapter{Troubleshooting}
 \label{ap:trouble}
 
-\noindent\emph{This chapter is being written.}
+\textbf{When StarStereo doesn't do what you expected,} it usually says why on the status line (Appendix~\ref{ap:messages}).
+This appendix is for the rest: what you might see, and what to do, by symptom.
+
+\newcommand\symptom[1]{\par\medskip\noindent{\sffamily\bfseries\small #1}\par\nopagebreak}
+
+\section{Starting}
+
+\symptom{On Windows 3.1, StarStereo 1.9 starts instead of StarStereo 93}
+StarStereo~93 is a 32-bit program, and Windows~3.1 runs 32-bit programs only with Win32s~1.30c installed. Without it,
+\typed{STAR93.EXE} runs its DOS part, the Field Edition, and says so on the message line. Install Win32s from
+Microsoft's disks or its download, and start StarStereo~93 again.
+
+\symptom{At the DOS prompt, \typed{STAR93} runs StarStereo 1.9}
+As it should: StarStereo~93 needs Windows. On a 386 or better, \typed{STAR30.EXE} is the full DOS program.
+
+\symptom{STAR30 says: no VGA, or no memory}
+StarStereo~3.0 needs a VGA and about 4\,MB. On an EGA or a CGA, use StarStereo~1.9 (\typed{STAR19.EXE}). If there is a
+VGA, free memory: start without the resident programs that \typed{AUTOEXEC.BAT} loads, or from a boot diskette.
+
+\symptom{The settings aren't kept}
+StarStereo~93 keeps them in \typed{STAR93.INI}: beside the program if there is one there, else in your application
+data folder (or, on Windows~3.1, the Windows directory). On a write-protected diskette with its own \typed{STAR93.INI},
+nothing is written, and each start is as the last one saved: take the protection off to change them. To carry the
+settings with the program, make an empty \typed{STAR93.INI} beside \typed{STAR93.EXE}.
+
+\section{Reading files}
+
+\symptom{A spreadsheet's CSV opens with no readings}
+The header names no columns StarStereo knows, and the first two hold something else: StarStereo asks which columns
+are which (Section~\ref{sec:mapping}). If it didn't ask, the file may not have a header at all: open it in Notepad and
+look.
+
+\symptom{The dips are ten times too big, or the rows are skipped}
+Decimal commas read as separators: a file with commas for decimals must use semicolons between its fields, as
+spreadsheets set up for Brazil or Europe write them. Save it from the spreadsheet as \emph{CSV (semicolon)}, or use
+\cmd{Save the data as CSV} with \cmd{CSV for Excel, Brazil/Europe} to go the other way.
+
+\symptom{Strikes read as dip directions}
+Planes a quarter-turn out: the file gives strikes. Name the column \typed{strike}, or choose \cmd{strike (right-hand
+rule)} in the column-mapping dialog.
+
+\symptom{Planes read as lines, or lines as planes}
+A file without a \typed{type} column is read as planes unless StarStereo is told otherwise: the column-mapping dialog's
+\cmd{With no type, rows are}, \typed{/L} for StarStereo~3.0. A row's type can be changed in the table.
+
+\section{Letters and names}
+
+\symptom{Accented letters are wrong in the table}
+A file in UTF-8 (as Excel's \emph{CSV UTF-8} writes) is read as UTF-8; anything else is read in the code page Windows
+uses. A file written on a machine set for another code page shows that code page's letters: save it again as UTF-8.
+
+\symptom{A character shows as a question mark}
+The screen's code page hasn't that character---a Chinese name on a Western Windows. The file opens and saves under its
+real name all the same, on Windows~2000 and later.
+
+\section{The net}
+
+\symptom{No contours}
+Contours are a layer's own: the active layer may have them and another not, or they may be off (\key{F6}). The right
+dihedra need a fault dataset. With very few readings, every count may fall under the lowest level: try 1\% counting,
+or lower levels (Chapter~\ref{ch:net}).
+
+\symptom{The contours look ragged}
+Kamb's counting cone has a hard edge. Modified Kamb or kernel density give smooth lines from the same data.
+
+\symptom{The net is oval}
+On the screen it is drawn round for the display's own pixels: an oval net is the monitor's height and width knobs. In
+a figure placed in a word processor, the picture has been stretched: put it back to its own proportions.
+
+\symptom{A great circle is missing}
+Great circles on their \emph{automatic} setting are drawn for 60 planes or fewer. Turn them on for the layer to draw
+them all.
+
+\symptom{The window looks blurred on a second monitor}
+StarStereo~93 draws for the scaling of the screen it starts on. Moved to a monitor scaled differently, Windows stretches
+it. Start it on that monitor instead.
+
+\section{Printing and figures}
+
+\symptom{The Field Edition says the printer isn't ready}
+It asked the printer before sending anything: switch it on, put it on line, load paper. Or \typed{print FILE} now and
+\typed{COPY /B FILE PRN} later.
+
+\symptom{A figure file opens with the wrong letters}
+The figures use Helvetica, which every PostScript printer and PDF reader has. A program that substitutes another font
+may lay the labels out a little differently; the lines are unaffected.
+
+\symptom{The report's figures are missing in Word}
+They are Windows metafiles inside the RTF: an old word processor that reads RTF but not pictures shows the text alone.
+Save the figures as files (Chapter~\ref{ch:figures}) and place them by hand.
