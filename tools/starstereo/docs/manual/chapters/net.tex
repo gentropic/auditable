@@ -9,6 +9,7 @@ directions---sets, girdles, the spread round a mean---become patterns of points 
 net is made, the ways StarStereo draws on it, and how several datasets share it.
 
 \section{How a direction gets onto the net}
+\index{net!how it is made}\index{lower hemisphere}\index{poles}% (index)
 
 Imagine the direction as a line through the centre of a sphere, pointing down into the lower half. Where it leaves
 the sphere is a point on the lower hemisphere, and the net is that hemisphere flattened onto a plane, seen from
@@ -52,6 +53,7 @@ rim: at \(\sqrt2 \sin 30^\circ\) of the radius. A vertical line goes to the cent
 \end{figure}
 
 \section{Equal area or equal angle}
+\index{equal area (Schmidt)}\index{equal angle (Wulff)}\index{Schmidt net}\index{Wulff net}\index{projection}% (index)
 
 StarStereo draws either net; choose on the \cmd{Plot} menu or with the toolbar's two net buttons.
 
@@ -70,6 +72,7 @@ Everything else---the statistics, the analyses---is worked out on the sphere, no
 the projection: only the picture does.
 
 \section{Poles and great circles}
+\index{great circles}% (index)
 
 The toolbar's first two buttons after the nets, \key{F4} and \key{F5}, show the poles and the great circles. Lines are
 drawn as small open circles, planes' poles as dots. A dataset's great circles are \emph{on}, \emph{off} or
@@ -80,6 +83,7 @@ where they would hide everything else.
 meet near one point, the fold's axis (marked 3: the third eigenvector, 089/29), and their poles lie on a girdle round it.}
 
 \section{Contours}
+\index{contours}\index{Kamb contours}\index{modified Kamb}\index{kernel density}\index{1\% counting}\index{sigma}% (index)
 \label{sec:contours}
 
 Contours show where the poles crowd. StarStereo counts them on a fine grid over the net and draws the lines where the
@@ -124,6 +128,7 @@ Faults have a fifth, the right dihedra (Chapter~\ref{ch:faults}). Contours are a
 contoured its own way, or not at all, in its properties (Chapter~\ref{ch:workspace}).
 
 \subsection{Levels and bands}
+\index{contours!levels}\index{contours!filled}% (index)
 
 \cmd{Contour levels} on the \cmd{Plot} menu sets the four levels yourself, in the method's units---sigma, per cent,
 or times uniform---rising. \cmd{Each method's own levels} puts back 2, 4, 6, 8 (or 1, 2, 4, 8). The same panel, and
@@ -132,6 +137,7 @@ black so that they show over them. The levels and the filling are kept with the 
 \typed{contour levels 1 3 5 7}, \typed{contour levels default}, \typed{contour filled on}.
 
 \section{The net's text}
+\index{net's text}\index{legend}% (index)
 
 Beside the net, or below it in a tall window, StarStereo writes what the figure shows: the data and their counts, the
 statistics of the poles (Chapter~\ref{ch:statistics} says what they mean), the projection, and the keys to the contours
@@ -141,6 +147,7 @@ top layer first; a layer can be left out of the text in its properties. What doe
 Point at the net and the status bar gives the orientation under the pointer, as a plane and as a line.
 
 \section{Layers}
+\index{layers}% (index)
 
 A document can hold several datasets, each drawn on the net as a \emph{layer}: the joints of two outcrops, bedding
 and cleavage, a set and the rest. \cmd{Add data} on the \cmd{Layer} menu (\key{F8}) adds a file as a new layer on top;
@@ -156,6 +163,7 @@ sets a layer's colour, its contours, its great circles and the rest (Chapter~\re
 layer out of the document.
 
 \subsection{Groups}
+\index{layers!groups}\index{groups}% (index)
 
 Layers can be gathered into groups, and groups into groups: the stations of one outcrop, the sets of one survey.
 \cmd{New group with this layer} on the \cmd{Layer} menu starts one; drag a layer onto a group to add it, and \cmd{Out of

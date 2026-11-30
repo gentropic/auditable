@@ -1,0 +1,7 @@
+% the index's look: a letter heading in each group, page numbers after a few spaces
+headings_flag 1
+heading_prefix "\\par\\medskip{\\sffamily\\bfseries\\small "
+heading_suffix "}\\par\\nopagebreak\n"
+delim_0 "\\quad "
+delim_1 "\\quad "
+delim_2 "\\quad "

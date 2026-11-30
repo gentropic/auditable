@@ -14,6 +14,7 @@ It is \typed{STAR19.EXE} on the plain disks, and it lives on inside \typed{STAR9
 on a PC without Windows and StarStereo~1.9 answers, saying so.
 
 \section{What it needs}
+\index{StarStereo 1.9!requirements}\index{CGA}\index{Hercules}\index{EGA}\index{PC-98}\index{text screen}% (index)
 
 An 8086 or better, DOS~2.0 or later, and 256\,KB; it runs in less, with room for fewer measurements, and draws a
 contoured figure in 96\,KB. Not only an IBM PC: any machine that runs MS-DOS. It finds the best screen there is by
@@ -50,6 +51,7 @@ patterns---dotted, dashed, solid, thick---where sixteen colours would use colour
 contours as shades.}
 
 \section{Starting it}
+\index{StarStereo 1.9!switches}% (index)
 
 \begin{Verbatim}[fontsize=\footnotesize, xleftmargin=0pt]
 STAR19 [file] [/CGA | /HERC | /EGA | /MCGA | /VGA | /TEXT
@@ -66,6 +68,7 @@ STAR19 [file] [/CGA | /HERC | /EGA | /MCGA | /VGA | /TEXT
 \end{description}
 
 \section{The command line}
+\index{StarStereo 1.9!commands}% (index)
 
 The net is always on the screen. Under it is the \typed{Command:} line, as in AutoCAD: type a command and press
 \key{Enter}. Any beginning of a command will do, as long as it isn't ambiguous---\typed{c} is \typed{circles},
@@ -95,6 +98,7 @@ lists the commands, and says what the last one did.
 \screen{star19-help}{0.62\linewidth}{\typed{help}: the commands, on one screen.}
 
 \section{Printing}
+\index{printing!dot-matrix}\index{Epson printers}% (index)
 
 \typed{print} sends the net to the printer on \typed{LPT1} in Epson codes, at 120 dots an inch: an Epson FX or MX, or
 any printer that understands them. The printer is asked first whether it is ready; if it isn't, nothing is sent, and
@@ -109,6 +113,7 @@ StarStereo~1.9's codes. With two colours, the graticule is dotted and the contou
 line at the foot is text, in the printer's own letters, drawn here as a band.)}
 
 \section{The cable}
+\index{serial cable}\index{com@\typed{com}}% (index)
 
 \typed{com} takes measurements from another computer over a null-modem cable: a pocket computer, a portable, a
 calculator with a serial port. \typed{COM1} (\typed{com 2}: \typed{COM2}) at 9600 baud, 8 bits, no parity, 1 stop bit.
@@ -116,6 +121,7 @@ One measurement a line, written as for \typed{add}; lines beginning \typed{;} or
 The sender ends with \key{Ctrl}+\key{Z}, or you end with \key{Esc}; then the lines are read and the net is drawn again.
 
 \section{Scripts and batch runs}
+\index{StarStereo 1.9!scripts}% (index)
 
 A script is a text file of commands, one a line, \typed{;} or \typed{\#} for notes. \typed{run} reads one at the command
 line; \typed{/RUN} at the start---and a script that ends with \typed{quit} leaves its picture on the screen and returns
@@ -123,12 +129,14 @@ to DOS. With \typed{/BATCH} and an output (\typed{/EPS}, \typed{/PRINT} \ldots),
 stops, without a screen: a whole field season of stations, from a batch file, as in Chapter~\ref{ch:dos}.
 
 \section{Its parts}
+\index{modules}% (index)
 
 StarStereo~1.9 keeps under 64\,KB in memory by leaving its rarer parts---the help, the cable, the figure files---in its
 own file until they are wanted, and reading them in then. If the program's disk has been taken out of the drive, such a
 command says so: put it back and try again.
 
 \section{Inside StarStereo 93}
+\index{StarStereo 1.9!inside STAR93.EXE}% (index)
 
 Run \typed{STAR93.EXE} on a PC without Windows---or under Windows~3.0, or 3.1 without Win32s---and StarStereo~1.9
 starts in its place, with a word on the message line: StarStereo~93 needs Windows (or Win32s), and this is 1.9. It is

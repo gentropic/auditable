@@ -14,6 +14,8 @@
 \RequirePackage{tikz}
 \usetikzlibrary{calc, arrows.meta, decorations.markings, patterns}
 \RequirePackage{graphicx, booktabs, tabularx, enumitem, marginnote, xcolor, float, calc, longtable}
+\RequirePackage{imakeidx}
+\makeindex[intoc, columns=2, noautomatic]   % (latexmk runs makeindex, with ssindex.ist; the entries: indexmap.py)
 \RequirePackage[labelfont={sf,bf,small}, textfont={sf,small}, labelsep=quad, singlelinecheck=false]{caption}
 \RequirePackage[headsepline=0.4pt]{scrlayer-scrpage}
 

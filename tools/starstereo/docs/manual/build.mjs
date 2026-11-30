@@ -122,7 +122,9 @@ function print() {
 
 function pdf() {
   fs.mkdirSync(WORK, { recursive: true });
-  run('latexmk', ['-lualatex', '-interaction=nonstopmode', '-halt-on-error', `-outdir=${WORK}`, 'starstereo-manual.tex'], { cwd: HERE });
+  const ist = path.join(HERE, 'ssindex.ist').replace(/\\/g, '/');   // (the index's style: makeindex as latexmk runs it)
+  run('latexmk', ['-lualatex', '-interaction=nonstopmode', '-halt-on-error', `-outdir=${WORK}`,
+    '-e', `$makeindex=q{makeindex -s "${ist}" %O -o %D %S}`, 'starstereo-manual.tex'], { cwd: HERE });
   console.log(`pdf: ${path.join(WORK, 'starstereo-manual.pdf')}`);
 }
 

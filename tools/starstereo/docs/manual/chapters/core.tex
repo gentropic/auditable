@@ -9,6 +9,7 @@ how StarStereo reads a log of them, and how the hole's own direction is found, f
 downhole survey of many.
 
 \section{What is measured on the core}
+\index{oriented core}\index{alpha, beta, gamma}\index{drill holes!oriented core}% (index)
 
 A plane cut by the core shows on its surface as an ellipse. Two angles fix it in the core, and a third fixes a line
 on it (Figure~\ref{fig:core-angles}):
@@ -80,6 +81,7 @@ hole plunge & positive downward; an upward hole from underground is negative \\
 \end{table}
 
 \section{Reading a core log}
+\index{core log}% (index)
 
 StarStereo knows a core log when it sees one. A file whose header names an \typed{alpha} and a \typed{beta} column is
 read as a log: every column is kept as it was typed---the hole, the depth, the notes---and the attitudes are left to
@@ -91,6 +93,7 @@ be worked out. The status line says so:
 \emph{new} layer; the log stays as it was, and either can be checked against the other.}
 
 \subsection{The hole's direction}
+\index{drill holes!direction}\index{surveys}% (index)
 
 The angles on the core mean nothing until the direction of the hole is known at the depth they were taken.
 StarStereo~93 will take it from any of three places:

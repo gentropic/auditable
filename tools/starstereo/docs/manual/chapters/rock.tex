@@ -10,6 +10,7 @@ histograms; what the error in each reading does to every answer; and the report 
 someone else can do it again.
 
 \section{Kinematic analysis of a slope}
+\index{kinematic analysis}\index{slopes}\index{planar sliding}\index{wedge sliding}\index{toppling}% (index)
 
 A block of rock can only fall out of a slope in a few ways, and each way leaves a mark on the net (Markland 1972;
 Hoek \& Bray 1981). Given the face of the slope---its dip direction and dip---and the friction angle \(\phi\) of the
@@ -31,6 +32,54 @@ joints, StarStereo tests every joint, and every line where two joints meet, agai
 
 \margin{Direct toppling}{Blocks that topple on a base plane (Hudson \& Harrison 1997) are not analysed in this
 release.}
+
+\begin{figure}[h]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1cm, y=1cm, line cap=round, line join=round, >={Stealth[length=5pt]},
+    lab/.style={font=\sffamily\scriptsize, align=center}]
+  % (a) planar: a section through the face (60) and a joint dipping 35 out of it, daylighting
+  \begin{scope}
+    \fill[tint] (0,0) -- (1.5,2.6) -- (3.6,2.6) -- (3.6,0) -- cycle;
+    \draw[line width=1pt] (-0.4,0) -- (0,0) -- (1.5,2.6) -- (3.6,2.6);
+    \fill[white] (0.75,1.3) -- (2.6,2.6) -- (1.5,2.6) -- cycle;
+    \fill[pattern=north east lines, pattern color=rule] (0.75,1.3) -- (2.6,2.6) -- (1.5,2.6) -- cycle;
+    \draw[line width=1.3pt] (0.75,1.3) -- (2.6,2.6);
+    \draw[line width=.8pt] (0.75,1.3) -- (1.5,2.6) -- (2.6,2.6);
+    \draw[->, line width=1pt] (1.85,2.35) -- (1.15,1.86);
+    \node[lab, anchor=west] at (3.7,1.3) {a joint dipping\\out of the face,\\less steeply};
+    \node[lab, font=\sffamily\bfseries\small] at (1.6,-0.5) {(a) planar sliding};
+  \end{scope}
+  % (b) wedge: the face seen from in front, two joints' traces meeting in a V, the wedge sliding down their line
+  \begin{scope}[shift={(6.4,0)}]
+    \fill[tint] (0,0) rectangle (3.4,2.6);
+    \draw[line width=.6pt, rule] (0,0) rectangle (3.4,2.6);
+    \fill[pattern=north east lines, pattern color=rule] (0.5,2.6) -- (1.7,0.7) -- (2.9,2.6) -- cycle;
+    \draw[line width=1.3pt] (0.5,2.6) -- (1.7,0.7) -- (2.9,2.6);
+    \draw[->, line width=1pt] (1.7,1.9) -- (1.7,1.05);
+    \node[lab] at (1.7,-0.25) {the face, from in front};
+    \node[lab, anchor=west] at (3.5,1.3) {two joints;\\it slides\\along their\\line};
+    \node[lab, font=\sffamily\bfseries\small] at (1.7,-0.75) {(b) wedge sliding};
+  \end{scope}
+  % (c) flexural toppling: a section; steep joints dipping into the slope, the slabs bending out over the face
+  \begin{scope}[shift={(12.4,0)}]
+    \fill[tint] (0,0) -- (1.5,2.6) -- (3.6,2.6) -- (3.6,0) -- cycle;
+    \draw[line width=1pt] (-0.4,0) -- (0,0) -- (1.5,2.6) -- (3.6,2.6);
+    \begin{scope}
+      \clip (0,0) -- (1.5,2.6) -- (3.6,2.6) -- (3.6,0) -- cycle;
+      \foreach \x in {0.3,0.8,...,4.3} \draw[line width=.7pt] (\x,0) -- ++(105:2.8);
+    \end{scope}
+    \draw[->, line width=1pt] (2.3,2.85) arc (40:120:0.7);
+    \node[lab, anchor=west] at (3.7,1.3) {steep joints\\dipping into\\the slope};
+    \node[lab, font=\sffamily\bfseries\small] at (1.6,-0.5) {(c) flexural toppling};
+  \end{scope}
+\end{tikzpicture}}
+\caption{The three ways a block leaves a slope that StarStereo tests. (a) A joint dipping out of the face, less
+steeply than it, steeper than friction: the block above it slides. (b) Two joints whose line of intersection does the
+same: the wedge between them slides along it. (c) Steep joints dipping into the slope: the slabs between them slip on
+one another and bend out over the face.}
+\label{fig:slopemodes}
+\end{figure}
 
 \screen{star93-kin-form}{0.9\linewidth}{\cmd{Kinematic Analysis}, on the \cmd{Analysis} menu: a new slope's form in
 the \cmd{Properties} panel, under the layers.}
@@ -101,6 +150,7 @@ without analysing again.
 \screen{star30-kin-report}{0.9\linewidth}{StarStereo~3.0's account of the same slope.}
 
 \section{Rose diagrams}
+\index{rose diagrams}% (index)
 
 A rose shows how directions are spread round the compass, without the net's dips: the strikes of joints in a
 map, the trends of lineations in a traverse. \cmd{Rose Diagram} on the \cmd{View} menu opens its form in the
@@ -138,6 +188,7 @@ directions spread evenly to 1 for all one way (for strikes and other axes, on do
 for one preferred direction, and three cancel one another out.
 
 \subsection{Histograms}
+\index{histograms}% (index)
 
 \cmd{Histogram} on the \cmd{View} menu counts the dips of the planes, the plunges of the lines, or the rakes of the
 faults' slips (Chapter~\ref{ch:faults}), in bins of so many degrees, and gives their mean.
@@ -152,6 +203,7 @@ StarStereo~3.0 has one screen, so its chart takes the net's place until its item
 On its command line: \typed{rose}, \typed{rose dipdir 15 smooth 20}, \typed{histogram dip}, and \typed{rose off}.
 
 \section{Uncertainty}
+\index{uncertainty}% (index)
 
 Every reading is a little wrong. A compass is good to a degree or two; a dip read on a rough face, to a few. What
 does that do to the answers? StarStereo finds out the honest way: it moves every reading at random by its error and

@@ -10,12 +10,14 @@ report. What it lacks is the workspace---one dataset at a time, one screen, the 
 a 386, a full-screen net, and a command line made for running unattended.
 
 \section{What it needs}
+\index{StarStereo 3.0!requirements}% (index)
 
 A 386SX or better, 4\,MB of memory, VGA, and MS-DOS~3.3 or later. No mathematics coprocessor: every number is an
 integer, as in all of StarStereo. The DOS/32A extender is built into \typed{STAR30.EXE}, so there is nothing else to
 install: copy it to a directory and run it. A mouse isn't used.
 
 \section{Starting it}
+\index{StarStereo 3.0!switches}\index{switches}% (index)
 
 \begin{Verbatim}[fontsize=\footnotesize, xleftmargin=0pt]
 STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT]
@@ -42,6 +44,7 @@ STAR30 /RTF in.txt [out.rtf]
 \typed{STAR30 /?} lists them. A batch run reads no \typed{STAR30.CFG} (below), so its pictures are the same every time.
 
 \section{The screen}
+\index{StarStereo 3.0!screen}\index{320 by 240 preview}% (index)
 
 The net fills the screen; the text beside it is the net's text of Chapter~\ref{ch:net}. The menu bar is along the top,
 and the status line along the bottom says what the keys do now, the red words being the keys.
@@ -50,6 +53,7 @@ and the status line along the bottom says what the keys do now, the red words be
 text shortened to fit. \textbf{F9} switches between it and the 640 by 480 plot.}
 
 \section{The keys}
+\index{StarStereo 3.0!keys}\index{function keys}% (index)
 
 \key{F1} shows them, on the screen as on the keyboard template (Appendix~\ref{ap:commands} has every key of every
 edition).
@@ -69,6 +73,7 @@ edition).
 \end{description}
 
 \section{The menus}
+\index{StarStereo 3.0!menus}% (index)
 
 \cmd{File}, \cmd{Edit}, \cmd{View}, \cmd{Plot}, \cmd{Analysis} and \cmd{Help}, holding what the Windows edition's
 menus hold, nearly item for item. In a menu the arrows move, \key{Enter} picks, \key{Esc} goes back, and an item's red
@@ -81,6 +86,7 @@ Where a Windows tool asks in a form, StarStereo~3.0 asks in a line or two at the
 its answers' first letters in red (\typed{Terzaghi|Column|None}), or a box to type in.
 
 \section{The net's cursor}
+\index{cursor on the net}% (index)
 
 The arrows bring up a cursor on the net: a cross, its attitude on the status line as a plane and its pole. The arrows
 move it a step, with \key{Shift} ten.
@@ -107,12 +113,14 @@ Editing is as in Chapter~\ref{ch:data}: an attitude typed in any of the conventi
 and \key{Ctrl}+\key{Y}.
 
 \section{The command line}
+\index{command line}% (index)
 
 \key{:} opens the command line on the status line: type a command, \key{Enter} runs it. The commands are the console's,
 the same in all three editions (Appendix~\ref{ap:commands}); \typed{help} lists them. A command's answer that is
 longer than a line opens in a window over the net, which the arrows scroll.
 
 \section{Running unattended}
+\index{batch runs}\index{/BATCH@\typed{/BATCH}}% (index)
 
 \typed{/BATCH} turns StarStereo~3.0 into a tool for a batch file. A night's work:
 
@@ -128,12 +136,14 @@ writes the same numbers and the same pictures every time it is run on the same d
 runs.
 
 \section{STAR30.CFG}
+\index{STAR30.CFG@\typed{STAR30.CFG}}% (index)
 
 StarStereo~3.0 remembers, in \typed{STAR30.CFG} in the current directory, how the net was shown when it was left: the
 screen, the projection, the contours, what was on, and the last directory a file was opened from. Delete the file to
 start as new.
 
 \section{What is different from Windows}
+\index{StarStereo 3.0!and Windows}% (index)
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
   \item[One dataset] StarStereo~3.0 works on one dataset at a time. A command that makes a new layer in Windows---a

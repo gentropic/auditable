@@ -10,6 +10,7 @@ distributions for the ones that are not, weights for what a scanline or a hole u
 jointed, which joints belong together, whether two groups differ, and how far apart a set's joints are.
 
 \section{The report}
+\index{statistics}\index{orientation tensor}\index{eigenvalues}\index{Woodcock K}\index{mean direction}% (index)
 
 \cmd{Statistics} on the \cmd{Analysis} menu puts everything StarStereo knows about the active layer in one window, in a
 type where the columns line up. Figure~\ref{fig:star93-report} is the road cut of the next sections, all 195 joints at once; read down
@@ -36,7 +37,54 @@ Bingham.}
     assume Fisher's distribution at all.
 \end{description}
 
+Figure~\ref{fig:shape} puts three of this guide's datasets on the two shape diagrams: the road cut's 195 joints, which
+are three sets and look like no simple shape; the fold's 80 bedding planes, a girdle; and the north-west set alone
+(Chapter~\ref{ch:choosing}), a tight cluster.
+
+\begin{figure}[h]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1cm, y=1cm, line cap=round, line join=round,
+    lab/.style={font=\sffamily\scriptsize, align=center}, pt/.style={fill=ink, draw=ink}]
+  % (a) Woodcock: ln(S2/S3) across, ln(S1/S2) up; 1 unit = 1.1 cm
+  \begin{scope}[x=1.1cm, y=1.1cm]
+    \draw[line width=.6pt, ->] (0,0) -- (4.3,0);
+    \node[lab, anchor=north east] at (4.3,-0.32) {\(\ln(S_2/S_3)\)};
+    \draw[line width=.6pt, ->] (0,0) -- (0,4.3);
+    \node[lab, anchor=south west] at (0.05,4.3) {\(\ln(S_1/S_2)\)};
+    \foreach \t in {1,2,3,4} { \draw[line width=.4pt] (\t,0) -- (\t,-0.07) node[below, lab] {\t}; \draw[line width=.4pt] (0,\t) -- (-0.07,\t) node[left, lab] {\t}; }
+    \begin{scope} \clip (0,0) rectangle (4.2,4.2);
+      \foreach \c in {2,4,6} \draw[dashed, line width=.4pt, rule] (0,\c) -- (\c,0); \end{scope}
+    \node[lab, rule, anchor=south west] at (2,0.02) {\(C=2\)};
+    \node[lab, rule, anchor=south west] at (4.0,0.02) {\(C=4\)};
+    \draw[line width=.8pt] (0,0) -- (4,4) node[above, lab] {\(K = 1\)};
+    \node[lab] at (1.35,3.0) {clusters, \(K>1\)};
+    \node[lab] at (3.35,2.15) {girdles,\\\(K<1\)};
+    \fill[pt] (0.335,0.486) circle (2pt) node[right=1pt, lab] {road cut};
+    \fill[pt] (3.188,0.898) circle (2pt) node[above=2pt, lab] {fold};
+    \fill[pt] (0.088,3.81) circle (2pt) node[right=2pt, lab] {NW set};
+    \node[lab, font=\sffamily\bfseries\small] at (2.1,-1.0) {(a) Woodcock (1977)};
+  \end{scope}
+  % (b) Vollmer: P at the top, G bottom right, R bottom left; side 4.4 cm
+  \begin{scope}[shift={(6.3,0.2)}]
+    \coordinate (R) at (0,0); \coordinate (G) at (4.4,0); \coordinate (P) at (2.2,3.81);
+    \draw[line width=.8pt] (R) -- (G) -- (P) -- cycle;
+    \node[lab, below left] at (R) {R\\random}; \node[lab, below right] at (G) {G\\girdle}; \node[lab, above] at (P) {P point};
+    % a point is P*(P) + G*(G) + R*(R)
+    \fill[pt] ($0.1873*(P) + 0.1704*(G) + 0.6423*(R)$) circle (2pt) node[right=1pt, lab] {road cut};
+    \fill[pt] ($0.4161*(P) + 0.5484*(G) + 0.0354*(R)$) circle (2pt) node[right=1pt, lab] {fold};
+    \fill[pt] ($0.9379*(P) + 0.0036*(G) + 0.0585*(R)$) circle (2pt) node[left=2pt, lab] {NW set};
+    \node[lab, font=\sffamily\bfseries\small] at (2.2,-0.95) {(b) Vollmer (1990)};
+  \end{scope}
+\end{tikzpicture}}
+\caption{The shapes of three datasets. (a) Woodcock's diagram: the slope from the origin is \(K\), the distance out
+\(C\), the strength. (b) Vollmer's triangle: \(P = S_1 - S_2\), \(G = 2(S_2 - S_3)\), \(R = 3S_3\), summing to one. The road
+cut, three sets at once, sits near random on both; the fold is a girdle; the north-west set, a point.}
+\label{fig:shape}
+\end{figure}
+
 \subsection{Is it Fisher?}
+\index{Fisher distribution}% (index)
 
 \(\alpha_{95}\) means what it says only if the sample is Fisher's. StarStereo checks, the two ways Fisher, Lewis \&
 Embleton (1987) recommend: the spread out from the mean should fall off as Fisher's does (\(M_e\), on the
@@ -50,6 +98,7 @@ sorted out of a mixture has had its edges trimmed by the sorting, and is seldom 
 say so.
 
 \subsection{Kent and Bingham}
+\index{Kent distribution}\index{Bingham distribution}% (index)
 
 When a cluster is not round, two more distributions describe it.
 
@@ -64,6 +113,7 @@ When a cluster is not round, two more distributions describe it.
 \end{description}
 
 \section{Cones on the net}
+\index{cones of confidence}% (index)
 
 The cones are drawn as well as printed, from the \cmd{Plot} menu: \cmd{Fisher Cone} (\(\alpha_{95}\) solid, the
 bootstrap's dashed), \cmd{Kent Cone}, and \cmd{Bingham Cones} (\(S_1\)'s solid, \(S_3\)'s dashed). A cone that
@@ -77,6 +127,7 @@ and thin along the girdle.}
 the poles' \(S_3\).}
 
 \section{Weights}
+\index{weights}\index{Terzaghi weights}% (index)
 \label{sec:weights}
 
 A scanline or a borehole meets a joint set square to it at every joint, and one nearly parallel to it hardly at
@@ -96,6 +147,7 @@ measurements and the Kamb contours keep their meaning. Sets are found, and the f
 unweighted.
 
 \section{Finding sets}
+\index{sets}\index{EM}% (index)
 \label{sec:sets}
 
 Joints come in families. A road cut may show three of them: one steep and striking north, one steep and striking
@@ -151,6 +203,7 @@ put in set~0.
 mean plane is drawn dashed. (The squares numbered 1 to 3 are the eigenvectors of the whole dataset, as always.)}
 
 \subsection{A layer for each set}
+\index{sets!as layers}% (index)
 
 With \cmd{One layer per set} checked, StarStereo puts the joints of each set on a new layer of their own, each
 in its own colour, and hides the layer they came from. The background becomes a layer too. Each layer can be
@@ -164,6 +217,7 @@ and pick the column---the station, the rock type, the date of the traverse. Ther
 holds.
 
 \subsection{EM, or k-means}
+\index{k-means}% (index)
 
 The panel offers a second way of grouping, \cmd{k-means}. It is the older method and the quicker: give it a
 number of sets and it puts every joint into the nearest one, with no background and no judgement about how many
@@ -185,6 +239,7 @@ The sets go into the \typed{set} column and are drawn on the net when the box is
 status line says so while it works.}
 
 \section{Two groups compared}
+\index{two groups compared}% (index)
 
 Are the joints at one station the same set as at the next? StarStereo compares two groups of rows---told apart by
 any column, a set, a station, a rock type---and asks two questions of them (Fisher, Lewis \& Embleton 1987): have
@@ -204,6 +259,7 @@ population, \emph{same mean?} wrongly says ``different at 5\%'' a little more of
 6\%.
 
 \section{Set spacing}
+\index{spacing}\index{scanlines}% (index)
 
 Along a scanline, the distance between neighbouring joints of a set is its \emph{apparent} spacing. Square to the
 set it is shorter, by \(\cos\delta\) (Priest \& Hudson 1976). StarStereo works out both for every set, given a

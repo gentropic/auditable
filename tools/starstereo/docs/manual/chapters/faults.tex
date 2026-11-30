@@ -11,6 +11,7 @@ slips, how close each fault came to slipping under that stress, and how to sort 
 outcrop.
 
 \section{A fault dataset}
+\index{faults}% (index)
 
 A fault is a row of planes like any other---its pole is plotted, contoured and counted as a plane's---with two or
 three columns more: the slip line and, if you saw it, the sense of movement. StarStereo finds them by their names.
@@ -40,10 +41,41 @@ turned off, and the poles' kinematic axes turned on, from the \cmd{Plot} menu---
 Axes}, each for the layer in view.
 
 \section{Kinematic axes}
+\index{P and T axes}\index{kinematic axes}% (index)
 
 Each fault with a sense has two axes of its own, both in the plane that holds the slip and the pole, at 45 degrees
 from the slip: \emph{P}, the shortening, on the side the hanging wall came from, and \emph{T}, the lengthening. On the
 net P is a black square, T an open blue one.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=1cm, y=1cm, line cap=round, line join=round, >={Stealth[length=5pt]},
+    lab/.style={font=\sffamily\scriptsize, align=center}]
+  % a normal fault dipping 60 to the right, in the plane of its slip; the auxiliary plane square to the slip
+  \fill[tint] (0,0) -- (30:2.3) arc (30:120:2.3) -- cycle;
+  \fill[tint] (0,0) -- (210:2.3) arc (210:300:2.3) -- cycle;
+  \draw[line width=.5pt, rule] (0,0) circle (2.3);
+  \draw[line width=1.6pt] (120:2.3) -- (300:2.3);
+  \draw[line width=.7pt, dashed] (30:2.3) -- (210:2.3);
+  \node[lab, anchor=south east] at (120:2.35) {the fault};
+  \node[lab, anchor=south west] at (30:2.35) {square to the slip};
+  % the slip: the hanging wall (right) down the dip, the footwall (left) up
+  \draw[->, line width=1pt] ($(300:0.55)+(30:0.22)$) -- ($(300:1.45)+(30:0.22)$);
+  \draw[->, line width=1pt] ($(120:0.55)+(210:0.22)$) -- ($(120:1.45)+(210:0.22)$);
+  \node[lab] at ($(300:1.05)+(30:0.62)$) {hanging\\wall};
+  % P (shortening, arrows inward) at 75 and 255; T (lengthening, outward) at -15 and 165
+  \draw[->, line width=1.3pt] (75:3.2) -- (75:2.45);  \draw[->, line width=1.3pt] (255:3.2) -- (255:2.45);
+  \node[lab, font=\sffamily\bfseries\small] at (75:3.45) {P};
+  \draw[->, line width=1.3pt] (-15:2.45) -- (-15:3.2); \draw[->, line width=1.3pt] (165:2.45) -- (165:3.2);
+  \node[lab, font=\sffamily\bfseries\small] at (-15:3.45) {T};
+  \draw[line width=.4pt] (120:1.0) arc (120:75:1.0); \node[lab] at (97:1.25) {45};
+\end{tikzpicture}
+\caption{A normal fault, in the plane that holds its slip. The fault and the plane square to the slip cut the section
+into four quarters. P bisects the two (shaded) the hanging wall moved out of---the shortening---and T the other two.
+The shaded quarters are where the fault allows the greatest compression to lie: the right dihedra lay every fault's
+over one another.}
+\label{fig:pt}
+\end{figure}
 
 \screen{star93-faults-pt}{0.9\linewidth}{The same faults with their P and T axes: the squares gather north-north-east
 and south-south-west, the open squares west-north-west and east-south-east.}
@@ -59,6 +91,7 @@ The kinematic axes assume nothing about stress, which is their virtue: they desc
 accommodated, whatever drove it.
 
 \section{Right dihedra}
+\index{right dihedra}% (index)
 
 The oldest of the graphical methods (Angelier \& Mechler 1977). Each fault and the plane square to its slip divide
 the sphere into four quarters: two where the greatest compression could lie, two where it could not. Lay all the
@@ -75,6 +108,7 @@ the small areas near north-north-east and south-south-west, at the rim.}
 The price is a region, not an answer.}
 
 \section{The stress from the faults}
+\index{stress inversion}% (index)
 \label{sec:stress}
 
 A fault slips along the greatest shear stress on its plane (Wallace 1951; Bott 1959). Turned round, that says what
@@ -85,6 +119,7 @@ alone the stress's size cannot be told---only its axes, \(\sigma_1\), \(\sigma_2
 from 0, when \(\sigma_2\) equals \(\sigma_3\), to 1, when it equals \(\sigma_1\).
 
 \subsection{Michael's inversion}
+\index{Michael inversion}% (index)
 
 \cmd{Stress Inversion} on the \cmd{Analysis} menu finds the stress by Michael's (1984) method, a least-squares fit
 that assumes every fault carried the same amount of shear. It is direct---no search, no starting guess---and
@@ -111,6 +146,7 @@ The account gives:
 \(\phi\) 0.4, each slip then turned up to five degrees at random. Michael's answer is within two degrees.}
 
 \subsection{The optimised stress}
+\index{stress inversion!optimised}% (index)
 
 Michael's equal-shear assumption is seldom quite true, and it leans his answer a little. \cmd{Stress, Optimised} on
 the \cmd{Analysis} menu starts from it and then turns the axes, and moves \(\phi\), in smaller and smaller steps,
@@ -132,6 +168,7 @@ StarStereo~3.0 has the same commands on its \cmd{Analysis} menu, and on its comm
 \screen{star30-stress-report}{0.9\linewidth}{StarStereo~3.0's account of the same stress.}
 
 \section{Slip and dilation tendency}
+\index{slip tendency}\index{dilation tendency}% (index)
 
 Under the stress held, which planes are ready to slip, and which to open? Two numbers answer for every plane:
 
@@ -168,6 +205,7 @@ The tendency of every plane is contoured beneath the data, by its pole, and the 
 \cmd{Contoured on the net: Off} takes it away.
 
 \section{The Mohr diagram}
+\index{Mohr diagram}% (index)
 
 \cmd{Mohr Diagram} on the \cmd{View} menu opens the stress held in a tab of its own, beside the net, as Mohr drew
 it: normal stress
@@ -185,6 +223,7 @@ Close its tab, or choose \cmd{Mohr Diagram} again, to put it away. In StarStereo
 net's place until chosen again.
 
 \section{Several stresses}
+\index{stress inversion!several stresses}\index{phases}% (index)
 
 An outcrop that saw two events---extension, say, and later shortening---holds two families of faults, and one stress
 cannot explain them both: Michael's inversion would average them into something neither event was. \cmd{Several

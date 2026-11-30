@@ -8,6 +8,7 @@ with the papers it comes from. The report cites the same papers under the result
 (Chapter~\ref{ch:reports}).
 
 \section{The arithmetic}
+\index{integer arithmetic}\index{fixed point}% (index)
 
 StarStereo computes in integers: fixed-point numbers of 32 bits, angles in units of \(2^{-16}\) of a degree, unit
 vectors in units of \(2^{-30}\). Sines and cosines come from CORDIC rotations, square roots and logarithms
@@ -39,7 +40,7 @@ A plane plots as its pole, the line square to it, or as the great circle of the 
     (one direction).
   \item[The mean and Fisher's distribution] The resultant \(\mathbf R = \sum \mathbf x_i\), folded to the cluster
     (axial data: each direction taken in whichever sense lies nearer \(S_1\)). Its length over \(n\), \(\bar R\), and
-    Fisher's (1953) \(\kappa \approx (n-1)/(n-R)\); the 95\% cone \(\alpha_{95}\), and a bootstrap cone from 200
+    Fisher's (1953) \(\kappa\), estimated as \((n-2)/(n-R)\) (the unbiased form, as Fisher, Lewis \& Embleton give it); the 95\% cone \(\alpha_{95}\), and a bootstrap cone from 200
     resamples. Whether the data are Fisher at all is tested by the colatitude and longitude statistics of Fisher,
     Lewis \& Embleton (1987).
   \item[Kent and Bingham] Kent's (1982) distribution adds an oval to Fisher's circle; Bingham's (1974) fits an axial
@@ -116,6 +117,7 @@ All four methods count on a grid of 40 by 40 nodes over the net.
 \end{description}
 
 \section{References}
+\index{references}% (index)
 
 {\small\setlength{\parindent}{-1.2em}\setlength{\leftskip}{1.2em}\setlength{\parskip}{3pt}
 

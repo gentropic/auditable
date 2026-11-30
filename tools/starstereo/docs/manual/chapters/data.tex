@@ -9,6 +9,7 @@ and keep every other column beside it. This chapter shows what it reads, the con
 table where you can see and change them.
 
 \section{The conventions}
+\index{conventions}\index{dip direction}\index{strike!right-hand rule}\index{right-hand rule}\index{quadrant bearings}\index{trend and plunge}\index{attitude!forms}% (index)
 
 An orientation is two angles, and there is more than one way to give them. StarStereo's own is the \emph{dip
 direction} and \emph{dip} for a plane, the \emph{trend} and \emph{plunge} for a line (Figure~\ref{fig:conventions}).
@@ -85,6 +86,7 @@ Nothing is guessed. A dip over 90, an azimuth over 360, a quadrant that doesn't 
 reading and says why, rather than reading it some other way.
 
 \section{What StarStereo reads}
+\index{CSV files}\index{GeoEAS}\index{field logs}\index{remarks in files}% (index)
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
   \item[CSV files] with a header line naming the columns. The attitude's columns are found by their names---\typed{dip
@@ -101,6 +103,7 @@ reading and says why, rather than reading it some other way.
 A line that starts with \typed{\#} or \typed{;} is a comment, and is skipped whole.
 
 \subsection{Spreadsheets from Brazil and Europe}
+\index{decimal commas}\index{semicolons}\index{Excel}% (index)
 
 A spreadsheet set up for Brazil or most of Europe writes a CSV with semicolons between the fields and commas as
 decimal marks: \typed{120;35,5;J1}. StarStereo reads it as it is meant: a line with a semicolon in it is divided at its
@@ -108,6 +111,7 @@ semicolons only, and its commas are decimal marks. The byte-order mark that Exce
 is skipped, and a degree sign after a number (\typed{120°}) is read past.
 
 \section{When StarStereo can't tell which columns}
+\index{column mapping}\index{Which Columns? dialog}% (index)
 \label{sec:mapping}
 
 If a file's headers don't say which columns hold the attitude, StarStereo asks.
@@ -123,6 +127,7 @@ direction or a strike; and say what the rows are when no column says. StarStereo
 beside them---the station, the kind of structure, the notes---accents and all.}
 
 \section{The table}
+\index{table}% (index)
 
 Every dataset has a table: one row a reading, its type, its two angles and its label, then the file's own columns.
 Click the \cmd{Table} tab, or press \key{F9}.
@@ -131,6 +136,7 @@ Click the \cmd{Table} tab, or press \key{F9}.
 along the line in columns of their own. The numbers are right-aligned, the distances shown to their two decimals.}
 
 \subsection{Moving and editing}
+\index{table!editing}\index{table!keys}% (index)
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
   \item[Arrows, \key{Tab}, \key{PgUp} \key{PgDn}] move round the table; \key{Ctrl}+\key{Home} and \key{Ctrl}+\key{End} go
@@ -148,6 +154,7 @@ An attitude can be typed in any of the forms of the conventions above: \typed{04
 The same commands are on the table's right-click menu, with \cmd{Copy} and the columns' commands.
 
 \subsection{Columns of your own}
+\index{columns!typed}\index{dates}% (index)
 
 A dataset's own columns are \emph{typed}:
 
@@ -163,12 +170,14 @@ date, text otherwise. Right-click the table for \cmd{Add a column}, \cmd{Rename 
 column}; a new column asks for its name, its type and, for numbers, its decimals.
 
 \subsection{Undo}
+\index{undo}% (index)
 
 \cmd{Undo} (\key{Ctrl}+\key{Z}) and \cmd{Redo} (\key{Ctrl}+\key{Y}) on the \cmd{Edit} menu take back any change to the
 data: a cell typed, rows deleted, a column added. A change of many rows at once---a deletion of a selection, a set
 search writing its column---is one step. Each dataset keeps its own last hundred steps.
 
 \section{Saving the data}
+\index{saving!data}\index{CSV files!writing}% (index)
 
 \cmd{Save the data as CSV} on the \cmd{File} menu writes the active dataset as a field log: \typed{type},
 \typed{dip\_dir\_or\_trend}, \typed{dip\_or\_plunge}, \typed{label}, then its own columns, with commas and decimal points.
@@ -179,12 +188,14 @@ To keep everything---several datasets as layers, the results, how the net is dra
 (\cmd{Save the document}, \typed{.SSD}): Appendix~\ref{ap:formats} describes it.
 
 \section{Into a spreadsheet}
+\index{clipboard!table}\index{copying!the table}% (index)
 
 Click in the table and press \key{Ctrl}+\key{C}: the table (or its selected rows) goes on the clipboard as text, one row
 a line, the columns separated by tabs, the numbers with the decimal mark Windows uses. Paste it into a spreadsheet and
 each value lands in a cell of its own.
 
 \section{File names in any alphabet}
+\index{Unicode file names}\index{file names}% (index)
 
 On Windows~2000 and later, StarStereo opens and saves files whatever their names hold: a folder named in Chinese, a
 Polish town's name on a computer set up for Portuguese. Where the screen can't show a character it shows \typed{?},

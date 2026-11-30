@@ -19,17 +19,19 @@ the program as it is, screenshots taken by the build, and bugs found on the way 
 | 10 | faults | Faults | slip arrows, P/T, kinematic axes, right dihedra, stress, tendencies, Mohr, several stresses | **written** |
 | 11 | rock | Rock and Roses | kinematic slope analysis, roses and histograms, uncertainty | **written** |
 | 12 | reports | Reports | results and notes, writing the report, Markdown and Rich Text, figures in it, your own notes as RTF, checking one | **written** (split from 11) |
-| 13 | figures | Figures and Printing | figures numbered, EPS/PDF/DXF/HP-GL/WMF, pictures, copying, printing, the Epson | stub |
-| 14 | dos | The DOS Edition | STAR30's screen, keys and menus, the command line, what differs from Windows | stub |
-| 15 | field | The Field Edition | STAR19: an 8086 and a floppy, CGA to VGA, the command line, scripts, /BATCH, the modules | stub |
-| A | formats | File Formats | .SSD, CSV (both kinds), field logs, GeoEAS, Dips/Stereonet/OpenStereo | stub |
-| B | commands | Keys and Commands | the command language; the keys of each edition | **commands written**; key tables to write |
-| C | methods | Methods and References | the mathematics, with the papers | stub |
-| D | messages | Messages | what the status line can say, and what to do | stub |
-| E | trouble | Troubleshooting | | stub |
-| — | | Index | | not started |
+| 13 | figures | Figures and Printing | figures numbered, EPS/PDF/DXF/HP-GL/WMF, pictures, copying, printing, the Epson | **written** |
+| 14 | dos | The DOS Edition | STAR30's screen, keys and menus, the command line, what differs from Windows | **written** |
+| 15 | field | The Field Edition | STAR19: an 8086 and a floppy, CGA to VGA, the command line, scripts, /BATCH, the modules | **written** |
+| A | formats | File Formats | .SSD, CSV (both kinds), field logs, GeoEAS, Dips/Stereonet/OpenStereo | **written** |
+| B | commands | Keys and Commands | the command language; the keys of each edition | **written** (commands, scripts, keys) |
+| C | methods | Methods and References | the mathematics, with the papers | **written** |
+| D | messages | Messages | what the status line can say, and what to do | **written** |
+| E | trouble | Troubleshooting | | **written** |
+| — | | Index | | **built** (indexmap.py: entries by heading) |
 
 GCS (the language) gets its chapter when it is built; until then Appendix B is the command language.
+
+The index is kept as data in `indexmap.py` (heading -> entries); run it after a heading changes.
 
 Drawn figures (TikZ, the oriented core's style) where a screenshot can't show the geometry: conventions block (4),
 projection and counting (5), untilting / fold / blind zone (7), Vollmer's triangle, Woodcock, the Fisher cone (8),

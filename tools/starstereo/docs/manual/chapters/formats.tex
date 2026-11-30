@@ -10,6 +10,7 @@ understands.
 \section{Data files}
 
 \subsection{CSV, with a header}
+\index{CSV files!column names}% (index)
 
 The first line names the columns; each line after it is a reading. StarStereo finds the attitude by the names,
 ignoring capitals:
@@ -43,6 +44,7 @@ belongs---is skipped, and the count of skipped rows is given when the file is re
 When the header names no attitude columns StarStereo can find, it asks which they are (Section~\ref{sec:mapping}).
 
 \subsection{Field logs}
+\index{field logs!format}% (index)
 
 What StarStereo writes, and wuffle reads and writes:
 
@@ -56,17 +58,20 @@ line,30,045,f3,,
 Saved for a Brazilian or European spreadsheet, the same with semicolons and decimal commas.
 
 \subsection{Plain lists and GeoEAS}
+\index{plain lists}\index{GeoEAS!format}% (index)
 
 A file without a header is read as two columns, dip direction and dip (or trend and plunge, if StarStereo is told the
 rows are lines). A GeoEAS file---a title line, the number of variables, their names a line each, then the data, as
 geostatistics programs write it---is read with its names as the header.
 
 \subsection{Other programs' files}
+\index{Dips, Stereonet, OpenStereo}% (index)
 
 Dips, Stereonet, OpenStereo and the rest export CSV or text with a header row. StarStereo reads it by its column names
 where they are among those above; where they aren't, the column-mapping dialog takes them by hand, once.
 
 \section{The document (\typed{.SSD})}
+\index{documents!format}\index{.SSD@\typed{.SSD}}% (index)
 
 A document is a text file, in the form of a Windows \typed{.INI}: sections in brackets, \typed{name=value} lines.
 
@@ -132,6 +137,7 @@ figures as Windows metafiles in their places (Chapter~\ref{ch:reports}). \typed{
 \end{description}
 
 \section{Settings}
+\index{settings!files}% (index)
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
   \item[\typed{STAR93.INI}] StarStereo~93's: the window, the panels, the last files, the look. Beside
