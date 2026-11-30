@@ -34,7 +34,7 @@ jobs:
           mkdir -p _site/downloads
           cp -r index.html img .nojekyll _site/
           cp SHA256SUMS.TXT _site/downloads/
-          gh release download --repo "$GITHUB_REPOSITORY" --dir _site/downloads --clobber
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*' --dir _site/downloads --clobber
           # every file the page lists must be there, and be the file its hash says
           cd _site/downloads && sha256sum -c SHA256SUMS.TXT
 
