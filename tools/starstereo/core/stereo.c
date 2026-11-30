@@ -1,6 +1,8 @@
 /*
  * STEREO.C -- the STAR30 engine (see STEREO.H). Integer arithmetic only.
  */
+#include <stdlib.h>
+#include <string.h>
 #include "stereo.h"
 
 #define ONE      FRAC_ONE
@@ -321,6 +323,110 @@ s32 st_kamb_sigma(long count, long n)
 /* a cone holding pct% of the hemisphere (pct Q16.16): its cap is 1 - cos */
 s32 st_percent_cos(s32 pct) { return ONE - divsh(pct, 100L << 16, 30); }
 
+#ifndef FIELD_EDITION
+/* ---- the bins (STEREO.H): a cube map -- a face by a direction's largest component, its other two over that one cut
+   into k x k cells -- each direction in it twice, as d and as -d (the data are axial: near the rim a node's
+   neighbours are across the net; with both ends in, near is just near). Only the index and which end are kept: the
+   dot is always taken with d itself, as the rows always have, so every term summed is the same term. A node visits
+   the cells whose centre is within its cut-off angle plus the cell's own radius (padded: the arithmetic's error is
+   far smaller than the pad), and of a direction's two ends counts only the one on its side (dot > 0: the end d;
+   dot < 0: -d; dot 0 counts nothing in any of the counts once the cut-off is above 0). The sums are of integers, so
+   their order can't change them: the counts are the same counts ---- */
+long st_bins_min = 4096;                                  /* (fewer: the plain loop is as quick) */
+#define BIN_PAD (1L << 14)                                /* 2^-16 */
+#define BIN_MINCOS (ONE / 8)                              /* a cut-off wider than ~83 degrees: every cell anyway */
+static struct {
+    const dvec *d;
+    long n, ncell, *start, *ent, *vis;                    /* ent: index << 1 | (1: the end -d); vis: a node's cells */
+    int k;
+    dvec *cc;                                             /* each cell's centre */
+    s32 *cr, *sr;                                         /* the cos and sin of its radius, padded outward */
+} B;
+
+static long bin_of(const dvec *v, int neg, int k)
+{
+    s32 e = neg ? -v->e : v->e, nn = neg ? -v->n : v->n, u = neg ? -v->u : v->u;
+    s32 ae = sabs(e), an = sabs(nn), au = sabs(u), big, p, q;
+    long face, ci, cj;
+    if (ae >= an && ae >= au) { face = e < 0; big = ae; p = nn; q = u; }
+    else if (an >= au) { face = 2 + (nn < 0); big = an; p = e; q = u; }
+    else { face = 4 + (u < 0); big = au; p = e; q = nn; }
+    p = divsh(p, big, 30); q = divsh(q, big, 30);         /* (within -1..1: big is the largest) */
+    ci = (((long)(p >> 10) + (1L << 20)) * k) >> 21; if (ci > k - 1) ci = k - 1; if (ci < 0) ci = 0;
+    cj = (((long)(q >> 10) + (1L << 20)) * k) >> 21; if (cj > k - 1) cj = k - 1; if (cj < 0) cj = 0;
+    return (face * k + ci) * k + cj;
+}
+static void bin_dir(int face, s32 p, s32 q, dvec *v)       /* the direction at (p, q) on a face: bin_of's inverse */
+{
+    s32 one = (face & 1) ? -ONE : ONE;
+    if (face < 2) { v->e = one; v->n = p; v->u = q; }
+    else if (face < 4) { v->n = one; v->e = p; v->u = q; }
+    else { v->u = one; v->e = p; v->n = q; }
+    st_unit(v);
+}
+void st_bins_free(void)
+{
+    free(B.start); free(B.ent); free(B.vis); free(B.cc); free(B.cr); free(B.sr);
+    memset(&B, 0, sizeof B);
+}
+int st_bins_build(const dvec *d, long n)
+{
+    long i, c;
+    int k, f, a, b, ng;
+    st_bins_free();
+    if (n <= 0 || n < st_bins_min || n > (1L << 29)) return 0;
+    k = n >= 2000000L ? 64 : n >= 200000L ? 32 : 16;      /* (more data: smaller cells pay) */
+    B.k = k; B.ncell = 6L * k * k;
+    B.start = (long *)calloc((size_t)B.ncell + 1, sizeof(long));
+    B.ent = (long *)malloc((size_t)(2 * n) * sizeof(long));
+    B.vis = (long *)malloc((size_t)B.ncell * sizeof(long));
+    B.cc = (dvec *)malloc((size_t)B.ncell * sizeof(dvec));
+    B.cr = (s32 *)malloc((size_t)B.ncell * sizeof(s32)); B.sr = (s32 *)malloc((size_t)B.ncell * sizeof(s32));
+    if (!B.start || !B.ent || !B.vis || !B.cc || !B.cr || !B.sr) { st_bins_free(); return 0; }
+    for (i = 0; i < n; i++) for (ng = 0; ng < 2; ng++) B.start[bin_of(&d[i], ng, k) + 1]++;   /* a counting sort */
+    for (c = 0; c < B.ncell; c++) B.start[c + 1] += B.start[c];
+    for (c = 0; c < B.ncell; c++) B.vis[c] = B.start[c];
+    for (i = 0; i < n; i++) for (ng = 0; ng < 2; ng++) B.ent[B.vis[bin_of(&d[i], ng, k)]++] = i << 1 | ng;
+    for (f = 0; f < 6; f++) for (a = 0; a < k; a++) for (b = 0; b < k; b++) {   /* each cell: its centre, its radius */
+        s32 w = (ONE / k) * 2, p0 = -ONE + a * w, q0 = -ONE + b * w, cmin = ONE, t;
+        dvec cen, cor;
+        int z;
+        c = ((long)f * k + a) * k + b;
+        bin_dir(f, p0 + w / 2, q0 + w / 2, &cen);
+        for (z = 0; z < 4; z++) {                          /* (the farthest point of a cell from its centre: a corner) */
+            bin_dir(f, (z & 1) ? p0 + w : p0, (z & 2) ? q0 + w : q0, &cor);
+            if ((t = st_dot(&cen, &cor)) < cmin) cmin = t;
+        }
+        B.cc[c] = cen;
+        B.cr[c] = cmin - BIN_PAD;
+        t = frac_sqrt(ONE - m30(B.cr[c], B.cr[c])) + BIN_PAD;
+        B.sr[c] = t > ONE ? ONE : t;
+    }
+    B.d = d; B.n = n;
+    return 1;
+}
+/* the cells holding every direction within angle acos(c) of node (c > 0), into B.vis: how many; -1: no bins for these
+   data, or a cut-off too wide to be worth them -- visit every direction */
+static long bin_cells(const dvec *d, long n, const dvec *node, s32 c)
+{
+    s32 s, thr;
+    long m = 0, cl;
+    if (B.d != d || B.n != n || c < BIN_MINCOS) return -1;
+    s = frac_sqrt(ONE - m30(c, c)) + BIN_PAD; if (s > ONE) s = ONE;
+    c -= BIN_PAD;
+    for (cl = 0; cl < B.ncell; cl++) {
+        if (B.start[cl] == B.start[cl + 1]) continue;
+        thr = m30(c, B.cr[cl]) - m30(s, B.sr[cl]) - BIN_PAD;   /* cos(the cut-off + the cell's radius), padded */
+        if (st_dot(node, &B.cc[cl]) >= thr) B.vis[m++] = cl;
+    }
+    return m;
+}
+/* each direction a node's cells hold, the end on the node's side: its index, and the dot (as the plain loop takes it) */
+#define BIN_EACH(node, mm, dot) \
+    for (bv = 0; bv < nv; bv++) for (be = B.start[B.vis[bv]]; be < B.start[B.vis[bv] + 1]; be++) \
+        if ((mm = B.ent[be] >> 1), (dot = st_dot(node, &d[mm])), ((B.ent[be] & 1) ? dot >= 0 : dot <= 0)) continue; else
+#endif
+
 /* counts in a cone round each node of a g x g grid over the net -- bearing's
    densityGrid nodes, and its mask (off past max(1.02, (1 + 1.5 step)^2)).
    One row at a time (a season of 100 000 takes a while on a 386: the caller
@@ -343,6 +449,14 @@ void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long
         if (h > limh) continue;
         if (!st_inverse(x, y, proj, &node)) continue;
         c = 0;
+#ifndef FIELD_EDITION
+        {   long nv = bin_cells(d, n, &node, cosc), bv, be;
+            if (nv >= 0) {                                 /* the bins: only the cells near the node */
+                BIN_EACH(&node, m, dot) if (sabs(dot) >= cosc) c++;
+                row[i] = c;
+                continue;
+            } }
+#endif
 #if defined(__WATCOMC__) && !defined(__386__)
         /* an 8086: most points are nowhere near the cone's edge, and three 16x16 IMULs on the directions cut to Q2.14
            settle them; only a dot within the error's margin (6 units of 2^-14 at most; margin 2^-11) takes the exact
@@ -391,7 +505,10 @@ void st_counts_row_w(const dvec *d, const s32 *q, long n, int proj, int g, s32 c
         if (!st_inverse(x, y, proj, &node)) continue;
         acc_zero(&c);
         acc_add(&c, 32768L);                                       /* (to the nearest) */
-        for (m = 0; m < n; m++) if (sabs(st_dot(&node, &d[m])) >= cosc) acc_add(&c, q[m]);
+        {   long nv = bin_cells(d, n, &node, cosc), bv, be;
+            s32 dot;
+            if (nv >= 0) { BIN_EACH(&node, m, dot) if (sabs(dot) >= cosc) acc_add(&c, q[m]); }
+            else for (m = 0; m < n; m++) if (sabs(st_dot(&node, &d[m])) >= cosc) acc_add(&c, q[m]); }
         row[i] = acc_div(&c, 65536L);
     }
 }
@@ -400,15 +517,20 @@ void st_counts_row_w(const dvec *d, const s32 *q, long n, int proj, int g, s32 c
 /* the exponential kernels (modified Kamb, kernel density): at each node the sum over the data of exp(-f (1 - |cos|)),
    each times its weight (q, Q16.16, if any) -- in 1/256ths of a count (a smooth sum is not a whole number). A term
    under 2^-17 is left out (it can't move a 256th), which is also what keeps a large dataset quick: with f large only
-   the nearby data count */
+   the nearby data count. f is Q16.16 shifted right fsh places (f * 2^fsh the real one): a large dataset's modified
+   Kamb (n / 4.5 past 32 767) needs room Q16.16 hasn't -- with fsh 0 the arithmetic is what it always was */
 #define LOG2E_Q30 1549082005L                           /* log2(e), Q2.30 */
-void st_counts_row_exp(const dvec *d, const s32 *q, long n, int proj, int g, s32 f, int j, long *row)
+void st_counts_row_exp(const dvec *d, const s32 *q, long n, int proj, int g, s32 f, int fsh, int j, long *row)
 {
-    s32 step = divsh(2, g - 1, 30), x, y, h, lim, limh, t, w;
+    s32 step = divsh(2, g - 1, 30), x, y, h, lim, limh, t, w, cut, xlim, xx;
     dvec node;
     int i;
     long m;
     acc64 c;
+    /* the cut-off: a term is left out once t >= 17, that is once 1 - |cos| >= 17 ln 2 / f -- so nothing with |cos|
+       below 1 - 17 ln 2 / f counts (17 ln 2 = 11.78350, Q16.16 rounded up: the cut-off a little wider, never narrower) */
+    cut = fsh ? ONE - divsh(772248L, f, 30 - fsh) : f > FIX(12) ? ONE - divsh(772248L, f, 30) : 0;
+    xlim = fsh ? divsh(FIX(12), f, 30 - fsh) : ONE + 1;   /* (1 - |cos| past 12 / f: t past 17, left out before it could overflow) */
     lim = ONE + step + step / 2;
     limh = mulsh(lim, lim, 31);
     if (limh < ONE / 2 + ONE / 100) limh = ONE / 2 + ONE / 100;
@@ -422,13 +544,25 @@ void st_counts_row_exp(const dvec *d, const s32 *q, long n, int proj, int g, s32
         if (!st_inverse(x, y, proj, &node)) continue;
         acc_zero(&c);
         acc_add(&c, 128);                                          /* (to the nearest 256th) */
-        for (m = 0; m < n; m++) {
-            t = mulsh(mulsh(f, ONE - sabs(st_dot(&node, &d[m])), 30), LOG2E_Q30, 30);   /* f (1 - |cos|) log2 e, Q16.16 */
-            if (t >= FIX(17)) continue;
-            w = fix_exp2(-t);
-            if (q) w = mulsh(w, q[m], 16);
-            acc_add(&c, w);
-        }
+        {   long nv = bin_cells(d, n, &node, cut), bv, be;
+            s32 dot;
+            if (nv >= 0) {
+                BIN_EACH(&node, m, dot) {
+                    if ((xx = ONE - sabs(dot)) >= xlim) continue;
+                    t = mulsh(mulsh(f, xx, 30 - fsh), LOG2E_Q30, 30);
+                    if (t >= FIX(17)) continue;
+                    w = fix_exp2(-t);
+                    if (q) w = mulsh(w, q[m], 16);
+                    acc_add(&c, w);
+                }
+            } else for (m = 0; m < n; m++) {
+                if ((xx = ONE - sabs(st_dot(&node, &d[m]))) >= xlim) continue;
+                t = mulsh(mulsh(f, xx, 30 - fsh), LOG2E_Q30, 30);   /* f (1 - |cos|) log2 e, Q16.16 */
+                if (t >= FIX(17)) continue;
+                w = fix_exp2(-t);
+                if (q) w = mulsh(w, q[m], 16);
+                acc_add(&c, w);
+            } }
         row[i] = acc_div(&c, 256);
     }
 }

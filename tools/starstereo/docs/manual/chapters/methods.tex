@@ -77,6 +77,14 @@ All four methods count on a grid of 40 by 40 nodes over the net.
     how many faults put it in compression (Angelier \& Mechler 1977).
 \end{description}
 
+Every count is a whole number, or a sum of whole numbers (the smooth weights in 256ths of a count), worked out in
+integers: no step rounds differently on another machine, and the order the directions are added in can't change a
+total. That is also what lets a large dataset be counted the quick way: past a cone's edge (Kamb, 1\%) or where the
+smooth weight is under a 256th, a direction adds nothing, so from 4\,096 directions on (in StarStereo~3.0 and 93) they are first sorted into cells by where they
+point---each in twice, as itself and as its opposite, since a plane's pole is either end---and each node looks only in
+the cells that could hold one that adds something. The totals are the same totals, which the tests check node for node
+on every method; only fewer directions are looked at.
+
 \section{Geometry}
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]

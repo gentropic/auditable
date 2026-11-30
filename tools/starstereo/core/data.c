@@ -102,13 +102,20 @@ void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of
     }
 #endif
 #ifndef FIELD_EDITION
+    st_bins_build(dv, n);                                /* (a large dataset: the directions in cells, the rows quicker) */
     if (method == 4 || method == 5) {                    /* modified Kamb (Vollmer 1995): f = 2 (1 + n / 9); kernel density: kappa cross-validated */
-        s32 f = method == 4 ? FIX(2) + divsh((s32)(2 * n), 9, 16) : (cnt_kappa = stat_kernel_kappa(dv, n));
+        s32 f;
+        int fsh = 0;
+        if (method == 4) {                               /* (past 147 000 directions f outgrows Q16.16: held shifted) */
+            while (fsh < 12 && 2 * n / 9 >= (32765L << fsh)) fsh++;   /* (fsh 0 just where 2 + 2n/9 fits, as ever) */
+            f = fsh ? (FIX(2) >> fsh) + divsh((s32)(2 * n), 9, 16 - fsh) : FIX(2) + divsh((s32)(2 * n), 9, 16);
+        } else f = cnt_kappa = stat_kernel_kappa(dv, n);
         for (j = 0; j < G; j++) {
-            st_counts_row_exp(dv, q, n, pj, G, f, j, counts + (long)j * G);
+            st_counts_row_exp(dv, q, n, pj, G, f, fsh, j, counts + (long)j * G);
             if (progress && (j & 3) == 3) progress(ctx, j + 1, G);
         }
         free(q);
+        st_bins_free();
         cdirty = 0; cnt_method = method; cnt_proj = pj;
         return;
     }
@@ -121,6 +128,9 @@ void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of
         if (progress && (j & 3) == 3) progress(ctx, j + 1, G);
     }
     free(q);
+#ifndef FIELD_EDITION
+    st_bins_free();
+#endif
     cdirty = 0; cnt_method = method; cnt_proj = pj;
 }
 

@@ -56,9 +56,18 @@ s32  st_percent_cos(s32 pct);                                  /* cos of the con
 void st_counts(const dvec *d, long n, int proj, int g, s32 cosc, long *counts);
 void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long *row);
 #ifndef FIELD_EDITION
-void st_counts_row_exp(const dvec *d, const s32 *q, long n, int proj, int g, s32 f, int j, long *row);   /* sum exp(-f(1-|cos|)), 1/256ths */
+void st_counts_row_exp(const dvec *d, const s32 *q, long n, int proj, int g, s32 f, int fsh, int j, long *row);   /* sum exp(-f(1-|cos|)), 1/256ths; f Q16.16 >> fsh */
 #endif
 void st_counts_row_w(const dvec *d, const s32 *q, long n, int proj, int g, s32 cosc, int j, long *row);   /* weighted (not in 1.9) */
+#ifndef FIELD_EDITION
+/* the directions sorted into cells by where they point (a cube map, each in twice: as d and as -d), so that a node's
+   count visits only the cells near it -- the same counts exactly, much sooner for a large dataset. Built for d, n
+   (0 if too few to be worth it -- under st_bins_min -- or no memory: the rows then visit every direction, as always);
+   the row functions use them while they are for the d and n given them. Free after */
+extern long st_bins_min;
+int  st_bins_build(const dvec *d, long n);
+void st_bins_free(void);
+#endif
 s32  st_kamb_sigma(long count, long n);                        /* (count - E) / sd, Q16.16 */
 
 /* "045.5" -> Q16.16 degrees; returns the characters read (0: no number) */
