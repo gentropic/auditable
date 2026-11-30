@@ -1710,7 +1710,7 @@ static void command_(int id)
     case IDM_CLEVELS: tool_open(T_LEVELS); break;
     case IDM_SLIP: if (cur()) cur()->faults ^= 1; break;
     case IDM_PTAXES: if (cur()) cur()->faults ^= 2; break;
-    case IDM_CNEXT: if (cur()) cur()->contour = (cur()->contour + 1) % 3; break;
+    case IDM_CNEXT: if (cur()) cur()->contour = cur()->contour == 0 ? 1 : cur()->contour == 1 ? 2 : 0; break;   /* (off, Kamb, 1%, off -- as STAR30's F6; any other method: off) */
     case IDM_ADD: pick_file(0); break;
     case IDM_LPROPS: layer_props(); break;
     case IDM_LPROPWIN: lprops_open(doc_layer_of(active)); break;   /* (a layer's right click: a window bound to it) */

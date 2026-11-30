@@ -1,5 +1,5 @@
-% Keys and Commands (appendix): the command language (written so far; STAR93's console, stage 5). Still to write:
-% the keys of both DOS editions and of Windows, as tables. Shots: star30-cmdline
+% Keys and Commands (appendix): the command language, the commands, scripts; the keys of the three editions, as
+% tables. Shots: star30-cmdline
 \chapter{Keys and Commands}
 \label{ap:commands}
 
@@ -56,8 +56,8 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \typed{save [FILE]} & saves the data \\
 \typed{save FILE excel} & \ldots as a Brazilian or European spreadsheet writes it: \typed{;} between the fields, decimal commas (StarStereo~3.0 and~93) \\
 \typed{net schmidt|wulff} & equal-area or equal-angle \\
-\typed{poles|circles|stats on|off} & what is drawn (\typed{circles auto}: by themselves) \\
-\typed{contour kamb|1\%|off} & contours \\
+\typed{poles|circles|stats on|off} & what is drawn (\typed{circles auto}: up to 60 planes) \\
+\typed{contour kamb|1\%|off} & contours (Chapter~\ref{ch:net}) \\
 \typed{eps|pdf|dxf|hpgl FILE} & the figure, for a journal, a CAD drawing, a plotter \\
 \typed{wmf FILE} & \ldots as a Windows metafile, for a word processor (StarStereo~3.0 and~93) \\
 \typed{run SCRIPT} & these commands from a file \\
@@ -68,6 +68,9 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 {\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
 \typed{new}, \typed{table} & a new dataset; the table or the net \\
+\typed{contour modified|kernel} & modified Kamb (Vollmer); kernel density, its smoothing cross-validated \\
+\typed{contour levels A B C D} & the four levels yourself, in the method's units; \typed{contour levels default} \\
+\typed{contour filled on|off} & the bands between the levels filled \\
 \typed{of planes|lines} & which the statistics are of \\
 \typed{select all|none|invert|EXPR} & rows: \typed{select dip > 60}, \typed{select set = 1} \\
 \typed{report} & the statistics in words \\
@@ -127,7 +130,8 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \par\medskip\noindent{\sffamily\bfseries\small In the Field Edition}\par\nopagebreak
 {\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
-\typed{screen MODE} & another screen: \typed{cga}, \typed{herc}, \typed{ega}, \typed{mcga}, \typed{vga}, \typed{text} \\
+\typed{screen MODE} & another screen: \typed{cga}, \typed{herc}, \typed{ega}, \typed{mcga}, \typed{vga}, \typed{text},
+  \typed{pc98}, \typed{oli}, \typed{ams}, \typed{jr}, \typed{tty} (Chapter~\ref{ch:field}) \\
 \typed{print [FILE]} & on the dot-matrix printer (Epson codes), or into a file \\
 \typed{com [1|2]} & measurements down a cable, a line each \\
 \typed{dir} & the files here \\
@@ -173,3 +177,82 @@ shown as if typed---a script and its answers, ready for \typed{diary}.
 
 \margin{Scripts in scripts}{A script may \typed{run} another, four deep. \typed{quit} ends the script, and in a batch
 run the program.}
+
+\section{The keys}
+
+The function keys mean the same in StarStereo~93 and StarStereo~3.0, so hands that know one know the other.
+
+\newcommand\keyrow[3]{#1 & #2 & #3 \\}
+\par\medskip\noindent{\sffamily\bfseries\small The function keys}\par\nopagebreak
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.11\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Key} & \textbf{StarStereo 93 (Windows)} & \textbf{StarStereo 3.0 (DOS)} \\
+\midrule
+\keyrow{\key{F1}}{the keys}{the keys}
+\keyrow{\key{F2}}{open}{open}
+\keyrow{\key{F3}}{Schmidt or Wulff}{Schmidt or Wulff}
+\keyrow{\key{F4}}{points on, off}{points on, off}
+\keyrow{\key{F5}}{great circles on, off}{great circles on, off}
+\keyrow{\key{F6}}{contours: Kamb, 1\%, off}{contours: Kamb, 1\%, off}
+\keyrow{\key{F7}}{statistics on, off}{statistics on, off}
+\keyrow{\key{F8}}{add data as a layer}{the picture as PCX}
+\keyrow{\key{F9}}{the table}{the plot or the 320 by 240 preview}
+\keyrow{\key{F10}}{the menus}{the menus}
+\keyrow{\key{:}}{the console}{the command line}
+\bottomrule
+\end{tabularx}}
+
+\par\medskip\noindent{\sffamily\bfseries\small StarStereo 93: the other keys}\par\nopagebreak
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.3\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\key{Ctrl}+\key{N}, \key{Ctrl}+\key{O} & a new document; open \\
+\key{Ctrl}+\key{S} & save the document \\
+\key{Ctrl}+\key{P} & print the figure \\
+\key{Ctrl}+\key{C} & copy: the net, the table's rows, or the text selected, by where you are \\
+\key{Ctrl}+\key{Z}, \key{Ctrl}+\key{Y} & undo; redo \\
+\key{Ctrl}+\key{A} & select all \\
+\key{Alt}+\key{F4} & leave \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{In the table (Chapter~\ref{ch:data})}} \\
+arrows, \key{Tab}, \key{PgUp}, \key{PgDn} & move; \key{Ctrl}+\key{Home}, \key{Ctrl}+\key{End}: the first, the last \\
+typing, \key{Enter}, \key{F2} & edit the cell; \key{Esc} drops the change \\
+\key{Ins}, \key{Del}, \key{Ctrl}+\key{Del} & insert a row; empty the cell; delete the row \\
+\key{Shift}+\key{Space} & select the row \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{On the net (Chapter~\ref{ch:choosing})}} \\
+click, drag & select a point; a lasso \\
+\key{Shift}, \key{Ctrl} with them & add to the selection; take from it \\
+right button & the net's menu: cones, bands, the selection \\
+\bottomrule
+\end{tabularx}}
+
+\par\medskip\noindent{\sffamily\bfseries\small StarStereo 3.0: the other keys}\par\nopagebreak
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.3\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\key{Tab} & the table, or the net \\
+\key{Ctrl}+\key{S}, \key{Alt}+\key{X} & save; leave \\
+\key{Ctrl}+\key{Z}, \key{Ctrl}+\key{Y} & undo; redo \\
+\key{Alt}+a letter & that menu \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{On the net (Chapter~\ref{ch:dos})}} \\
+arrows, with \key{Shift} & the cursor, a step or ten \\
+\key{Space} & the cursor moved across the net, or by its attitude \\
+\key{Enter} & a row added at the cursor \\
+\key{C} & the rows within 10 degrees of the cursor selected \\
+\key{Esc} & the cursor hidden \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{In the table}} \\
+arrows, \key{Enter} & move; edit the cell \\
+\key{Space} & the row a plane or a line \\
+\key{Ins}, \key{Del} & add a row; delete it \\
+\bottomrule
+\end{tabularx}}
+
+\par\medskip\noindent{\sffamily\bfseries\small StarStereo 1.9}\par\nopagebreak
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.3\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\key{Enter} & run the command \\
+\key{\(\uparrow\)} & the last command back \\
+\key{Esc} & the line cleared; during \typed{com}, the reading ended \\
+\bottomrule
+\end{tabularx}}
