@@ -213,7 +213,7 @@ let dosStub = null;
 {
   const wout = path.join(here, 'build', 'win');
   fs.mkdirSync(wout, { recursive: true });
-  const WFLAGS = ['-q', '-bt=nt', '-3r', '-fpc', '-wx', '-we', '-ox', `-i=${path.join(W, 'h')}`, `-i=${path.join(W, 'h', 'nt')}`,
+  const WFLAGS = ['-q', '-bt=nt', '-dSTAR_WIDE', '-3r', '-fpc', '-wx', '-we', '-ox', `-i=${path.join(W, 'h')}`, `-i=${path.join(W, 'h', 'nt')}`,
     `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'win')}`];
   const wcompile = (src, strict) => {
     const obj = path.join(wout, path.basename(src, '.c') + '.obj');
@@ -222,7 +222,7 @@ let dosStub = null;
     if (hit) throw new Error(`${src} (Windows): an x87 instruction — ${hit.trim()}`);
     return obj;
   };
-  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/mdrtf.c', 'core/result.c', 'core/rails.c', 'core/cmdline.c', 'core/command.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false), wcompile('win/textab.c', false), wcompile('win/console.c', false), wcompile('win/chart.c', false), wcompile('win/props.c', false), wcompile('win/toolpan.c', false), wcompile('win/lprops.c', false), wcompile('win/assoc.c', false)];
+  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/mdrtf.c', 'core/result.c', 'core/rails.c', 'core/cmdline.c', 'core/command.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false), wcompile('win/textab.c', false), wcompile('win/console.c', false), wcompile('win/chart.c', false), wcompile('win/props.c', false), wcompile('win/toolpan.c', false), wcompile('win/lprops.c', false), wcompile('win/assoc.c', false), wcompile('win/wide.c', false)];
   const { makeIcon } = await import('./win/icon.mjs');
   fs.writeFileSync(path.join(wout, 'star93.ico'), makeIcon());
   const res = path.join(wout, 'star93.res');

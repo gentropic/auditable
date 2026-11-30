@@ -101,7 +101,7 @@ static void s_text(canvas *c, int x, int y, const char *str, int col, int tall)
     (void)tall;
     if (s->nt == MAXT) return;
     s->t[s->nt].x = x; s->t[s->nt].y = y; s->t[s->nt].col = col;
-    strncpy(s->t[s->nt].s, str, sizeof s->t[0].s - 1); s->t[s->nt].s[sizeof s->t[0].s - 1] = 0;
+    strncpy(s->t[s->nt].s, str, sizeof s->t[0].s - 1); s->t[s->nt].s[sizeof s->t[0].s - 1] = 0; ui_text(s->t[s->nt].s);
     s->nt++;
 }
 static int s_twidth(canvas *c, const char *str)

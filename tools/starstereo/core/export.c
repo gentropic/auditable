@@ -32,6 +32,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "export.h"
+#include "fileio.h"
 #endif
 
 /* the paper palette (as the screens'), by role */
@@ -453,7 +454,7 @@ int net_export(const char *path, int fmt, const char *name, char *msg)
     v.fmt = fmt; v.col = -1; v.out = f_out; v.tell = f_tell;
     if (!size_of(fmt, &W, &H, &u)) { strcpy(msg, "no such format"); return 0; }
     v.H = H; v.th = 14 * u; v.pw = u * 6 / 10 > 0 ? u * 6 / 10 : 1;
-    if (!(v.f = fopen(path, "wb"))) { sprintf(msg, "can't write %s", path); return 0; }
+    if (!(v.f = file_open(path, "wb"))) { sprintf(msg, "can't write %s", path); return 0; }
     memset(&c, 0, sizeof c);
     c.ctx = &v; c.u = u; c.lh = v.th + 4 * u; c.cw = 8 * u;
     c.line = x_line; c.dline = x_dline; c.circle = x_circle; c.fill = x_fill; c.rect = x_rect; c.text = x_text;

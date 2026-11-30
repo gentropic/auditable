@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include "fileio.h"
 #include "mdrtf.h"
 
 #define LINE 1024
@@ -171,7 +172,7 @@ static void picture(const char *alt, int altn, const char *name, int namen)
     int k = 0;
     if ((int)strlen(picdir) + namen >= (int)sizeof path) namen = 0;
     sprintf(path, "%s%.*s", picdir, namen, name);
-    if (!namen || !(f = fopen(path, "rb"))) {            /* (no picture: the caption and the name, as text) */
+    if (!namen || !(f = file_open(path, "rb"))) {            /* (no picture: the caption and the name, as text) */
         raw("\\pard\\plain\\f0\\fs22\\sa120\\i [picture not found: "); put_text(name, namen); raw("]\\i0\\par\n");
         return;
     }
@@ -333,8 +334,8 @@ int md_file_to_rtf(const char *inpath, const char *outpath, char *msg)
         sprintf(op, "%.*s.RTF", (int)((dot ? dot : b + strlen(b)) - inpath) < 290 ? (int)((dot ? dot : b + strlen(b)) - inpath) : 290, inpath);
         outpath = op;
     }
-    if (!(in = fopen(inpath, "r"))) { sprintf(msg, "can't read %.100s", inpath); return 0; }   /* (msg: 120 bytes will do) */
-    if (!(o = fopen(outpath, "wb"))) { fclose(in); sprintf(msg, "can't write %.100s", outpath); return 0; }
+    if (!(in = file_open(inpath, "r"))) { sprintf(msg, "can't read %.100s", inpath); return 0; }   /* (msg: 120 bytes will do) */
+    if (!(o = file_open(outpath, "wb"))) { fclose(in); sprintf(msg, "can't write %.100s", outpath); return 0; }
     ok = md_to_rtf(in, o, dir);
     fclose(in);
     if (fclose(o) || !ok) { sprintf(msg, "couldn't write %.100s", outpath); return 0; }

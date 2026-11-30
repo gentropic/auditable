@@ -34,6 +34,9 @@
 
 #define EndDialog tool_end                               /* (a form ends as a dialog or as a panel: TOOLPAN.C) */
 #include "tools.h"
+#include "fileio.h"
+int file_dialog(OPENFILENAME *of, int save);             /* (WIDE.C: the Open/Save dialogs, Unicode on NT) */
+int wide_dropped(HDROP h, UINT k, char *p, int size);
 #include "mdrtf.h"
 #include "statdata.h"
 #include "fault.h"
@@ -148,6 +151,7 @@ static void g_text(canvas *c, int x, int y, const char *s, int col, int tall)
     SelectObject(g->dc, g->font);
     SetTextColor(g->dc, g->pal[col]);
     SetBkMode(g->dc, TRANSPARENT);
+    s = ui_copy(s);                                     /* (a name in UTF-8: the screen's code page) */
     TextOut(g->dc, x, y, s, (int)strlen(s));
 }
 static int g_twidth(canvas *c, const char *s)       /* Arial is proportional: measured, not counted */
@@ -249,7 +253,7 @@ static void net_title(void)
     if (!netwin) return;
     sprintf(t, "Net - %s", base_name());
     SetWindowText(netwin, t);
-    if (!ssd_path[0]) { sprintf(t, "%s - %s", PRODUCT, base_name()); SetWindowText(frame, t); }   /* (a document: frame_title names it) */
+    if (!ssd_path[0]) { sprintf(t, "%s - %s", PRODUCT, base_name()); ui_text(t); SetWindowText(frame, t); }   /* (a document: frame_title names it) */
 }
 static void list_fill(void);
 static int net_dirty = 1;                /* the net's picture (kept in a bitmap) needs drawing again */
@@ -264,7 +268,7 @@ static void refresh(void)
     chart_sync();                                        /* (the charts' tabs follow the results) */
     lprops_sync();                                       /* (a layer gone: its properties window with it) */
 }
-static void set_status(const char *s) { strncpy(status_text, s, sizeof status_text - 1); if (sbar) InvalidateRect(sbar, NULL, FALSE); }
+static void set_status(const char *s) { strncpy(status_text, s, sizeof status_text - 1); ui_text(status_text); if (sbar) InvalidateRect(sbar, NULL, FALSE); }
 /* app.h: what the table (table.c) needs from here */
 void app_refresh(void) { refresh(); }
 void app_tree_refresh(void) { list_fill(); }
@@ -439,7 +443,7 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     {   SIZE z;                                          /* the name stops short of the count */
         GetTextExtentPoint(dc, t, (int)strlen(t), &z);
         b.right -= z.cx + 6;
-        DrawText(dc, ds_name[L->ds], -1, &b, DT_LEFT | DT_VCENTER | DT_SINGLELINE); }
+        DrawText(dc, ui_copy(ds_name[L->ds]), -1, &b, DT_LEFT | DT_VCENTER | DT_SINGLELINE); }
     SelectObject(dc, of); DeleteObject(f);
     if (di->itemState & ODS_FOCUS) DrawFocusRect(dc, &r);
 }
@@ -862,6 +866,7 @@ static void frame_title(void)
     char t[300];
     const char *b = strrchr(ssd_path, '\\');
     if (ssd_path[0]) sprintf(t, "%s - %s", PRODUCT, b ? b + 1 : ssd_path); else strcpy(t, PRODUCT);
+    ui_text(t);
     SetWindowText(frame, t);
 }
 /* the recent files, before Exit in the File menu: "&1 FIELD94.DAT" ... and a separator */
@@ -880,6 +885,7 @@ static void recent_menu(void)
         if (!p[0]) continue;
         b = strrchr(p, '\\');
         sprintf(t, "&%d %s", k + 1, b ? b + 1 : p);
+        ui_text(t);
         InsertMenu(f, IDM_EXIT, MF_BYCOMMAND | MF_STRING, IDM_RECENT0 + k, t);
         recent_shown = 1;
     }
@@ -907,7 +913,7 @@ static int save_doc(int as)
         of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "ssd";
         of.lpstrTitle = "Save the document";
         of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-        if (!GetSaveFileName(&of)) return 0;
+        if (!file_dialog(&of, 1)) return 0;
         if (!is_ssd(p)) strcat(p, ".ssd");
     }
     ok = ssd_save(p, msg);
@@ -928,7 +934,7 @@ static void save_csv(void)
     of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "csv";
     of.lpstrTitle = "Save the data (the active layer's) as CSV";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-    if (!GetSaveFileName(&of)) return;
+    if (!file_dialog(&of, 1)) return;
     if (of.nFilterIndex == 2) data_save_eu(p, msg); else data_save(p, msg);
     set_status(msg);
     refresh();
@@ -1028,7 +1034,7 @@ static BOOL CALLBACK CoreDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             of.lpstrFilter = "Surveys (*.csv;*.txt;*.dat)\0*.csv;*.txt;*.dat\0All files (*.*)\0*.*\0";
             of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrTitle = "A downhole survey: hole, depth, azimuth, dip";
             of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-            if (!GetOpenFileName(&of)) return TRUE;
+            if (!file_dialog(&of, 0)) return TRUE;
             if (!sv_load(p, msg2)) { MessageBox(d, msg2, "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             {   const char *b = strrchr(p, '\\'); strncpy(sv_name, b ? b + 1 : p, sizeof sv_name - 1); sv_name[sizeof sv_name - 1] = 0; }
             core_svinfo(d);
@@ -1107,7 +1113,7 @@ static void pick_file(int fresh)
     of.lpstrFile = p; of.nMaxFile = sizeof p;
     of.lpstrTitle = fresh ? "Open a document or a file of measurements" : "Add data as a layer";
     of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-    if (GetOpenFileName(&of)) {
+    if (file_dialog(&of, 0)) {
         if (fresh) { char t[300]; sprintf(t, "open \"%.280s\"", p); con_echo(t); }
         load(p, fresh);
     }
@@ -1232,7 +1238,7 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     if (!L) { if (m == WM_INITDIALOG) EndDialog(d, 0); return FALSE; }
     switch (m) {
     case WM_INITDIALOG:
-        SetDlgItemText(d, IDC_NAME, ds_name[L->ds]);
+        SetDlgItemText(d, IDC_NAME, ui_copy(ds_name[L->ds]));
         for (k = 0; k < 8; k++) SendDlgItemMessage(d, IDC_COLOUR, CB_ADDSTRING, 0, (LPARAM)COLOURS[k]);
         SendDlgItemMessage(d, IDC_COLOUR, CB_SETCURSEL, (WPARAM)(L->pcol >= C_L1 && L->pcol <= C_L8 ? L->pcol - C_L1 : 0), 0);
         CheckDlgButton(d, IDC_POINTS, L->points); CheckDlgButton(d, IDC_STATS, L->stats);
@@ -1244,7 +1250,10 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     case WM_COMMAND:
         if (LOWORD(wp) == IDOK) {
             int was_gc_own = L->gcol == L->pcol;
-            GetDlgItemText(d, IDC_NAME, ds_name[L->ds], sizeof ds_name[L->ds]);
+            {   char nm[sizeof ds_name[0]];                  /* (the name typed -- unless it is the one shown, which may be the
+                                                            screen's lossy copy of a UTF-8 one: that stays as it was) */
+                GetDlgItemText(d, IDC_NAME, nm, sizeof nm);
+                if (strcmp(nm, ui_copy(ds_name[L->ds]))) strcpy(ds_name[L->ds], nm); }
             k = (int)SendDlgItemMessage(d, IDC_COLOUR, CB_GETCURSEL, 0, 0);
             if (k >= 0 && k < 8) { L->pcol = C_L1 + k; if (was_gc_own) L->gcol = L->pcol; }
             L->points = IsDlgButtonChecked(d, IDC_POINTS) == BST_CHECKED;
@@ -1380,7 +1389,7 @@ static int write_bmp(const char *path, HBITMAP bm, int w, int h)
     ReleaseDC(NULL, sc);
     memset(&fh, 0, sizeof fh);
     fh.bfType = 0x4D42; fh.bfOffBits = sizeof fh + sizeof bi.bmiHeader; fh.bfSize = fh.bfOffBits + (DWORD)size;
-    f = fopen(path, "wb");
+    f = file_open(path, "wb");
     ok = f && fwrite(&fh, sizeof fh, 1, f) == 1 && fwrite(&bi.bmiHeader, sizeof bi.bmiHeader, 1, f) == 1 && fwrite(px, 1, (size_t)size, f) == (size_t)size;
     if (f) fclose(f);
     GlobalFree((HGLOBAL)px);
@@ -1397,7 +1406,7 @@ static void do_savebmp(void)
     of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "bmp";
     of.lpstrTitle = "Save the net as a picture";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-    if (!GetSaveFileName(&of)) return;
+    if (!file_dialog(&of, 1)) return;
     bm = net_bitmap(1000, 700);
     set_status(write_bmp(p, bm, 1000, 700) ? "the net is saved as a bitmap" : "couldn't write the picture");
     DeleteObject(bm);
@@ -1415,7 +1424,7 @@ static void do_saverep(void)
     of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "rtf";
     of.lpstrTitle = "Save the report";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-    if (!GetSaveFileName(&of)) return;
+    if (!file_dialog(&of, 1)) return;
     dot = strrchr(p, '.');
     report_write(p, dot ? lstrcmpi(dot, ".txt") != 0 : of.nFilterIndex != 2, PRODUCT " for Windows", msg);
     set_status(msg);
@@ -1433,7 +1442,7 @@ static void do_export(void)
     of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "eps";
     of.lpstrTitle = "Export the net";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
-    if (!GetSaveFileName(&of)) return;
+    if (!file_dialog(&of, 1)) return;
     if (of.nFilterIndex < 1 || of.nFilterIndex > 5) of.nFilterIndex = 1;
     {   /* the name says the format when it can: B.PDF typed with the list still on EPS is a PDF (it was an EPS named
            .pdf). A name without an extension gets the list's (a 3.1 dialog doesn't change it with the file type) */
@@ -1813,14 +1822,14 @@ static void drop_files(HDROP h)
     UINT n = DragQueryFile(h, 0xFFFFFFFFU, NULL, 0), k;
     int docs = 0, added = 0, skipped = 0;
     for (k = 0; k < n; k++) {                            /* the document first, whatever order they came in */
-        if (!DragQueryFile(h, k, p, sizeof p) || !is_ssd(p)) continue;
+        if (!wide_dropped(h, k, p, sizeof p) || !is_ssd(p)) continue;
         if (docs++) { skipped++; continue; }
         if (!keep_changes()) { DragFinish(h); return; }
         sprintf(t, "open \"%.280s\"", p); con_echo(t);
         load(p, 1);
     }
     for (k = 0; k < n; k++) {
-        if (!DragQueryFile(h, k, p, sizeof p) || is_ssd(p)) continue;
+        if (!wide_dropped(h, k, p, sizeof p) || is_ssd(p)) continue;
         load(p, 0);
         added++;
     }
@@ -1911,6 +1920,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     if ((cmd[0] == '/' || cmd[0] == '-') && (cmd[1] == 'T' || cmd[1] == 't')) { stop_at = cmd[2] - '0'; cmd += 3; }
 #endif
     STAGE(7, "WinMain");
+    cmd = (LPSTR)wide_cmdline(cmd);                      /* (NT: the Unicode command line, as UTF-8 -- each argument quoted) */
     {   /* /RTF IN [OUT]: Markdown (a saved report, notes) made into RTF, and done -- no window; a box only if it failed */
         char *c = cmd, in[260], o[260];
         while (*c == ' ') c++;

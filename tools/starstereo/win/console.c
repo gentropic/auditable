@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "fileio.h"
 #include "app.h"
 #include "resource.h"
 #include "data.h"
@@ -80,6 +81,7 @@ static char *crlf(const char *s)
     }
     if (q == o || q[-1] != '\n') { *q++ = '\r'; *q++ = '\n'; }
     *q = 0;
+    ui_text(o);                                          /* (a name in UTF-8: the screen's code page) */
     return o;
 }
 
@@ -166,7 +168,7 @@ static int run_script(const char *path)
     char l[160];
     int r = 0, strict = cl_strict;
     if (depth >= 4) { cmd_say("scripts run scripts four deep at most"); return 0; }
-    if (!(f = fopen(path, "r"))) { sprintf(cmsg, "can't open %.60s", path); return 0; }
+    if (!(f = file_open(path, "r"))) { sprintf(cmsg, "can't open %.60s", path); return 0; }
     depth++;
     cl_strict = 0;
     while (fgets(l, sizeof l, f)) {
@@ -211,7 +213,7 @@ static int host_verb(int stage, const char *w, char **pp)
         FILE *f;
         char *t;
         if (!(a = cl_word(&p))) { cmd_say("diary FILE: the console's record, written to a file"); return 0; }
-        if (!(f = fopen(a, "wb")) || !(t = all_text())) { if (f) fclose(f); sprintf(cmsg, "can't write %.60s", a); return 0; }
+        if (!(f = file_open(a, "wb")) || !(t = all_text())) { if (f) fclose(f); sprintf(cmsg, "can't write %.60s", a); return 0; }
         fwrite(t, 1, strlen(t), f); fclose(f); free(t);
         sprintf(cmsg, "the record written to %.60s", a);
         return 0;

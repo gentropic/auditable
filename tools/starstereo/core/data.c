@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include "fileio.h"
 #include "data.h"
 #ifndef FIELD_EDITION
 #include "fault.h"
@@ -670,7 +671,7 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
 }
 int data_load_map(const char *path, int want, const int *map, char *m)
 {
-    FILE *f = fopen(path, "r");
+    FILE *f = file_open(path, "r");
     char t[120];
     int ok;
     if (!f) { sprintf(m, "can't open %s", path); return 0; }
@@ -688,7 +689,7 @@ int data_load(const char *path, int want, char *m) { return data_load_map(path, 
    it has no header */
 int data_header(const char *path, char names[][CNAME], int max)
 {
-    FILE *f = fopen(path, "r");
+    FILE *f = file_open(path, "r");
     char line[1024], second[1024], *fld[MAXF];
     int nf = 0, k;
     if (!f) return 0;
@@ -755,7 +756,7 @@ long data_write(FILE *f)                                 /* the rows (with an at
 }
 int data_save(const char *path, char *m)
 {
-    FILE *f = fopen(path, "w");
+    FILE *f = file_open(path, "w");
     long w;
     if (!f) { sprintf(m, "can't write %s", path); return 0; }
     w = data_write(f);

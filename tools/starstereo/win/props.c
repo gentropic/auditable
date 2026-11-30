@@ -70,7 +70,7 @@ static void build(int ri, int kind, int isnew)
                 R->omit ? "\nleft out of the report" : "");
         SetWindowText(notes, R->notes ? R->notes : "");
     } else strcpy(t, "Select a result in the layers to see its settings and notes; the Analysis menu starts a new one.");
-    SetWindowText(hdr, t);
+    ui_text(t); SetWindowText(hdr, t);
     if (form) ShowWindow(form, SW_SHOW);
     place();
     SendMessage(propswin, WM_SETREDRAW, TRUE, 0);
@@ -155,7 +155,7 @@ void props_layer_heading(void)                           /* a layer's Apply: the
     char t[200];
     if (!propswin || pkind != -1 || puid || pnew || !form) return;
     sprintf(t, "%.40s\n%ld planes, %ld lines", app_dataset_name(), nplanes, nlines);
-    SetWindowText(hdr, t);
+    ui_text(t); SetWindowText(hdr, t);
 }
 void props_layer(void) { props_make(); ask(-1, -2, 0); work_show(TAB_PROPS); }
 void props_show(int ri) { if (ri >= 0 && puid && ri < nres && results[ri].uid == puid && !pnew) return; ask(ri, -1, 0); }

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "fileio.h"
 #include "doc.h"
 #include "ssd.h"
 #include "fault.h"
@@ -40,7 +41,7 @@ static void att2(char *s, const dvec *d) { s32 tr, pl; char a[16], b[16]; st_to_
 
 int ssd_save(const char *path, char *msg)
 {
-    FILE *f = fopen(path, "w");
+    FILE *f = file_open(path, "w");
     int i, was = active, L;
     if (!f) { sprintf(msg, "can't write %s", path); return 0; }
     fprintf(f, "; StarStereo 93 document\n[StarStereo]\nversion=1\nprojection=%s\n", proj == ST_EQUAL_ANGLE ? "wulff" : "schmidt");
@@ -143,7 +144,7 @@ static int which(const char *v, const char *const *names, int n)
 
 int ssd_load(const char *path, char *msg)
 {
-    FILE *f = fopen(path, "r");
+    FILE *f = file_open(path, "r");
     char line[1024], name[32] = "", source[260] = "", t[120], hist[HIST] = "", wname[CNAME] = "";
     const char *v;
     int in_set = 0, conv = 0, of = -1, k, n = 0, sect = 0, g = -1, axes = 0;   /* sect: 0 [StarStereo], 1 a dataset, 2 a group,

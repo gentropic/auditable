@@ -107,6 +107,10 @@ enum { T_GEOM, T_BLIND, T_ROT, T_WEIGHTS, T_TEND, T_SETS, T_SPLIT, T_COMPARE, T_
 #define TAB_LPROP0 70                           /* a layer's properties window: + its slot (LPROPS.C) */
 #define NLPROP 8
 int  lprops_register(void);
+int  wide_on(void);                      /* WIDE.C: Unicode file names (NT) -- FILEIO.H */
+void ui_text(char *s);                   /* UTF-8 in s made the code page's, in place, for an 8-bit window */
+const char *ui_copy(const char *s);      /* ... a copy of s, so (four of them in turn) */
+const char *wide_cmdline(const char *cmd);
 int  assoc_supported(void);              /* ASSOC.C: .SSD files by a double click (Windows 2000 on, per user) */
 int  assoc_state(void);                  /* 0 not; 1 this copy's; 2 another copy's */
 int  assoc_set(int on, char *msg);

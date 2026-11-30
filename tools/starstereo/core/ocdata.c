@@ -19,6 +19,7 @@
  */
 #include <stdlib.h>
 #include <string.h>
+#include "fileio.h"
 #include "ocdata.h"
 #include "doc.h"
 
@@ -62,7 +63,7 @@ int sv_holes(void)
 
 int sv_load(const char *path, char *msg)
 {
-    FILE *f = fopen(path, "r");
+    FILE *f = file_open(path, "r");
     char line[512], *fl[24];
     int nf, c, ch = 0, cd = 1, ca = 2, ci = 3, head = 0;
     long cap = 0, k = 0, neg = 0, pos = 0, bad = 0, i;

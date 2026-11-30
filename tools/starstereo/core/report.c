@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "fileio.h"
 #include "report.h"
 #include "net.h"
 #include "doc.h"
@@ -236,7 +237,7 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
     for (i = 0; i < nres && !results[i].text; i++) ;
     if (i == nres) { strcpy(msg, "nothing computed yet: run an analysis first"); return 0; }
     {   int ord[MAXRES]; if (!res_report_order(ord)) { strcpy(msg, "every result is left out of the report: put one back in"); return 0; } }
-    if (!(f = fopen(path, "wb"))) { sprintf(msg, "can't write %.100s", path); return 0; }
+    if (!(f = file_open(path, "wb"))) { sprintf(msg, "can't write %.100s", path); return 0; }
     figdir = 0; nfigs = 0;
     if (!rtf) { wf = f; ok = write_md(who); }
     else {                                               /* RTF: the Markdown, written aside, converted (MDRTF.C) */
@@ -250,7 +251,7 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
         rewind(wf);
         ok = ok && md_to_rtf(wf, f, dir);
         fclose(wf);
-        for (i = 1; i <= nfigs; i++) { char p[260]; fig_path(p, i); remove(p); }   /* (the RTF holds them now) */
+        for (i = 1; i <= nfigs; i++) { char p[260]; fig_path(p, i); file_remove(p); }   /* (the RTF holds them now) */
         figdir = 0;
     }
     if (fclose(f) || !ok) { sprintf(msg, "couldn't write %.100s", path); return 0; }

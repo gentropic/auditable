@@ -62,6 +62,7 @@ static void fill(textab *t, int ri)
     if (o) {
         for (i = 0; i < k; i++) { if (s[i] == '\n' && (i == 0 || s[i - 1] != '\r')) *q++ = '\r'; *q++ = s[i]; }
         *q = 0;
+        ui_text(o);
         SetWindowText(t->edit, o);
         free(o);
     } else SetWindowText(t->edit, s);
