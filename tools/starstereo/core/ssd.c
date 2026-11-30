@@ -85,6 +85,7 @@ int ssd_save(const char *path, char *msg)
                 fprintf(f, "azimuth error=%s\ndip error=%s\ndraws=%d\nclouds=%d\n", a, b, r->spec.unc.draws, r->mode);
             }
             if (r->notes) put_lines(f, "notes", r->notes);
+            if (r->script[0]) fprintf(f, "script=%s\n", r->script);
             if (r->kind == RK_TEXT && r->text) put_lines(f, "text", r->text);
         }
     }
@@ -277,6 +278,7 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "draws"))) q->r.spec.unc.draws = atoi(v);
             else if ((v = val(line, "clouds"))) q->r.mode = atoi(v);
             else if ((v = val(line, "notes"))) add_line(&q->r.notes, v);
+            else if ((v = val(line, "script"))) { strncpy(q->r.script, v, sizeof q->r.script - 1); q->r.script[sizeof q->r.script - 1] = 0; }
             else if ((v = val(line, "text"))) add_line(&q->r.text, v);
         } else if (sect == 0 && (v = val(line, "projection"))) { proj = lower_eq(v, "wulff") ? ST_EQUAL_ANGLE : ST_EQUAL_AREA; cdirty = 1; }
         else if (sect == 0 && (v = val(line, "filled contours"))) cnt_fill = atoi(v) != 0;
@@ -312,6 +314,7 @@ int ssd_load(const char *path, char *msg)
             if (made >= 0) {
                 if (q->r.name[0]) strcpy(results[made].name, q->r.name);
                 res_notes(made, q->r.notes);
+                strcpy(results[made].script, q->r.script);
                 results[made].mode = q->r.mode;
                 results[made].omit = q->r.omit;
                 q->made = made;

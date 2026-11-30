@@ -384,14 +384,15 @@ static const char CMDHELP[] =
     "pcx|eps|pdf|dxf|hpgl FILE                    the picture\n"
     "figures   eps|pdf|dxf|hpgl FILE figure N     the figures, numbered; one\n"
     "undo   redo   screen x|12   table\n"
-    "run SCRIPT   help   quit\n"
+    "run SCRIPT [name=value]   help [NAME | functions]   quit\n"
+    "? EXPR                                       a value: ? sqrt(2)\n"
     "\n"
     "Any beginning of a command will do (s is save, se select). Up and\n"
     "Down bring back the last ones; Enter alone repeats the last.\n"
     "# begins a remark; \"quoted names\" keep spaces and case.\n"
-    "Scripts: these, a line each. A first line gcs 1 asks for\n"
-    "whole commands (no abbreviations). STAR30 file /RUN script\n"
-    "/BATCH runs one with no screen at all.";
+    "Scripts: these, a line each -- or, first line gcs 1, a GCS\n"
+    "script: variables, if, for, functions (help functions).\n"
+    "STAR30 file /RUN script /BATCH runs one with no screen at all.";
 
 static int command(char *line);
 /* ---- scripts: an old command script, a command a line; or a GCS script (its first line `gcs 1`: GCS.H), read whole and
@@ -588,7 +589,8 @@ static int host_verb(int stage, const char *w, char **pp)
     }
     if (cl_is(w, "help") || !strcmp(w, "?")) {           /* help: the commands; help NAME: a function or keyword of GCS's */
         char h[700];
-        if ((a = cl_word(&p)) != 0) { if (gcs_help(a, h, sizeof h)) show_text("Help", h); else { sprintf(h, "no help for %.40s (help alone: the commands)", a); cmd_no(h); } return 0; }
+        if ((a = cl_word(&p)) != 0 && lower_eq(a, "functions")) { char *t = gcs_help_text(); if (t) { show_text("Functions", t); free(t); } return 0; }
+        if (a) { if (gcs_help(a, h, sizeof h)) show_text("Help", h); else { sprintf(h, "no help for %.40s (help alone: the commands)", a); cmd_no(h); } return 0; }
         show_text("Commands", CMDHELP); return 0;
     }
     if (cl_is(w, "quit") || cl_is(w, "exit")) return in_batch || keep_changes() ? -1 : 0;

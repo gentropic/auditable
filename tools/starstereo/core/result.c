@@ -9,6 +9,7 @@
 result results[MAXRES];
 int nres = 0;
 int res_made = -1;
+char res_script[120];
 void (*res_hook)(int what, int uid) = 0;
 static int next_uid = 1;
 
@@ -55,7 +56,12 @@ int res_new(int kind, const char *title)
     r->fp = report_fingerprint(); r->rows = nrows;
     return nres++;
 }
-void res_text(int i, const char *text) { free(results[i].text); results[i].text = dup(text); if (res_hook) res_hook(1, results[i].uid); }
+void res_text(int i, const char *text)
+{
+    free(results[i].text); results[i].text = dup(text);
+    strcpy(results[i].script, res_script);              /* (made by a script, or by hand: the stamp follows the account) */
+    if (res_hook) res_hook(1, results[i].uid);
+}
 void res_notes(int i, const char *notes) { free(results[i].notes); results[i].notes = dup(notes); }
 void res_free_pay(int i)
 {

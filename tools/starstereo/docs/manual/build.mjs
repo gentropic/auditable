@@ -91,13 +91,26 @@ const PDF_GREY = { '0.000 0.627 0.627': 0.82, '0.000 0.470 0.784': 0.64, '0.901 
 function texts() {
   const TEXTDIR = path.join(HERE, 'figures', 'texts'), nat = path.join(WORK, 'native');
   const which = TEXTS.filter((t) => !ONLY || ONLY.includes(t.name));
-  if (!which.length) return;
+  if (!which.length && ONLY && !ONLY.includes('gcs-functions')) return;
   fs.mkdirSync(TEXTDIR, { recursive: true }); fs.mkdirSync(nat, { recursive: true });
   const dirs = ['core', 'dos'].map((d) => path.join(SS, d));
   const srcs = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.c') && f !== 'more.c').map((f) => path.join(d, f)));
   const exe = path.join(nat, process.platform === 'win32' ? 'star30.exe' : 'star30');
   const cc = spawnSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', exe, ...srcs], { stdio: 'inherit' });
   if (cc.status) { console.log('texts: no clang (or it failed) -- the texts print as labelled boxes'); return; }
+  // GCS's functions, from the program's own table (`help functions`): Appendix B's list, never typed a second time
+  if (!ONLY || ONLY.includes('gcs-functions')) {
+    const d = fresh('text-gcs-functions');
+    fs.writeFileSync(path.join(d, 'H.SCR'), 'help functions\r\n');
+    const out = spawnSync(exe, ['/RUN', 'H.SCR', '/BATCH'], { cwd: d, encoding: 'utf8' }).stdout.replace(/\r\n/g, '\n');
+    const items = [];
+    for (const l of out.split('\n')) { if (!l.trim()) continue; if (!l.startsWith('  ')) items.push([l]); else if (items.length) items[items.length - 1].push(l.trim()); }
+    const tex = (s) => s.replace(/\\/g, '\u0000').replace(/([#$%&_{}])/g, '\\$1').replace(/\^/g, '\\^{}').replace(/~/g, '\\~{}')
+      .replace(/"/g, '\\textquotedbl{}').replace(/\u0000/g, '\\textbackslash{}');
+    const rows = items.filter((it) => it.length === 3).map(([sig, what, ex]) => `\\typed{${tex(sig)}} & ${tex(what)}\\newline {\\footnotesize\\typed{${tex(ex)}}} \\\\`);
+    fs.writeFileSync(path.join(TEXTDIR, 'gcs-functions.tex'), rows.join('\n') + '\n');
+    console.log(`texts: gcs-functions (${rows.length})`);
+  }
   // (a folded line continues under its own text, as Markdown has it: under a "- " item's words, a paragraph's margin)
   const fold = (line) => { const o = [], ind = ' '.repeat(/^(\s*(- )?)/.exec(line)[1].length); let l = line; while (l.length > FOLD) { let k = l.lastIndexOf(' ', FOLD); if (k <= ind.length + FOLD / 2) k = FOLD; o.push(l.slice(0, k)); l = ind + l.slice(k).trimStart(); } o.push(l); return o; };
   for (const t of which) {

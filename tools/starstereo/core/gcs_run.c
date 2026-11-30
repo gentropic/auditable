@@ -7,6 +7,7 @@
 #include <stdarg.h>
 #include "gcsi.h"
 #include "fileio.h"
+#include "result.h"
 
 gcs_host gcsh;
 grun *GR;
@@ -414,9 +415,9 @@ static void param(const gnode *s)
         if (!gcsh.ask || !gcsh.ask(s->name, val, sizeof val)) gx_error(s, "the parameter %s has no value: /RUN script %s=VALUE", s->name, s->name);
         given = val;
     }
-    if (!given) { *v = def; return; }
     /* as its default's type (a number, a plane ...); a text otherwise, and one that may name a file anywhere */
-    if (def.t == T_NUM) { dec d; int u; if (dec_parse(given, &u, &d) != DEC_OK || !u || given[u]) gx_error(s, "%s=%s: a number is wanted", s->name, given); *v = gv_num(&d); }
+    if (!given) { *v = def; def = G_NOTHING; }
+    else if (def.t == T_NUM) { dec d; int u; if (dec_parse(given, &u, &d) != DEC_OK || !u || given[u]) gx_error(s, "%s=%s: a number is wanted", s->name, given); *v = gv_num(&d); }
     else if (def.t == T_BOOL) { if (name_eq(given, "true")) *v = gv_bool(1); else if (name_eq(given, "false")) *v = gv_bool(0); else gx_error(s, "%s=%s: true or false is wanted", s->name, given); }
     else if (def.t == T_PLANE || def.t == T_LINE) {
         char src[240];
@@ -430,6 +431,16 @@ static void param(const gnode *s)
         *v = r;
     } else { *v = gv_text(given, -1); v->path = 1; }
     gv_drop(&def);
+    {   /* the report says which values made its results: "slope.gcs (face=140/50, minimum=30)" */
+        sbuf b; size_t k2 = strlen(res_script);
+        b.s = 0; b.n = b.cap = 0; sb_add(&b, "", 0);
+        gv_show(&b, v, 1, 0);
+        if (k2 && res_script[k2 - 1] == ')') res_script[--k2] = 0, sprintf(res_script + k2, ", ");
+        else { k2 = strlen(res_script); sprintf(res_script + k2, " ("); }
+        k2 = strlen(res_script);
+        if (k2 + strlen(s->name) + (size_t)b.n + 4 < sizeof res_script) sprintf(res_script + k2, "%s=%s)", s->name, b.s);
+        else if (k2 + 5 < sizeof res_script) strcpy(res_script + k2, "...)");
+        sb_free(&b); }
 }
 static void each(const gnode *s)
 {
@@ -660,6 +671,7 @@ static void run_end(void)
     gscript *g, *gn;
     while (GR->nwith) ss_with_end(GR->withs[--GR->nwith]);
     ss_box_end();
+    res_script[0] = 0;
     frame_free(&GR->glob);
     gv_drop(&GR->retv);
     for (m = GR->mods; m; m = mn) { gdef *d, *dn; mn = m->next; for (d = m->defs; d; d = dn) { dn = d->next; free(d); } free(m); }
@@ -692,6 +704,7 @@ int gcs_run(const char *text, const char *path, const char *const *params, int n
     GR->dir = dir;
     GR->params = params; GR->nparams = nparams;
     GR->retv = G_NOTHING;
+    strncpy(res_script, base, sizeof res_script - 1); res_script[sizeof res_script - 1] = 0;   /* (its accounts stamped with it) */
     ss_box_begin();
     if (setjmp(GR->jb)) {
         r = GR->code == 1 ? 1 : GR->code == 3 ? -1 : 0;

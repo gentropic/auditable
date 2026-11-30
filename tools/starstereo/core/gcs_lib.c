@@ -107,6 +107,17 @@ void gcs_help_all(void (*each)(const char *, const char *, const char *, const c
     int i;
     for (i = 0; gcs_helps[i].name; i++) each(gcs_helps[i].name, gcs_helps[i].sig, gcs_helps[i].what, gcs_helps[i].example);
 }
+char *gcs_help_text(void)
+{
+    size_t k = 1;
+    int i;
+    char *t, *o;
+    for (i = 0; gcs_helps[i].name; i++) k += strlen(gcs_helps[i].sig) + strlen(gcs_helps[i].what) + strlen(gcs_helps[i].example) + 12;
+    if (!(t = o = (char *)malloc(k))) return 0;
+    for (i = 0; gcs_helps[i].name; i++) o += sprintf(o, "%s\n  %s\n  %s\n", gcs_helps[i].sig, gcs_helps[i].what, gcs_helps[i].example);
+    *o = 0;
+    return t;
+}
 
 /* ---- PCG32 (O'Neill 2014): 64-bit state, here in two 32-bit halves (C89 has no 64-bit type) ---- */
 typedef struct { u32 hi, lo; } u64;
@@ -692,7 +703,7 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         if (a[0].t == T_NUM) { *out = a[0]; gv_ref(out); return 1; }
         s = text_of(at, &a[0], name);
         while (*s == ' ') s++;
-        if (dec_parse(s, &u, &r) == DEC_OK && u) { for (k = u; s[k] == ' '; k++) ; if (!s[k]) { *out = num(&r); return 1; } }
+        if (dec_parse(s, &u, &r) == DEC_OK && u) { k = u; while (s[k] == ' ') k++; if (!s[k]) { *out = num(&r); return 1; } }
         *out = G_NOTHING; return 1;
     }
     if (is(name, "text")) { sbuf b; nargs(at, name, n, 1, 1); b.s = 0; b.n = b.cap = 0; sb_add(&b, "", 0); gv_show(&b, &a[0], 1, 0); *out = mktext(b.s, b.n); sb_free(&b); return 1; }

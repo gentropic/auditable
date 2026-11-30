@@ -428,7 +428,7 @@ static int is_sub(const char *w, int k)          /* a sub of the script's, or ap
     static const char *const L[] = { "append", "insert", "remove", 0 };
     int i, j;
     for (i = 0; i < NSUBS; i++) if ((int)strlen(SUBS[i]) == k) { char t[64]; memcpy(t, w, (size_t)k); t[k] = 0; if (name_eq(SUBS[i], t)) return 1; }
-    for (i = 0; L[i]; i++) if ((int)strlen(L[i]) == k) { for (j = 0; j < k && (w[j] | 32) == L[i][j]; j++) ; if (j == k) return 1; }
+    for (i = 0; L[i]; i++) if ((int)strlen(L[i]) == k) { j = 0; while (j < k && (w[j] | 32) == L[i][j]) j++; if (j == k) return 1; }
     return 0;
 }
 static gnode *statement(void);

@@ -41,6 +41,8 @@ int  gcs_query(const char *expr, char *out, int size);
 int  gcs_help(const char *name, char *out, int size);
 /* every function's help, one after another (the manual's appendix is made from it) */
 void gcs_help_all(void (*each)(const char *name, const char *sig, const char *what, const char *example));
+/* ... as text (help functions): each its signature, then what it does and an example, indented. malloc'd */
+char *gcs_help_text(void);
 
 /* the box (FILEIO.H's file_box, while a script runs): may it open this path, and by what name? 0: outside it */
 int  gcs_box_path(const char *path, char *out, int size);

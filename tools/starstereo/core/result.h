@@ -33,6 +33,7 @@ typedef struct {
     int  mode;                           /* RK_KIN: the mode drawn (KM_); RK_UNC: 1 the answers' clouds, 2 and each reading's */
     char *text;                          /* the account (malloc'd; 0: none yet) */
     char *notes;                         /* the user's (malloc'd; 0: none) */
+    char script[120];                    /* the GCS script that made its account, with its parameters' values ("" by hand) */
     union { kin_spec kin; rose_spec rose; unc_spec unc; } spec;
     void *pay;                           /* the payload: kin_result, rose_result, unc_result (malloc'd) */
 } result;
@@ -41,6 +42,7 @@ typedef struct {
 extern result results[MAXRES];
 extern int nres;
 extern int res_made;
+extern char res_script[120];             /* while a GCS script runs: its name and parameters (GCS.H), stamped on each account it makes */
 /* told when a result's account changes (what 1) or a result goes (what 0) -- by its uid (STAR93: its tab) */
 extern void (*res_hook)(int what, int uid);                     /* the result the last stat_kinematic / stat_rose / stat_uncertainty made or redid */
 /* the result for these settings on the active dataset: the one there is (its payload freed, to be computed again),

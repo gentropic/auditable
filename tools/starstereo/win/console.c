@@ -154,12 +154,14 @@ static const char HELP[] =
     "clear                                        the constructions off\n"
     "eps|pdf|dxf|hpgl FILE                        the picture (the net)\n"
     "figures   eps|pdf|dxf|hpgl FILE figure N     the figures, numbered; one\n"
-    "undo   redo   table   run SCRIPT   diary FILE   cls   help   quit\n"
+    "undo   redo   table   run SCRIPT [name=value]   diary FILE   cls   quit\n"
+    "help [NAME | functions]   ? EXPR (a value: ? sqrt(2))\n"
     "\n"
-    "GCS 1, the GCU Command System -- STAR30's language: any beginning of\n"
-    "a command will do (s is save, se select); a script whose first line is\n"
-    "gcs 1 spells them out. Up and Down bring back the last lines; pasted\n"
-    "lines run in turn.\n"
+    "STAR30's commands: any beginning of one will do (s is save, se select).\n"
+    "A script whose first line is gcs 1 is GCS 1, the GCU Command System:\n"
+    "these commands spelled out, and variables, if, for, functions (help\n"
+    "functions). Up and Down bring back the last lines; pasted lines run in\n"
+    "turn.\n"
     "# begins a remark; \"quoted names\" keep spaces and case.";
 
 static int run_line(char *line);
@@ -283,7 +285,8 @@ static int host_verb(int stage, const char *w, char **pp)
     }
     if (cl_is(w, "help") || !strcmp(w, "?")) {           /* help: the commands; help NAME: GCS's function or keyword */
         char h[700];
-        if ((a = cl_word(&p)) != 0) { if (gcs_help(a, h, sizeof h)) gcs_print(h); else { sprintf(h, "no help for %.40s (help alone: the commands)", a); cmd_no(h); } return 0; }
+        if ((a = cl_word(&p)) != 0 && lower_eq(a, "functions")) { char *t = gcs_help_text(); if (t) { gcs_print(t); free(t); } return 0; }
+        if (a) { if (gcs_help(a, h, sizeof h)) gcs_print(h); else { sprintf(h, "no help for %.40s (help alone: the commands)", a); cmd_no(h); } return 0; }
         con_print(HELP); return 0;
     }
     if (cl_is(w, "quit") || cl_is(w, "exit")) { PostMessage(frame, WM_CLOSE, 0, 0); return 0; }

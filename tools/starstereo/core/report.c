@@ -224,6 +224,7 @@ static int write_md(const char *who)
             sprintf(t, "*Computed on other data: %ld rows, fingerprint %08lX -- not the data as it is now; run it again.*\n\n", r->rows, r->fp);
             w_raw(t);
         }
+        if (r->script[0]) { w_raw("*Made by the script "); w_text(r->script); w_raw(".*\n\n"); }   /* (with the values it was given) */
         w_code(r->text);
         figures_after(i);
         if (r->notes) { w_raw("**Notes:** "); w_line(r->notes); w_raw("\n"); }

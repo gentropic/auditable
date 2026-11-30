@@ -84,6 +84,10 @@ o = star(['/RUN', 'P.GCS', 'minimum=30', 'face=140/50', 'name=Road Cut', 'on=fal
 check('param: given on the command line, each read as its default\'s type', o === '31 140/50 Road Cut false\n', o);
 o = star(['/RUN', 'P.GCS', 'minimum=lots', '/BATCH']);
 check('param: a number wanted, said so', /minimum=lots: a number is wanted/.test(o), o);
+fs.writeFileSync(path.join(work, 'S.GCS'), 'gcs 1\nparam minimum = 20\nparam face = plane"135/60"\nsets auto\nkinematic {face} 30 20\nreport save "S.TXT"\n');
+star(['JOINTS.CSV', '/RUN', 'S.GCS', 'minimum=30', '/BATCH']);
+{ const rep = fs.existsSync(path.join(work, 'S.TXT')) ? fs.readFileSync(path.join(work, 'S.TXT'), 'latin1') : '(none)';
+  check('the report: each account says the script and the values that made it', /\*Made by the script S\.GCS \(minimum=30, face=135\/60\)\.\*/.test(rep) && (rep.match(/Made by the script/g) || []).length >= 2, rep.slice(0, 900)); }
 fs.writeFileSync(path.join(work, 'Q.GCS'), 'gcs 1\nparam needed\nprint needed\n');
 o = star(['/RUN', 'Q.GCS', '/BATCH']);
 check('param: none given and no default (a batch run: no one to ask)', /the parameter needed has no value: \/RUN script needed=VALUE/.test(o), o);
@@ -110,6 +114,44 @@ check('? with an error: said, the console goes on', /\? line 1, col 4: the line 
 check('help NAME: one table (the same the manual\'s appendix is made from)', /no help for frob/.test(o), o);
 o = runText('gcs 1\nsets auto\nprint len(sets())\nundo\nprint "undone"\n', 'JOINTS.CSV');
 check('commands inside a script: run as typed, their answers shown', /the sets are in the column "set"/.test(o) && /\n3\n/.test(o), o);
+
+// ---- the help's examples are true: each "x  -> y" in `help functions`, worked out by ? x, gives y ----
+{
+  fs.writeFileSync(path.join(work, 'H.SCR'), 'help functions\r\n');
+  const help = star(['JOINTS.CSV', '/RUN', 'H.SCR', '/BATCH']).split('\n').filter((l) => /^  .*  -> /.test(l)).map((l) => l.trim().split('  -> '));
+  fs.writeFileSync(path.join(work, 'E.SCR'), help.map(([x]) => `? ${x}`).join('\r\n') + '\r\n');
+  const got = star(['JOINTS.CSV', '/RUN', 'E.SCR', '/BATCH']).split('\n');
+  const bad = help.filter(([x, y], i) => got[i] !== (/^"[^"]*"$/.test(y) ? y.slice(1, -1) : y)).map(([x, y]) => `${x}: says ${y}, gives ${got[help.findIndex((h) => h[0] === x)]}`);
+  check(`help's examples: all ${help.length} give what they say`, help.length > 30 && !bad.length, bad.join('\n'));
+}
+
+// ---- the same scripts on DOS: STAR30.EXE itself (Watcom, a 386 with no coprocessor) in DOSBox, the same bytes out ----
+{
+  const os = await import('node:os');
+  const runDos = path.join(process.env.SHOT_DOS ? path.dirname(process.env.SHOT_DOS) : path.join(os.homedir(), 'opt', 'jsdos'), 'run-dos.mjs');
+  const dosExe = path.join(root, 'build', 'dos', 'STAR30.EXE');
+  if (!fs.existsSync(runDos) || !fs.existsSync(dosExe)) console.log('skip  on DOS: no run-dos.mjs or build/dos/STAR30.EXE');
+  else {
+    const dd = path.join(work, 'dos');
+    fs.mkdirSync(dd, { recursive: true });
+    writeData(dd);
+    fs.copyFileSync(dosExe, path.join(dd, 'STAR30.EXE'));
+    for (const f of fs.readdirSync(G)) if (f.endsWith('.gcs')) fs.copyFileSync(path.join(G, f), path.join(dd, f.toUpperCase()));
+    const names = Object.keys(GOLD);
+    const cmds = names.map((nm, i) => `STAR30 ${GOLD[nm] || ''} /RUN ${nm.toUpperCase()}.GCS /BATCH > O${i}.TXT`).join('\n');
+    const r = spawnSync(process.execPath, [runDos, dd, cmds, names.map((_, i) => `O${i}.TXT`).join(','), '600000'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    let outs = null;
+    try { outs = JSON.parse(r.stdout); } catch { outs = null; }
+    if (!outs) check('on DOS: STAR30.EXE ran the scripts', false, r.stderr || r.stdout);
+    else names.forEach((nm, i) => {
+      const got = outs[`O${i}.TXT`] ? Buffer.from(outs[`O${i}.TXT`], 'base64').toString('utf8').replace(/\r\n/g, '\n') : '(not written)';
+      const want = fs.readFileSync(path.join(G, nm + '.out'), 'utf8');
+      const a = got.split('\n'), b = want.split('\n');
+      let k = 0; while (k < a.length && a[k] === b[k]) k++;
+      check(`on DOS: ${nm}.gcs, the same transcript from STAR30.EXE (386, no coprocessor)`, got === want, `first difference, line ${k + 1}:\n  DOS:    ${a[k]}\n  native: ${b[k]}`);
+    });
+  }
+}
 
 console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
 process.exit(fails ? 1 : 0);

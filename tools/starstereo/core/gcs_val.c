@@ -202,7 +202,7 @@ int u8_next(const char *s0, long len, long *i)
     return c;
 }
 long u8_count(const char *s, long len) { long i = 0, n = 0; while (u8_next(s, len, &i) >= 0) n++; return n; }
-long u8_offset(const char *s, long len, long ch) { long i = 0; while (ch-- > 0 && u8_next(s, len, &i) >= 0) ; return i; }
+long u8_offset(const char *s, long len, long ch) { long i = 0; while (ch-- > 0) if (u8_next(s, len, &i) < 0) break; return i; }
 int u8_put(char *o, long c)
 {
     if (c < 0x80) { o[0] = (char)c; return 1; }
