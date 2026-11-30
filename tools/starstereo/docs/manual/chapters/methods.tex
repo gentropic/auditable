@@ -94,9 +94,13 @@ All four methods count on a grid of 40 by 40 nodes over the net.
   \item[Kinematic axes] For each fault, the P, T and B axes at \(45^\circ\) to the plane in the plane of slip; their
     tensor's eigenvectors are the set's (Marrett \& Allmendinger 1990).
   \item[Stress] The Wallace--Bott hypothesis (Wallace 1951; Bott 1959): slip along the resolved shear stress. Michael's
-    (1984) linear inversion gives the reduced stress tensor, with confidence from refitting resampled data; the
-    optimised method refines it by a grid search on the misfit (Delvaux \& Sperner 2003). Several stresses: Yamaji's
-    (2000) multiple inverse method.
+    (1984) linear inversion gives the reduced stress tensor, with confidence from refitting resampled data. The
+    optimised method starts from Michael's answer and turns the axes about each other and moves \(\Phi\), in steps from
+    \(10^\circ\) down to \(0.05^\circ\), keeping every change that lowers the misfit---the mean of \(1 - \cos\) of each
+    slip's angle to its resolved shear---as Win-Tensor's rotational optimisation does (Delvaux \& Sperner 2003); it
+    assumes nothing of the shears' sizes, so exact data give the stress exactly. Several stresses: in the manner of
+    Yamaji's (2000) multiple inverse method, Michael's fit on many subsets of four faults, the stresses taken one at a
+    time by the faults each explains.
   \item[Tendencies] Slip tendency \(\tau/\sigma_n\) and dilation tendency \((\sigma_1 - \sigma_n)/(\sigma_1 - \sigma_3)\)
     (Morris, Ferrill \& Henderson 1996; Ferrill et al.\ 1999), against Byerlee's (1978) friction.
 \end{description}
