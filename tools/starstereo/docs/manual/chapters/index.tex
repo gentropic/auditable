@@ -1,12 +1,24 @@
-% The chapters written so far, each at its number in OUTLINE.md (the ones between are still to write).
-% \chapterat{n}{file}: the previous chapter's pages out first, then the number set (else its last page is
-% numbered with the next chapter's). After \appendix the numbers are letters: 2 is B.
-\newcommand\chapterat[2]{\cleardoublepage\setcounter{chapter}{\numexpr#1-1\relax}\input{#2}}
+% The book, in order (OUTLINE.md says what each holds). Numbers come from the order; every cross-reference is a \ref.
 \input{chapters/front}
-\chapterat{7}{chapters/07-core}
-\chapterat{9}{chapters/09-statistics}
-\chapterat{10}{chapters/10-faults}
-\chapterat{11}{chapters/11-rock}
+\input{chapters/welcome}
+\input{chapters/session}
+\input{chapters/workspace}
+\input{chapters/data}
+\input{chapters/net}
+\input{chapters/choosing}
+\input{chapters/geometry}
+\input{chapters/statistics}
+\input{chapters/core}
+\input{chapters/faults}
+\input{chapters/rock}
+\input{chapters/reports}
+\input{chapters/figures}
+\input{chapters/dos}
+\input{chapters/field}
 \cleardoublepage   % (the last chapter's pages out before \appendix resets the chapter counter: else its last page loses its number)
 \appendix
-\chapterat{2}{chapters/B-commands}
+\input{chapters/formats}
+\input{chapters/commands}
+\input{chapters/methods}
+\input{chapters/messages}
+\input{chapters/trouble}

@@ -1,0 +1,133 @@
+% Reports -- the report: results, notes, writing it, what is in it, text or RTF, your own notes, checking one
+\chapter{Reports}
+\label{ch:reports}
+
+A figure shows what was found; the report says how. It is the record a reviewer, a client or you in five years' time
+can check: which data, which program, which methods with their papers, and every number they gave---written so that
+anyone with the data file can do it all again and get the same answers.
+
+\section{Results}
+
+Everything StarStereo works out is a \emph{result}, kept under the layer it was done on: the statistics, the sets,
+the faults, the stress, each slope, each rose, each histogram, the uncertainty. They are listed in the layers' panel
+below their layer, and saved with the document. A result is never thrown away behind your back: a slope worked out
+again with another face (Apply, in its form) is the same result done again; the same analysis with the same settings
+twice is one result, not two.
+
+\margin{Auditable}{The same data, the same program, the same numbers: even the random draws start from the same
+place. A reader with the data file can check its fingerprint and redo every figure in the report.}
+
+Each result's row can say more about it than its name:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Its tick] For a result that draws---a slope's zones, a chart, the uncertainty's clouds---whether it is drawn.
+  \item[\emph{Stale}] The data have changed since it was worked out: a row added, a reading corrected. Its row is in
+    grey italics, and says so. Apply, in its form, works it out again on the data as they are.
+  \item[An asterisk] It has notes.
+  \item[Struck through] It is left out of the report.
+\end{description}
+
+\section{Notes}
+
+Select a result in the layers, and its notes are in the box under its settings in the \cmd{Properties} panel. Type
+what the numbers alone can't say: where the slope is, who measured it, what the face is meant to be, why this run and
+not the last. The notes are kept when you leave the box, saved with the document, and printed in the report under the
+result's account. They are yours: StarStereo doesn't check them, and the fingerprint doesn't cover them.
+
+\section{Writing the report}
+
+\begin{procedure}{To write the report}
+  \item Choose \cmd{Save the Report} from the \cmd{File} menu.
+  \item Choose \cmd{Rich Text, for Word} or \cmd{Text} under \cmd{Save as type}, and give the file a name:
+    \typed{ROADCUT.RTF}.
+  \item Choose \cmd{OK}. The status line says where the report went.
+\end{procedure}
+
+\margin{Leaving one out}{A result's menu---the right mouse button on its row---has \cmd{In the Report}. Unticked, the
+result stays in the document but not in the report, and its row is struck through.}
+
+The report holds every result that has an account and isn't left out. They come in the order of the layers' panel:
+each layer's results in turn, under the layer's name when there are several layers, whatever order they were made
+in---move a layer up the list and its results move up the report. A result left out takes its references with it, and
+the report ends by saying how many were left out, so that a reader knows the report is not everything.
+
+\section{What is in it}
+
+Figure~\ref{fig:report} is a whole report, from the road cut: a slope analysed against a face of 135/60, a rose of the strikes,
+and a note on the slope. It was written by StarStereo~3.0, from a script; StarStereo for Windows writes the same, with its
+own name at the top.
+
+\sample{report-slope}{A report, as written: the slope's account with its note, the rose's, and the references for the
+methods used (long lines folded to fit the page).\label{fig:report}}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[The heading] The data file; the program that worked it out, with its version; the date the report was
+    written; the data---how many rows, how many planes and lines---and its \emph{fingerprint}; the net and the
+    conventions the numbers are given in.
+  \item[The fingerprint] A CRC-32 of every row's kind and attitude, in eight hexadecimal digits: \typed{7645AA11} for
+    the road cut. Change one reading by a tenth of a degree and it changes. Labels and other columns are not part of
+    it: they don't change a number.
+  \item[The accounts] One after another, each under its own heading, as the program gave it, with your notes below.
+    An account worked out on other data---the fingerprint it was computed with is not the data's now---says so above
+    it: \typed{*Computed on other data: 195 rows, fingerprint 7645AA11 -- not the data as it is now; run it again.*}
+  \item[The references] The papers each method in the report comes from: for the methods used, and no others. The
+    accounts cite them by author and year; Appendix~\ref{ap:methods} gives every method StarStereo has, with its papers.
+  \item[The last line] What makes it a record: the same data, the same program, the same numbers.
+\end{description}
+
+\section{Text, or Rich Text}
+
+A text report is plain characters that any editor can open and any printer can print, written in the conventions
+of Markdown: headings underlined, the facts at the top as a list of lines starting with \typed{-}, each account
+indented four spaces, the notes as paragraphs. It reads well as it is, and any program that knows Markdown sets it in
+type.
+
+Rich Text Format opens in Word for Windows (2.0 and later) and in most word processors since. StarStereo makes it
+\emph{from} the text report: the headings in Arial, bold; the paragraphs in Times New Roman; the accounts in Courier
+New, so that their columns stay in line. The two are the same report, word for word---and the Rich Text one has
+the figures besides: the net under the heading, each rose or histogram under its own account, the Mohr diagram under
+the stress's. They go in as Windows metafiles, lines and letters rather than dots, so Word scales them and prints them
+sharp; the same pictures \cmd{Export the net} writes as \typed{.WMF}, or \typed{wmf NET.WMF} in the console.
+
+Edit either as you like---a report is a document, and yours once written---but an edited copy is no longer what
+StarStereo wrote: keep the one it wrote with the data.
+
+\section{Your own notes as Rich Text}
+
+What turns a report into Rich Text works on any text written the same way: field notes, a covering letter, a
+summary for the client. Headings are underlined with \typed{=} or \typed{-} (or start with \typed{\#}); a list's
+lines start with \typed{-} or with \typed{1.}; a table copied from an account is indented four spaces;
+\typed{**two stars**} make bold and \typed{*one*} italic. A line \typed{![The net](NET.WMF)} on its own puts a
+picture in, a Windows metafile, with its caption under it.
+
+\begin{procedure}{To turn a text file into Rich Text}
+  \item In the console (or in StarStereo~3.0's command line): \typed{rtf NOTES.TXT}, which writes
+    \typed{NOTES.RTF}; or \typed{rtf NOTES.TXT LETTER.RTF} to name it.
+  \item From DOS or a batch file: \typed{STAR30 /RTF NOTES.TXT}, or \typed{STAR93 /RTF NOTES.TXT}. Neither opens
+    a window; STAR93 shows a box only if something went wrong.
+\end{procedure}
+
+Characters outside plain ASCII---the \typed{ç} and \typed{ã} of a Brazilian field sheet, a degree sign, a dash---come
+through whether the file was saved by a Windows editor or as UTF-8.
+
+\section{Checking a report}
+
+\begin{procedure}{To check a report someone sends you}
+  \item Open their data file in StarStereo, and do what the report did: its accounts say which analyses, with which
+    settings.
+  \item Write a report of your own, and compare the fingerprints: the same fingerprint, the same data.
+  \item Compare the numbers. With the same data and the same release of StarStereo they are the same, to the last
+    digit---the bootstrap and the uncertainty's random draws included, because they start from fixed seeds.
+\end{procedure}
+
+\begin{note}Different numbers from the same fingerprint mean a different release of StarStereo, or a different
+setting: the heading names the release, and each account states its settings. Different fingerprints mean different
+data, however alike the files look.\end{note}
+
+\section{In DOS}
+
+StarStereo~3.0 keeps its results as Windows does, without the layers' panel. On the command line: \typed{results} lists them,
+numbered, with which are left out; \typed{result 2 notes the east wall, measured 3 June} puts notes on one;
+\typed{result 2 report off} leaves one out (\typed{on} puts it back); and \typed{report save REPORT.TXT}, or
+\typed{REPORT.RTF} for Rich Text, writes the report---or \cmd{Save Report} on its \cmd{File} menu. In a script, the last
+line of a night's work is usually \typed{report save}: Figure~\ref{fig:report} was written that way.
