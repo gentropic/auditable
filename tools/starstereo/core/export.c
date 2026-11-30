@@ -261,6 +261,29 @@ static void w_rect(vx *v, int x0, int y0, int x1, int y1, int col)
     w_line(v, x0, y0, x1, y0, col); w_line(v, x1, y0, x1, y1, col);
     w_line(v, x1, y1, x0, y1, col); w_line(v, x0, y1, x0, y0, col);
 }
+#ifndef EXPORT_MODULE
+/* Helvetica's widths, space to tilde, in thousandths of the em (its AFM, WinAnsi: ' is quotesingle, ` is grave) */
+static const short HELV[95] = {
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,   /*   ! " # $ % & ' ( ) * + , - . / */
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,   /* 0 .. 9 : ; < = > ? */
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,  /* @ A .. O */
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,   /* P .. Z [ \ ] ^ _ */
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,   /* ` a .. o */
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584        /* p .. z { | } ~ */
+};
+/* each character's advance in Arial (= Helvetica) of em th, the rounding carried along; their sum */
+long helv_advances(const char *s, int th, int *dx)
+{
+    long at = 0, was = 0;
+    for (; *s; s++) {
+        unsigned c = (unsigned char)*s;
+        at += (long)(c >= 32 && c < 127 ? HELV[c - 32] : c == 0xB0 ? 400 : 556) * th;
+        if (dx) *dx++ = (int)((at + 500) / 1000 - was);
+        was = (at + 500) / 1000;
+    }
+    return was;
+}
+#endif
 static void w_text(vx *v, int x, int y, const char *s, int col)
 {
     long base = v->H - (y + v->th * 8 / 10);            /* the canvas gives the top; these want the baseline */
@@ -271,11 +294,18 @@ static void w_text(vx *v, int x, int y, const char *s, int col)
     case EXP_PDF: put(v, "BT /F1 %d Tf %d %ld Td ", v->th, x, base); str(v, s); put(v, " Tj ET\n"); break;
     case EXP_HPGL: put(v, "PU%d,%ld;LB%s\003\n", x, base, s); break;
 #ifndef EXPORT_MODULE
-    case EXP_WMF: {                                     /* TEXTOUT: the count, the bytes (to a whole word), then y, x -- the top left */
-        long n = (long)strlen(s), k;
-        wrec(v, 0x0521, 1 + (n + 1) / 2 + 2); wb16(v, n);
+    case EXP_WMF: {                                     /* EXTTEXTOUT: y, x (the top left), the count, no options, the bytes (to a
+                                                           whole word), then each character's advance -- Arial's own widths
+                                                           (Helvetica's: the same), so Word sets the text as drawn, not
+                                                           spaced out by its own guess */
+        long n = (long)strlen(s), k, at = 0, was = 0;
+        wrec(v, 0x0A32, 4 + (n + 1) / 2 + n); wxy(v, x, y); wb16(v, n); wb16(v, 0);
         for (k = 0; k < n; k += 2) wb16(v, (unsigned char)s[k] | (long)(k + 1 < n ? (unsigned char)s[k + 1] : 0) << 8);
-        wxy(v, x, y);
+        for (k = 0; k < n; k++) {                        /* (helv_advances' arithmetic, a character at a time) */
+            unsigned c = (unsigned char)s[k];
+            at += (long)(c >= 32 && c < 127 ? HELV[c - 32] : c == 0xB0 ? 400 : 556) * v->th;
+            wb16(v, (at + 500) / 1000 - was); was = (at + 500) / 1000;
+        }
         break;
     }
 #endif

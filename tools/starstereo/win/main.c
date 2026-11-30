@@ -92,6 +92,7 @@ typedef struct {
     HFONT font;
     int clipping;                /* 0 in a metafile: a region there is in the wrong units */
     int th;                      /* the text's height */
+    int meta;                    /* drawing into a metafile: it can't measure text, so Arial's widths are given */
     const COLORREF *pal;         /* PAL, or PAL16 on a 16-colour display */
 } gdi;
 
@@ -152,12 +153,19 @@ static void g_text(canvas *c, int x, int y, const char *s, int col, int tall)
     SetTextColor(g->dc, g->pal[col]);
     SetBkMode(g->dc, TRANSPARENT);
     s = ui_copy(s);                                     /* (a name in UTF-8: the screen's code page) */
+    if (g->meta && strlen(s) <= 256) {                  /* each character's advance with it: Word then sets the text as drawn */
+        static int dx[256];
+        helv_advances(s, g->th, dx);
+        ExtTextOut(g->dc, x, y, 0, NULL, s, (int)strlen(s), dx);
+        return;
+    }
     TextOut(g->dc, x, y, s, (int)strlen(s));
 }
 static int g_twidth(canvas *c, const char *s)       /* Arial is proportional: measured, not counted */
 {
     gdi *g = (gdi *)c->ctx;
     SIZE z;
+    if (g->meta) return (int)helv_advances(ui_copy(s), g->th, 0);   /* (a metafile has no metrics: Arial's own widths) */
     SelectObject(g->dc, g->font);
     return GetTextExtentPoint(g->dc, s, (int)strlen(s), &z) ? z.cx : c->cw * (int)strlen(s);
 }
@@ -176,6 +184,7 @@ static void gdi_open(gdi *g, HDC dc, int u, int clipping)
 {
     int k;
     g->dc = dc; g->clipping = clipping;
+    g->meta = GetDeviceCaps(dc, TECHNOLOGY) == DT_METAFILE;
     g->pal = pal_of(dc);
     for (k = 0; k < NCOL; k++) { g->pen[k] = CreatePen(PS_SOLID, u > 1 ? u : 0, g->pal[k]); g->brush[k] = CreateSolidBrush(g->pal[k]); }
     g->th = GetDeviceCaps(dc, TECHNOLOGY) == DT_RASDISPLAY ? DPX(14) : 14 * u;   /* (the screen's by its DPI; paper's by u) */
