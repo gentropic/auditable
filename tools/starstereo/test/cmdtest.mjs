@@ -403,6 +403,13 @@ o = run('JOINTS.CSV', `
     '# exported from the field sheet, comment lines skipped whole\r\ndireção do mergulho;mergulho °;rótulo\r\n# a remark between rows\r\n' + rows.map((r) => `${String(r[0]).replace('.', ',')}°;${String(r[1]).replace('.', ',')};${r[2]}`).join('\r\n') + '\r\n', 'utf8')]));
   const stats = (f) => run(f, 'report').split('\n').filter((l) => !/CSV|^\s*$/.test(l)).join('\n');
   const a = stats('PLAIN.CSV'), b = stats('BR.CSV');
+  // ... and written back for one: "save FILE excel" -- ';' between fields, decimal commas, a label with a ';' quoted;
+  // read again, the same statistics
+  run('PLAIN.CSV', 'save EU.CSV excel');
+  const eu = fs.readFileSync(path.join(work, 'EU.CSV'), 'latin1');
+  check('save FILE excel: ";" between fields, decimal commas in the numbers, no "." left in them',
+    /^type;dip_dir_or_trend;dip_or_plunge;label/.test(eu) && /^plane;125,25;40;J2/m.test(eu) && /^plane;118;33,75;J3/m.test(eu) && !/\d\.\d/.test(eu), eu);
+  check('... and read back: the same statistics', stats('EU.CSV') === a, stats('EU.CSV').slice(0, 400));
   check('a pt-BR CSV (BOM, a comment right after it, ";", decimal commas, degree signs): 6 planes, the statistics of the same data written plainly',
     /6 planes, 0 lines/.test(run('BR.CSV', 'report')) && a.length > 200 && a === b, `plain:\n${a.slice(0, 500)}\n\npt-BR:\n${b.slice(0, 500)}`);
 }

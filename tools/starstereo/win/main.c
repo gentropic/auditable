@@ -921,12 +921,12 @@ static void save_csv(void)
     strcpy(p, fname[0] ? fname : "DATA.CSV");
     memset(&of, 0, sizeof of);
     of.lStructSize = sizeof of; of.hwndOwner = frame;
-    of.lpstrFilter = "Field-log CSV (*.csv)\0*.csv\0";
+    of.lpstrFilter = "Field-log CSV (*.csv)\0*.csv\0CSV for Excel, Brazil/Europe (; and decimal commas)\0*.csv\0";
     of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "csv";
     of.lpstrTitle = "Save the data (the active layer's) as CSV";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     if (!GetSaveFileName(&of)) return;
-    data_save(p, msg);
+    if (of.nFilterIndex == 2) data_save_eu(p, msg); else data_save(p, msg);
     set_status(msg);
     refresh();
 }

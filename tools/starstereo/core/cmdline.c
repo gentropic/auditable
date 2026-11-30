@@ -122,7 +122,15 @@ int cl_common(const char *w, char **p, char *msg)
         sprintf(msg, "row %ld deleted", r);
         return CL_DRAW;
     }
-    if (cl_is(w, "save")) { if (!a) a = fname; if (!*a) { strcpy(msg, "save FILE"); return CL_DONE; } data_save(a, msg); return CL_DRAW; }
+    if (cl_is(w, "save")) {
+        if (!a) a = fname;
+        if (!*a) { strcpy(msg, "save FILE"); return CL_DONE; }
+#ifndef FIELD_EDITION
+        {   char *x = cl_word(p);                        /* save FILE excel: ';' and decimal commas, for a pt-BR/EU spreadsheet */
+            if (x && cl_is(x, "excel")) { data_save_eu(a, msg); return CL_DRAW; } }
+#endif
+        data_save(a, msg); return CL_DRAW;
+    }
     if (cl_is(w, "net")) {
         if (a && cl_is(a, "wulff")) proj = ST_EQUAL_ANGLE; else if (a && cl_is(a, "schmidt")) proj = ST_EQUAL_AREA;
         else { strcpy(msg, "net schmidt | net wulff"); return CL_DONE; }

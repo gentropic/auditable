@@ -702,9 +702,18 @@ int data_header(const char *path, char names[][CNAME], int max)
 #endif
 
 /* ---- saving: wuffle's field-log columns, so a file edited here opens in wuffle; then the dataset's own ---- */
+/* a CSV for a Brazilian or European spreadsheet: ';' between fields, ',' the decimal mark -- only data_save_eu asks
+   for it; the field-log CSV (and an .SSD's copy of the data) is always ',' and '.' */
+#ifndef FIELD_EDITION
+static char csep = ',';
+static void eu_num(char *t) { if (csep == ';') for (; *t; t++) if (*t == '.') *t = ','; }
+#else
+#define csep ','
+#define eu_num(t) ((void)0)
+#endif
 static void put_field(FILE *f, const char *s)
 {
-    fputc(',', f);
+    fputc(csep, f);
     if (!strpbrk(s, ",;\"\t")) { fputs(s, f); return; }
     fputc('"', f);
     for (; *s; s++) { if (*s == '"') fputc('"', f); fputc(*s, f); }
@@ -715,15 +724,16 @@ long data_write(FILE *f)                                 /* the rows (with an at
     long i, w = 0;
     int c;
     char v1[16], v2[16], t[256];
-    fprintf(f, "type,dip_dir_or_trend,dip_or_plunge,label");
+    fprintf(f, "type%cdip_dir_or_trend%cdip_or_plunge", csep, csep);
+    put_field(f, "label");
     for (c = 0; c < ncols; c++) put_field(f, cols[c].name);
     fputc('\n', f);
     for (i = 0; i < nrows; i++) {
         if (!data_valid(&rows[i])) continue;
-        fval(v1, rows[i].a1); fval(v2, rows[i].a2);
-        fprintf(f, "%s,%s,%s", rows[i].kind ? "line" : "plane", v1, v2);
+        fval(v1, rows[i].a1); fval(v2, rows[i].a2); eu_num(v1); eu_num(v2);
+        fprintf(f, "%s%c%s%c%s", rows[i].kind ? "line" : "plane", csep, v1, csep, v2);
         put_field(f, rows[i].label);
-        for (c = 0; c < ncols; c++) { cell_text(t, sizeof t, &rows[i], c); put_field(f, t); }
+        for (c = 0; c < ncols; c++) { cell_text(t, sizeof t, &rows[i], c); if (cols[c].type != CT_TEXT && cols[c].type != CT_DATE) eu_num(t); put_field(f, t); }
         fputc('\n', f);
         w++;
     }
@@ -742,3 +752,14 @@ int data_save(const char *path, char *m)
     sprintf(m, "saved %s: %ld rows", path, w);
     return 1;
 }
+#ifndef FIELD_EDITION
+int data_save_eu(const char *path, char *m)              /* ... for a Brazilian or European spreadsheet: ';' and decimal commas */
+{
+    int ok;
+    csep = ';';
+    ok = data_save(path, m);
+    csep = ',';
+    if (ok) strcat(m, " (';' and decimal commas)");
+    return ok;
+}
+#endif
