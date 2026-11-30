@@ -474,9 +474,9 @@ static POINT fdrag_pt;
 static RECT fdrag_r0, fdrag_r;
 
 /* ---- a tab dragged to another place ---- */
-typedef struct { rl_target t; RECT show; int none; } dock;
+typedef struct { rl_target t; RECT show; int none, move; } dock;   /* move: the float the tab is in, moved to show */
 static int press_tab = 0, tabdrag = 0;
-static POINT press_pt;
+static POINT press_pt, press_off;                        /* (press_off: where a floating tab was grabbed, from its float's corner) */
 static dock cur_dock;
 
 /* where a tab let go at (x, y) would go, and the rectangle that shows it; none: back where it was */
@@ -496,6 +496,64 @@ static void dock_at(int tab, int x, int y, dock *d)
         d->show.left = (int)d->t.x; d->show.top = (int)d->t.y; d->show.right = (int)(d->t.x + w); d->show.bottom = (int)(d->t.y + h);
         d->none = 0;
         return;
+    }
+    {   int ffk = -1;                                    /* a tab from a float: docked only by a strip or an edge (aimed at, never
+                                                            by chance); anywhere else its float follows the mouse -- or, a tab of
+                                                            several, comes off as a float of its own there */
+        if (rl_find_tab(&ws, tab, &ffk) >= 0 && ffk >= 0) {
+            RECT fr, mn, mx, rr[RL_MAXT], xb[RL_MAXT];
+            int nt;
+            float_order();
+            for (o = nford - 1; o >= 0; o--) {           /* a float's caption: into its stack, between its tabs */
+                int fk = ford[o], st = ws.fl[fk].stack;
+                const rl_node *n = &ws.node[st];
+                float_rect(fk, &fr);
+                if (!PtInRect(&fr, pt)) continue;
+                if (y >= fr.top + FB + TAB_H || (fk == ffk && n->ntab == 1)) break;   /* (its body, or its own: a move) */
+                d->show = fr; d->t.to = RL_TO_STACK; d->t.id = n->id; d->t.at = -1;
+                {   HDC dc = GetDC(workwin);
+                    float_buttons(&fr, &mn, &mx);
+                    nt = tab_rects(dc, n, fr.left + FB, fr.top + FB, mn.left - DPX(2), rr, xb);
+                    ReleaseDC(workwin, dc); }
+                for (k = 0; k < nt; k++) if (x < (rr[k].left + rr[k].right) / 2) { d->t.at = k; break; }
+                d->none = 0;
+                return;
+            }
+            if (o < 0) {
+                for (i = 0; i < nrect; i++) {            /* a docked strip: into that stack */
+                    const rl_rect *r = &rects[i];
+                    const rl_node *n = &ws.node[r->node];
+                    if (n->kind != RL_STACK || x < r->x || x >= r->x + r->w || y < r->y || y >= r->y + TAB_H) continue;
+                    d->show.left = (int)r->x; d->show.top = (int)r->y; d->show.right = (int)(r->x + r->w); d->show.bottom = (int)(r->y + r->h);
+                    d->t.to = RL_TO_STACK; d->t.id = n->id; d->t.at = -1;
+                    for (k = 0; k < nth; k++) if (th[k].r.top >= r->y && th[k].r.top < r->y + TAB_H && th[k].r.left >= r->x && th[k].r.left < r->x + r->w
+                                                   && x < (th[k].r.left + th[k].r.right) / 2) {
+                        int j;
+                        for (j = 0; j < n->ntab; j++) if (n->tab[j] == th[k].tab) { d->t.at = j; break; }
+                        break;
+                    }
+                    d->none = 0;
+                    return;
+                }
+                if (x < edge || y < edge || x >= rc.right - edge || y >= rc.bottom - edge) {   /* the workspace's edge: along it */
+                    d->t.to = RL_TO_SPLIT; d->t.id = -1;
+                    d->show = rc;
+                    if (x < edge) { d->t.side = RL_LEFT; d->show.right = rc.right / 4; }
+                    else if (x >= rc.right - edge) { d->t.side = RL_RIGHT; d->show.left = rc.right - rc.right / 4; }
+                    else if (y < edge) { d->t.side = RL_TOP; d->show.bottom = rc.bottom / 4; }
+                    else { d->t.side = RL_BOTTOM; d->show.top = rc.bottom - rc.bottom / 4; }
+                    d->none = 0;
+                    return;
+                }
+            }
+            float_rect(ffk, &fr);                        /* anywhere else: the float, where the grab puts it */
+            d->show.left = x - press_off.x; d->show.top = y - press_off.y;
+            d->show.right = d->show.left + (fr.right - fr.left); d->show.bottom = d->show.top + (ws.fl[ffk].minimized ? ws.fl[ffk].h : fr.bottom - fr.top);
+            if (ws.node[ws.fl[ffk].stack].ntab == 1) d->move = 1;
+            else { d->t.to = RL_TO_NEWFLOAT; d->t.x = d->show.left; d->t.y = d->show.top; d->t.w = d->show.right - d->show.left; d->t.h = d->show.bottom - d->show.top; }
+            d->none = 0;
+            return;
+        }
     }
     float_order();
     for (o = nford - 1; o >= 0; o--) {                   /* a float, the topmost first: into its stack */
@@ -588,7 +646,15 @@ static void dock_frame(const dock *d)
 static void dock_end(int apply)
 {
     dock_frame(&cur_dock);
-    if (apply && !cur_dock.none && rl_move(&ws, press_tab, &cur_dock.t)) {
+    if (apply && cur_dock.move) {                        /* (a floating tab's float, moved: not docked) */
+        int fid = -1;
+        if (rl_find_tab(&ws, press_tab, &fid) >= 0 && fid >= 0) {
+            const RECT *r = &cur_dock.show;
+            ws.fl[fid].maximized = 0;
+            rl_float_bounds(&ws, ws.fl[fid].id, r->left, r->top, r->right - r->left, ws.fl[fid].minimized ? ws.fl[fid].h : r->bottom - r->top);
+            work_layout();
+        }
+    } else if (apply && !cur_dock.none && rl_move(&ws, press_tab, &cur_dock.t)) {
         int fid;
         rl_activate(&ws, press_tab);
         if (rl_find_tab(&ws, press_tab, &fid) >= 0 && fid >= 0) rl_raise(&ws, ws.fl[fid].id);   /* (into a float: it on top) */
@@ -716,6 +782,7 @@ static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
                 else if (h == FH_TAB) {
                     rl_activate(&ws, tab); work_layout(); { panel *p = find_panel(tab); if (p) SetFocus(p->w); }
                     if (tab == TAB_NET || tab >= TAB_CHART0) last_fig = tab;
+                    {   RECT fr; float_rect(k, &fr); press_off.x = x - fr.left; press_off.y = y - fr.top; }
                     press_tab = tab; press_pt = pt; tabdrag = 0; SetCapture(w);
                 } else if (h == FH_MIN) { rl_toggle_min(&ws, id); work_layout(); }
                 else if (h == FH_MAX) { RECT rc; GetClientRect(w, &rc); rl_toggle_max(&ws, id, rc.right, rc.bottom); work_layout(); }
