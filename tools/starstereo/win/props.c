@@ -52,7 +52,10 @@ static void build(int ri, int kind, int isnew)
     int had = f0 && propswin && IsChild(propswin, f0) && f0 != notes;   /* (the typing was in the form: it stays there) */
     if (form) { DestroyWindow(form); form = 0; }
     pkind = -1; puid = 0; pnew = 0;
-    if (isnew) {
+    if (kind == -2) {                                    /* the active layer's properties */
+        form = app_layer_form(propswin);
+        sprintf(t, "%.40s\n%ld planes, %ld lines", app_dataset_name(), nplanes, nlines);
+    } else if (isnew) {
         pkind = kind; pnew = 1;
         form = tools_form(kind, -1, propswin);
         sprintf(t, "A new %s, of %.60s.\nSet it, then Compute.", kind_name(kind), app_dataset_name());
@@ -143,6 +146,8 @@ static void ask(int ri, int kind, int isnew)
     want_uid = ri >= 0 && ri < nres ? results[ri].uid : 0; want_kind = kind; want_new = isnew;
     if (propswin) PostMessage(propswin, WM_PROPS_REBUILD, 0, 0);
 }
+void props_show_layer(void) { if (propswin) ask(-1, -2, 0); }
+void props_layer(void) { props_make(); ask(-1, -2, 0); work_show(TAB_PROPS); }
 void props_show(int ri) { if (ri >= 0 && puid && ri < nres && results[ri].uid == puid && !pnew) return; ask(ri, -1, 0); }
 void props_new(int kind)                                 /* Analysis > ...: a new one's form, in the panel brought forward */
 {

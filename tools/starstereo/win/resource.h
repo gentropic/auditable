@@ -218,6 +218,7 @@
 #define IDD_PROSE     461
 #define IDD_PHIST     462
 #define IDD_PUNC      463
+#define IDD_PLAYER    464
 #define IDD_NOTES     450
 #define IDC_NOTES     451
 #define IDD_UNC       440

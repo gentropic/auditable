@@ -597,6 +597,7 @@ static LRESULT CALLBACK TreeProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
                 doc_select(layers[trow[sel].index].ds);
                 refresh();
                 if (HIWORD(wp) == LBN_DBLCLK) layer_props();
+                else props_show_layer();                 /* (selected: its properties in the panel, if the panel is up) */
             }
             return 0;
         }
@@ -1213,7 +1214,8 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 {
     layer *L = cur();
     int k;
-    (void)lp;
+    if ((m == WM_CTLCOLORDLG || m == WM_CTLCOLORSTATIC || m == WM_CTLCOLORBTN) && (GetWindowLong(d, GWL_STYLE) & WS_CHILD))
+        return (BOOL)SendMessage(GetParent(d), m, wp, lp);   /* (the Properties panel's form: the panel's colours) */
     if (!L) { if (m == WM_INITDIALOG) EndDialog(d, 0); return FALSE; }
     switch (m) {
     case WM_INITDIALOG:
@@ -1237,6 +1239,7 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             L->contour = IsDlgButtonChecked(d, IDC_C1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_C2) == BST_CHECKED ? 2 :
                          IsDlgButtonChecked(d, IDC_C3) == BST_CHECKED ? 3 : 0;
             L->faults = (IsDlgButtonChecked(d, IDC_SLIP) == BST_CHECKED) | (IsDlgButtonChecked(d, IDC_PTAX) == BST_CHECKED ? 2 : 0);
+            if (GetWindowLong(d, GWL_STYLE) & WS_CHILD) { changed = 1; refresh(); props_show_layer(); return TRUE; }   /* (the panel's Apply) */
             EndDialog(d, 1);
             return TRUE;
         }
@@ -1245,10 +1248,11 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
+HWND app_layer_form(HWND parent) { return cur() ? CreateDialog(hinst, MAKEINTRESOURCE(IDD_PLAYER), parent, (DLGPROC)LayerDlg) : 0; }
 static void layer_props(void)
 {
     if (!cur()) return;
-    if (app_dialog(IDD_LAYER, (DLGPROC)LayerDlg) == 1) refresh();
+    props_layer();                                       /* (in the Properties panel: no dialog) */
 }
 
 /* the net as a picture: a bitmap of w x h, drawn as the window draws it */

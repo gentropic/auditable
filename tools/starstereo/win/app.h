@@ -95,6 +95,9 @@ void props_notes(int ri);                /* result ri's, the typing in its notes
 void props_apply(void);                  /* the form's Apply / Compute (TOOLS.C's procedures call it) */
 void props_news(int what, int uid);      /* RESULT.H's res_hook, for the panel */
 HWND props_form(void);                   /* the form showing (for IsDialogMessage), or 0 */
+void props_show_layer(void);             /* the active layer's properties, in the panel (if it is shown) */
+void props_layer(void);                  /* ... the panel brought forward, the typing in its form */
+HWND app_layer_form(HWND parent);        /* the active layer's form (main.c's LayerDlg, as a child) */
 void app_tree_refresh(void);             /* the layers' list drawn again (a result's notes marker) */
 
 /* the tools as panels (toolpan.c): each a dialog's form, floating, Run and Close */
