@@ -1,16 +1,4 @@
 [{name: "JOINTS.CSV", planes: 195, lines: 0, shown: true}]
-sets by EM: bipolar Fisher distributions + a uniform background;
-how many by BIC (the lowest wins)
- sets        0       1       2       3*      4       5       6 
- BIC     987.2   955.7   681.1   519.7   534.9   551.1       - 
-
- set     n  plane   pole     kappa   a95  share   (drawn J1, J2 ...)
-   1    82  130/69  310/21    39.7   2.5    42%
-   2    59  218/60  038/30    29.6   3.4    30%
-   3    41  013/17  193/73    69.5   2.8    20%
- background 8.2%: 13 in no set (set 0)
-
-each row's set is in the column "set"
 the sets are in the column "set"; their means are drawn
 JOINTS.CSV 1 20.62->310.28 130.28/69.38 39.7 82 42%
 JOINTS.CSV 2 30.32->038.19 218.19/59.68 29.6 59 30%

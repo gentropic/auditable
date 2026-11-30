@@ -122,10 +122,12 @@ static void prompt(void)
 }
 
 /* ---- the host's part (COMMAND.H): an account to its tab, the program's own verbs ---- */
+static int in_gcs = 0;                                   /* a GCS script running: its accounts kept, not put in the record
+                                                            (what a script says is what it prints -- STAR30 the same) */
 static void host_text(const char *title, const char *text)
 {
     report_add(title, text);                             /* (kept: a result -- RESULT.H; its tab a double-click on its row) */
-    con_print(text);                                     /* (the record has it all: diary writes the session whole) */
+    if (!in_gcs) con_print(text);                        /* (the record has it all: diary writes the session whole) */
 }
 static void host_columns(void) { table_refresh(); }
 static void host_replaced(void) { app_refresh(); }
@@ -210,7 +212,6 @@ static int run_script(const char *path, const char *const *params, int np)
     g = gcs_is_script(text, err);
     if (g < 0) { free(text); cmd_no(err); return 0; }
     if (g) {
-        static int in_gcs = 0;
         if (in_gcs) { free(text); cmd_no("a script is running: another is used (use \"x.gcs\" as x), not run"); return 0; }
         gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = 0; gcsh.changed = gcs_changed;
         in_gcs = 1;

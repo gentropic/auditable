@@ -228,12 +228,15 @@ static void export_pcx(void)
 /* a command, from a menu or a key; 1 to quit */
 static int light = 0;                                     /* the last command drew only boxes, and they healed */
 static int in_batch = 0;                                  /* a /BATCH run: no screen; what would be shown is printed */
+static int in_gcs = 0;                                    /* a GCS script running: its accounts kept, not shown (print says
+                                                             what a script says -- as STAR93's go to their tabs) */
 
 /* a page of text: in a box, or (a batch run) on standard output */
 static void show_text(const char *title, const char *text)
 {
     size_t k = strlen(text);
     report_add(title, text);                           /* (everything shown, kept for File > Save report) */
+    if (in_gcs) return;
     if (!in_batch) { ui_textbox(&scr, &base, title, text); return; }
     fputs(text, stdout);
     if (k && text[k - 1] != '\n') putchar('\n');
@@ -400,7 +403,6 @@ static int command(char *line);
    run, else into a box at its end ---- */
 static const char *gparams[GCS_MAXPARAM]; static int ngparams;   /* /RUN script name=value ... */
 static char *gout; static long goutn;                            /* what an interactive script printed */
-static int in_gcs = 0;
 static void gcs_print(const char *line)
 {
     if (in_batch) { printf("%s\n", line); return; }

@@ -101,6 +101,7 @@ const GSCRIPT = ['gcs 1', body('values.gcs'), body('control.gcs'), body('geology
   'k = kinematic(plane"135/60", 30, 20)', 'print k.planar, k.topple, k.wedge, k.planar_pct',
   't = rows()', 'print len(t), t[3].attitude, mean(t.dip), sd(t.dipdir)',
   'print len(rose(10)), layers[0].planes, figures()[0].name',
+  'sets auto', 'for each s in sets()', '  print s.number, s.pole, s.plane, s.count, s.kappa, s.share', 'next',
   'select dip > {50 + 10}', 'contour kamb', 'net wulff'].join('\n');
 fs.writeFileSync(path.join(work, 'G.GCS'), GSCRIPT + '\n');
 fs.writeFileSync(path.join(work, 'H.GCS'), GSCRIPT + '\ndiary "OUT2.TXT"\n');
