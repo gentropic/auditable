@@ -96,6 +96,9 @@ check('a .SSD given to the DOS edition: refused, saying what it is (the data sho
 o = run('JOINTS.CSV', 'rotate untilt 090/30\nrotate north 12\nreport\nreport save HIST.TXT');
 { const h = fs.existsSync(path.join(work, 'HIST.TXT')) ? fs.readFileSync(path.join(work, 'HIST.TXT'), 'latin1') : '(none)';
   check("a rotated layer's history in the report: every step", /[Mm]ade from its source: untilted by 090\/30; declination \+12/.test(h), h + o); }
+o = run('JOINTS.CSV', 'contour modified\nreport\nreport save CONT.TXT');
+{ const h = fs.existsSync(path.join(work, 'CONT.TXT')) ? fs.readFileSync(path.join(work, 'CONT.TXT'), 'latin1') : '(none)';
+  check('a contoured net in the report: its method named, Kamb and Vollmer cited', /contoured by modified Kamb/.test(h) && /Kamb, W\.B\. 1959/.test(h) && /Vollmer, F\.W\. 1995/.test(h), h + o); }
 o = run('CORELOG.CSV', 'core\ncore 225/45\nlist');
 check('core with no direction: asks for one', /the hole's direction\?/.test(o), o);
 check('core 225/45: planes made', /planes, 0 lines/.test(o) && !/alpha, beta/.test(o.split('\n').pop()), o);

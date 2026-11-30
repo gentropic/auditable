@@ -66,7 +66,8 @@ methods used (long lines folded to fit the page).\label{fig:report}}
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
   \item[The heading] The data file; the program that worked it out, with its version; the date the report was
     written; the data---how many rows, how many planes and lines---and its \emph{fingerprint}; the net and the
-    conventions the numbers are given in.
+    conventions the numbers are given in; and, when the net is contoured, the method:
+    \typed{contoured by modified Kamb (Vollmer's)}.
   \item[The fingerprint] A CRC-32 of every row's kind and attitude, in eight hexadecimal digits: \typed{7645AA11} for
     the road cut. Change one reading by a tenth of a degree and it changes. Labels and other columns are not part of
     it: they don't change a number.
@@ -74,6 +75,8 @@ methods used (long lines folded to fit the page).\label{fig:report}}
     An account worked out on other data---the fingerprint it was computed with is not the data's now---says so above
     it: \typed{*Computed on other data: 195 rows, fingerprint 7645AA11 -- not the data as it is now; run it again.*}
   \item[The references] The papers each method in the report comes from: for the methods used, and no others. The
+    contouring counts as one: a net contoured by Kamb's method cites Kamb (1959), the modified method Vollmer (1995)
+    too, the kernel Diggle and Fisher (1985). The
     accounts cite them by author and year; Appendix~\ref{ap:methods} gives every method StarStereo has, with its papers.
   \item[The last line] What makes it a record: the same data, the same program, the same numbers.
 \end{description}

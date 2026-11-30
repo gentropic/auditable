@@ -57,6 +57,9 @@ static const method METHODS[] = {
     { "Spacing", { "priest76", "terzaghi65", 0 } },
     { "Compare", { "fle87", 0 } },
 };
+/* the contourings' references, by method (contour: 1 Kamb, 2 1%, 3 dihedra, 4 modified Kamb, 5 kernel) -- the net is
+   in the report (its figure, the header's line), so the method it is contoured by is cited like an account's */
+static const char *const CONT_REFS[6][3] = { { 0 }, { "kamb59", 0 }, { 0 }, { "angelier77", 0 }, { "kamb59", "vollmer95", 0 }, { "diggle85", 0 } };
 typedef struct { const char *key, *text; } citation;
 static const citation REFS[] = {
     { "allmendinger17", "Allmendinger, R.W., Siron, C.R., Scott, C.P. 2017. Structural data collection with mobile devices: accuracy, redundancy, and best practices. Journal of Structural Geology 102, 98-112." },
@@ -65,13 +68,15 @@ static const citation REFS[] = {
     { "boxmuller58", "Box, G.E.P., Muller, M.E. 1958. A note on the generation of random normal deviates. Annals of Mathematical Statistics 29, 610-611." },
     { "byerlee78", "Byerlee, J. 1978. Friction of rocks. Pure and Applied Geophysics 116, 615-626." },
     { "delvaux03", "Delvaux, D., Sperner, B. 2003. New aspects of tectonic stress inversion with reference to the TENSOR program. Geological Society, London, Special Publications 212, 75-100." },
-    { "dlr77", "Dempster, A.P., Laird, N.M., Rubin, D.B. 1977. Maximum likelihood from incomplete data via the EM algorithm. Journal of the Royal Statistical Society B 39, 1-38." },
+    { "diggle85", "Diggle, P.J., Fisher, N.I. 1985. SPHERE: a contouring program for spherical data. Computers & Geosciences 11, 725-766." },
+    { "dlr77","Dempster, A.P., Laird, N.M., Rubin, D.B. 1977. Maximum likelihood from incomplete data via the EM algorithm. Journal of the Royal Statistical Society B 39, 1-38." },
     { "ferrill99", "Ferrill, D.A., and others 1999. Stressed rock strains groundwater at Yucca Mountain, Nevada. GSA Today 9(5), 1-8." },
     { "fisher53", "Fisher, R.A. 1953. Dispersion on a sphere. Proceedings of the Royal Society of London A 217, 295-305." },
     { "fle87", "Fisher, N.I., Lewis, T., Embleton, B.J.J. 1987. Statistical Analysis of Spherical Data. Cambridge University Press." },
     { "goodman76", "Goodman, R.E. 1976. Methods of Geological Engineering in Discontinuous Rocks. West Publishing, St Paul." },
     { "hoek81", "Hoek, E., Bray, J.W. 1981. Rock Slope Engineering, 3rd edition. Institution of Mining and Metallurgy, London." },
-    { "kent82", "Kent, J.T. 1982. The Fisher-Bingham distribution on the sphere. Journal of the Royal Statistical Society B 44, 71-80." },
+    { "kamb59", "Kamb, W.B. 1959. Ice petrofabric observations from Blue Glacier, Washington, in relation to theory and experiment. Journal of Geophysical Research 64, 1891-1909." },
+    { "kent82","Kent, J.T. 1982. The Fisher-Bingham distribution on the sphere. Journal of the Royal Statistical Society B 44, 71-80." },
     { "lisle85", "Lisle, R.J. 1985. The use of the orientation tensor for the description and statistical testing of fabrics. Journal of Structural Geology 7, 115-117." },
     { "mardia00", "Mardia, K.V., Jupp, P.E. 2000. Directional Statistics. Wiley, Chichester." },
     { "markland72", "Markland, J.T. 1972. A useful technique for estimating the stability of rock slopes when the rigid wedge sliding type of failure is expected. Imperial College Rock Mechanics Research Report 19." },
@@ -82,7 +87,8 @@ static const citation REFS[] = {
     { "schwarz78", "Schwarz, G. 1978. Estimating the dimension of a model. Annals of Statistics 6, 461-464." },
     { "terzaghi65", "Terzaghi, R.D. 1965. Sources of error in joint surveys. Geotechnique 15, 287-304." },
     { "vollmer90", "Vollmer, F.W. 1990. An application of eigenvalue methods to structural domain analysis. Geological Society of America Bulletin 102, 786-791." },
-    { "wallace51", "Wallace, R.E. 1951. Geometry of shearing stress and relation to faulting. Journal of Geology 59, 118-130." },
+    { "vollmer95", "Vollmer, F.W. 1995. C program for automatic contouring of spherical orientation data using a modified Kamb method. Computers & Geosciences 21, 31-49." },
+    { "wallace51","Wallace, R.E. 1951. Geometry of shearing stress and relation to faulting. Journal of Geology 59, 118-130." },
     { "woodcock77", "Woodcock, N.H. 1977. Specification of fabric shapes using an eigenvalue method. Geological Society of America Bulletin 88, 1231-1236." },
     { "wyllie04", "Wyllie, D.C., Mah, C.W. 2004. Rock Slope Engineering, 4th edition. Spon Press, London." },
     { "yamaji00", "Yamaji, A. 2000. The multiple inverse method: a new technique to separate stresses from heterogeneous fault-slip data. Journal of Structural Geology 22, 441-452." },
@@ -197,6 +203,12 @@ static int write_md(const char *who)
     w_raw("- "); w_line(t);
     sprintf(t, "%s net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge", proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)");
     w_raw("- "); w_line(t);
+    if (contour > 0 && contour < 6) {                    /* (the method, as the net's key names it) */
+        static const char *const CN[6] = { "", "Kamb's method, a 3-sigma cone", "1% counting", "right dihedra", "modified Kamb (Vollmer's)", "kernel density" };
+        if (contour == 5) { char kk[16]; fdec(kk, cnt_kappa, 16, 0); sprintf(t, "contoured by kernel density, kappa %s", kk); }
+        else sprintf(t, "contoured by %s", CN[contour]);
+        w_raw("- "); w_line(t);
+    }
     if (!sub && data_hist[0]) { sprintf(t, "made from its source: %.150s", data_hist); w_raw("- "); w_line(t); }   /* (the active dataset's) */
     w_raw("\n");
     w_figure(1);                                         /* (RTF: the net, as it is drawn now) */
@@ -219,6 +231,8 @@ static int write_md(const char *who)
     for (k = 0; k < NREFS; k++) used[k] = 0;             /* the methods' references, for the accounts given */
     for (o = 0; o < nord; o++) for (i = ord[o], j = 0; j < NMETH; j++) if (res_same_title(results[i].title, METHODS[j].title))
         for (k = 0; k < 6 && METHODS[j].refs[k]; k++) { int r; for (r = 0; r < NREFS; r++) if (!strcmp(REFS[r].key, METHODS[j].refs[k])) used[r] = 1; }
+    if (contour > 0 && contour < 6)
+        for (k = 0; CONT_REFS[contour][k]; k++) { int r; for (r = 0; r < NREFS; r++) if (!strcmp(REFS[r].key, CONT_REFS[contour][k])) used[r] = 1; }
     for (k = 0; k < NREFS && !used[k]; k++) ;
     if (k < NREFS) {
         w_head(2, "References");
