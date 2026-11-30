@@ -81,4 +81,24 @@ $s = Start-Star "CAMPO.CSV"
 Cmd $s.t 1013
 Check ((Clip) -match "Observação") "an accented column name and its labels copied as Unicode (Observação)" ((Clip).Substring(0, [Math]::Min(120, (Clip).Length)))
 Stop-Star $s
+
+# a Brazilian (or European) Windows, its decimal mark a comma -- told by STAR93_DECIMAL, so this one is left as it is
+$env:STAR93_DECIMAL = ","
+$s = Start-Star "JOINTS.CSV"
+Set-Clipboard -Value "200,5`t45,5"
+Click $s 0 1; Cmd $s.t 1011
+[T]::SendMessage($s.h, 0x0111, [IntPtr]1090, [IntPtr]::Zero) | Out-Null   # (the table again: the value as it shows)
+Drag $s 0 1 0 2; Cmd $s.t 1010
+Check ((Clip) -eq "200,5`t45,5`n") "a comma's Windows: 200,5 and 45,5 pasted as numbers, and copied back with commas" (Clip)
+Stop-Star $s
+$s = Start-Star "JOINTS.CSV"
+Set-Clipboard -Value "dipdir`tdip`n120,5`t35,5`n130`t40"
+Cmd $s.h 1012
+Start-Sleep -Milliseconds 800
+[T]::SetFocus($s.t) | Out-Null
+Cmd $s.t 1013
+Check ((Clip) -match "120,5\t35,5" -and (Clip) -match "130\t40") "a comma's Windows: Paste as a new layer reads 120,5 and 35,5 as numbers" (Clip)
+Stop-Star $s
+Remove-Item Env:STAR93_DECIMAL
+
 if ($fails) { "tableclip: $fails FAILED" } else { "tableclip: all passed" }

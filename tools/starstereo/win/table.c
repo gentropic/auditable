@@ -341,8 +341,22 @@ static void go(long dr, int dc, int extend)
 /* ---- the clipboard: tab-separated text, a line a row -- what a spreadsheet puts there and takes. Numbers with the
    decimal mark Windows uses ([intl] sDecimal: 3.1 on), both ways; text as Unicode where Windows has it (NT on), and
    in the code page for everyone ---- */
-static char dec_mark(void) { char d[4]; GetProfileString("intl", "sDecimal", ".", d, sizeof d); return d[0] ? d[0] : '.'; }
+static char dec_mark(void)
+{
+    char d[4];
+    if (GetEnvironmentVariable("STAR93_DECIMAL", d, sizeof d) > 0 && d[0]) return d[0];   /* (STAR93_DECIMAL=,: a test's
+                                                                                       Brazilian Windows, this one untouched) */
+    GetProfileString("intl", "sDecimal", ".", d, sizeof d);
+    return d[0] ? d[0] : '.';
+}
 static int col_number(int c) { return c == 1 || c == 2 || (c >= FIXED && cols[c - FIXED].type == CT_NUM); }
+/* the clipboard opened -- one program has it at a time, so another may hold it a moment: tried for half a second */
+static int clip_open(HWND w)
+{
+    int k;
+    for (k = 0; k < 25; k++) { if (OpenClipboard(w)) return 1; Sleep(20); }
+    return 0;
+}
 static void clip_put(const char *text)                    /* text (LF ends a line) on the clipboard */
 {
     size_t n = strlen(text), i, k;
@@ -359,7 +373,7 @@ static void clip_put(const char *text)                    /* text (LF ends a lin
     }
     ui_text(p);                                          /* (the code page's, for the plain text) */
     GlobalUnlock(g);
-    if (!OpenClipboard(tablewin)) { GlobalFree(g); if (gw) GlobalFree(gw); return; }
+    if (!clip_open(tablewin)) { GlobalFree(g); if (gw) GlobalFree(gw); app_status("couldn't copy: another program has the clipboard"); return; }
     EmptyClipboard();
     SetClipboardData(CF_TEXT, g);
     if (gw) SetClipboardData(CF_UNICODETEXT, gw);
@@ -370,7 +384,7 @@ char *clip_text(void)
     char *out = 0, *o;
     const char *q;
     HGLOBAL g;
-    if (!OpenClipboard(tablewin ? tablewin : frame)) return 0;
+    if (!clip_open(tablewin ? tablewin : frame)) return 0;
     if (wide_on() && (g = GetClipboardData(CF_UNICODETEXT)) != 0) {
         const wchar_t *w = (const wchar_t *)GlobalLock(g);
         size_t n = 0;
