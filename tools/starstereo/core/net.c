@@ -105,7 +105,7 @@ static int rim_clip(s32 *x0, s32 *y0, s32 *x1, s32 *y1)
 }
 
 /* marching squares over the counts: a level's crossings, interpolated in counts */
-static void level(canvas *c, const long *grid, s32 thr, int col)
+static void level(canvas *c, const long *grid, s32 thr, int col, int frac)   /* (frac: the grid's fraction bits) */
 {
     s32 step = divsh(2, G - 1, 30), v[4], px[4], py[4], t, ex[4], ey[4];
     int i, j, k, m, e, sx0, sy0, sx1, sy1;
@@ -118,7 +118,7 @@ static void level(canvas *c, const long *grid, s32 thr, int col)
         px[2] = px[1]; py[2] = py[0] - step;
         px[3] = px[0]; py[3] = py[2];
         m = 0;
-        for (k = 0; k < 4; k++) { v[k] = (s32)(q[k] << 16); if (v[k] >= thr) m |= 1 << k; }
+        for (k = 0; k < 4; k++) { v[k] = (s32)(q[k] << (16 - frac)); if (v[k] >= thr) m |= 1 << k; }
         if (m == 0 || m == 15) continue;
         e = 0;
         for (k = 0; k < 4; k++) {
@@ -137,14 +137,89 @@ static void level(canvas *c, const long *grid, s32 thr, int col)
     }
 }
 
-/* contour level k (0..3) for a method, in counts Q16: Kamb 2 4 6 8 sigma ((L+3) sd), or 1 2 4 8 per cent */
+#ifndef FIELD_EDITION
+int cnt_custom = 0, cnt_fill = 0;                        /* the levels typed (else each method's own), and filled bands */
+s32 cnt_lv[4];                                           /* ... in the method's units, Q16.16 */
+#endif
+#ifndef FIELD_EDITION
+/* the part of each grid cell at or above thr, filled: the square's corners that are in, and the points where its edges
+   cross the level (a saddle -- two opposite corners in -- as its two corners apart). Drawn for each level in turn, low
+   to high, so each band shows the colour of the level it reached. A point past the rim is brought in to it */
+static void band_poly(canvas *c, s32 *px, s32 *py, int k, int col)
+{
+    int xy[16], i;
+    for (i = 0; i < k; i++) {
+        s32 x = px[i], y = py[i], r2 = mulsh(x, x, 30) + mulsh(y, y, 30);
+        if (r2 > FRAC_ONE) { s32 r = frac_sqrt(r2); x = divsh(x, r, 30); y = divsh(y, r, 30); }
+        net_at(c, x, y, &xy[2 * i], &xy[2 * i + 1]);
+    }
+    c->poly(c, xy, k, col);
+}
+static void band(canvas *c, const long *grid, s32 thr, int col, int frac)
+{
+    s32 step = divsh(2, G - 1, 30), v[4], cx[4], cy[4], px[8], py[8], t;
+    int i, j, k, m, e;
+    long q[4];
+    for (j = 0; j < G - 1; j++) for (i = 0; i < G - 1; i++) {
+        q[0] = grid[j * G + i]; q[1] = grid[j * G + i + 1]; q[2] = grid[(j + 1) * G + i + 1]; q[3] = grid[(j + 1) * G + i];
+        if (q[0] < 0 || q[1] < 0 || q[2] < 0 || q[3] < 0) continue;
+        cx[0] = -FRAC_ONE + i * step; cy[0] = FRAC_ONE - j * step;
+        cx[1] = cx[0] + step; cy[1] = cy[0]; cx[2] = cx[1]; cy[2] = cy[0] - step; cx[3] = cx[0]; cy[3] = cy[2];
+        m = 0;
+        for (k = 0; k < 4; k++) { v[k] = (s32)(q[k] << (16 - frac)); if (v[k] >= thr) m |= 1 << k; }
+        if (!m) continue;
+        if (m == 5 || m == 10) {                         /* a saddle: each corner in, alone */
+            for (k = 0; k < 4; k++) if (m >> k & 1) {
+                int a = (k + 3) & 3, b = (k + 1) & 3;
+                px[0] = cx[k]; py[0] = cy[k];
+                t = divsh(thr - v[k], v[b] - v[k], 16); px[1] = cx[k] + mulsh(cx[b] - cx[k], t, 16); py[1] = cy[k] + mulsh(cy[b] - cy[k], t, 16);
+                t = divsh(thr - v[k], v[a] - v[k], 16); px[2] = cx[k] + mulsh(cx[a] - cx[k], t, 16); py[2] = cy[k] + mulsh(cy[a] - cy[k], t, 16);
+                band_poly(c, px, py, 3, col);
+            }
+            continue;
+        }
+        e = 0;
+        for (k = 0; k < 4; k++) {                        /* round the square: the corners in, the crossings between */
+            int b = (k + 1) & 3;
+            if (m >> k & 1) { px[e] = cx[k]; py[e] = cy[k]; e++; }
+            if ((m >> k & 1) != (m >> b & 1)) {
+                t = divsh(thr - v[k], v[b] - v[k], 16);
+                px[e] = cx[k] + mulsh(cx[b] - cx[k], t, 16); py[e] = cy[k] + mulsh(cy[b] - cy[k], t, 16); e++;
+            }
+        }
+        if (e >= 3) band_poly(c, px, py, e, col);
+    }
+}
+#endif
+
+/* contour level k (0..3) in its method's units, Q16.16: sigma (Kamb, modified Kamb: 2 4 6 8), per cent (1 2 4 8), or
+   multiples of a uniform density (kernel: 1 2 4 8) -- or the levels typed */
+s32 net_level(int method, int k)
+{
+#ifndef FIELD_EDITION
+    if (cnt_custom && method != 3) return cnt_lv[k];
+#endif
+    if (method == 2 || method == 5) return FIX(1L << k);
+    return FIX(2 * k + 2);
+}
+/* contour level k (0..3) for a method, in counts Q16 (the grid's own units): Kamb (L+3) sd, sd = 3n / (n + 9); 1%
+   L n / 100; modified Kamb (L+3) sd, sd = 3n / (2 (n + 9)) (Vollmer's f = 2 (1 + n/9): the variance of the sum of
+   exp(f(|cos|-1)) over uniform data is n (f/2 - 1) / f^2 -- n/9 over f^2 -- and its mean 3 sd, as Kamb's); kernel
+   density L n / kappa (kappa S / n multiples of uniform) */
 s32 net_threshold(int method, int k)
 {
+    s32 lv;
 #ifndef FIELD_EDITION
     if (method == 3) return k < 3 ? divsh((s32)(25 * (k + 1) * fault_nd), 100, 16) : (s32)((fault_nd << 16) - 32768);   /* 25 50 75 100 % */
 #endif
-    if (method == 1) return (s32)((2 * k + 2 + 3) * (long)divsh((s32)(3 * n), (s32)(n + 9), 16));
-    return divsh((s32)((1L << k) * n), 100, 16);
+    lv = net_level(method, k);
+    if (method == 1) return mulsh(lv + FIX(3), divsh((s32)(3 * n), (s32)(n + 9), 16), 16);
+#ifndef FIELD_EDITION
+    if (method == 4) return mulsh(lv + FIX(3), divsh((s32)(3 * n), (s32)(2 * (n + 9)), 16), 16);
+    if (method == 5) return mulsh(lv, divsh((s32)n, cnt_kappa >> 8 > 0 ? cnt_kappa >> 8 : 1, 24), 16);
+#endif
+    if (!(lv & 0xFFFFL)) return divsh((s32)((lv >> 16) * n), 100, 16);   /* (a whole per cent: as it always was) */
+    return mulsh(lv, divsh((s32)n, 100, 16), 16);
 }
 
 /* the active dataset on the net, as asked: contours (by method: the counts must be current), great circles in gcol,
@@ -154,10 +229,16 @@ void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int
     int i, x, y, k, u = c->u;
     dvec pts[MAXGC];
     static const char *nm[3] = { "1", "2", "3" };
+#ifndef FIELD_EDITION
+    if (n && method && cnt_fill && c->poly) pcol = lcol = C_INK;   /* (over filled bands the data in black: a red pole on the red band would vanish) */
+#endif
     if (n && method) {
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         if (c->clip) c->clip(c, c->cx, c->cy, c->r);     /* the rim's nodes reach a little past it (no clip: cut as geometry) */
-        for (k = 0; k < 4; k++) level(c, counts, net_threshold(method, k), lc[k]);
+#ifndef FIELD_EDITION
+        if (cnt_fill && c->poly) for (k = 0; k < 4; k++) band(c, counts, net_threshold(method, k), lc[k], CNT_FRAC(method));
+#endif
+        for (k = 0; k < 4; k++) level(c, counts, net_threshold(method, k), lc[k], CNT_FRAC(method));
         if (c->clip) c->clip(c, 0, 0, 0);
     }
     if (gc)
@@ -644,7 +725,7 @@ void net_draw(canvas *c)
         int k;
         fault_tendency_grid(show_tend, proj, tgrid);
         if (c->clip) c->clip(c, c->cx, c->cy, c->r);
-        for (k = 0; k < 4; k++) level(c, tgrid, (s32)((200L * (k + 1)) << 16), lc[k]);   /* 0.2 0.4 0.6 0.8 */
+        for (k = 0; k < 4; k++) level(c, tgrid, (s32)((200L * (k + 1)) << 16), lc[k], 0);   /* 0.2 0.4 0.6 0.8 */
         if (c->clip) c->clip(c, 0, 0, 0);
     }
     kin_draw_zones(c);                                   /* the kinematic analysis' zones, beneath the data */
@@ -924,10 +1005,23 @@ rest:
     if (contour && n && !MOHR_ON) {                   /* (the contours' and tendency's keys: of the net, not the Mohr diagram) */
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         blk(c, &x, &y, 8 * u);
-        c->text(c, x, y, contour == 1 ? "Kamb, 3 sigma cone" : contour == 3 ? "Right dihedra" : "1% counting", C_INK, 0); y += lh;
+#ifndef FIELD_EDITION
+        if (contour == 5) { char kk[16]; fdec(kk, cnt_kappa, 16, 0); sprintf(s, "Kernel density, kappa %s", kk); }
+        else strcpy(s, contour == 1 ? "Kamb, 3 sigma cone" : contour == 3 ? "Right dihedra" : contour == 4 ? "Modified Kamb (Vollmer)" : "1% counting");
+#else
+        strcpy(s, contour == 1 ? "Kamb, 3 sigma cone" : "1% counting");
+#endif
+        c->text(c, x, y, s, C_INK, 0); y += lh;
         for (k = 0; k < 4; k++) {
             c->fill(c, x, y + lh / 2 - 2 * u, x + 16 * u, y + lh / 2 + u, lc[k]);
-            if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else if (contour == 3) sprintf(s, "%d %% compression", 25 * k + 25); else sprintf(s, "%d %%", 1 << k);
+#ifndef FIELD_EDITION
+            {   char lv[16];
+                fval(lv, net_level(contour, k));
+                if (contour == 3) sprintf(s, "%d %% compression", 25 * k + 25);
+                else sprintf(s, contour == 2 ? "%s %%" : contour == 5 ? "%s x uniform" : "%s sigma", lv); }
+#else
+            if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else sprintf(s, "%d %%", 1 << k);
+#endif
             c->text(c, x + 22 * u, y, s, C_INK, 0); y += lh;
         }
     }

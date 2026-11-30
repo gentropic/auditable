@@ -50,6 +50,9 @@ long counts[G * G];
 #endif
 int  dirty = 1, cdirty = 1;
 int  cnt_method = 0, cnt_proj = 0;               /* what the counts were last computed for */
+#ifndef FIELD_EDITION
+s32  cnt_kappa = 0;
+#endif
 
 void analyse(void)
 {
@@ -96,6 +99,18 @@ void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of
         for (i = 0; i < n; i++) acc_add(&sw, dw[i]);
         mean = acc_div(&sw, (s32)n);                       /* the mean weight, Q16.16 */
         for (i = 0; i < n; i++) q[i] = mean > 0 ? divsh(dw[i], mean, 16) : FIX(1);
+    }
+#endif
+#ifndef FIELD_EDITION
+    if (method == 4 || method == 5) {                    /* modified Kamb (Vollmer 1995): f = 2 (1 + n / 9); kernel density: kappa cross-validated */
+        s32 f = method == 4 ? FIX(2) + divsh((s32)(2 * n), 9, 16) : (cnt_kappa = stat_kernel_kappa(dv, n));
+        for (j = 0; j < G; j++) {
+            st_counts_row_exp(dv, q, n, pj, G, f, j, counts + (long)j * G);
+            if (progress && (j & 3) == 3) progress(ctx, j + 1, G);
+        }
+        free(q);
+        cdirty = 0; cnt_method = method; cnt_proj = pj;
+        return;
     }
 #endif
     for (j = 0; j < G; j++) {
@@ -171,7 +186,12 @@ void data_give(const data_state *s)
     memcpy(fname, s->fname, sizeof fname);
     HIST_GIVE(s);
     data_refresh();                                      /* (the analysed set, nplanes/nlines; dirty, cdirty set) */
-    if (s->counts && s->cvalid && HAVE_COUNTS) { memcpy(counts, s->counts, COUNTS_SIZE); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj; }
+    if (s->counts && s->cvalid && HAVE_COUNTS) {
+        memcpy(counts, s->counts, COUNTS_SIZE); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj;
+#ifndef FIELD_EDITION
+        cnt_kappa = s->ckappa;
+#endif
+    }
 }
 void data_keep_counts(data_state *s, int method, int pj)
 {
@@ -179,6 +199,9 @@ void data_keep_counts(data_state *s, int method, int pj)
     if (!s->counts || !HAVE_COUNTS) return;
     memcpy(s->counts, counts, COUNTS_SIZE);
     s->cmethod = method; s->cproj = pj; s->cvalid = 1;
+#ifndef FIELD_EDITION
+    s->ckappa = cnt_kappa;
+#endif
 }
 
 /* ---- a row's cells ---- */

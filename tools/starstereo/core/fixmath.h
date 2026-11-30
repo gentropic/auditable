@@ -43,5 +43,8 @@ s32  cordic_atan2(s32 y, s32 x);                   /* Q2.30 y, x -> Q16.16 deg i
 s32  frac_acos(s32 c);                             /* Q2.30 -> Q16.16 deg in [0, 180] */
 s32  log2_frac(s32 x);                             /* Q2.30, x > 0 -> log2 x in Q16.16 */
 s32  deg_norm(s32 deg);                            /* Q16.16 deg -> [0, 360) */
+#ifndef FIELD_EDITION
+s32  fix_exp2(s32 x);                           /* 2^x: Q16.16 in, Q16.16 out (x below 15) */
+#endif
 
 #endif

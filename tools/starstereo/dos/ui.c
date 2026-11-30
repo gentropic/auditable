@@ -10,7 +10,7 @@ typedef struct mi { const char *label, *key; int cmd; const struct mi *sub; int 
 
 static const mi m_screen[] = { { "~640x480 plot", "", CMD_SCR12, 0, 1 }, { "~320x240 preview", "", CMD_SCRX, 0, 1 }, { 0, 0, 0, 0, 0 } };
 static const mi m_net[] = { { "~Schmidt (equal-area)", "", CMD_SCHMIDT, 0, 1 }, { "~Wulff (equal-angle)", "", CMD_WULFF, 0, 1 }, { 0, 0, 0, 0, 0 } };
-static const mi m_cont[] = { { "~Off", "", CMD_COFF, 0, 1 }, { "~Kamb (3 sigma cone)", "", CMD_CKAMB, 0, 1 }, { "~1% counting", "", CMD_CPCT, 0, 1 }, { "Right ~dihedra (faults)", "", CMD_CDIH, 0, 1 }, { 0, 0, 0, 0, 0 } };
+static const mi m_cont[] = { { "~Off", "", CMD_COFF, 0, 1 }, { "~Kamb (3 sigma cone)", "", CMD_CKAMB, 0, 1 }, { "~1% counting", "", CMD_CPCT, 0, 1 }, { "Right ~dihedra (faults)", "", CMD_CDIH, 0, 1 }, { "~Modified Kamb (Vollmer)", "", CMD_CMOD, 0, 1 }, { "Kernel d~ensity", "", CMD_CKER, 0, 1 }, { "~Filled bands", "", CMD_CFILL, 0, 1 }, { 0, 0, 0, 0, 0 } };
 static const mi m_of[] = { { "~Planes (their poles)", "", CMD_OFPLANES, 0, 1 }, { "~Lines", "", CMD_OFLINES, 0, 1 }, { 0, 0, 0, 0, 0 } };
 static const mi m_file[] = {
     { "~Open...", "F2", CMD_OPEN, 0, 0 }, { "~Save", "Ctrl-S", CMD_SAVE, 0, 0 }, { "Save ~as...", "", CMD_SAVEAS, 0, 0 },

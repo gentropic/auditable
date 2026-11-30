@@ -77,6 +77,11 @@ int  ov_ellipse(const dvec *d, const dvec *d2, s32 a, s32 b, int col, int dash);
    square to the hole -- drawn (that circle dashed, the band's two edges); the active dataset's poles inside, counted */
 long ov_blind(s32 azi, s32 plunge, s32 alpha);                /* everything on the net, the counts computed first if stale */
 s32  net_threshold(int method, int k);   /* contour level k (0..3), counts in Q16 */
+s32  net_level(int method, int k);       /* ... in the method's own units (sigma, %, x uniform), Q16 */
+#ifndef FIELD_EDITION
+extern int cnt_custom, cnt_fill;         /* the contour levels typed (cnt_lv), and filled bands */
+extern s32 cnt_lv[4];
+#endif
 void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int lcol, int stats);   /* the active dataset, as asked */
 /* the panel beside the net: the file, the counts, the projection, the statistics, the contour key. hint: a last
    line when there is no data (null: none) */

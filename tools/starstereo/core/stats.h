@@ -14,7 +14,7 @@ typedef struct {
     s32  t63;                      /* the angle holding 63% of the sample, degrees Q16.16 */
 } st_fisher;
 
-s32  fix_exp2(s32 x);                                            /* 2^x: Q16.16 in, Q16.16 out (x below 15) */
+s32  stat_kernel_kappa(const dvec *d, long n);                 /* the kernel density's kappa, cross-validated (Q16.16) */
 void stat_fold(const dvec *d, long n, const dvec *axis, dvec *out);   /* each to the axis's hemisphere (axial data) */
 int  stat_fisher(const dvec *d, long n, const s32 *w, st_fisher *f);  /* (folded to S1's hemisphere first) */
 /* the 95% cone by the bootstrap: b resamples (a fixed seed: the same every time), the angle within which 95% of

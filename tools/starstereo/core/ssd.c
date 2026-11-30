@@ -19,7 +19,7 @@ const char *(*ssd_layout_out)(void) = 0;
 void (*ssd_layout_in)(const char *text) = 0;
 
 static const char *const CIRC[3] = { "auto", "off", "on" };          /* layer.circles -1 0 1 */
-static const char *const CONT[4] = { "off", "kamb", "1%", "dihedra" };
+static const char *const CONT[6] = { "off", "kamb", "1%", "dihedra", "modified kamb", "kernel" };
 static const char *const TEND[3] = { "off", "slip", "dilation" };   /* show_tend */
 static const char *const KSHOW[4] = { "off", "planar", "wedge", "toppling" };   /* kin_show */
 static const char *const RWHAT[3] = { "strike", "dip direction", "trend" };
@@ -45,6 +45,12 @@ int ssd_save(const char *path, char *msg)
     int i, was = active, L;
     if (!f) { sprintf(msg, "can't write %s", path); return 0; }
     fprintf(f, "; StarStereo 93 document\n[StarStereo]\nversion=1\nprojection=%s\n", proj == ST_EQUAL_ANGLE ? "wulff" : "schmidt");
+    if (cnt_custom) {                                    /* (the contour levels typed; written only when they were) */
+        char a[16], b[16], c[16], d[16];
+        fval(a, cnt_lv[0]); fval(b, cnt_lv[1]); fval(c, cnt_lv[2]); fval(d, cnt_lv[3]);
+        fprintf(f, "contour levels=%s %s %s %s\n", a, b, c, d);
+    }
+    if (cnt_fill) fprintf(f, "filled contours=1\n");
     for (i = 0; i < ngroups; i++)                         /* the layer list's groups (DOC.H): parent 0 is the top */
         fprintf(f, "\n[group %d]\nname=%s\nparent=%d\nopen=%d\n", i + 1, groups[i].name, groups[i].parent + 1, groups[i].open);
     if (fault_have) {                                    /* the stress the program holds (FAULT.H): its axes, its shape, its size */
@@ -209,7 +215,7 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "shown"))) props.visible = atoi(v) != 0;
             else if ((v = val(line, "points"))) props.points = atoi(v) != 0;
             else if ((v = val(line, "circles"))) { if ((k = which(v, CIRC, 3)) >= 0) props.circles = k - 1; }
-            else if ((v = val(line, "contours"))) { if ((k = which(v, CONT, 4)) >= 0) props.contour = k; }
+            else if ((v = val(line, "contours"))) { if ((k = which(v, CONT, 6)) >= 0) props.contour = k; }
             else if ((v = val(line, "eigenvectors"))) props.stats = atoi(v) != 0;
             else if ((v = val(line, "slip arrows"))) props.faults = (props.faults & ~1) | (atoi(v) != 0);
             else if ((v = val(line, "pt axes"))) props.faults = (props.faults & ~2) | (atoi(v) != 0 ? 2 : 0);
@@ -273,6 +279,13 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "notes"))) add_line(&q->r.notes, v);
             else if ((v = val(line, "text"))) add_line(&q->r.text, v);
         } else if (sect == 0 && (v = val(line, "projection"))) { proj = lower_eq(v, "wulff") ? ST_EQUAL_ANGLE : ST_EQUAL_AREA; cdirty = 1; }
+        else if (sect == 0 && (v = val(line, "filled contours"))) cnt_fill = atoi(v) != 0;
+        else if (sect == 0 && (v = val(line, "contour levels"))) {
+            s32 lv[4];
+            int k2, used, at = 0;
+            for (k2 = 0; k2 < 4; k2++) { while (v[at] == ' ') at++; if (!(used = st_parse_deg(v + at, &lv[k2]))) break; at += used; }
+            if (k2 == 4) { for (k2 = 0; k2 < 4; k2++) cnt_lv[k2] = lv[k2]; cnt_custom = 1; }
+        }
         line[0] = 0;
     }
     fclose(f);

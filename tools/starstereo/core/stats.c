@@ -15,20 +15,80 @@
 
 static s32 m30(s32 a, s32 b) { return mulsh(a, b, 30); }
 
-/* 2^f for f in [0, 1): the product of 2^(2^-i) over f's bits, Q2.30 */
-static const s32 POW2[16] = {
-    1518500250L, 1276901417L, 1170923762L, 1121280436L, 1097253708L, 1085434106L, 1079572136L, 1076653033L,
-    1075196443L, 1074468888L, 1074105294L, 1073923544L, 1073832680L, 1073787251L, 1073764537L, 1073753181L };
-s32 fix_exp2(s32 x)
+/* log2 of a positive whole number, Q16.16 (log2_frac takes the mantissa, in [1, 2)) */
+static s32 log2_long(u32 v)
 {
-    s32 r = FRAC_ONE, ip;
-    int i;
-    if (x >= FIX(15)) return 0x7FFFFFFFL;
-    ip = x >> 16;                                        /* (floor, for negatives too) */
-    for (i = 0; i < 16; i++) if (x & (1L << (15 - i))) r = m30(r, POW2[i]);
-    /* r: 2^frac in Q2.30, in [1, 2); to Q16.16, scaled by 2^ip */
-    ip += 16 - 30;
-    return ip >= 0 ? r << ip : r >> -ip;
+    int p = 31;
+    if (!v) return -FIX(32);
+    while (!(v & (1UL << p))) p--;
+    return log2_frac((s32)(p <= 30 ? v << (30 - p) : v >> 1)) + ((s32)p << 16);
+}
+#define LOG2E_Q30 1549082005L                           /* log2(e), Q2.30 */
+static s32 exp_neg(s32 t) { s32 u = mulsh(t, LOG2E_Q30, 30); return u >= FIX(17) ? 0 : fix_exp2(-u); }   /* e^-t, t >= 0, Q16.16 */
+
+/* the kernel density's concentration, by likelihood cross-validation (Diggle & Fisher 1985): the kappa of the kernel
+   exp(kappa (|cos| - 1)) that best predicts each measurement from the others -- the sum over them of log f_-i(x_i),
+   f_-i the density of the rest (normalised: kappa / (4 pi (1 - e^-kappa)) each). A coarse search (kappa x 1.5 from 2)
+   and a fine one (x 1.1) about the best. A large dataset is judged on an even subsample of 400 (every n/400th, so the
+   answer is the same each time) and the kappa scaled up by (n / 400)^(1/3), as a two-dimensional density's best
+   kappa grows. Few data (under 3): the rule of thumb, a smoothing of 90 / sqrt(n) degrees. Never sharper than 3
+   degrees (kappa 730): measurements are seldom better, the net's grid can't show finer -- and readings in whole
+   degrees tie, and a tie makes the likelihood ask for a narrower kernel without end */
+#define KD_MAX 47820257L                                /* 1 / (1 - cos 3 deg) = 729.68, Q16.16 */
+#define KD_M 400
+static s32 kabs(s32 v) { return v < 0 ? -v : v; }
+static long kd_m;
+static s32 *kd_c;                                        /* the subsample's 1 - |cos|, pairwise, Q2.30 */
+static const dvec *kd_d;
+static long kd_n;
+static s32 kd_one(long a, long b)
+{
+    if (kd_c) return kd_c[a * kd_m + b];
+    return FRAC_ONE - kabs(st_dot(&kd_d[a * kd_n / kd_m], &kd_d[b * kd_n / kd_m]));
+}
+static s32 kd_score(s32 kappa)                           /* the cross-validated log-likelihood (log2, Q16.16; constants left out) */
+{
+    long a, b;
+    s32 L = 0, S, t, norm;
+    acc64 c;
+    for (a = 0; a < kd_m; a++) {
+        acc_zero(&c);
+        for (b = 0; b < kd_m; b++) if (b != a) {
+            t = mulsh(kappa, kd_one(a, b), 30);
+            if (mulsh(t, LOG2E_Q30, 30) < FIX(17)) acc_add(&c, exp_neg(t));
+        }
+        S = acc_div(&c, 1);
+        L += log2_long((u32)(S > 0 ? S : 1)) - FIX(16);
+    }
+    norm = divsh(kappa, FIX(1) - exp_neg(kappa), 16);    /* kappa / (1 - e^-kappa), Q16.16 */
+    return L + (s32)kd_m * (log2_long((u32)norm) - FIX(16));
+}
+s32 stat_kernel_kappa(const dvec *d, long n)
+{
+    s32 k, best = 0, bestL = 0, L, lo, hi;
+    long a, b;
+    int first = 1;
+    if (n < 3) {                                         /* the rule of thumb: sigma 90 / sqrt(n) degrees, kappa 1 / (1 - cos sigma) */
+        s32 c, s, sig = divsh(90, (s32)isqrt32((u32)(n > 0 ? n : 1) << 16), 24);
+        cordic_rot(sig, &c, &s);
+        return divsh(FIX(1), FRAC_ONE - c, 30);
+    }
+    kd_m = n > KD_M ? KD_M : n; kd_d = d; kd_n = n;
+    kd_c = (s32 *)malloc((size_t)kd_m * (size_t)kd_m * sizeof *kd_c);
+    if (kd_c) for (a = 0; a < kd_m; a++) for (b = 0; b < kd_m; b++) kd_c[a * kd_m + b] = FRAC_ONE - kabs(st_dot(&d[a * n / kd_m], &d[b * n / kd_m]));
+    for (k = FIX(2); k <= FIX(5000); k = mulsh(k, 98304L, 16)) {      /* x 1.5 */
+        L = kd_score(k);
+        if (first || L > bestL) { best = k; bestL = L; first = 0; }
+    }
+    lo = mulsh(best, 43691L, 16); hi = mulsh(best, 98304L, 16);       /* (between its neighbours, x 1.1) */
+    for (k = lo; k <= hi; k = mulsh(k, 72090L, 16)) {
+        L = kd_score(k);
+        if (L > bestL) { best = k; bestL = L; }
+    }
+    free(kd_c); kd_c = 0;
+    if (n > kd_m)                                         /* the subsample's kappa, scaled up to all n: x (n / m)^(1/3) */
+        best = mulsh(best, fix_exp2((log2_long((u32)n) - log2_long((u32)kd_m)) / 3), 16);
+    return best > KD_MAX ? KD_MAX : best;
 }
 
 void stat_fold(const dvec *d, long n, const dvec *axis, dvec *out)

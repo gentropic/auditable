@@ -196,3 +196,22 @@ s32 log2_frac(s32 x)
     }
     return r;
 }
+
+#ifndef FIELD_EDITION
+/* 2^f for f in [0, 1): the product of 2^(2^-i) over f's bits, Q2.30 */
+static const s32 POW2[16] = {
+    1518500250L, 1276901417L, 1170923762L, 1121280436L, 1097253708L, 1085434106L, 1079572136L, 1076653033L,
+    1075196443L, 1074468888L, 1074105294L, 1073923544L, 1073832680L, 1073787251L, 1073764537L, 1073753181L };
+s32 fix_exp2(s32 x)
+{
+    s32 r = FRAC_ONE, ip;
+    int i;
+    if (x >= FIX(15)) return 0x7FFFFFFFL;
+    ip = x >> 16;                                        /* (floor, for negatives too) */
+    for (i = 0; i < 16; i++) if (x & (1L << (15 - i))) r = mulsh(r, POW2[i], 30);
+    /* r: 2^frac in Q2.30, in [1, 2); to Q16.16, scaled by 2^ip */
+    ip += 16 - 30;
+    return ip >= 0 ? r << ip : r >> -ip;
+}
+
+#endif

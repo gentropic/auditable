@@ -844,8 +844,48 @@ void tools_form_go(int kind, int ri)
 }
 
 /* the tools, defined for TOOLPAN.C: each one's form (its dialog), its tab, its Run */
+/* ---- the contour levels (Plot > Contour levels): four, rising, in the active layer's method's units; or each method's
+   own; and the bands filled ---- */
+static BOOL CALLBACK LevelsDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
+{
+    char t[16];
+    int k, meth = contour ? contour : 1;
+    (void)lp;
+    if (m == WM_INITDIALOG) {
+        SetDlgItemText(d, IDC_LVUNIT, meth == 2 ? "per cent of the poles in a 1% circle" : meth == 5 ? "times a uniform density (the kernel)" :
+                       meth == 3 ? "(right dihedra: its own, always)" : "sigma (Kamb, modified Kamb)");
+        for (k = 0; k < 4; k++) { fval(t, net_level(meth, k)); SetDlgItemText(d, IDC_LV0 + k, t); }
+        CheckDlgButton(d, IDC_LVOWN, !cnt_custom); CheckDlgButton(d, IDC_LVFILL, cnt_fill);
+        return TRUE;
+    }
+    if (m == WM_COMMAND && LOWORD(wp) == IDOK) {
+        s32 v[4];
+        int own = IsDlgButtonChecked(d, IDC_LVOWN) == BST_CHECKED;
+        if (!own) {
+            for (k = 0; k < 4; k++) if (!typed_deg(d, IDC_LV0 + k, &v[k]) || v[k] <= 0 || (k && v[k] <= v[k - 1])) break;
+            if (k < 4) { MessageBox(d, "Four levels, each above the one before (or tick Each method's own).", "Contour Levels", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            for (k = 0; k < 4; k++) cnt_lv[k] = v[k];
+        }
+        cnt_custom = !own;
+        cnt_fill = IsDlgButtonChecked(d, IDC_LVFILL) == BST_CHECKED;
+        EndDialog(d, 1); return TRUE;
+    }
+    if (m == WM_COMMAND && LOWORD(wp) == IDCANCEL) { EndDialog(d, 0); return TRUE; }
+    return FALSE;
+}
+static void tools_levels_go(void)
+{
+    char t[80], a[12], b[12], c[12], e[12];
+    changed = 1;
+    app_refresh();
+    if (!cnt_custom) strcpy(t, "contour levels default"); else { fval(a, cnt_lv[0]); fval(b, cnt_lv[1]); fval(c, cnt_lv[2]); fval(e, cnt_lv[3]); sprintf(t, "contour levels %s %s %s %s", a, b, c, e); }
+    con_echo(t);
+    con_echo(cnt_fill ? "contour filled on" : "contour filled off");
+}
+
 void tools_define(void)
 {
+    tool_def(T_LEVELS, IDD_CLEVELS, (DLGPROC)LevelsDlg, "Contour levels", "&Apply", tools_levels_go);
     tool_def(T_GEOM, IDD_GEOM, (DLGPROC)GeomDlg, "Geometry", 0, 0);
     tool_def(T_BLIND, IDD_BLIND, (DLGPROC)BlindDlg, "Blind Zone", "&Run", tools_blind_go);
     tool_def(T_ROT, IDD_ROT, (DLGPROC)RotDlg, "Rotate", "&Run", tools_rotate_go);

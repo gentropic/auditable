@@ -102,7 +102,7 @@ HWND app_layer_form(HWND parent);        /* the active layer's form (main.c's La
 void app_tree_refresh(void);             /* the layers' list drawn again (a result's notes marker) */
 
 /* the tools as panels (toolpan.c): each a dialog's form, floating, Run and Close */
-enum { T_GEOM, T_BLIND, T_ROT, T_WEIGHTS, T_TEND, T_SETS, T_SPLIT, T_COMPARE, T_SPACING, T_CORE, NTOOL };
+enum { T_GEOM, T_BLIND, T_ROT, T_WEIGHTS, T_TEND, T_SETS, T_SPLIT, T_COMPARE, T_SPACING, T_CORE, T_LEVELS, NTOOL };
 #define TAB_TOOL0 50                            /* a tool's panel: + its T_ */
 #define TAB_LPROP0 70                           /* a layer's properties window: + its slot (LPROPS.C) */
 #define NLPROP 8

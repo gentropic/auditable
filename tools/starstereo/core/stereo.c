@@ -396,6 +396,43 @@ void st_counts_row_w(const dvec *d, const s32 *q, long n, int proj, int g, s32 c
     }
 }
 #endif
+#ifndef FIELD_EDITION
+/* the exponential kernels (modified Kamb, kernel density): at each node the sum over the data of exp(-f (1 - |cos|)),
+   each times its weight (q, Q16.16, if any) -- in 1/256ths of a count (a smooth sum is not a whole number). A term
+   under 2^-17 is left out (it can't move a 256th), which is also what keeps a large dataset quick: with f large only
+   the nearby data count */
+#define LOG2E_Q30 1549082005L                           /* log2(e), Q2.30 */
+void st_counts_row_exp(const dvec *d, const s32 *q, long n, int proj, int g, s32 f, int j, long *row)
+{
+    s32 step = divsh(2, g - 1, 30), x, y, h, lim, limh, t, w;
+    dvec node;
+    int i;
+    long m;
+    acc64 c;
+    lim = ONE + step + step / 2;
+    limh = mulsh(lim, lim, 31);
+    if (limh < ONE / 2 + ONE / 100) limh = ONE / 2 + ONE / 100;
+    y = ONE - j * step;
+    for (i = 0; i < g; i++) {
+        x = -ONE + i * step;
+        row[i] = -1;
+        if (sabs(x) > (9L << 27) || sabs(y) > (9L << 27)) continue;
+        h = mulsh(x, x, 31) + mulsh(y, y, 31);
+        if (h > limh) continue;
+        if (!st_inverse(x, y, proj, &node)) continue;
+        acc_zero(&c);
+        acc_add(&c, 128);                                          /* (to the nearest 256th) */
+        for (m = 0; m < n; m++) {
+            t = mulsh(mulsh(f, ONE - sabs(st_dot(&node, &d[m])), 30), LOG2E_Q30, 30);   /* f (1 - |cos|) log2 e, Q16.16 */
+            if (t >= FIX(17)) continue;
+            w = fix_exp2(-t);
+            if (q) w = mulsh(w, q[m], 16);
+            acc_add(&c, w);
+        }
+        row[i] = acc_div(&c, 256);
+    }
+}
+#endif
 void st_counts(const dvec *d, long n, int proj, int g, s32 cosc, long *counts)
 {
     int j;

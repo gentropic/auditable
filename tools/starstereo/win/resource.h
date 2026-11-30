@@ -22,6 +22,10 @@
 #define IDM_KAMB      1041
 #define IDM_PCT       1042
 #define IDM_CNEXT     1043
+#define IDM_MKAMB     1044
+#define IDM_KERNEL    1045
+#define IDM_CLEVELS   1046
+#define IDM_CFILL     1047
 #define IDM_OFPLANES  1050
 #define IDM_OFLINES   1051
 #define IDM_REPORT    1052
@@ -53,7 +57,9 @@
 #define IDC_C0        208
 #define IDC_C1        209
 #define IDC_C2        210
-#define IDC_C3        211                 /* (right after C2: one radio group) */
+#define IDC_C3        211
+#define IDC_C4        212
+#define IDC_C5        213                 /* (right after C2: one radio group) */
 #define IDC_SLIP      364
 #define IDC_PTAX      365
 #define IDC_INTEXT    309
@@ -222,6 +228,14 @@
 #define IDD_PHIST     462
 #define IDD_PUNC      463
 #define IDD_PLAYER    464
+#define IDD_CLEVELS   465
+#define IDC_LV0       304
+#define IDC_LV1       305
+#define IDC_LV2       306
+#define IDC_LV3       307
+#define IDC_LVOWN     308
+#define IDC_LVFILL    315
+#define IDC_LVUNIT    316
 #define IDD_NOTES     450
 #define IDC_NOTES     451
 #define IDD_UNC       440

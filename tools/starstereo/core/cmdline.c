@@ -147,10 +147,28 @@ int cl_common(const char *w, char **p, char *msg)
         if (a && cl_is(a, "kamb")) contour = 1; else if (a && (cl_is(a, "1%") || cl_is(a, "1"))) contour = 2;
 #ifndef FIELD_EDITION
         else if (a && cl_is(a, "dihedra")) contour = 3;  /* (the faults' right dihedra: FAULT.H) */
+        else if (a && cl_is(a, "modified")) contour = 4; /* (modified Kamb, Vollmer 1995) */
+        else if (a && cl_is(a, "kernel")) contour = 5;   /* (kernel density, kappa cross-validated) */
+        else if (a && cl_is(a, "levels")) {              /* contour levels L1 L2 L3 L4 | default */
+            s32 v[4];
+            int k;
+            char *b = cl_word(p);
+            if (b && cl_is(b, "default")) { cnt_custom = 0; return CL_DRAW; }
+            for (k = 0; k < 4 && b; k++, b = cl_word(p)) if (!st_parse_deg(b, &v[k]) || v[k] <= 0) break;
+            if (k < 4) { strcpy(msg, "contour levels L1 L2 L3 L4 (rising: sigma, per cent, or times uniform) | default"); return CL_DONE; }
+            for (k = 1; k < 4; k++) if (v[k] <= v[k - 1]) { strcpy(msg, "contour levels: each above the one before"); return CL_DONE; }
+            for (k = 0; k < 4; k++) cnt_lv[k] = v[k];
+            cnt_custom = 1;
+            return CL_DRAW;
+        }
+        else if (a && cl_is(a, "filled")) {              /* contour filled on | off */
+            if (!cl_onoff(cl_word(p), &cnt_fill, 0)) strcpy(msg, "contour filled on | off");
+            return CL_DRAW;
+        }
 #endif
         else if (a && cl_is(a, "off")) contour = 0;
 #ifndef FIELD_EDITION
-        else { strcpy(msg, "contour kamb | 1% | dihedra | off"); return CL_DONE; }
+        else { strcpy(msg, "contour kamb | modified | kernel | 1% | dihedra | off; contour levels ... | filled on|off"); return CL_DONE; }
 #else
         else { strcpy(msg, "contour kamb | 1% | off"); return CL_DONE; }
 #endif

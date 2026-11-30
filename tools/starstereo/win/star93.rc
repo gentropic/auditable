@@ -71,7 +71,11 @@ BEGIN
         MENUITEM "&No contours",                    IDM_COFF
         MENUITEM "&Kamb (3 sigma cone)",            IDM_KAMB
         MENUITEM "&1% counting",                    IDM_PCT
+        MENUITEM "&Modified Kamb (Vollmer)",       IDM_MKAMB
+        MENUITEM "Kernel d&ensity (cross-validated)", IDM_KERNEL
         MENUITEM "Right &dihedra (faults)",         IDM_DIHEDRA
+        MENUITEM "Contour &levels...",              IDM_CLEVELS
+        MENUITEM "&Filled contours",                IDM_CFILL
         MENUITEM SEPARATOR
         MENUITEM "&Slip arrows (faults)",           IDM_SLIP
         MENUITEM "&P and T axes (faults)",          IDM_PTAXES
@@ -428,7 +432,7 @@ BEGIN
     CONTROL         "N&one", IDC_K0, "Button", BS_AUTORADIOBUTTON, 60, 100, 46, 10
     DEFPUSHBUTTON   "&Apply", IDOK, 4, 120, 50, 14, WS_GROUP
 END
-IDD_PLAYER DIALOG 0, 0, 108, 210
+IDD_PLAYER DIALOG 0, 0, 108, 222
 STYLE WS_CHILD
 FONT 8, "MS Sans Serif"
 BEGIN
@@ -442,15 +446,33 @@ BEGIN
     CONTROL         "Of&f", IDC_GC0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 8, 73, 22, 10
     CONTROL         "O&n", IDC_GC1, "Button", BS_AUTORADIOBUTTON, 31, 73, 22, 10
     CONTROL         "&Auto", IDC_GCA, "Button", BS_AUTORADIOBUTTON, 55, 73, 30, 10
-    GROUPBOX        "Contours", -1, 4, 90, 100, 46
+    GROUPBOX        "Contours", -1, 4, 90, 100, 58
     CONTROL         "N&one", IDC_C0, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 8, 101, 40, 10
     CONTROL         "&Kamb", IDC_C1, "Button", BS_AUTORADIOBUTTON, 52, 101, 40, 10
     CONTROL         "&1%", IDC_C2, "Button", BS_AUTORADIOBUTTON, 8, 113, 40, 10
     CONTROL         "&Dihedra", IDC_C3, "Button", BS_AUTORADIOBUTTON, 52, 113, 46, 10
-    CONTROL         "Slip &arrows", IDC_SLIP, "Button", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 4, 142, 48, 10
-    CONTROL         "P/&T axes", IDC_PTAX, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 54, 142, 50, 10
-    CONTROL         "Statistics in the net's te&xt", IDC_INTEXT, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 4, 156, 100, 10
-    DEFPUSHBUTTON   "&Apply", IDOK, 4, 174, 50, 14, WS_GROUP
+    CONTROL         "&Modified", IDC_C4, "Button", BS_AUTORADIOBUTTON, 8, 125, 44, 10
+    CONTROL         "K&ernel", IDC_C5, "Button", BS_AUTORADIOBUTTON, 52, 125, 46, 10
+    CONTROL         "Slip &arrows", IDC_SLIP, "Button", BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 4, 154, 48, 10
+    CONTROL         "P/&T axes", IDC_PTAX, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 54, 154, 50, 10
+    CONTROL         "Statistics in the net's te&xt", IDC_INTEXT, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 4, 168, 100, 10
+    DEFPUSHBUTTON   "&Apply", IDOK, 4, 186, 50, 14, WS_GROUP
+END
+IDD_CLEVELS DIALOG 20, 20, 204, 112
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Contour Levels"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "The four levels the contours are drawn at, rising, in the method's own units:", -1, 8, 6, 188, 16
+    LTEXT           "", IDC_LVUNIT, 8, 24, 188, 8
+    EDITTEXT        IDC_LV0, 8, 36, 40, 12, ES_AUTOHSCROLL
+    EDITTEXT        IDC_LV1, 54, 36, 40, 12, ES_AUTOHSCROLL
+    EDITTEXT        IDC_LV2, 100, 36, 40, 12, ES_AUTOHSCROLL
+    EDITTEXT        IDC_LV3, 146, 36, 40, 12, ES_AUTOHSCROLL
+    CONTROL         "Each method's &own levels", IDC_LVOWN, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 56, 120, 10
+    CONTROL         "&Filled bands, the levels' colours", IDC_LVFILL, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 70, 140, 10
+    DEFPUSHBUTTON   "OK", IDOK, 46, 90, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 106, 90, 50, 14
 END
 IDD_PROSE DIALOG 0, 0, 118, 186
 STYLE WS_CHILD

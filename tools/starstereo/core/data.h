@@ -93,6 +93,12 @@ extern long counts[G * G];
 #define COUNTS_SIZE ((size_t)G * G * sizeof(long))
 extern int  dirty, cdirty;               /* the statistics / the counts are stale */
 extern int  cnt_method, cnt_proj;        /* what the counts were last computed for */
+#ifndef FIELD_EDITION
+extern s32  cnt_kappa;                   /* the kernel density's kappa (method 5), Q16.16, cross-validated */
+#define CNT_FRAC(m) ((m) == 4 || (m) == 5 ? 8 : 0)   /* the counts' fraction bits: the exponential kernels' are in 256ths */
+#else
+#define CNT_FRAC(m) 0
+#endif
 void analyse(void);
 /* the counts for a contour method (1 Kamb, 2 one per cent), on a projection, a row at a time; `progress`
    (may be null) hears (done, of) every few rows */
@@ -114,6 +120,9 @@ typedef struct {
 #endif
     long *counts;                         /* G*G, or null: the contour counts as last computed, and for what */
     int cmethod, cproj, cvalid;
+#ifndef FIELD_EDITION
+    s32 ckappa;                           /* (the kernel density's kappa, for those counts) */
+#endif
 } data_state;
 void data_take(data_state *s);
 void data_give(const data_state *s);

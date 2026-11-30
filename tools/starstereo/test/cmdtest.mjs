@@ -156,7 +156,34 @@ o = run('FAULTS.CSV', `
   check('contour dihedra: the legend says so in the figure', /Right dihedra/.test(A) && /100 % compression/.test(A), o);
   check('slip arrows drawn (4 faults, 6 strokes each: a 4-piece shaft, a 2-piece head), gone with "slip off"', strokes(A) === strokes(B) + 4 * 6, `${strokes(A)} vs ${strokes(B)} strokes`);
   check('"pt on": the P squares and T rings added', /rectfill/.test(C) && (C.match(/arc stroke/g) || []).length > (A.match(/arc stroke/g) || []).length, o);
-  check('a contour method it doesn\'t know: says which it does', /contour kamb \| 1% \| dihedra \| off/.test(o), o);
+  check('a contour method it doesn\'t know: says which it does', /contour kamb \| modified \| kernel \| 1% \| dihedra \| off/.test(o), o);
+}
+
+// the exponential contours and the levels typed: modified Kamb, the kernel (its kappa in the legend), levels of your
+// own, filled bands -- all in the figure's legend and its strokes and fills
+o = run('JOINTS.CSV', `
+  contour modified
+  eps M1.EPS
+  contour kernel
+  eps K1.EPS
+  contour levels 1 3 5 7
+  contour modified
+  eps M2.EPS
+  contour filled on
+  eps M3.EPS
+  contour levels 3 2 5 7
+  contour levels default
+  contour filled off
+  eps M4.EPS`);
+{
+  const rd = (f) => { try { return fs.readFileSync(path.join(work, f), 'latin1'); } catch { return ''; } };
+  const M1 = rd('M1.EPS'), K1 = rd('K1.EPS'), M2 = rd('M2.EPS'), M3 = rd('M3.EPS'), M4 = rd('M4.EPS');
+  const fills = (s) => (s.match(/closepath fill/g) || []).length;
+  check('contour modified: drawn, its legend "Modified Kamb (Vollmer)" at 2 4 6 8 sigma', /Modified Kamb \\\(Vollmer\\\)/.test(M1) && /\(8 sigma\)/.test(M1) && / L\n/.test(M1), M1.slice(0, 300));
+  check('contour kernel: its kappa in the legend (cross-validated: 68 for the road cut), 1 2 4 8 times uniform', /Kernel density, kappa 68/.test(K1) && /\(8 x uniform\)/.test(K1), (K1.match(/\(Kernel[^)]*\)/) || [''])[0]);
+  check('contour levels 1 3 5 7: the legend at those', /\(1 sigma\)/.test(M2) && /\(7 sigma\)/.test(M2) && !/\(8 sigma\)/.test(M2), (M2.match(/\(\d+ sigma\)/g) || []).join(' '));
+  check('contour filled on: the bands filled (polygons), the lines over them', fills(M3) > 100 && fills(M2) === 0, `${fills(M3)} fills`);
+  check('levels not rising: refused, saying so; "default" and "filled off": back as they were', /each above the one before/.test(o) && /\(8 sigma\)/.test(M4) && fills(M4) === 0, o);
 }
 // the stress inversion: faults made from a known stress (s1 vertical, s3 E-W: normal faulting) -- the regime, s3 E-W;
 // "str" is stress, "st" still stats; 3 faults refused; a refit count out of range said so
