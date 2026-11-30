@@ -7,6 +7,7 @@
 #include "net.h"
 #include "doc.h"
 #include "result.h"
+#include "mdrtf.h"
 
 /* CRC-32 (the zip polynomial), by a small table built once */
 static unsigned long crc_tab[256];
@@ -87,86 +88,126 @@ static const citation REFS[] = {
 #define NMETH ((int)(sizeof METHODS / sizeof METHODS[0]))
 #define NREFS ((int)(sizeof REFS / sizeof REFS[0]))
 
-/* ---- the writing: text or RTF, through two small calls ---- */
-typedef struct { FILE *f; int rtf; } wr;
-static void w_raw(wr *w, const char *s) { fputs(s, w->f); }
-static void w_text(wr *w, const char *s)                 /* a run of text: CR LF to the line ends; RTF's \ { } escaped */
+/* ---- the writing: Markdown (MDRTF.H's), plain text a reader reads as it is; RTF is made from it ---- */
+static FILE *wf;
+static void w_raw(const char *s) { for (; *s; s++) { if (*s == '\r') continue; if (*s == '\n') fputc('\r', wf); fputc(*s, wf); } }
+/* text that is meant as text: Markdown's marks in it taken literally (\ before them), a line break kept as one */
+static void w_text(const char *s)
 {
+    int start = 1;
     for (; *s; s++) {
         if (*s == '\r') continue;
-        if (*s == '\n') { fputs(w->rtf ? "\\line\n" : "\r\n", w->f); continue; }
-        if (w->rtf && (*s == '\\' || *s == '{' || *s == '}')) fputc('\\', w->f);
-        fputc(*s, w->f);
+        if (*s == '\n') { if (s[1]) fputs("\\\r\n", wf); else fputs("\r\n", wf); start = 1; continue; }
+        if (start) {                                     /* (a line's beginning: what would start a list, a heading, a quote) */
+            const char *d = s;
+            while (*d >= '0' && *d <= '9') d++;
+            if (d > s && (*d == '.' || *d == ')')) { fwrite(s, 1, (size_t)(d - s), wf); fputc('\\', wf); s = d; fputc(*s, wf); start = 0; continue; }
+            if (*s == '-' || *s == '+' || *s == '=' || *s == '>') fputc('\\', wf);
+            start = 0;
+        }
+        if (strchr("\\`*_[]<#", *s)) fputc('\\', wf);
+        fputc(*s, wf);
     }
 }
-static void w_par(wr *w) { fputs(w->rtf ? "\\par\n" : "\r\n", w->f); }
-static void w_head(wr *w, const char *s)                 /* a heading: bold in RTF, underlined in text */
+static void w_line(const char *s) { w_text(s); w_raw("\n"); }
+static void w_head(int level, const char *s)            /* a heading: underlined (= and -), or ### for a third level */
 {
-    if (w->rtf) { fputs("{\\b ", w->f); w_text(w, s); fputs("}\\par\n", w->f); return; }
-    w_text(w, s); fputs("\r\n", w->f);
-    { size_t k; for (k = strlen(s); k; k--) fputc('-', w->f); } fputs("\r\n", w->f);
+    size_t k;
+    if (level >= 3) { w_raw("### "); w_line(s); w_raw("\n"); return; }
+    w_line(s);
+    for (k = strlen(s); k; k--) fputc(level == 1 ? '=' : '-', wf);
+    w_raw("\n\n");
+}
+static void w_code(const char *s)                        /* an account: a code block, its lines as they are */
+{
+    const char *e;
+    int blanks = 0;
+    while (*s == '\r' || *s == '\n') s++;
+    while (*s) {
+        e = strchr(s, '\n');
+        if (!e) e = s + strlen(s);
+        {   const char *q = s; while (q < e && (*q == ' ' || *q == '\r')) q++;
+            if (q == e) blanks++;
+            else {
+                for (; blanks; blanks--) w_raw("\n");    /* (a blank inside the block: kept; at its end: dropped) */
+                w_raw("    ");
+                fwrite(s, 1, (size_t)(e - s - (e > s && e[-1] == '\r')), wf);
+                w_raw("\n");
+            } }
+        s = *e ? e + 1 : e;
+    }
+    w_raw("\n");
 }
 
-int report_write(const char *path, int rtf, const char *who, char *msg)
+static int write_md(const char *who)
 {
-    wr w;
     char t[200];
     int i, j, k, used[NREFS];
     unsigned long fp = report_fingerprint();
     time_t now = time(0);
     struct tm *tm = localtime(&now);
-    int ord[MAXRES], nord = res_report_order(ord), o, lastds = -2;
-    for (i = 0; i < nres && !results[i].text; i++) ;
-    if (i == nres) { strcpy(msg, "nothing computed yet: run an analysis first"); return 0; }
-    if (!nord) { strcpy(msg, "every result is left out of the report: put one back in"); return 0; }
-    if (!(w.f = fopen(path, "wb"))) { sprintf(msg, "can't write %s", path); return 0; }
-    w.rtf = rtf;
-    if (rtf) w_raw(&w, "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fmodern Courier New;}{\\f1\\fswiss Arial;}}\\f0\\fs18\n");
-    if (rtf) w_raw(&w, "{\\f1\\fs28\\b ");
-    w_text(&w, "Report"); if (rtf) w_raw(&w, "}\\par\n"); else w_text(&w, "\n======\n");
-    sprintf(t, "%s\ncomputed by %s\n", fname[0] ? base_of(fname) : "(untitled)", who); w_text(&w, t);
-    if (getenv("STARSTEREO_DATE")) { sprintf(t, "written %.20s\n", getenv("STARSTEREO_DATE")); w_text(&w, t); }   /* (a fixed date: a reproducible report -- the manual's sample, tests) */
-    else if (tm) { sprintf(t, "written %04d-%02d-%02d %02d:%02d\n", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min); w_text(&w, t); }
-    sprintf(t, "the data: %ld rows (%ld planes, %ld lines), fingerprint %08lX (CRC-32 of each row's kind and attitude)\n", nrows, nplanes, nlines, fp);
-    w_text(&w, t);
-    sprintf(t, "%s net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge\n", proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)");
-    w_text(&w, t);
-    w_par(&w);
+    int ord[MAXRES], nord = res_report_order(ord), o, lastds = -2, sub = nlayers > 1;
+    w_head(1, "Report");
+    w_raw("- "); w_line(fname[0] ? base_of(fname) : "(untitled)");
+    sprintf(t, "computed by %s", who); w_raw("- "); w_line(t);
+    if (getenv("STARSTEREO_DATE")) { sprintf(t, "written %.20s", getenv("STARSTEREO_DATE")); w_raw("- "); w_line(t); }   /* (a fixed date: a reproducible report -- the manual's sample, tests) */
+    else if (tm) { sprintf(t, "written %04d-%02d-%02d %02d:%02d", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min); w_raw("- "); w_line(t); }
+    sprintf(t, "the data: %ld rows (%ld planes, %ld lines), fingerprint %08lX (CRC-32 of each row's kind and attitude)", nrows, nplanes, nlines, fp);
+    w_raw("- "); w_line(t);
+    sprintf(t, "%s net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge", proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)");
+    w_raw("- "); w_line(t);
+    w_raw("\n");
     for (o = 0; o < nord; o++) {                         /* (the tree's order: each layer's results under its name) */
         const result *r = &results[i = ord[o]];
-        if (nlayers > 1 && r->ds != lastds) {
+        if (sub && r->ds != lastds) {
             lastds = r->ds;
-            if (rtf) w_raw(&w, "{\\f1\\fs24\\b ");
-            w_text(&w, r->ds >= 0 && r->ds < ndocs ? ds_name[r->ds] : "(no dataset)");
-            if (rtf) w_raw(&w, "}\\par\n"); else w_text(&w, "\n");
-            w_par(&w);
+            w_head(2, r->ds >= 0 && r->ds < ndocs ? ds_name[r->ds] : "(no dataset)");
         }
-        w_head(&w, r->title);
+        w_head(sub ? 3 : 2, r->title);
         if (res_stale(i)) {
-            sprintf(t, "[computed on other data: %ld rows, fingerprint %08lX -- not the data as it is now; run it again]\n", r->rows, r->fp);
-            w_text(&w, t);
+            sprintf(t, "*Computed on other data: %ld rows, fingerprint %08lX -- not the data as it is now; run it again.*\n\n", r->rows, r->fp);
+            w_raw(t);
         }
-        w_text(&w, r->text);
-        if (r->notes) { w_par(&w); w_text(&w, "Notes: "); w_text(&w, r->notes); w_text(&w, "\n"); }
-        w_par(&w);
+        w_code(r->text);
+        if (r->notes) { w_raw("**Notes:** "); w_line(r->notes); w_raw("\n"); }
     }
     for (k = 0; k < NREFS; k++) used[k] = 0;             /* the methods' references, for the accounts given */
     for (o = 0; o < nord; o++) for (i = ord[o], j = 0; j < NMETH; j++) if (res_same_title(results[i].title, METHODS[j].title))
         for (k = 0; k < 6 && METHODS[j].refs[k]; k++) { int r; for (r = 0; r < NREFS; r++) if (!strcmp(REFS[r].key, METHODS[j].refs[k])) used[r] = 1; }
     for (k = 0; k < NREFS && !used[k]; k++) ;
     if (k < NREFS) {
-        w_head(&w, "References");
-        for (k = 0; k < NREFS; k++) if (used[k]) { w_text(&w, REFS[k].text); w_par(&w); }
+        w_head(2, "References");
+        for (k = 0; k < NREFS; k++) if (used[k]) { w_raw("- "); w_line(REFS[k].text); }
+        w_raw("\n");
     }
-    w_par(&w);
-    w_text(&w, "Every number above was computed by the program from the data with this fingerprint: the same data, the same program, the same numbers (the random draws start from fixed seeds).\n");
+    w_line("Every number above was computed by the program from the data with this fingerprint: the same data, the same program, the same numbers (the random draws start from fixed seeds).");
     {   int left = 0;
         for (i = 0; i < nres; i++) if (results[i].text && results[i].omit) left++;
-        if (left) { sprintf(t, "(%d result%s left out of this report.)\n", left, left == 1 ? "" : "s"); w_text(&w, t); } }
-    if (rtf) w_raw(&w, "}\n");
-    k = !ferror(w.f);
-    fclose(w.f);
-    if (!k) { sprintf(msg, "couldn't write %s", path); return 0; }
-    sprintf(msg, "the report is in %s", path);
+        if (left) { sprintf(t, "(%d result%s left out of this report.)", left, left == 1 ? "" : "s"); w_raw("\n"); w_line(t); } }
+    return !ferror(wf);
+}
+
+int report_write(const char *path, int rtf, const char *who, char *msg)
+{
+    int i, ok;
+    FILE *f;
+    for (i = 0; i < nres && !results[i].text; i++) ;
+    if (i == nres) { strcpy(msg, "nothing computed yet: run an analysis first"); return 0; }
+    {   int ord[MAXRES]; if (!res_report_order(ord)) { strcpy(msg, "every result is left out of the report: put one back in"); return 0; } }
+    if (!(f = fopen(path, "wb"))) { sprintf(msg, "can't write %.100s", path); return 0; }
+    if (!rtf) { wf = f; ok = write_md(who); }
+    else {                                               /* RTF: the Markdown, written aside, converted (MDRTF.C) */
+        char dir[260];
+        const char *b = path, *p;
+        for (p = path; *p; p++) if (*p == '/' || *p == '\\' || *p == ':') b = p + 1;
+        sprintf(dir, "%.*s", (int)(b - path) < 250 ? (int)(b - path) : 250, path);
+        if (!(wf = tmpfile())) { fclose(f); sprintf(msg, "can't write %.50s (no room for the Markdown it's made from)", path); return 0; }
+        ok = write_md(who);
+        rewind(wf);
+        ok = ok && md_to_rtf(wf, f, dir);
+        fclose(wf);
+    }
+    if (fclose(f) || !ok) { sprintf(msg, "couldn't write %.100s", path); return 0; }
+    sprintf(msg, "the report is in %.100s", path);
     return 1;
 }

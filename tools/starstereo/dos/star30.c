@@ -29,6 +29,7 @@
 #include "cmdline.h"
 #include "ui.h"
 #include "report.h"
+#include "mdrtf.h"
 #include "result.h"
 #include "command.h"
 
@@ -364,7 +365,7 @@ static const char CMDHELP[] =
     "poles|circles|stats on|off (circles: auto)   what is drawn\n"
     "of planes|lines                              which the statistics are of\n"
     "select all|none|invert|EXPR  (dip > 60)      rows\n"
-    "report   sets [auto | em N | kmeans N]   cone   kent   bingham\n"
+    "report   rtf IN [OUT]   sets [auto | em N | kmeans N]   cone   kent   bingham\n"
     "compare COLUMN A B                           two groups: same mean? spread?\n"
     "spacing SETCOL DISTCOL LINE                  set spacing on a scanline\n"
     "fold   weights terzaghi LINE [CAP] | COLUMN | none\n"
@@ -720,8 +721,14 @@ int main(int argc, char **argv)
                 xfmt = lower_eq(a, "eps") ? EXP_EPS : lower_eq(a, "pdf") ? EXP_PDF : lower_eq(a, "dxf") ? EXP_DXF : EXP_HPGL;
                 xfile = argv[++i];
             }
+            else if (lower_eq(a, "rtf") && i + 1 < argc) {      /* /RTF IN [OUT]: Markdown made into RTF, and done (no screen) */
+                const char *o = i + 2 < argc && argv[i + 2][0] != '/' ? argv[i + 2] : 0;
+                int ok = md_file_to_rtf(argv[i + 1], o, msg);
+                printf("STAR30: %s\n", msg);
+                return ok ? 0 : 1;
+            }
             else if (lower_eq(a, "?") || lower_eq(a, "h")) {
-                printf("%s  %s\nSTARSTER [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL out] [/RUN script] [/BATCH] [/NOLOGO]\n", PRODUCT, ENGINE);
+                printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL out] [/RUN script] [/BATCH] [/NOLOGO]\n", PRODUCT, ENGINE);
                 return 0;
             } else { printf("STAR30: unknown switch %s (STAR30 /? for help)\n", argv[i]); return 1; }
         } else file = a;

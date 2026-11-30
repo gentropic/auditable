@@ -252,7 +252,7 @@ methods used (long lines folded to fit the page).\label{fig:report}}
     it: they don't change a number.
   \item[The accounts] One after another, each under its own heading, as the program gave it, with your notes below.
     An account worked out on other data---the fingerprint it was computed with is not the data's now---says so above
-    it: \typed{[computed on other data: 195 rows, fingerprint 7645AA11 -- not the data as it is now; run it again]}.
+    it: \typed{*Computed on other data: 195 rows, fingerprint 7645AA11 -- not the data as it is now; run it again.*}
   \item[The references] The papers each method in the report comes from: for the methods used, and no others. The
     accounts cite them by author and year; Appendix~C gives every method StarStereo has, with its papers.
   \item[The last line] What makes it a record: the same data, the same program, the same numbers.
@@ -260,10 +260,35 @@ methods used (long lines folded to fit the page).\label{fig:report}}
 
 \subsection{Text, or Rich Text}
 
-A text report is plain characters, 72 to a line or so, that any editor can open and any printer can print. Rich Text
-Format opens in Word for Windows (2.0 and later) and in most word processors since: the headings in Arial, bold; the
-accounts in Courier New, so that their columns stay in line. Edit it as you like---a report is a document, and yours
-once written---but an edited copy is no longer what StarStereo wrote: keep the one it wrote with the data.
+A text report is plain characters that any editor can open and any printer can print, written in the conventions
+of Markdown: headings underlined, the facts at the top as a list of lines starting with \typed{-}, each account
+indented four spaces, the notes as paragraphs. It reads well as it is, and any program that knows Markdown sets it in
+type.
+
+Rich Text Format opens in Word for Windows (2.0 and later) and in most word processors since. StarStereo makes it
+\emph{from} the text report: the headings in Arial, bold; the paragraphs in Times New Roman; the accounts in Courier
+New, so that their columns stay in line. The two are the same report, word for word.
+
+Edit either as you like---a report is a document, and yours once written---but an edited copy is no longer what
+StarStereo wrote: keep the one it wrote with the data.
+
+\subsection{Your own notes as Rich Text}
+
+What turns a report into Rich Text works on any text written the same way: field notes, a covering letter, a
+summary for the client. Headings are underlined with \typed{=} or \typed{-} (or start with \typed{\#}); a list's
+lines start with \typed{-} or with \typed{1.}; a table copied from an account is indented four spaces;
+\typed{**two stars**} make bold and \typed{*one*} italic. A line \typed{![The net](NET.WMF)} on its own puts a
+picture in, a Windows metafile, with its caption under it.
+
+\begin{procedure}{To turn a text file into Rich Text}
+  \item In the console (or in StarStereo~3.0's command line): \typed{rtf NOTES.TXT}, which writes
+    \typed{NOTES.RTF}; or \typed{rtf NOTES.TXT LETTER.RTF} to name it.
+  \item From DOS or a batch file: \typed{STAR30 /RTF NOTES.TXT}, or \typed{STAR93 /RTF NOTES.TXT}. Neither opens
+    a window; STAR93 shows a box only if something went wrong.
+\end{procedure}
+
+Characters outside plain ASCII---the \typed{ç} and \typed{ã} of a Brazilian field sheet, a degree sign, a dash---come
+through whether the file was saved by a Windows editor or as UTF-8.
 
 \subsection{Checking a report}
 

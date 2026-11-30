@@ -23,6 +23,7 @@
 #include "export.h"
 #include "cmdline.h"
 #include "report.h"
+#include "mdrtf.h"
 #include "result.h"
 #include "kin.h"
 #include "rose.h"
@@ -462,6 +463,13 @@ int cmd_run(char *line)
             return 0;
         }
         cmd_report(text); cmdh.text("Report", text); return 0;
+    }
+    if (cl_is(w, "rtf")) {                             /* rtf IN [OUT]: a Markdown file (a report, notes) as RTF, for a word processor */
+        char *in = cl_word(&p), *o = cl_word(&p);
+        if (!in) { cmd_say("rtf IN [OUT]: a Markdown file (a saved report, notes) made into RTF, for a word processor"); return 0; }
+        md_file_to_rtf(in, o, msg);
+        cmd_say(msg);
+        return 0;
     }
     if (cl_is(w, "rotate")) {
         rot_spec R;

@@ -299,12 +299,12 @@ o = run('JOINTS.CSV', `
   const t1 = fs.readFileSync(path.join(work, 'R1.TXT'), 'latin1'), r1 = fs.readFileSync(path.join(work, 'R1.RTF'), 'latin1'), t2 = fs.readFileSync(path.join(work, 'R2.TXT'), 'latin1');
   const fp = (t1.match(/fingerprint ([0-9A-F]{8})/) || [])[1];
   check('report save, nothing computed: refused', /nothing computed yet/.test(o) && !fs.existsSync(path.join(work, 'EMPTY.TXT')), o);
-  check('report: the header -- the file, the program, the data and its fingerprint, the conventions', /^Report\r\n======\r\nJOINTS\.CSV\r\ncomputed by StarStereo 3\.0 for DOS/.test(t1) && /195 rows \(195 planes, 0 lines\), fingerprint [0-9A-F]{8}/.test(t1) && /equal-area \(Schmidt\) net, lower hemisphere/.test(t1), t1.slice(0, 600));
-  check('report: the three accounts, each under its heading, none marked stale', /Statistics\r\n----------\r\n(StarStereo 3\.0\r\nfor DOS\r\n\r\n)?JOINTS\.CSV/.test(t1) && /Kinematic analysis\r\n-+\r\nKinematic analysis of 195 planes/.test(t1) && /Rose diagram\r\n-+\r\nRose of the strike/.test(t1) && !/computed on other data/.test(t1), t1);
+  check('report: the header -- the file, the program, the data and its fingerprint, the conventions', /^Report\r\n======\r\n\r\n- JOINTS\.CSV\r\n- computed by StarStereo 3\.0 for DOS\r\n/.test(t1) && /195 rows \(195 planes, 0 lines\), fingerprint [0-9A-F]{8}/.test(t1) && /equal-area \(Schmidt\) net, lower hemisphere/.test(t1), t1.slice(0, 600));
+  check('report: the three accounts, each under its heading, none marked stale', /Statistics\r\n----------\r\n\r\n(    StarStereo 3\.0\r\n    for DOS\r\n\r\n)?    JOINTS\.CSV/.test(t1) && /Kinematic analysis\r\n-+\r\n\r\n    Kinematic analysis of 195 planes/.test(t1) && /Rose diagram\r\n-+\r\n\r\n    Rose of the strike/.test(t1) && !/computed on other data/.test(t1), t1);
   check('report: the references for those methods only', /Markland, J\.T\. 1972/.test(t1) && /Woodcock, N\.H\. 1977/.test(t1) && /Zar, J\.H\. 1999/.test(t1) && !/Michael, A\.J\./.test(t1) && !/Box, G\.E\.P\./.test(t1), (t1.match(/References[\s\S]*/) || [''])[0]);
-  check('report: after a row was added, the three accounts marked as computed on other data', (t2.match(/\[computed on other data: 195 rows, fingerprint ([0-9A-F]{8}) -- not the data as it is now/g) || []).length === 3 && t2.includes(`fingerprint ${fp} -- not the data`) && /196 rows/.test(t2), t2.slice(0, 1600));
+  check('report: after a row was added, the three accounts marked as computed on other data', (t2.match(/\*Computed on other data: 195 rows, fingerprint ([0-9A-F]{8}) -- not the data as it is now/g) || []).length === 3 && t2.includes(`fingerprint ${fp} -- not the data`) && /196 rows/.test(t2), t2.slice(0, 1600));
   const opens = (r1.match(/(?<!\\)\{/g) || []).length, closes = (r1.match(/(?<!\\)\}/g) || []).length;
-  check('report .RTF: an RTF document, its braces balanced, the same accounts', r1.startsWith('{\\rtf1\\ansi') && opens === closes && /\{\\b Kinematic analysis\}\\par/.test(r1) && /Markland/.test(r1), `${opens} { vs ${closes} }`);
+  check('report .RTF: an RTF document, its braces balanced, the same accounts', r1.startsWith('{\\rtf1\\ansi') && opens === closes && /\\keepn Kinematic analysis\\par/.test(r1) && /\\f2\\fs18[^\n]*Kinematic analysis of 195 planes/.test(r1) && /Markland/.test(r1), `${opens} { vs ${closes} }`);
 }
 
 // fills for grey and black-and-white figures: a hatched or outlined rose / histogram exports no filled area at all (only
@@ -350,8 +350,21 @@ o = run('JOINTS.CSV', `
   const rep = fs.readFileSync(path.join(work, 'RES.TXT'), 'latin1');
   check('results: two slopes and a rose -- the same slope again redone, not a third', lists.length >= 1 && lists[0].length === 3 && /Slope 135\/60\s+shown/.test(lists[0][0]) && /Slope 200\/70\s+hidden/.test(lists[0][1]) && /Rose: strike\s+shown/.test(lists[0][2]), lists.join('\n'));
   check('result N notes / hide / remove: the notes marked, the rose gone', lists.length >= 2 && lists[1].length === 2 && /Slope 135\/60.*\[notes\]/.test(lists[1][0]) && /Slope 200\/70\s+hidden/.test(lists[1][1]), lists.join('\n'));
-  check('the report: the notes under their result', /Notes: the face of the east wall, measured 3 June/.test(rep) && (rep.match(/Kinematic analysis\r\n-+/g) || []).length === 2, rep.slice(0, 2000));
+  check('the report: the notes under their result', /\*\*Notes:\*\* the face of the east wall, measured 3 June/.test(rep) && (rep.match(/Kinematic analysis\r\n-+/g) || []).length === 2, rep.slice(0, 2000));
   check('result 9: refused, saying the form', /result N show\|hide\|remove\|report on\|off\|notes TEXT/.test(o), o);
+}
+
+// rtf IN [OUT]: the text report (Markdown) made into RTF -- by the command, and by STAR30 /RTF (no screen, no data)
+{
+  o = run(null, 'rtf RES.TXT RES.RTF\nrtf NOPE.TXT');
+  const r = fs.existsSync(path.join(work, 'RES.RTF')) ? fs.readFileSync(path.join(work, 'RES.RTF'), 'latin1') : '';
+  check('rtf IN OUT: the saved report as RTF, said so; a file not there refused', /made RES\.RTF from RES\.TXT/.test(o) && /can't read NOPE\.TXT/.test(o)
+    && r.startsWith('{\\rtf1') && /\\keepn Kinematic analysis\\par/.test(r) && /\\b Notes:\\b0  the face of the east wall/.test(r), o);
+  const said = execFileSync(exe, ['/RTF', 'RES.TXT'], { cwd: work, encoding: 'latin1' });
+  let failed = '';
+  try { execFileSync(exe, ['/RTF', 'NOPE.TXT'], { cwd: work, encoding: 'latin1' }); } catch (e) { failed = `exit ${e.status}: ${e.stdout}`; }
+  check('STAR30 /RTF IN: IN with .RTF, said so, exit 0; a file not there: exit 1, said why',
+    /made RES\.RTF from RES\.TXT/.test(said) && /exit 1: STAR30: can't read NOPE\.TXT/.test(failed), said + failed);
 }
 
 // a result left out of the report: not in it, its references with it, the report saying how many were left out; the

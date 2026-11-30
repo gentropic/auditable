@@ -134,7 +134,7 @@ static const char HELP[] =
     "poles|circles|stats on|off (circles: auto)   what is drawn\n"
     "of planes|lines                              which the statistics are of\n"
     "select all|none|invert|EXPR  (dip > 60)      rows\n"
-    "report [save FILE]   sets [auto | em N | kmeans N]   cone   kent   bingham\n"
+    "report [save FILE]   rtf IN [OUT]   sets [auto | em N | kmeans N]   cone   kent   bingham\n"
     "compare COLUMN A B   spacing SETCOL DISTCOL LINE\n"
     "fold   weights terzaghi LINE [CAP] | COLUMN | none\n"
     "rotate axis LINE ANGLE | untilt PLANE | level LINE | north DECL\n"

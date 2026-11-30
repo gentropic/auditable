@@ -33,6 +33,7 @@
 
 #define EndDialog tool_end                               /* (a form ends as a dialog or as a panel: TOOLPAN.C) */
 #include "tools.h"
+#include "mdrtf.h"
 #include "statdata.h"
 #include "fault.h"
 
@@ -1822,6 +1823,26 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     if ((cmd[0] == '/' || cmd[0] == '-') && (cmd[1] == 'T' || cmd[1] == 't')) { stop_at = cmd[2] - '0'; cmd += 3; }
 #endif
     STAGE(7, "WinMain");
+    {   /* /RTF IN [OUT]: Markdown (a saved report, notes) made into RTF, and done -- no window; a box only if it failed */
+        char *c = cmd, in[260], o[260];
+        while (*c == ' ') c++;
+        if ((c[0] == '/' || c[0] == '-') && (c[1] == 'R' || c[1] == 'r') && (c[2] == 'T' || c[2] == 't') && (c[3] == 'F' || c[3] == 'f') && c[4] == ' ') {
+            char *dst[2];
+            int k;
+            dst[0] = in; dst[1] = o; in[0] = o[0] = 0;
+            c += 4;
+            for (k = 0; k < 2; k++) {
+                size_t n = 0;
+                while (*c == ' ') c++;
+                if (*c == '"') { c++; while (*c && *c != '"' && n < 259) dst[k][n++] = *c++; if (*c) c++; }
+                else while (*c && *c != ' ' && n < 259) dst[k][n++] = *c++;
+                dst[k][n] = 0;
+            }
+            if (in[0] && md_file_to_rtf(in, o, msg)) return 0;
+            MessageBox(NULL, in[0] ? msg : "STAR93 /RTF in.txt [out.rtf]: a Markdown file (a saved report, notes) made into RTF", "StarStereo 93", MB_OK | MB_ICONEXCLAMATION);
+            return 1;
+        }
+    }
     {   /* high-DPI screens: say we draw for the DPI ourselves (looked up: Vista on; Win32s and the rest lack it), and read it */
         typedef BOOL (WINAPI *aware_fn)(void);
         HMODULE user = GetModuleHandle("USER32.DLL");

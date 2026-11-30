@@ -75,7 +75,8 @@ function texts() {
   const exe = path.join(nat, process.platform === 'win32' ? 'star30.exe' : 'star30');
   const cc = spawnSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', exe, ...srcs], { stdio: 'inherit' });
   if (cc.status) { console.log('texts: no clang (or it failed) -- the texts print as labelled boxes'); return; }
-  const fold = (line) => { const o = []; let l = line; while (l.length > FOLD) { let k = l.lastIndexOf(' ', FOLD); if (k < FOLD / 2) k = FOLD; o.push(l.slice(0, k)); l = '    ' + l.slice(k).trimStart(); } o.push(l); return o; };
+  // (a folded line continues under its own text, as Markdown has it: under a "- " item's words, a paragraph's margin)
+  const fold = (line) => { const o = [], ind = ' '.repeat(/^(\s*(- )?)/.exec(line)[1].length); let l = line; while (l.length > FOLD) { let k = l.lastIndexOf(' ', FOLD); if (k <= ind.length + FOLD / 2) k = FOLD; o.push(l.slice(0, k)); l = ind + l.slice(k).trimStart(); } o.push(l); return o; };
   for (const t of which) {
     const dir = fresh('text-' + t.name);
     fs.writeFileSync(path.join(dir, 'T.SCR'), t.script.join('\r\n') + '\r\n');
