@@ -35,7 +35,13 @@ void app_refresh(void);                  /* the data or a setting changed: the n
 int  app_save_doc(const char *p, char *m);   /* the document saved as p (an .SSD); m: what happened */
 int  app_open(const char *path);         /* 1 opened */
 const char *app_status_text(void);       /* what the status line says */
-int  con_piping(void);                   /* STAR93 /PIPE running: no one to ask */
+int  con_piping(void);                   /* STAR93 /PIPE running (or a live line): no one to ask */
+int  con_live(char *line, HANDLE out);   /* CONSOLE.C: a line from a program driving this window, answered to out */
+int  con_live_running(void);             /* ... one is running now */
+int  live_supported(void);               /* LIVE.C: other programs can drive this window here (NT on) */
+int  live_on(void);                      /* ... they can, now */
+int  live_start(char *msg);              /* ... let them (\\.\pipe\starstereo-PID, this user only); msg: what happened */
+void live_stop(void);
 int  install_cmdline(const char *cmd);   /* INSTALL.C: /INSTALL, /UNINSTALL -- WinMain's return; -1: neither */
 void app_open_dummy_(void);         /* a file opened as the document (an .SSD, or data: a new one) -- the changes asked about */
 void app_status(const char *s);

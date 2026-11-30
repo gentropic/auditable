@@ -119,7 +119,7 @@ void con_print(const char *s)
 {
     char *o, *t, *in = 0;
     int n, ps;
-    if (piping) { pipe_write(s); return; }
+    if (piping) { pipe_write(s); if (piping == 1) return; }   /* (live: in the record too) */
     if (!ed || !(o = crlf(s))) return;
     n = tlen();
     if (live) {
@@ -489,6 +489,31 @@ void con_make(void)
 
 /* STAR93 /PIPE: the window hidden, a line read from stdin at a time and run as the console runs it, its reply written
    to stdout -- what it said, then ok or error: why -- until stdin ends or a line says quit */
+/* one line from another program, run as the console runs it, its reply to pipe_out: what it said, then ok or error */
+static int pipe_line(char *line)
+{
+    int r;
+    char *q = line;
+    host_init();
+    cmdh.batch = 1;                                      /* (nothing asked: no one to answer) */
+    cmsg[0] = 0; cmd_failed = 0; cl_refused = 0; script_failed = 0;
+    while (*q == ' ') q++;
+    if (q[0] == '?' && q[1] && q[1] != '?') {            /* ? EXPR */
+        char out[600];
+        if (gcs_query(q + 1, out, sizeof out)) { pipe_write(out); pipe_status(0); }
+        else pipe_status(out);
+        return 0;
+    }
+    app_sync(0);
+    running = 1;
+    r = cmd_run(line);
+    running = 0;
+    app_sync(1);
+    if (script_failed) pipe_status(script_err);
+    else if (cmd_failed || cl_refused) pipe_status(cmsg[0] ? cmsg : "refused");
+    else { if (cmsg[0]) pipe_write(cmsg); pipe_status(0); }
+    return r;
+}
 void con_pipe(void)
 {
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
@@ -503,29 +528,28 @@ void con_pipe(void)
         if (more && c != '\n') { if (c != '\r' && k < (int)sizeof line - 1) line[k++] = c; continue; }
         if (!more && !k) break;
         line[k] = 0; k = 0;
-        host_init();
-        cmdh.batch = 1;                                  /* (nothing asked: no one to answer) */
-        cmsg[0] = 0; cmd_failed = 0; cl_refused = 0; script_failed = 0;
-        {   char *q = line;
-            while (*q == ' ') q++;
-            if (q[0] == '?' && q[1] && q[1] != '?') {    /* ? EXPR */
-                char out[600];
-                if (gcs_query(q + 1, out, sizeof out)) { pipe_write(out); pipe_status(0); }
-                else pipe_status(out);
-                continue;
-            } }
-        app_sync(0);
-        running = 1;
-        r = cmd_run(line);
-        running = 0;
-        app_sync(1);
-        if (script_failed) pipe_status(script_err);
-        else if (cmd_failed || cl_refused) pipe_status(cmsg[0] ? cmsg : "refused");
-        else { if (cmsg[0]) pipe_write(cmsg); pipe_status(0); }
+        r = pipe_line(line);
         {   MSG m; while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessage(&m); } }
     }
     piping = 0;
 }
+/* LIVE.C's: a line from the program driving this window, answered down its pipe -- and shown in the console, the
+   command and what it said, so whoever sits at the window sees what was done to it. -1: it said quit (the session
+   ends; the window stays) */
+int con_live(char *line, HANDLE out)
+{
+    int r;
+    char e[600];
+    sprintf(e, "%s%.500s", PROMPT, line);
+    gcs_print(e);
+    pipe_out = out;
+    piping = 2;
+    r = pipe_line(line);
+    piping = 0;
+    app_refresh();
+    return r;
+}
+int con_live_running(void) { return piping == 2; }
 
 /* STAR93 /RUN SCRIPT [name=value ...]: the script run in the console, as if typed (run "SCRIPT" name=value) -- args: the
    script's name, quoted, and its parameters */

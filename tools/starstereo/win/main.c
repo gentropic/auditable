@@ -952,7 +952,12 @@ static void save_csv(void)
 static int keep_changes(void)
 {
     int r;
-    if (!doc_changed() || con_piping()) return 1;        /* (a pipe: no one to ask -- its own save is the way) */
+    if (!doc_changed()) return 1;
+    if (con_live_running()) {                            /* a program driving this window: your changes aren't its to drop */
+        set_status("the document has changes not saved: save them first (or close it yourself)");
+        return 0;
+    }
+    if (con_piping()) return 1;                          /* (a pipe: no one to ask -- its own save is the way) */
     r = MessageBox(frame, "Save the changes to the document?", PRODUCT, MB_YESNOCANCEL | MB_ICONQUESTION);
     return r == IDCANCEL ? 0 : r == IDYES ? save_doc(0) : 1;
 }
@@ -1807,6 +1812,10 @@ static void command_(int id)
     case IDM_ADD: pick_file(0); break;
     case IDM_LPROPS: layer_props(); break;
     case IDM_LPROPWIN: lprops_open(doc_layer_of(active)); break;   /* (a layer's right click: a window bound to it) */
+    case IDM_LIVE:                                       /* on (the pipe made, its name said) or off (closed) */
+        if (live_on()) { live_stop(); set_status("other programs can no longer drive this window"); con_print("(other programs can no longer drive this window)"); }
+        else { char t[200]; live_start(t); set_status(t); con_print(t); }
+        break;
     case IDM_ASSOC: assoc_set(assoc_state() != 1, msg); set_status(msg); break;   /* (registered: undone; else made this copy's) */   /* (a layer's right click: a window bound to it) */
     case IDM_LVIS: if (cur()) cur()->visible = !cur()->visible; break;
     case IDM_LUP: case IDM_LDOWN:                        /* the selected group or layer, past its neighbour in the tree */
@@ -1899,6 +1908,8 @@ static void menu_state(void)
         ModifyMenu(menu, IDM_ASSOC, MF_BYCOMMAND | MF_STRING | (st == 1 ? MF_CHECKED : 0) | (assoc_supported() ? 0 : MF_GRAYED), IDM_ASSOC,
                    !assoc_supported() ? "Open .SSD &files with StarStereo (Windows 2000 on)" :
                    st == 2 ? "Open .SSD &files with this copy (another has them)" : "Open .SSD &files with StarStereo"); }
+    ModifyMenu(menu, IDM_LIVE, MF_BYCOMMAND | MF_STRING | (live_on() ? MF_CHECKED : 0) | (live_supported() ? 0 : MF_GRAYED), IDM_LIVE,
+               live_supported() ? "Let other pro&grams drive this window" : "Let other pro&grams drive this window (Windows NT on)");
     check(IDM_POINTS, cur() && cur()->points); check(IDM_CIRCLES, cur() && circles_on(cur())); check(IDM_STATS, cur() && cur()->stats);
     check(IDM_LVIS, cur() && cur()->visible);
     check(IDM_TOOLBAR, show_bar); check(IDM_STATUSBAR, show_status);
@@ -2108,7 +2119,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     make_panels();
     work_reset();                                        /* the layers, the net, the table: where a document starts them */
     /* the command line: files to open, the first as the document, the rest as layers on it (quotes allowed) */
-    {   int first = 1, want_run = 0;
+    {   int first = 1, want_run = 0, want_listen = 0;
         static char script[260];
         for (;;) {
             size_t k = 0;
@@ -2120,6 +2131,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             if ((file[0] == '/' || file[0] == '-') && (file[1] == 'M' || file[1] == 'm') && !file[2]) { measure = 1; continue; }   /* /M: the timings on the status line (the slow-machine check) */
             if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "RUN")) { want_run = 1; continue; }   /* /RUN SCRIPT: STAR30's switch, the script in the console */
             if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "PIPE")) continue;
+            if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "LISTEN")) { want_listen = 1; continue; }   /* (LIVE.C: driven from the start) */
             if (want_run == 1) { sprintf(script, "\"%.200s\"", file); want_run = 2; continue; }
             if (want_run == 2 && strchr(file, '=') && strlen(script) + strlen(file) + 2 < sizeof script) { strcat(script, " "); strcat(script, file); continue; }   /* (the script's parameters: name=value) */
             load(file, first);
@@ -2127,6 +2139,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         }
         if (first) open_net();
         if (pipe_mode) { con_pipe(); return 0; }         /* (a pipe session: over when its stdin is; nothing saved) */
+        if (want_listen) { char t[200]; live_start(t); set_status(t); con_print(t); }
         if (want_run == 2) con_run(script);
     }
     STAGE(5, "the net window");

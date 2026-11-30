@@ -170,6 +170,7 @@ MAP = {
   'The commands': ['commands!list'],
   'Scripts, and the night shift': ['scripts', T('gcs 1')],
   'Another program at the keyboard: /PIPE': [T('/PIPE'), 'automation'],
+  'The window you have open': [T('/LISTEN'), 'Let other programs drive this window', 'automation!a window you have open'],
   "GCS's functions": ['GCS!functions', T('help functions')],
   'The keys': ['keys'],
  },

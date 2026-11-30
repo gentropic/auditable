@@ -30,6 +30,7 @@ BEGIN
         MENUITEM "&Print the net...\tCtrl+P",       IDM_PRINT
         MENUITEM SEPARATOR
         MENUITEM "Open .SSD &files with StarStereo", IDM_ASSOC
+        MENUITEM "Let other pro&grams drive this window", IDM_LIVE
         MENUITEM SEPARATOR
         MENUITEM "E&xit\tAlt+F4",                   IDM_EXIT
     END

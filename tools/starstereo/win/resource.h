@@ -12,6 +12,7 @@
 #define IDM_PASTE     1011                /* Ctrl+V: into the cell, the table's cells, or (the net) a new layer */
 #define IDM_PASTELAYER 1012               /* Edit > Paste as a new layer */
 #define IDM_TCOPYALL  1013                /* the table's menu: Copy the whole table */
+#define IDM_LIVE      1014                /* File > Let other programs drive this window (LIVE.C) */
 #define IDM_POINTS    1020
 #define IDM_CIRCLES   1021
 #define IDM_STATS     1022

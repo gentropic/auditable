@@ -218,6 +218,22 @@ lines alike, word for word---it is tested---so a program written against one dri
 \typed{STARSTEREO\_MCP.PY}, which offers \typed{/PIPE} to an AI assistant through the Model Context Protocol---the
 commands, the figures as pictures, the report---and keeps all of that outside the program itself.
 
+\subsection{The window you have open}
+\index{/LISTEN@\typed{/LISTEN}}\index{Let other programs drive this window}\index{automation!a window you have open}% (index)
+
+\typed{/PIPE} starts a StarStereo of its own, with no window. A program can also drive the window \emph{you} have
+open, with your data and your layers, if you let it: \cmd{Let other programs drive this window}, on the \cmd{File}
+menu, for as long as StarStereo runs (or until you choose it again); or \typed{STAR93 /LISTEN} as it starts. The
+window then takes the same lines and answers the same way, through a pipe of its own whose name the status line gives
+(\typed{\textbackslash\textbackslash.\textbackslash pipe\textbackslash starstereo-} and the program's number). When a
+program connects, the console comes forward and the status line says so; every command it sends shows there, with
+what it said, as if typed. A command that would throw away changes you haven't saved---opening another file---is
+refused instead, for you to decide.
+
+The pipe is this computer's only and this user's only: no one on the network and no other account can reach it, and
+one program at a time drives the window. It needs Windows~NT, 2000 or later; on Windows~3.1 and~95 the menu item is
+greyed, and StarStereo runs as ever.
+
 \section{GCS's functions}
 \index{GCS!functions}\index{help functions@\typed{help functions}}% (index)
 
