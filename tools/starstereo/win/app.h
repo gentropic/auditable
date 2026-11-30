@@ -119,6 +119,12 @@ int  lprops_register(void);
 int  wide_on(void);                      /* WIDE.C: Unicode file names (NT) -- FILEIO.H */
 void ui_text(char *s);                   /* UTF-8 in s made the code page's, in place, for an 8-bit window */
 const char *ui_copy(const char *s);      /* ... a copy of s, so (four of them in turn) */
+int  ui_to_wide(const char *s, wchar_t *w, int n);       /* a cell's text as UTF-16 (the clipboard, NT on) */
+void ui_from_wide(const wchar_t *w, char *s, int size);  /* ... and back, as UTF-8 */
+void table_copy(int whole);              /* TABLE.C: the selected cells (or rows, or the current cell; whole: the
+                                            table) on the clipboard, tab-separated */
+void table_paste(void);                  /* ... the clipboard's tab-separated text into the cells at the cursor */
+char *clip_text(void);                   /* ... the clipboard's text (UTF-8; malloc'd, 0 if none), CR LF made LF */
 const char *wide_cmdline(const char *cmd);
 int  assoc_supported(void);              /* ASSOC.C: .SSD files by a double click (Windows 2000 on, per user) */
 int  assoc_state(void);                  /* 0 not; 1 this copy's; 2 another copy's */

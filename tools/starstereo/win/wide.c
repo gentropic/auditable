@@ -108,6 +108,35 @@ void ui_text(char *s)
     }
     *o = 0;
 }
+/* the clipboard's Unicode text (NT on): a cell's text -- UTF-8, or the code page's where it isn't (typed into a box) --
+   as UTF-16 (n characters at most, with the 0); how many written, the 0 not counted */
+int ui_to_wide(const char *s, wchar_t *w, int n)
+{
+    const unsigned char *p = (const unsigned char *)s;
+    unsigned cp;
+    int k, o = 0;
+    while (*p && o < n - 1) {
+        if ((k = utf8_at(p, &cp)) > 0) { w[o++] = (wchar_t)cp; p += k; continue; }
+        if (MultiByteToWideChar(CP_ACP, 0, (const char *)p, 1, &w[o], 1) != 1) w[o] = '?';   /* (a code page byte) */
+        o++; p++;
+    }
+    w[o] = 0;
+    return o;
+}
+/* ... and back: Unicode from the clipboard as UTF-8 (size bytes at most, with the 0) */
+void ui_from_wide(const wchar_t *w, char *s, int size)
+{
+    int o = 0;
+    for (; *w; w++) {
+        unsigned long v = (unsigned)*w;
+        if (v >= 0xD800 && v < 0xDC00 && w[1] >= 0xDC00 && w[1] < 0xE000) { v = 0x10000UL + ((v - 0xD800) << 10) + (w[1] - 0xDC00); w++; }
+        if (v < 0x80) { if (o + 1 >= size) break; s[o++] = (char)v; }
+        else if (v < 0x800) { if (o + 2 >= size) break; s[o++] = (char)(0xC0 | v >> 6); s[o++] = (char)(0x80 | (v & 0x3F)); }
+        else if (v < 0x10000UL) { if (o + 3 >= size) break; s[o++] = (char)(0xE0 | v >> 12); s[o++] = (char)(0x80 | ((v >> 6) & 0x3F)); s[o++] = (char)(0x80 | (v & 0x3F)); }
+        else { if (o + 4 >= size) break; s[o++] = (char)(0xF0 | v >> 18); s[o++] = (char)(0x80 | ((v >> 12) & 0x3F)); s[o++] = (char)(0x80 | ((v >> 6) & 0x3F)); s[o++] = (char)(0x80 | (v & 0x3F)); }
+    }
+    s[o] = 0;
+}
 /* ... into another string */
 const char *ui_copy(const char *s)
 {

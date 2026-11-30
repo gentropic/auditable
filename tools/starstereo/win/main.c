@@ -1122,6 +1122,24 @@ static int load(const char *p, int fresh)
     return ok;
 }
 int app_open(const char *p) { return keep_changes() && load(p, 1); }
+/* Edit > Paste as a new layer: what a spreadsheet copied (tab-separated, a header or not) read as a file is -- the
+   columns found by their names or asked for, decimal commas and all -- through a file in the temporary folder,
+   PASTED1.CSV and on, which names the layer */
+static void paste_layer(void)
+{
+    static int n = 0;
+    char dir[MAX_PATH], path[MAX_PATH + 16], *text = clip_text();
+    FILE *f;
+    if (!text || !*text) { free(text); set_status("the clipboard has no text to paste"); return; }
+    if (!GetTempPath(sizeof dir, dir)) strcpy(dir, ".\\");
+    sprintf(path, "%sPASTED%d.CSV", dir, ++n);
+    if (!(f = fopen(path, "wb"))) { free(text); set_status("couldn't paste: the temporary folder can't be written"); return; }
+    fputs(text, f);
+    if (text[strlen(text) - 1] != '\n') fputc('\n', f);
+    fclose(f);
+    free(text);
+    load(path, 0);
+}
 const char *app_status_text(void) { return status_text; }
 static void pick_file(int fresh)
 {
@@ -1406,34 +1424,6 @@ static void do_copy(void)
     SetClipboardData(CF_BITMAP, net_bitmap(700, 500));
     CloseClipboard();
     set_status("the net is on the clipboard (a picture, and a bitmap)");
-}
-/* the table on the clipboard as text: tab-separated, the decimal mark Windows uses ([intl] in WIN.INI: 3.1 on, and
-   mapped to the registry since) -- it pastes into a spreadsheet's cells. The selected rows, or all of them */
-static void table_copy(void)
-{
-    FILE *f = tmpfile();
-    long i, k = 0, w, n;
-    char dec[4], *p, t[100];
-    HGLOBAL g;
-    int c;
-    if (!f) { set_status("couldn't copy: no room"); return; }
-    for (i = 0; i < nrows; i++) if (rows[i].flags & ROW_SEL) k++;
-    GetProfileString("intl", "sDecimal", ".", dec, sizeof dec);
-    w = data_write_as(f, '\t', dec[0] ? dec[0] : '.', k > 0);
-    n = ftell(f);
-    rewind(f);
-    if (!(g = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, (DWORD)(2 * n + 1)))) { fclose(f); set_status("couldn't copy: no room"); return; }
-    p = (char *)GlobalLock(g);
-    while ((c = fgetc(f)) != EOF) { if (c == '\n') *p++ = '\r'; *p++ = (char)c; }   /* (the clipboard's lines end CR LF) */
-    *p = 0;
-    GlobalUnlock(g);
-    fclose(f);
-    if (!OpenClipboard(frame)) { GlobalFree(g); return; }
-    EmptyClipboard();
-    SetClipboardData(CF_TEXT, g);
-    CloseClipboard();
-    sprintf(t, "%ld %s on the clipboard, tab-separated: they paste into a spreadsheet", w, k ? (w == 1 ? "selected row" : "selected rows") : (w == 1 ? "row" : "rows"));
-    set_status(t);
 }
 static int write_bmp(const char *path, HBITMAP bm, int w, int h)
 {
@@ -1786,9 +1776,17 @@ static void command_(int id)
         HWND fw = GetFocus();
         char cls[16];
         if (fw && GetClassName(fw, cls, sizeof cls) && !lstrcmpi(cls, "Edit")) { SendMessage(fw, WM_COPY, 0, 0); copy_rtf_too(fw); break; }
-        if (fw && fw == tablewin) { table_copy(); break; }
+        if (fw && fw == tablewin) { table_copy(0); break; }
         fig_current(); do_copy(); break;
     }
+    case IDM_PASTE: {                                    /* into a text box; into the table's cells; else a new layer */
+        HWND fw = GetFocus();
+        char cls[16];
+        if (fw && GetClassName(fw, cls, sizeof cls) && !lstrcmpi(cls, "Edit")) { SendMessage(fw, WM_PASTE, 0, 0); break; }
+        if (fw && fw == tablewin) { table_paste(); break; }
+        paste_layer(); break;
+    }
+    case IDM_PASTELAYER: paste_layer(); break;
     case IDM_POINTS: if (cur()) cur()->points = !cur()->points; break;
     case IDM_CIRCLES: if (cur()) cur()->circles = circles_on(cur()) ? 0 : 1; break;
     case IDM_STATS: if (cur()) cur()->stats = !cur()->stats; break;

@@ -9,6 +9,9 @@
 #define IDM_PRINT     1003
 #define IDM_EXIT      1004
 #define IDM_COPY      1010
+#define IDM_PASTE     1011                /* Ctrl+V: into the cell, the table's cells, or (the net) a new layer */
+#define IDM_PASTELAYER 1012               /* Edit > Paste as a new layer */
+#define IDM_TCOPYALL  1013                /* the table's menu: Copy the whole table */
 #define IDM_POINTS    1020
 #define IDM_CIRCLES   1021
 #define IDM_STATS     1022

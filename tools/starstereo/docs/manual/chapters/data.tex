@@ -110,7 +110,7 @@ decimal marks: \typed{120;35,5;J1}. StarStereo reads it as it is meant: a line w
 semicolons only, and its commas are decimal marks. The byte-order mark that Excel's \emph{CSV UTF-8} puts at the start
 is skipped, and a degree sign after a number (\typed{120°}) is read past.
 
-\section{When StarStereo can't tell which columns}
+\section{When StarStereo can't tell which columns}\label{sec:columns}
 \index{column mapping}\index{Which Columns? dialog}% (index)
 \label{sec:mapping}
 
@@ -187,12 +187,30 @@ set up that way expects.
 To keep everything---several datasets as layers, the results, how the net is drawn---save a document instead
 (\cmd{Save the document}, \typed{.SSD}): Appendix~\ref{ap:formats} describes it.
 
-\section{Into a spreadsheet}
-\index{clipboard!table}\index{copying!the table}% (index)
+\section{Into a spreadsheet, and back}
+\index{clipboard!table}\index{copying!the table}\index{pasting}\index{Paste as a new layer}% (index)
 
-Click in the table and press \key{Ctrl}+\key{C}: the table (or its selected rows) goes on the clipboard as text, one row
-a line, the columns separated by tabs, the numbers with the decimal mark Windows uses. Paste it into a spreadsheet and
-each value lands in a cell of its own.
+The table and a spreadsheet trade values through the clipboard, as text: one row a line, the columns separated by
+tabs, the numbers with the decimal mark Windows uses (a comma, on a computer set up for Brazil or Europe), both ways.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[A range of cells] Drag across the cells, or hold \key{Shift} with the arrow keys, \key{Home}, \key{End},
+    \key{PgUp} or \key{PgDn}: the range shows pale blue. \key{Del} empties all of its cells at once.
+  \item[Copying] \key{Ctrl}+\key{C} copies the range---or the current cell alone, if there is none; with rows
+    selected (Chapter~\ref{ch:choosing}), those rows, whole, with the columns' names on top. \cmd{Copy the whole
+    table}, on the table's menu (the right button), copies every row so.
+  \item[Pasting] \key{Ctrl}+\key{V} pastes what a spreadsheet copied into the cells from the current one (or the
+    range's corner) down and across, adding rows at the end as it needs them. Each value is read as if typed into its
+    cell, and one that doesn't fit its column is refused and the cell left as it was; the status line says how many
+    went in, and the first that didn't, and why. One value pasted over a range fills every cell of it. The whole
+    paste is one step to \cmd{Undo}.
+  \item[A new layer] \cmd{Paste as a new layer}, on the \cmd{Edit} menu (or \key{Ctrl}+\key{V} on the net), makes
+    a dataset of what was copied, read as a file is---the columns found by their names, or asked for
+    (page~\pageref{sec:columns})---and puts it on the net as a layer of its own, named \typed{PASTED1.CSV} and on.
+\end{description}
+
+Text goes across in Unicode where Windows has it (NT, 2000 and since), so a label with accents or in another alphabet
+arrives as it was.
 
 \section{File names in any alphabet}
 \index{Unicode file names}\index{file names}% (index)

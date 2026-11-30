@@ -46,7 +46,7 @@ MAP = {
   'Columns of your own': ['columns!typed', 'dates'],
   'Undo': ['undo'],
   'Saving the data': ['saving!data', 'CSV files!writing'],
-  'Into a spreadsheet': ['clipboard!table', 'copying!the table'],
+  'Into a spreadsheet, and back': ['clipboard!table', 'copying!the table', 'pasting', 'Paste as a new layer'],
   'File names in any alphabet': ['Unicode file names', 'file names'],
  },
  'net': {
@@ -189,7 +189,7 @@ for f, heads in MAP.items():
     out, done = [], set()
     for l in lines:
         out.append(l)
-        m = re.match(r'\\(?:sub)?section\{(.*)\}(\\label\{[^}]*\})?\s*$', l)
+        m = re.match(r'\\(?:sub)?section\{(.*?)\}(\\label\{[^}]*\})?\s*$', l)
         if m and m.group(1) in heads and m.group(1) not in done:
             done.add(m.group(1))
             out.append(''.join(f'\\index{{{k}}}' for k in heads[m.group(1)]) + MARK)

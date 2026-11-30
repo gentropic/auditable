@@ -48,6 +48,8 @@ BEGIN
         MENUITEM "&Delete the selected rows",       IDM_SELDEL
         MENUITEM SEPARATOR
         MENUITEM "&Copy the net\tCtrl+C",           IDM_COPY
+        MENUITEM "&Paste\tCtrl+V",                  IDM_PASTE
+        MENUITEM "Paste as a new &layer",           IDM_PASTELAYER
     END
     POPUP "&View"
     BEGIN
@@ -159,6 +161,7 @@ BEGIN
     VK_F8,  IDM_ADD,     VIRTKEY
     "^P",   IDM_PRINT
     "^C",   IDM_COPY
+    "^V",   IDM_PASTE
     "^O",   IDM_OPEN
     "^N",   IDM_NEW
     "^S",   IDM_SAVEDOC

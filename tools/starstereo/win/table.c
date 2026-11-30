@@ -11,6 +11,7 @@
  * the dataset's own (station, depth, date...).
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "app.h"
 #include "data.h"
@@ -26,6 +27,23 @@ static long crow = 0, top = 0;           /* the current row, the first one shown
 static int ccol = 0, left = 0;           /* the current column, the first data column shown */
 static long erow;                        /* the cell being edited */
 static int ecol, committing;
+static long arow = -1;                   /* a range of cells: from this corner (the anchor) to the current cell; -1: none */
+static int acol, dragging;
+
+/* the cells a copy, a paste or Del acts on: the range, or the current cell alone. 1 if it is more than one cell */
+static int range(long *r0, int *c0, long *r1, int *c1)
+{
+    if (arow < 0) { *r0 = *r1 = crow; *c0 = *c1 = ccol; return 0; }
+    *r0 = arow < crow ? arow : crow; *r1 = arow < crow ? crow : arow;
+    *c0 = acol < ccol ? acol : ccol; *c1 = acol < ccol ? ccol : acol;
+    return *r0 != *r1 || *c0 != *c1;
+}
+static int in_range(long r, int c)
+{
+    long r0, r1;
+    int c0, c1;
+    return range(&r0, &c0, &r1, &c1) && r >= r0 && r <= r1 && c >= c0 && c <= c1;
+}
 static HFONT font, bold;
 static int fh = 14;                      /* the font's height */
 
@@ -137,6 +155,7 @@ static void paint(HDC dc, const RECT *all)
     int vga16 = GetDeviceCaps(dc, BITSPIXEL) * GetDeviceCaps(dc, PLANES) <= 4;   /* (a pale yellow would dither there) */
     HBRUSH selb = CreateSolidBrush(vga16 ? RGB(255, 255, 0) : RGB(255, 248, 200));
     HBRUSH hi = CreateSolidBrush(GetSysColor(COLOR_HIGHLIGHT));
+    HBRUSH rng = CreateSolidBrush(vga16 ? RGB(0, 255, 255) : RGB(204, 226, 255));   /* (a range of cells: pale blue) */
     HPEN grid = CreatePen(PS_SOLID, 0, RGB(192, 192, 192)), oldp;
     HFONT oldf;
     RECT b;
@@ -173,6 +192,7 @@ static void paint(HDC dc, const RECT *all)
         for (c = left, x = NUM_W; c < ncol() && x < all->right; x += col_w(c), c++) {
             b.left = x; b.right = x + col_w(c); b.top = y; b.bottom = y + ROW_H;
             if (r < nrows && (rows[r].flags & ROW_SEL)) FillRect(dc, &b, selb);
+            if (in_range(r, c)) FillRect(dc, &b, rng);
             if (r == crow && c == ccol && GetFocus() == tablewin) FillRect(dc, &b, hi);
             MoveToEx(dc, b.right - 1, b.top, NULL); LineTo(dc, b.right - 1, b.bottom - 1); LineTo(dc, b.left - 1, b.bottom - 1);
             cell_show(t, sizeof t, r, c);
@@ -189,11 +209,14 @@ static void paint(HDC dc, const RECT *all)
         }
     }
     SelectObject(dc, oldp); SelectObject(dc, oldf);
-    DeleteObject(white); DeleteObject(face); DeleteObject(selb); DeleteObject(hi); DeleteObject(grid);
+    DeleteObject(white); DeleteObject(face); DeleteObject(selb); DeleteObject(hi); DeleteObject(rng); DeleteObject(grid);
 }
 
 /* ---- typing into a cell ---- */
-/* what was typed, into row r, column c (r == nrows: a new row). 0: it didn't fit (the edit stays open) */
+/* what was typed, into row r, column c (r == nrows: a new row). 0: it didn't fit (the edit stays open). put_quiet:
+   no beep, no status -- why kept in put_why (a paste says it once, for all of them) */
+static int put_quiet;
+static char put_why[80];
 static int put(long r, int c, const char *text)
 {
     int kind = r < nrows ? rows[r].kind : akind, k;
@@ -232,6 +255,7 @@ static int put(long r, int c, const char *text)
         strcpy(why, cols[c - FIXED].type == CT_DATE ? "not a date (2007-03-14, 14/03/2007)" : "not a number in this column");
         break;
     }
+    if (put_quiet) { strcpy(put_why, why); return 0; }
     MessageBeep(0);
     app_status(why);
     return 0;
@@ -300,6 +324,160 @@ static void move(long dr, int dc)
     if (ccol < 0) { if (crow > 0) { ccol = ncol() - 1; crow--; } else ccol = 0; }
     reveal();
 }
+static long n_selected(void);
+/* a move: with Shift, the range grown from where it started (or from here) to the new cell; without, no range */
+static void go(long dr, int dc, int extend)
+{
+    if (!extend) { if (arow >= 0) { arow = -1; InvalidateRect(tablewin, NULL, FALSE); } move(dr, dc); return; }
+    if (arow < 0) { arow = crow; acol = ccol; }
+    crow += dr; ccol += dc;                              /* (no wrapping round the ends of a row, as Tab does) */
+    if (crow > nrows - 1) crow = nrows - 1;
+    if (crow < 0) crow = 0;
+    if (ccol > ncol() - 1) ccol = ncol() - 1;
+    if (ccol < 0) ccol = 0;
+    reveal();
+}
+
+/* ---- the clipboard: tab-separated text, a line a row -- what a spreadsheet puts there and takes. Numbers with the
+   decimal mark Windows uses ([intl] sDecimal: 3.1 on), both ways; text as Unicode where Windows has it (NT on), and
+   in the code page for everyone ---- */
+static char dec_mark(void) { char d[4]; GetProfileString("intl", "sDecimal", ".", d, sizeof d); return d[0] ? d[0] : '.'; }
+static int col_number(int c) { return c == 1 || c == 2 || (c >= FIXED && cols[c - FIXED].type == CT_NUM); }
+static void clip_put(const char *text)                    /* text (LF ends a line) on the clipboard */
+{
+    size_t n = strlen(text), i, k;
+    HGLOBAL g, gw = 0;
+    char *p;
+    if (!(g = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, (DWORD)(2 * n + 1)))) { app_status("couldn't copy: no room"); return; }
+    p = (char *)GlobalLock(g);
+    for (i = k = 0; i < n; i++) { if (text[i] == '\n') p[k++] = '\r'; p[k++] = text[i]; }   /* (the clipboard's lines end CR LF) */
+    p[k] = 0;
+    if (wide_on() && (gw = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, (DWORD)((k + 1) * sizeof(wchar_t)))) != 0) {
+        wchar_t *w = (wchar_t *)GlobalLock(gw);
+        ui_to_wide(p, w, (int)k + 1);
+        GlobalUnlock(gw);
+    }
+    ui_text(p);                                          /* (the code page's, for the plain text) */
+    GlobalUnlock(g);
+    if (!OpenClipboard(tablewin)) { GlobalFree(g); if (gw) GlobalFree(gw); return; }
+    EmptyClipboard();
+    SetClipboardData(CF_TEXT, g);
+    if (gw) SetClipboardData(CF_UNICODETEXT, gw);
+    CloseClipboard();
+}
+char *clip_text(void)
+{
+    char *out = 0, *o;
+    const char *q;
+    HGLOBAL g;
+    if (!OpenClipboard(tablewin ? tablewin : frame)) return 0;
+    if (wide_on() && (g = GetClipboardData(CF_UNICODETEXT)) != 0) {
+        const wchar_t *w = (const wchar_t *)GlobalLock(g);
+        size_t n = 0;
+        if (w) { while (w[n]) n++; if ((out = (char *)malloc(4 * n + 1)) != 0) ui_from_wide(w, out, (int)(4 * n + 1)); GlobalUnlock(g); }
+    } else if ((g = GetClipboardData(CF_TEXT)) != 0) {
+        const char *t = (const char *)GlobalLock(g);
+        if (t) { if ((out = (char *)malloc(strlen(t) + 1)) != 0) strcpy(out, t); GlobalUnlock(g); }
+    }
+    CloseClipboard();
+    if (out) { for (q = o = out; *q; q++) if (*q != '\r') *o++ = *q; *o = 0; }
+    return out;
+}
+void table_copy(int whole)
+{
+    long r0, r1, r, n = 0, size = 4096;
+    int c0, c1, c;
+    char t[256], *buf, mark = dec_mark();
+    FILE *f;
+    if (whole || (arow < 0 && n_selected())) {           /* rows, with the header: the table as a spreadsheet wants it */
+        long k = 0, w;
+        if (!(f = tmpfile())) { app_status("couldn't copy: no room"); return; }
+        w = data_write_as(f, '\t', mark, !whole && n_selected() > 0);
+        size = ftell(f); rewind(f);
+        if ((buf = (char *)malloc((size_t)size + 1)) != 0) { k = (long)fread(buf, 1, (size_t)size, f); buf[k] = 0; clip_put(buf); free(buf); }
+        fclose(f);
+        sprintf(t, "%ld %s on the clipboard, tab-separated: they paste into a spreadsheet", w, whole || !n_selected() ? (w == 1 ? "row" : "rows") : (w == 1 ? "selected row" : "selected rows"));
+        app_status(t);
+        return;
+    }
+    range(&r0, &c0, &r1, &c1);                           /* the range, or the current cell: just those cells */
+    if (r1 > nrows - 1) r1 = nrows - 1;
+    if (r1 < r0) { app_status("nothing to copy: the line for a new row is empty"); return; }
+    size = (r1 - r0 + 1) * (long)(c1 - c0 + 1) * 64 + 16;
+    if (!(buf = (char *)malloc((size_t)size))) { app_status("couldn't copy: no room"); return; }
+    buf[0] = 0;
+    for (r = r0; r <= r1; r++) {
+        char *e = buf + strlen(buf);
+        for (c = c0; c <= c1; c++) {
+            char *d;
+            cell_show(t, 60, r, c);
+            if (col_number(c) && mark != '.' && (d = strchr(t, '.')) != 0) *d = mark;
+            e += sprintf(e, "%s%s", c > c0 ? "\t" : "", t);
+            n++;
+        }
+        strcat(e, "\n");
+    }
+    clip_put(buf);
+    free(buf);
+    sprintf(t, n == 1 ? "the cell on the clipboard" : "%ld cells (%ld by %d) on the clipboard, tab-separated", n, r1 - r0 + 1, c1 - c0 + 1);
+    app_status(t);
+}
+/* the clipboard's text into the cells from the range's corner (or the current cell) down and across, rows added as it
+   needs them; one value and a range: the range filled with it. One step to undo */
+void table_paste(void)
+{
+    char *text = clip_text(), *line, *nl, val[100], msg[320], first[90], mark = dec_mark();
+    long r0, r1, r, nput = 0, bad = 0, wide = 0, nl_count = 0;
+    int c0, c1, c, cmax = 0, single, last = 0;
+    if (!text || !*text) { free(text); app_status("the clipboard has no text to paste"); return; }
+    if (editor) edit_end(1);
+    range(&r0, &c0, &r1, &c1);
+    nl = strchr(text, '\n');
+    single = !strchr(text, '\t') && (!nl || !nl[1]);     /* one value: it fills the range (or the cell) */
+    if (nl && !nl[1]) *nl = 0;                           /* (a last line's end: not a row of its own) */
+    first[0] = 0;
+    ed_begin("paste");
+    put_quiet = 1;
+    for (line = text, r = r0; !last; r++) {
+        char *v, *tab;
+        if (single) { if (r > r1) break; }
+        else {
+            if (r > r0) { if (!line) break; }
+            nl = strchr(line, '\n');
+            if (nl) *nl = 0; else last = 1;
+        }
+        while (r >= nrows) if (ed_insert(nrows - 1, akind) < 0) break;   /* (rows added as the paste needs them) */
+        if (r >= nrows) break;
+        for (v = line, c = c0; ; c++) {
+            tab = single ? 0 : strchr(v, '\t');
+            if (tab) *tab = 0;
+            if (c >= ncol()) wide++;
+            else {
+                char *d;
+                strncpy(val, v, sizeof val - 1); val[sizeof val - 1] = 0;
+                if (col_number(c) && mark != '.' && (d = strchr(val, mark)) != 0 && !strchr(val, '.')) *d = '.';   /* (35,5 -> 35.5) */
+                if (put(r, c, val)) nput++;
+                else if (!bad++) sprintf(first, "row %ld, %s: %.50s", r + 1, col_name(c), put_why);
+            }
+            if (single) { if (c >= c1) break; continue; }
+            if (!tab) break;
+            v = tab + 1;
+        }
+        if (c > cmax) cmax = c;
+        nl_count++;
+        if (!single) line = nl ? nl + 1 : 0;
+    }
+    put_quiet = 0;
+    ed_end();
+    free(text);
+    if (!single && nl_count > 0) { arow = r0; acol = c0; crow = r0 + nl_count - 1; ccol = cmax < ncol() ? cmax : ncol() - 1; }   /* (what was pasted: the range now) */
+    app_refresh();
+    sprintf(msg, "%ld value%s pasted", nput, nput == 1 ? "" : "s");
+    if (wide) sprintf(msg + strlen(msg), "; %ld past the last column, left out", wide);
+    if (bad) { sprintf(msg + strlen(msg), "; %ld refused (%s)", bad, first); MessageBeep(0); }
+    app_status(msg);
+}
+
 /* the rows the next row command acts on: the selected ones, or else the current one */
 static long n_selected(void) { long i, k = 0; for (i = 0; i < nrows; i++) if (rows[i].flags & ROW_SEL) k++; return k; }
 static void delete_rows(void)
@@ -390,7 +568,12 @@ static void table_menu(int x, int y)
     if (k > 1) sprintf(t, "&Delete %ld rows\tCtrl+Del", k); else strcpy(t, "&Delete the row\tCtrl+Del");
     AppendMenu(m, MF_STRING | (nrows && (k || crow < nrows) ? 0 : MF_GRAYED), IDM_TDELETE, t);
     AppendMenu(m, MF_STRING | (crow < nrows ? 0 : MF_GRAYED), IDM_TSELECT, "&Select the row\tShift+Space");
-    AppendMenu(m, MF_STRING | (nrows ? 0 : MF_GRAYED), IDM_COPY, k ? "&Copy the selected rows\tCtrl+C" : "&Copy the table\tCtrl+C");
+    {   long r0, r1;
+        int c0, c1;
+        AppendMenu(m, MF_STRING | (nrows ? 0 : MF_GRAYED), IDM_COPY,
+                   arow < 0 && k ? "&Copy the selected rows\tCtrl+C" : range(&r0, &c0, &r1, &c1) ? "&Copy the cells\tCtrl+C" : "&Copy the cell\tCtrl+C"); }
+    AppendMenu(m, MF_STRING | (nrows ? 0 : MF_GRAYED), IDM_TCOPYALL, "Copy the &whole table");
+    AppendMenu(m, MF_STRING | (IsClipboardFormatAvailable(CF_TEXT) ? 0 : MF_GRAYED), IDM_PASTE, "&Paste\tCtrl+V");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
     AppendMenu(m, MF_STRING | (ncols < MAXCOL ? 0 : MF_GRAYED), IDM_TADDCOL, "&Add a column...");
     AppendMenu(m, MF_STRING | (own ? 0 : MF_GRAYED), IDM_TRENAME, "&Rename the column...");
@@ -406,7 +589,9 @@ static void table_command(int id)
     case IDM_TINSERT: insert_row(); break;
     case IDM_TDELETE: delete_rows(); break;
     case IDM_TSELECT: toggle_sel(crow); break;
-    case IDM_COPY: SetFocus(tablewin); SendMessage(frame, WM_COMMAND, IDM_COPY, 0); break;   /* (the frame's: it copies what has the keyboard) */
+    case IDM_COPY: SetFocus(tablewin); table_copy(0); break;
+    case IDM_TCOPYALL: SetFocus(tablewin); table_copy(1); break;
+    case IDM_PASTE: SetFocus(tablewin); table_paste(); break;
     case IDM_TADDCOL: column_dialog(-1); break;
     case IDM_TRENAME: if (ccol >= FIXED) column_dialog(ccol - FIXED); break;
     case IDM_TDELCOL:
@@ -495,30 +680,59 @@ static LRESULT CALLBACK TableProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (r < 0 || r >= nline()) return 0;
         if (c < 0) { if (m != WM_RBUTTONDOWN) toggle_sel(r); crow = r; reveal(); return 0; }   /* the row number: (de)select */
         if (c >= ncol()) return 0;
+        if (m == WM_RBUTTONDOWN && in_range(r, c)) { table_menu((short)LOWORD(lp), (short)HIWORD(lp)); return 0; }   /* (the range kept) */
+        if (m == WM_LBUTTONDOWN && GetKeyState(VK_SHIFT) < 0) { if (arow < 0) { arow = crow; acol = ccol; } }   /* Shift: the range to here */
+        else if (m == WM_LBUTTONDOWN) { arow = r; acol = c; dragging = 1; SetCapture(w); }   /* a drag: a range */
+        else arow = -1;
         crow = r; ccol = c;
         reveal();
         if (m == WM_LBUTTONDBLCLK) edit_begin(0);
         if (m == WM_RBUTTONDOWN) table_menu((short)LOWORD(lp), (short)HIWORD(lp));
         return 0;
     }
+    case WM_MOUSEMOVE:
+        if (dragging) {                                  /* the range follows the mouse */
+            long r;
+            int c;
+            hit((short)LOWORD(lp), (short)HIWORD(lp), &r, &c);
+            if (r < 0) r = top > 0 ? top - 1 : 0;        /* (above the rows, or past them: scrolled a row) */
+            if (r >= nrows) r = nrows - 1;
+            if (c < 0) c = left > 0 ? left - 1 : 0;
+            if (c >= ncol()) c = ncol() - 1;
+            if (r >= 0 && (r != crow || c != ccol)) { crow = r; ccol = c; reveal(); }
+        }
+        return 0;
+    case WM_LBUTTONUP:
+        if (dragging) { dragging = 0; ReleaseCapture(); if (arow == crow && acol == ccol) arow = -1; InvalidateRect(w, NULL, FALSE); }
+        return 0;
     case WM_KEYDOWN: {
         int ctrl = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0;
         long page = rows_shown();
         switch (wp) {
-        case VK_UP: move(-1, 0); return 0;
-        case VK_DOWN: move(1, 0); return 0;
-        case VK_LEFT: move(0, -1); return 0;
-        case VK_RIGHT: move(0, 1); return 0;
-        case VK_TAB: move(0, shift ? -1 : 1); return 0;
-        case VK_PRIOR: move(-page, 0); return 0;
-        case VK_NEXT: move(page, 0); return 0;
-        case VK_HOME: if (ctrl) crow = 0; ccol = 0; reveal(); return 0;
-        case VK_END: if (ctrl) crow = nline() - 1; ccol = ncol() - 1; reveal(); return 0;
+        case VK_UP: go(-1, 0, shift); return 0;          /* (Shift: a range of cells, grown) */
+        case VK_DOWN: go(1, 0, shift); return 0;
+        case VK_LEFT: go(0, -1, shift); return 0;
+        case VK_RIGHT: go(0, 1, shift); return 0;
+        case VK_TAB: go(0, shift ? -1 : 1, 0); return 0;
+        case VK_PRIOR: go(-page, 0, shift); return 0;
+        case VK_NEXT: go(page, 0, shift); return 0;
+        case VK_HOME: go(ctrl ? -crow : 0, -ccol, shift); return 0;
+        case VK_END: go(ctrl ? nline() - 1 - crow : 0, ncol() - 1 - ccol, shift); return 0;
         case VK_RETURN: case VK_F2: edit_begin(0); return 0;
         case VK_INSERT: insert_row(); return 0;
         case VK_DELETE:
             if (ctrl) delete_rows();
-            else if (crow < nrows) { put(crow, ccol, ""); app_refresh(); }
+            else {                                       /* the cell -- or the range's cells, one step to undo */
+                long r0, r1, r;
+                int c0, c1, c;
+                range(&r0, &c0, &r1, &c1);
+                ed_begin("clear");
+                put_quiet = 1;
+                for (r = r0; r <= r1 && r < nrows; r++) for (c = c0; c <= c1; c++) if (c != 0) put(r, c, "");   /* (the type: kept) */
+                put_quiet = 0;
+                ed_end();
+                app_refresh();
+            }
             return 0;
         case VK_SPACE: if (shift) { toggle_sel(crow); return 0; } break;
         case VK_APPS: { RECT b; cell_rect(crow, ccol, &b); table_menu(b.left > 0 ? b.left : NUM_W, b.bottom); return 0; }
@@ -529,7 +743,7 @@ static LRESULT CALLBACK TableProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (wp >= 32 && wp != 127 && !(wp == ' ' && GetKeyState(VK_SHIFT) < 0)) { edit_begin((int)wp); return 0; }
         return 0;
     case WM_COMMAND:
-        if (LOWORD(wp) >= IDM_TINSERT && LOWORD(wp) <= IDM_TDELCOL) { table_command(LOWORD(wp)); return 0; }
+        if ((LOWORD(wp) >= IDM_TINSERT && LOWORD(wp) <= IDM_TDELCOL) || LOWORD(wp) == IDM_COPY || LOWORD(wp) == IDM_TCOPYALL || LOWORD(wp) == IDM_PASTE) { table_command(LOWORD(wp)); return 0; }
         break;
     case WM_DESTROY:
         DeleteObject(font); DeleteObject(bold);
