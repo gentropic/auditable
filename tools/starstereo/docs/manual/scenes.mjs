@@ -82,3 +82,16 @@ export const SCENES = [
     ...'SETS AUTO'.split('').map((c) => c === ' ' ? 32 : c.charCodeAt(0))],
     keep: { 13: 'starster-cmdline' } },
 ];
+
+// The texts: files a program writes, set in the book as they come (a report, a script's answers). Made by running the
+// native STARSTER (the same engine, built with clang as the tests build it) on the manual's data, with the date fixed
+// (STARSTEREO_DATE) so the sample doesn't change by the day. Long lines are folded at FOLD columns, as a page must.
+export const FOLD = 76;
+export const TEXTS = [
+  { name: 'report-slope', file: 'JOINTS.CSV', date: '2007-03-14 10:20', out: 'REPORT.TXT', script: [
+    'gcs 1',
+    'kinematic 135/60',
+    'rose strike',
+    'result 1 notes The road cut at km 12, east wall: the face as designed, before blasting.',
+    'report save REPORT.TXT'] },
+];

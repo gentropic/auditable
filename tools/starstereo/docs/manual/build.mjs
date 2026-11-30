@@ -9,6 +9,8 @@
 //          (shot-dos.mjs, from $SHOT_DOS or ~/opt/jsdos), each on fresh copies of the manual's data (data.mjs)
 //          and, for STAR93, a fresh STAR93.INI -> figures/shots/<name>.png. Build the programs first
 //          (node tools/starstereo/build.mjs).
+// texts -- each of scenes.mjs's TEXTS: the native STARSTER (clang, as the tests build it) runs its script on fresh
+//          data -> figures/texts/<name>.txt, folded to the page
 // print -- each shot's greyscale copy (grey.py) -> figures/print/<name>.png
 // pdf   -- latexmk (LuaLaTeX) -> build/starstereo-manual.pdf. A shot not taken prints as a labelled box.
 import fs from 'node:fs';
@@ -16,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { SCENES } from './scenes.mjs';
+import { SCENES, TEXTS, FOLD } from './scenes.mjs';
 import { writeData } from './data.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -63,6 +65,27 @@ function shots() {
   });
 }
 
+function texts() {
+  const TEXTDIR = path.join(HERE, 'figures', 'texts'), nat = path.join(WORK, 'native');
+  const which = TEXTS.filter((t) => !ONLY || ONLY.includes(t.name));
+  if (!which.length) return;
+  fs.mkdirSync(TEXTDIR, { recursive: true }); fs.mkdirSync(nat, { recursive: true });
+  const dirs = ['core', 'dos'].map((d) => path.join(SS, d));
+  const srcs = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.c') && f !== 'more.c').map((f) => path.join(d, f)));
+  const exe = path.join(nat, process.platform === 'win32' ? 'starster.exe' : 'starster');
+  const cc = spawnSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', exe, ...srcs], { stdio: 'inherit' });
+  if (cc.status) { console.log('texts: no clang (or it failed) -- the texts print as labelled boxes'); return; }
+  const fold = (line) => { const o = []; let l = line; while (l.length > FOLD) { let k = l.lastIndexOf(' ', FOLD); if (k < FOLD / 2) k = FOLD; o.push(l.slice(0, k)); l = '    ' + l.slice(k).trimStart(); } o.push(l); return o; };
+  for (const t of which) {
+    const dir = fresh('text-' + t.name);
+    fs.writeFileSync(path.join(dir, 'T.SCR'), t.script.join('\r\n') + '\r\n');
+    run(exe, [t.file, '/RUN', 'T.SCR', '/BATCH'], { cwd: dir, stdio: 'ignore', env: { ...process.env, STARSTEREO_DATE: t.date || '' } });
+    const body = fs.readFileSync(path.join(dir, t.out), 'latin1').replace(/\r\n/g, '\n').split('\n').flatMap(fold).join('\n');
+    fs.writeFileSync(path.join(TEXTDIR, t.name + '.txt'), body);
+    console.log(`texts: ${t.name}`);
+  }
+}
+
 function print() {
   fs.mkdirSync(PRINT, { recursive: true });
   const greyOf = {};
@@ -82,5 +105,6 @@ function pdf() {
 }
 
 if (want('shots') && fs.existsSync(path.join(SS, 'build'))) shots();
+if (want('texts')) texts();
 if (want('print') && fs.existsSync(SHOTS)) print();
 if (want('pdf')) pdf();

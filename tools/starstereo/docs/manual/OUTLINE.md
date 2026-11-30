@@ -6,7 +6,7 @@ and verified, in the same stretch of work.
 
 | # | chapter | covers | state |
 |---|---|---|---|
-| — | Title, notices, contents, About this guide | the family, conventions of the book (keys, menus, typed text) | not written |
+| — | Title, notices, contents, About this guide | the family, conventions of the book (keys, menus, typed text) | **written** (chapters/front.tex; roman pages) |
 | 1 | Welcome to StarStereo | 1.9 Field Edition, 93 Professional DOS Engine, 93 for Windows; what is new in 93 | not written |
 | 2 | Installing | the floppies, SETUP, Win32s, DOS needs, STAR93.INI | not written (phase 7) |
 | 3 | A First Session | FIELD94.DAT: open, the net, contours, the report — a tutorial | not written |

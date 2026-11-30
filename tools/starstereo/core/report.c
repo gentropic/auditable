@@ -125,7 +125,8 @@ int report_write(const char *path, int rtf, const char *who, char *msg)
     if (rtf) w_raw(&w, "{\\f1\\fs28\\b ");
     w_text(&w, "Report"); if (rtf) w_raw(&w, "}\\par\n"); else w_text(&w, "\n======\n");
     sprintf(t, "%s\ncomputed by %s\n", fname[0] ? base_of(fname) : "(untitled)", who); w_text(&w, t);
-    if (tm) { sprintf(t, "written %04d-%02d-%02d %02d:%02d\n", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min); w_text(&w, t); }
+    if (getenv("STARSTEREO_DATE")) { sprintf(t, "written %.20s\n", getenv("STARSTEREO_DATE")); w_text(&w, t); }   /* (a fixed date: a reproducible report -- the manual's sample, tests) */
+    else if (tm) { sprintf(t, "written %04d-%02d-%02d %02d:%02d\n", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min); w_text(&w, t); }
     sprintf(t, "the data: %ld rows (%ld planes, %ld lines), fingerprint %08lX (CRC-32 of each row's kind and attitude)\n", nrows, nplanes, nlines, fp);
     w_text(&w, t);
     sprintf(t, "%s net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge\n", proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)");
