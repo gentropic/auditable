@@ -1,5 +1,5 @@
 % Chapter 10 -- Faults (phase 5), written whole. Shots: star93-faults-net, star93-faults-pt, star93-faults-report,
-% star93-dihedra, star93-stress-report, star30-stress-report, star93-tend-dialog, star93-tend-report,
+% star93-dihedra, star93-stress-report, star30-stress-report, star93-tend-panel, star93-tend-report,
 % star93-tend-net, star93-mohr, star93-phases, star93-phases-net
 \chapter{Faults}
 
@@ -144,14 +144,15 @@ Under the stress held, which planes are ready to slip, and which to open? Two nu
 The dilation tendency needs only the stress the faults gave. The slip tendency needs its size as well---a slip
 inversion cannot supply it---and so asks for \(\sigma_1\), \(\sigma_3\) and the pore pressure, in any one unit.
 
-\screen{star93-tend-dialog}{0.55\linewidth}{\cmd{Slip and Dilation Tendency}, on the \cmd{Analysis} menu.}
+\screen{star93-tend-panel}{0.9\linewidth}{\cmd{Slip and Dilation Tendency}, on the \cmd{Analysis} menu: a panel that
+stays open, to try other sizes.}
 
 \begin{procedure}{To find the planes ready to slip}
   \item Find the stress (Section~10.4).
   \item Choose \cmd{Slip and Dilation Tendency} from the \cmd{Analysis} menu.
   \item Type \(\sigma_1\) and \(\sigma_3\)---60 and 20 megapascals, say---and the pore pressure, 10. The effective
     stresses, 50 and 10, are what count.
-  \item Choose \cmd{Slip tendency} under \cmd{Contoured on the net}, and \cmd{OK}.
+  \item Choose \cmd{Slip tendency} under \cmd{Contoured on the net}, and \cmd{Run}.
 \end{procedure}
 
 \screen{star93-tend-report}{0.9\linewidth}{The tendencies of the sixty faults under 60 and 20 MPa with 10 of pore

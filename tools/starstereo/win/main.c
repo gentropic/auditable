@@ -1065,6 +1065,7 @@ static void do_core_go(void)
     if (active < 0 || !ncols) { set_status("Oriented core works on a core log: a dataset with alpha and beta columns"); return; }
     sprintf(name, "%.20s (%s)", ds_name[active], core_sp.lines ? "lines" : "planes");
     oc_to_layer(&core_sp, name, t);
+    refresh();                                           /* (the new layer in the tree and on the net) */
     set_status(t);
 }
 

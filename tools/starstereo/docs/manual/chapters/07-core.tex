@@ -1,4 +1,4 @@
-% Chapter 7 -- Oriented Core (phase 3). Shots: star93-oriented-core-dialog, star93-oriented-core-planes, star30-core-prompt
+% Chapter 7 -- Oriented Core (phase 3). Shots: star93-oriented-core-panel, star93-oriented-core-planes, star30-core-prompt
 \chapter{Oriented Core}
 
 \textbf{A drill core is the only outcrop that goes down.} Where a hole has been oriented---a mark scribed along the
@@ -59,7 +59,7 @@ on it (Figure~7-1):
 \end{description}
 
 \margin{Which line?}{Most logs measure beta from the \emph{bottom} of the hole, where the orientation mark is drawn.
-If yours measures from the top, say so in the dialog: StarStereo turns beta by \(180^\circ\) for you.}
+If yours measures from the top, say so in its panel: StarStereo turns beta by \(180^\circ\) for you.}
 
 \begin{table}[h]
 \small\sffamily
@@ -102,7 +102,7 @@ StarStereo~93 will take it from any of three places:
     method does.
 \end{itemize}
 
-\screen{star93-oriented-core-dialog}{0.62\linewidth}{The Oriented Core dialog. StarStereo has guessed every column
+\screen{star93-oriented-core-panel}{0.9\linewidth}{The Oriented Core panel. StarStereo has guessed every column
 from its name; the log carries the hole's direction in two columns, so that choice is already made.}
 
 \begin{procedure}{To convert a core log}
@@ -111,7 +111,8 @@ from its name; the log carries the hole's direction in two columns, so that choi
   \item Check the alpha, beta and gamma columns, and say which line beta is measured from.
   \item Choose \cmd{Planes}, or \cmd{Lines} to work out the lineations from gamma.
   \item Say where the hole's direction comes from. For a survey, choose \cmd{Survey File} and pick it.
-  \item Choose \cmd{OK}. The planes appear as a new layer, above the log.
+  \item Choose \cmd{Run}. The planes appear as a new layer, above the log. The panel stays open for another log, or a
+    change of mind; \cmd{Close} puts it away.
 \end{procedure}
 
 \margin{Tip}{Rows without an alpha or a beta are not lost: StarStereo leaves them out and says how many, and why, on

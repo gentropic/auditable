@@ -15,27 +15,29 @@ const ANALYSIS = [299, 263, 263];                        // F10, then left twice
 
 export const SCENES = [
   { edition: 'win', file: 'CORE.CSV', steps: [
-    ['star93-oriented-core-dialog', `p:${ID.CORE}`],
-    ['star93-oriented-core-planes', 'k:{ENTER}'] ] },
+    ['star93-oriented-core-panel', `p:${ID.CORE}`],              // (a tool: its panel; Enter runs it, Escape closes it)
+    ['_run', 'k:{ENTER}'], ['_x', 'k:{ESC}'],
+    ['star93-oriented-core-planes', '0'] ] },
   { edition: 'win', file: 'JOINTS.CSV', steps: [
-    ['star93-sets-dialog', `p:${ID.SETS}`],
-    ['star93-sets-report', 'k:{ENTER}'],
+    ['star93-sets-panel', `p:${ID.SETS}`],
+    ['_run', 'k:{ENTER}'], ['_x', 'k:{ESC}'],
+    ['star93-sets-report', '0'],
     ['star93-sets-net', String(ID.NET)],
-    ['_split', `p:${ID.SPLIT}`],
-    ['star93-sets-split', 'k:{ENTER}'] ],
+    ['_split', `p:${ID.SPLIT}`], ['_run2', 'k:{ENTER}'], ['_x2', 'k:{ESC}'],
+    ['star93-sets-split', '0'] ],
     grey: { 'star93-sets-split': 'hues' } },
   { edition: 'win', file: 'JOINTS.CSV', steps: [
     ['_report', `p:${ID.REPORT}`],
     ['star93-report', '0'] ] },                                   // (photographed again: the first can catch it unpainted)
   { edition: 'win', file: 'JOINTS.CSV', steps: [                  // (a picture between keys: each a moment's pause)
-    ['_sets', `p:${ID.SETS}`], ['_rep', 'k:{ENTER}'], ['_w1', '0'], ['_net', String(ID.NET)], ['_w2', '0'],
-    ['_compare', `p:${ID.COMPARE}`], ['_ok', 'k:{ENTER}'], ['_w3', '0'],
+    ['_sets', `p:${ID.SETS}`], ['_rep', 'k:{ENTER}'], ['_x', 'k:{ESC}'], ['_w1', '0'], ['_net', String(ID.NET)], ['_w2', '0'],
+    ['_compare', `p:${ID.COMPARE}`], ['_ok', 'k:{ENTER}'], ['_x2', 'k:{ESC}'], ['_w3', '0'],
     ['star93-compare', '0'] ] },
   { edition: 'win', file: 'FOLD.CSV', steps: [
     ['_fold', `p:${ID.FOLD}`], ['_net', String(ID.NET)],
     ['star93-fold-cones', String(ID.BINGHAM)] ] },
   { edition: 'win', file: 'SCAN.CSV', steps: [
-    ['_spacing', `p:${ID.SPACING}`], ['_ok', 'k:{ENTER}'],
+    ['_spacing', `p:${ID.SPACING}`], ['_ok', 'k:{ENTER}'], ['_x', 'k:{ESC}'],
     ['star93-spacing', '0'] ] },
   { edition: 'win', file: 'FAULTS.CSV', steps: [
     ['star93-faults-net', '0'],
@@ -46,7 +48,7 @@ export const SCENES = [
     grey: { 'star93-dihedra': 'hues' } },
   { edition: 'win', file: 'FAULTS.CSV', steps: [
     ['_stress', `p:${ID.STRESS}`], ['star93-stress-report', '0'], ['_net', String(ID.NET)], ['_w', '0'],
-    ['star93-tend-dialog', `p:${ID.TEND}`], ['_tend', 'k:60{TAB}20{TAB}10{TAB}{DOWN}{ENTER}'], ['star93-tend-report', '0'], ['_net2', String(ID.NET)], ['star93-tend-net', '0'],
+    ['star93-tend-panel', `p:${ID.TEND}`], ['_tend', 'k:60{TAB}20{TAB}10{TAB}{DOWN}{ENTER}'], ['_x', 'k:{ESC}'], ['star93-tend-report', '0'], ['_net2', String(ID.NET)], ['star93-tend-net', '0'],
     ['star93-mohr', String(ID.MOHR)] ],
     grey: { 'star93-tend-net': 'hues', 'star93-mohr': 'hues' } },
   { edition: 'win', file: 'TWOPHASE.CSV', steps: [

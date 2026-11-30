@@ -178,6 +178,7 @@ static void tools_blind_go(void)
     char t[120], a[12], b[12], c[12];
     long k;
     k = ov_blind(bz_azi, bz_pl, bz_alpha);
+    app_refresh();                                       /* (the zone drawn on the net) */
     fdeg(a, bz_azi, 3); fval(b, bz_pl); fval(c, bz_alpha);
     sprintf(t, "a hole %s/%s's blind zone (alpha below %s): %ld of %ld planes plot in it", a, b, c, k, nplanes);
     app_status(t);
@@ -241,6 +242,7 @@ static void tools_rotate_go(void)
     if (active < 0 || !nrows) { app_status("nothing to rotate: open some data first"); return; }
     sprintf(name, "%.20s (%s)", ds_name[active], rot.mode == ROT_UNTILT ? "untilted" : rot.mode == ROT_LEVEL ? "levelled" : rot.mode == ROT_DECL ? "true north" : "turned");
     rot_to_layer(&rot, name, t);
+    app_refresh();                                       /* (the new layer in the tree and on the net) */
     app_status(t);
     {   char e[60], a[20], b[16];
         if (rot.mode == ROT_AXIS) { line_typed(a, &rot.axis); fval(b, rot.angle); sprintf(e, "rotate axis %s %s", a, b); }

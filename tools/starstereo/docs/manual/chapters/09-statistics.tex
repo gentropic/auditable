@@ -1,4 +1,4 @@
-% Chapter 9 -- Statistics (phase 4), written whole. Shots: star93-report, star93-fold-cones, star93-sets-dialog,
+% Chapter 9 -- Statistics (phase 4), written whole. Shots: star93-report, star93-fold-cones, star93-sets-panel,
 % star93-sets-report, star93-sets-net, star93-sets-split, star30-sets-report, star93-compare, star93-spacing
 \chapter{Statistics}
 
@@ -89,7 +89,7 @@ joint cannot outweigh the rest.
 \end{procedure}
 
 Any column of numbers can weight the statistics instead---the length of each joint's trace, say---or none:
-choose it in the same dialog. The contours are weighted too, so that the total weight is still the number of
+choose it in the same panel. The contours are weighted too, so that the total weight is still the number of
 measurements and the Kamb contours keep their meaning. Sets are found, and the fit tests run, on the joints
 unweighted.
 
@@ -104,7 +104,7 @@ and its opposite, since a joint's pole and its antipode are the same plane---and
 the joints no family explains. How many families there are, it decides by the \emph{Bayesian information criterion}
 (BIC): each set must improve the fit by more than the price of its four numbers, its axis, its spread and its share.
 
-\screen{star93-sets-dialog}{0.62\linewidth}{The Find Sets dialog. Left as it is, StarStereo tries every number of
+\screen{star93-sets-panel}{0.9\linewidth}{The Find Sets panel, floating over the net. Left as it is, StarStereo tries every number of
 sets from one to six, and none at all, and keeps the one BIC prefers.}
 
 \begin{procedure}{To find the sets in a dataset}
@@ -113,7 +113,7 @@ sets from one to six, and none at all, and keeps the one BIC prefers.}
   \item Choose \cmd{Find Sets} from the \cmd{Analysis} menu.
   \item Leave \cmd{EM, the number of sets by BIC} chosen, or say how many sets you want.
   \item To see each set in its own colour, check \cmd{One layer per set}.
-  \item Choose \cmd{OK}. The account of the sets appears in a tab of its own; the sets are a result under the
+  \item Choose \cmd{Run}. The account of the sets appears in a tab of its own; the sets are a result under the
     layer (Chapter~11 has more on results).
 \end{procedure}
 
@@ -162,7 +162,7 @@ holds.
 
 \subsection{EM, or k-means}
 
-The dialog offers a second way of grouping, \cmd{k-means}. It is the older method and the quicker: give it a
+The panel offers a second way of grouping, \cmd{k-means}. It is the older method and the quicker: give it a
 number of sets and it puts every joint into the nearest one, with no background and no judgement about how many
 sets there are. It is useful to check a result, or when you already know the answer. EM, the default, is the
 one to report.
@@ -190,7 +190,7 @@ they the same mean direction, and the same spread?
 \begin{procedure}{To compare two groups}
   \item Choose \cmd{Compare Two Groups} from the \cmd{Analysis} menu.
   \item Choose the column, and type the two values: \typed{1} and \typed{2}, or \typed{A} and \typed{B}.
-  \item Choose \cmd{OK}.
+  \item Choose \cmd{Run}.
 \end{procedure}
 
 \screen{star93-compare}{0.9\linewidth}{Set 1 against set 2 of the road cut: 77 degrees apart, and their means are

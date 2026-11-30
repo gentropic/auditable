@@ -113,7 +113,10 @@ void tool_end(HWND d, int r)
     if (!(GetWindowLong(d, GWL_STYLE) & WS_CHILD)) { EndDialog(d, r); return; }
     for (t = 0; t < NTOOL; t++) if (tl[t].form == d) break;
     if (t == NTOOL) return;
-    if (r) { if (tl[t].go) tl[t].go(); }
+    if (r) {
+        if (tl[t].go) tl[t].go();
+        if (tl[t].form) { HWND f = GetNextDlgTabItem(tl[t].form, NULL, FALSE); SetFocus(f ? f : tl[t].form); }   /* (the keyboard back in the form -- an account's new tab took it: Escape closes, Enter runs again) */
+    }
     else work_close(TAB_TOOL0 + t);
 }
 
