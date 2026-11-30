@@ -13,6 +13,8 @@
 #include "export.h"
 
 int cl_strict = 0;
+int cl_refused = 0;
+#define NO(t) (strcpy(msg, t), cl_refused = 1)          /* a line refused: the reason in msg */
 
 static int low(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 int cl_is(const char *w, const char *name)
@@ -108,41 +110,43 @@ int cl_common(const char *w, char **p, char *msg)
     if (!V[k]) return CL_NO;                             /* (the line untouched: the edition reads it) */
     a = cl_word(p);
     if (cl_is(w, "gcs")) {                               /* the version line: whole verbs from here on */
-        if (!a || strcmp(a, "1")) { sprintf(msg, "this program speaks GCS 1, not \"%.10s\"", a ? a : ""); return CL_DONE; }
+        if (!a || strcmp(a, "1")) { sprintf(msg, "this program speaks GCS 1, not \"%.10s\"", a ? a : ""); cl_refused = 1; return CL_DONE; }
         cl_strict = 1;
         return CL_DONE;
     }
     if (cl_is(w, "add")) {
-        int kind = 0, k = 0;
-        while (a) { if (cl_is(a, "l")) kind = 1; else if (cl_is(a, "p")) kind = 0; else k += add_one(a, kind); a = cl_word(p); }
+        int kind = 0, k = 0, bad = 0;
+        while (a) { if (cl_is(a, "l")) kind = 1; else if (cl_is(a, "p")) kind = 0; else if (add_one(a, kind)) k++; else bad++; a = cl_word(p); }
         data_refresh(); changed = 1; cl_auto_circles();
         sprintf(msg, "%d added: %ld planes, %ld lines", k, nplanes, nlines);
+        if (bad) { sprintf(msg + strlen(msg), "; %d not an attitude (045/30, 30->090)", bad); cl_refused = 1; }
         return CL_DRAW;
     }
     if (cl_is(w, "del")) {
         long r = a ? atol(a) : 0;
-        if (r < 1 || r > nrows) { strcpy(msg, "del N: a row of the list"); return CL_DONE; }
+        if (r < 1 || r > nrows) { NO("del N: a row of the list"); return CL_DONE; }
         data_delete(r - 1); data_refresh(); changed = 1;
         sprintf(msg, "row %ld deleted", r);
         return CL_DRAW;
     }
     if (cl_is(w, "save")) {
         if (!a) a = fname;
-        if (!*a) { strcpy(msg, "save FILE"); return CL_DONE; }
+        if (!*a) { NO("save FILE"); return CL_DONE; }
 #ifndef FIELD_EDITION
         {   char *x = cl_word(p);                        /* save FILE excel: ';' and decimal commas, for a pt-BR/EU spreadsheet */
-            if (x && cl_is(x, "excel")) { data_save_eu(a, msg); return CL_DRAW; } }
+            if (x && cl_is(x, "excel")) { if (!data_save_eu(a, msg)) cl_refused = 1; return CL_DRAW; } }
 #endif
-        data_save(a, msg); return CL_DRAW;
+        if (!data_save(a, msg)) cl_refused = 1;
+        return CL_DRAW;
     }
     if (cl_is(w, "net")) {
         if (a && cl_is(a, "wulff")) proj = ST_EQUAL_ANGLE; else if (a && cl_is(a, "schmidt")) proj = ST_EQUAL_AREA;
-        else { strcpy(msg, "net schmidt | net wulff"); return CL_DONE; }
+        else { NO("net schmidt | net wulff"); return CL_DONE; }
         cdirty = 1; return CL_DRAW;
     }
-    if (cl_is(w, "poles")) { if (!cl_onoff(a, &show_data, 0)) strcpy(msg, "poles on|off"); return CL_DRAW; }
-    if (cl_is(w, "circles")) { if (!cl_onoff(a, &show_gc, 1)) strcpy(msg, "circles on|off|auto"); return CL_DRAW; }
-    if (cl_is(w, "stats")) { if (!cl_onoff(a, &show_stats, 0)) strcpy(msg, "stats on|off"); return CL_DRAW; }
+    if (cl_is(w, "poles")) { if (!cl_onoff(a, &show_data, 0)) NO("poles on|off"); return CL_DRAW; }
+    if (cl_is(w, "circles")) { if (!cl_onoff(a, &show_gc, 1)) NO("circles on|off|auto"); return CL_DRAW; }
+    if (cl_is(w, "stats")) { if (!cl_onoff(a, &show_stats, 0)) NO("stats on|off"); return CL_DRAW; }
     if (cl_is(w, "contour")) {
         if (a && cl_is(a, "kamb")) contour = 1; else if (a && (cl_is(a, "1%") || cl_is(a, "1"))) contour = 2;
 #ifndef FIELD_EDITION
@@ -155,22 +159,22 @@ int cl_common(const char *w, char **p, char *msg)
             char *b = cl_word(p);
             if (b && cl_is(b, "default")) { cnt_custom = 0; return CL_DRAW; }
             for (k = 0; k < 4 && b; k++, b = cl_word(p)) if (!st_parse_deg(b, &v[k]) || v[k] <= 0) break;
-            if (k < 4) { strcpy(msg, "contour levels L1 L2 L3 L4 (rising: sigma, per cent, or times uniform) | default"); return CL_DONE; }
-            for (k = 1; k < 4; k++) if (v[k] <= v[k - 1]) { strcpy(msg, "contour levels: each above the one before"); return CL_DONE; }
+            if (k < 4) { NO("contour levels L1 L2 L3 L4 (rising: sigma, per cent, or times uniform) | default"); return CL_DONE; }
+            for (k = 1; k < 4; k++) if (v[k] <= v[k - 1]) { NO("contour levels: each above the one before"); return CL_DONE; }
             for (k = 0; k < 4; k++) cnt_lv[k] = v[k];
             cnt_custom = 1;
             return CL_DRAW;
         }
         else if (a && cl_is(a, "filled")) {              /* contour filled on | off */
-            if (!cl_onoff(cl_word(p), &cnt_fill, 0)) strcpy(msg, "contour filled on | off");
+            if (!cl_onoff(cl_word(p), &cnt_fill, 0)) NO("contour filled on | off");
             return CL_DRAW;
         }
 #endif
         else if (a && cl_is(a, "off")) contour = 0;
 #ifndef FIELD_EDITION
-        else { strcpy(msg, "contour kamb | modified | kernel | 1% | dihedra | off; contour levels ... | filled on|off"); return CL_DONE; }
+        else { NO("contour kamb | modified | kernel | 1% | dihedra | off; contour levels ... | filled on|off"); return CL_DONE; }
 #else
-        else { strcpy(msg, "contour kamb | 1% | off"); return CL_DONE; }
+        else { NO("contour kamb | 1% | off"); return CL_DONE; }
 #endif
         cdirty = 1; return CL_DRAW;
     }
@@ -181,8 +185,8 @@ int cl_common(const char *w, char **p, char *msg)
     if (cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl")) {
         int f = cl_is(w, "eps") ? EXP_EPS : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : EXP_HPGL;
 #endif
-        if (!a) { sprintf(msg, "%s FILE", w); return CL_DONE; }
-        net_export(a, f, cl_base(), msg);
+        if (!a) { sprintf(msg, "%s FILE", w); cl_refused = 1; return CL_DONE; }
+        if (!net_export(a, f, cl_base(), msg)) cl_refused = 1;
         return CL_DONE;
     }
     return CL_NO;

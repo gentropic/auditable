@@ -2018,7 +2018,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             file[k] = 0;
             if ((file[0] == '/' || file[0] == '-') && (file[1] == 'M' || file[1] == 'm') && !file[2]) { measure = 1; continue; }   /* /M: the timings on the status line (the slow-machine check) */
             if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "RUN")) { want_run = 1; continue; }   /* /RUN SCRIPT: STAR30's switch, the script in the console */
-            if (want_run == 1) { strcpy(script, file); want_run = 2; continue; }
+            if (want_run == 1) { sprintf(script, "\"%.200s\"", file); want_run = 2; continue; }
+            if (want_run == 2 && strchr(file, '=') && strlen(script) + strlen(file) + 2 < sizeof script) { strcat(script, " "); strcat(script, file); continue; }   /* (the script's parameters: name=value) */
             load(file, first);
             first = 0;
         }

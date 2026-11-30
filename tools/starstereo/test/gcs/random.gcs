@@ -1,0 +1,12 @@
+gcs 1
+# random.gcs -- PCG32: the same numbers from the same seed, anywhere
+print random(), random()
+seed 1993
+a = random()
+seed 1993
+print a = random(), a
+xs = []
+for i = 1 to 5
+  append xs, floor(random() * 100)
+next
+print xs

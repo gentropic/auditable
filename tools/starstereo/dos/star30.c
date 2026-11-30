@@ -32,6 +32,8 @@
 #include "mdrtf.h"
 #include "result.h"
 #include "command.h"
+#include "gcs.h"
+#include "fileio.h"
 
 #define CFG "STAR30.CFG"
 
@@ -206,7 +208,7 @@ static int write_pcx(const char *p)
     int ok, w = vmode == VM_X ? 320 : 640;
     if (!g_open(&pic, w, w * 3 / 4)) { strcpy(msg, "no memory for the picture"); return 0; }
     render_plot(&pic, 0);
-    f = fopen(p, "wb");
+    f = file_open(p, "wb");
     ok = f && g_pcx(&pic, w >= 640 ? pal12 : palx, f);
     if (f) fclose(f);
     g_close(&pic);
@@ -392,25 +394,89 @@ static const char CMDHELP[] =
     "/BATCH runs one with no screen at all.";
 
 static int command(char *line);
+/* ---- scripts: an old command script, a command a line; or a GCS script (its first line `gcs 1`: GCS.H), read whole and
+   run by the language, its commands through command() as if typed. What it prints goes to standard output in a batch
+   run, else into a box at its end ---- */
+static const char *gparams[GCS_MAXPARAM]; static int ngparams;   /* /RUN script name=value ... */
+static char *gout; static long goutn;                            /* what an interactive script printed */
+static int in_gcs = 0;
+static void gcs_print(const char *line)
+{
+    if (in_batch) { printf("%s\n", line); return; }
+    {   long k = (long)strlen(line);
+        char *t = (char *)realloc(gout, (size_t)(goutn + k + 2));
+        if (!t) return;
+        gout = t; memcpy(gout + goutn, line, (size_t)k); goutn += k; gout[goutn++] = '\n'; gout[goutn] = 0; }
+}
+static int gcs_command(char *line, char *why, int size)
+{
+    int r;
+    msg[0] = 0;
+    r = command(line);
+    if (cmd_failed || cl_refused) { strncpy(why, msg, (size_t)size - 1); why[size - 1] = 0; msg[0] = 0; return r < 0 ? -1 : 1; }
+    if (in_batch && msg[0]) printf("%s\n", msg);
+    return r < 0 ? -1 : 0;
+}
+static int gcs_ask(const char *name, char *val, int size)
+{
+    char p[80];
+    if (in_batch) return 0;
+    val[0] = 0;
+    sprintf(p, "The script's %.40s:", name);
+    return ui_input(&scr, &base, "Script", p, val, size - 1);
+}
+static char *read_all(const char *path)
+{
+    FILE *f = file_open(path, "rb");
+    long len;
+    char *t;
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END); len = ftell(f); fseek(f, 0, SEEK_SET);
+    if ((t = (char *)malloc((size_t)len + 1)) != 0) { len = (long)fread(t, 1, (size_t)len, f); t[len] = 0; }
+    fclose(f);
+    return t;
+}
 static int run_script(const char *path)          /* -1: the script said quit */
 {
     static int depth = 0;
-    FILE *f;
-    char l[160];
-    int r = 0, strict = cl_strict;
-    if (depth >= 4) { say("scripts run scripts four deep at most"); return 0; }
-    if (!(f = fopen(path, "r"))) { sprintf(msg, "can't open %.60s", path); return 0; }
+    char *text, *p, err[1200];
+    int r = 0, strict = cl_strict, g;
+    if (depth >= 4) { cmd_no("scripts run scripts four deep at most"); return 0; }
+    if (!(text = read_all(path))) { sprintf(msg, "can't open %.60s", path); cmd_failed = 1; return 0; }
+    g = gcs_is_script(text, err);
+    if (g < 0) { free(text); cmd_no(err); return 0; }
+    if (g) {                                       /* GCS 1 */
+        if (in_gcs) { free(text); cmd_no("a script is running: another is used (use \"x.gcs\" as x), not run"); return 0; }
+        in_gcs = 1; goutn = 0;
+        r = gcs_run(text, path, gparams, ngparams, err, sizeof err);
+        in_gcs = 0;
+        free(text);
+        ngparams = 0;
+        if (r == 1) {
+            if (in_batch) printf("%s\n", err);
+            else { if (goutn) { gcs_print(""); gcs_print(err); show_text("Script stopped", gout); } else show_text("Script stopped", err); }
+            strcpy(msg, "the script stopped: an error");
+        } else if (!in_batch && goutn) show_text("Script", gout);
+        if (!in_batch && r != 1) sprintf(msg, "%.60s run", path);
+        if (in_batch) msg[0] = 0;
+        return r < 0 ? -1 : 0;
+    }
     depth++;
-    cl_strict = 0;                                     /* (until its `gcs 1`, if it has one) */
-    while (fgets(l, sizeof l, f)) {
-        l[strcspn(l, "\r\n")] = 0;
-        if (!l[0] || l[0] == ';' || l[0] == '#') continue;
+    cl_strict = 0;
+    for (p = text; *p; ) {                         /* an old script: a command a line */
+        char l[160], *e = p;
+        size_t k;
+        while (*e && *e != '\n' && *e != '\r') e++;
+        k = (size_t)(e - p) < sizeof l - 1 ? (size_t)(e - p) : sizeof l - 1;
+        memcpy(l, p, k); l[k] = 0;
+        p = e; while (*p == '\r' || *p == '\n') p++;
+        if (!l[0] || l[0] == ';' || l[0] == '#' || l[0] == 0x1A) continue;
         r = command(l);
-        if (in_batch && msg[0]) printf("%s\n", msg);
+        if (in_batch && msg[0]) { printf("%s\n", msg); msg[0] = 0; }
         if (r < 0) break;
     }
     depth--;
-    fclose(f);
+    free(text);
     cl_strict = strict;
     return r < 0 ? -1 : 0;
 }
@@ -492,6 +558,7 @@ static int host_verb(int stage, const char *w, char **pp)
             if (!(a = cl_word(&p))) { say("open FILE"); return 0; }
             if (!in_batch && !keep_changes()) return 0;
             if (data_load(a, -1, msg)) { res_clear(); table_reset(); cur_on = 0; auto_circles(); }   /* (another file: the results were the last one's) */
+            else cmd_failed = 1;
             return 0;
         }
         if (cl_is(w, "list")) { if (in_batch) list_rows(); else view_table = 1; return 0; }
@@ -500,7 +567,7 @@ static int host_verb(int stage, const char *w, char **pp)
     if (stage == 1) {
         if (cl_is(w, "new")) { if (in_batch || keep_changes()) { data_new(); res_clear(); table_reset(); cur_on = 0; say("a new, empty data set"); } return 0; }
         if (cl_is(w, "table")) { view_table = !view_table; return 0; }
-        if (cl_is(w, "pcx")) { if (!(a = cl_word(&p))) say("pcx FILE"); else write_pcx(a); return 0; }
+        if (cl_is(w, "pcx")) { if (!(a = cl_word(&p))) cmd_no("pcx FILE"); else if (!write_pcx(a)) cmd_failed = 1; return 0; }
         return CMD_NOT;
     }
     if (cl_is(w, "screen")) {
@@ -510,13 +577,20 @@ static int host_verb(int stage, const char *w, char **pp)
         if (!in_batch && !screen(vmode)) return -1;
         return 0;
     }
-    if (cl_is(w, "run")) {
-        if (!(a = cl_word(&p))) { say("run SCRIPT"); return 0; }
+    if (cl_is(w, "run")) {                               /* run SCRIPT [name=value ...] */
+        char *b;
+        if (!(a = cl_word(&p))) { cmd_no("run SCRIPT [name=value ...]"); return 0; }
+        ngparams = 0;
+        while ((b = cl_word(&p)) != 0) { if (!strchr(b, '=') || ngparams == GCS_MAXPARAM) { cmd_no("run SCRIPT [name=value ...]: a script's parameters, each name=value"); return 0; } gparams[ngparams++] = b; }
         k = run_script(a);
         if (in_batch) msg[0] = 0;                        /* (its lines have said their piece already) */
         return k;
     }
-    if (cl_is(w, "help") || !strcmp(w, "?")) { show_text("Commands", CMDHELP); return 0; }
+    if (cl_is(w, "help") || !strcmp(w, "?")) {           /* help: the commands; help NAME: a function or keyword of GCS's */
+        char h[700];
+        if ((a = cl_word(&p)) != 0) { if (gcs_help(a, h, sizeof h)) show_text("Help", h); else { sprintf(h, "no help for %.40s (help alone: the commands)", a); cmd_no(h); } return 0; }
+        show_text("Commands", CMDHELP); return 0;
+    }
     if (cl_is(w, "quit") || cl_is(w, "exit")) return in_batch || keep_changes() ? -1 : 0;
     return CMD_NOT;
 }
@@ -528,9 +602,23 @@ static void host_init(void)                      /* (COMMAND.H: lent once at the
     cmdh.msg = msg; cmdh.msgsz = sizeof msg;
     cmdh.text = host_text; cmdh.columns = host_columns; cmdh.replaced = host_replaced; cmdh.verb = host_verb;
     cmdh.product = PRODUCT; cmdh.engine = ENGINE; cmdh.who = PRODUCT " " ENGINE;
+    gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = gcs_ask; gcsh.changed = 0;
     cmdh.batch = in_batch;
 }
-static int command(char *line) { cmdh.batch = in_batch; return cmd_run(line); }
+static int command(char *line)
+{
+    char *q = line;
+    cmdh.batch = in_batch;
+    while (*q == ' ') q++;
+    if (q[0] == '?' && q[1] && q[1] != '?') {             /* ? EXPR: a GCS expression's value (the console as a calculator) */
+        char out[400];
+        msg[0] = 0; cmd_failed = 0; cl_refused = 0;
+        if (!gcs_query(q + 1, out, sizeof out)) { char *nl = strchr(out, '\n'); if (nl) *nl = 0; cmd_no(out); }
+        else { strncpy(msg, out, sizeof msg - 1); msg[sizeof msg - 1] = 0; if (in_batch) { printf("%s\n", out); msg[0] = 0; } }
+        return 0;
+    }
+    return cmd_run(line);
+}
 
 /* `:`: the command line on the status line, with the last 16 to come back to */
 static char hist[16][80];
@@ -738,14 +826,15 @@ int main(int argc, char **argv)
                 printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL | /WMF out] [/RUN script] [/BATCH] [/NOLOGO]\n", PRODUCT, ENGINE);
                 return 0;
             } else { printf("STAR30: unknown switch %s (STAR30 /? for help)\n", argv[i]); return 1; }
-        } else file = a;
+        } else if (strchr(a, '=') && script && ngparams < GCS_MAXPARAM) gparams[ngparams++] = a;   /* (a script's parameter) */
+        else file = a;
     }
     if (file && !data_load(file, want, msg)) { printf("STAR30: %s\n", msg); return 1; }
     if (!file) data_new();
     auto_circles();
     if (batch) {                                         /* the report, and the picture if asked */
         in_batch = 1;
-        if (script) run_script(script);                 /* (a script says what to print: report, list ...) */
+        if (script) { run_script(script); if (msg[0]) printf("%s\n", msg); }   /* (a script says what to print: report, list ...; what refused it, left over) */
         else { cmd_report(text); fputs(text, stdout); }
         if (pcx) {
             if (!write_pcx(pcx)) { printf("STAR30: %s\n", msg); return 1; }

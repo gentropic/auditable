@@ -1,0 +1,53 @@
+; control.gcs -- blocks, loops, subs, functions (a ; line is a comment, as in old scripts)
+gcs 1
+function fact(n)
+  if n <= 1 then
+    return 1
+  end if
+  return n * fact(n - 1)
+end function
+sub show(label, value)
+  print label & ":", value
+end sub
+for i = 1 to 5
+  if i = 2 then
+    continue
+  elseif i = 4 then
+    print "four"
+  else
+    print i
+  end if
+next i
+for x = 1 to 0.4 step -0.3
+  print "x", x
+next
+n = 0
+while true
+  n = n + 1
+  if n > 3 then break
+end while
+print "n", n
+show "fact(20)", fact(20)
+show("fact(5)", fact(5))
+total = 0
+for each c in "abc"
+  total = total + 1
+next
+print "letters", total
+for each item in [10, 20, 30]
+  if item = 20 then continue
+  print item
+next
+x = 1 : y = 2 : print x + y
+long = 1 + 2 + _
+       3 + 4
+print "long", long
+if 1 < 2 then print "one line"
+if 1 > 2 then print "no" else print "else, one line"
+function local_test(a)
+  b = a * 2
+  return b + outer
+end function
+outer = 100
+b = 5
+print local_test(1), b

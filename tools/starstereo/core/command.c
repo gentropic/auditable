@@ -36,6 +36,8 @@ cmd_host cmdh;
 #define hspec rose_spec_of[1]
 
 void cmd_say(const char *s) { strncpy(msg, s, cmdh.msgsz - 1); msg[cmdh.msgsz - 1] = 0; }
+int cmd_failed = 0;
+void cmd_no(const char *s) { cmd_say(s); cmd_failed = 1; }   /* refused: said why (a script stops there) */
 
 /* ---- the figures, numbered: 1 the net; then each chart (a rose, a histogram) as made; then the Mohr diagram, if a
    stress is held. Figure n -> what net_figure draws for it (NET.H's fig_kind, fig_res) and its name; 0: no such ---- */
@@ -108,7 +110,7 @@ void cmd_geo(int op, const char *const ip[3])
     overlay ov[4];
     int nov, badk, k;
     char t[200];
-    if (!geotool_run(op, ip, data_conv, t, ov, &nov, &badk, &want)) { sprintf(t, "%s type %s", GEOTOOL[op].in[badk], want); cmd_say(t); return; }
+    if (!geotool_run(op, ip, data_conv, t, ov, &nov, &badk, &want)) { sprintf(t, "%s type %s", GEOTOOL[op].in[badk], want); cmd_no(t); return; }
     for (k = 0; k < nov; k++) ov_add(ov[k].kind, &ov[k].d, ov[k].half, ov[k].col, ov[k].dash, ov[k].label);
     cmd_say(t);
 }
@@ -121,13 +123,13 @@ void cmd_fold(void)
     geo_fold F;
     char t[800], a[16], b[16], c[16], s1[12], s2[12], cone[40];
     for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (rows[i].flags & ROW_SEL)) sel++;
-    if (!(p = (dvec *)malloc((size_t)(nrows ? nrows : 1) * sizeof *p))) { cmd_say("no memory"); return; }
+    if (!(p = (dvec *)malloc((size_t)(nrows ? nrows : 1) * sizeof *p))) { cmd_no("no memory"); return; }
     for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i]) && (!sel || (rows[i].flags & ROW_SEL))) p[k++] = rows[i].d;
     if (k < 3) {                                       /* no planes enough: lines, read as fold axes -> the hinge surface */
         dvec hs;
         s32 sp;
         for (k = 0, i = 0; i < nrows; i++) if (rows[i].kind == 1 && data_valid(&rows[i]) && (!sel || (rows[i].flags & ROW_SEL))) p[k++] = rows[i].d;
-        if (!geo_hinge_surface(p, k, &hs, &sp)) { free(p); cmd_say("a fold needs three planes or more (or three fold axes, for the hinge surface)"); return; }
+        if (!geo_hinge_surface(p, k, &hs, &sp)) { free(p); cmd_no("a fold needs three planes or more (or three fold axes, for the hinge surface)"); return; }
         free(p);
         ov_add(OV_PLANE, &hs, 0, C_AXIS, 0, "");
         fatt(a, &hs, 1); fval(s1, sp);
@@ -135,7 +137,7 @@ void cmd_fold(void)
         cmdh.text("Hinge surface", t);
         return;
     }
-    if (!geo_fold_of(p, k, &F)) { free(p); cmd_say("a fold needs three planes or more (the selected ones, when some are)"); return; }
+    if (!geo_fold_of(p, k, &F)) { free(p); cmd_no("a fold needs three planes or more (the selected ones, when some are)"); return; }
     stat_axis_cone(p, k, cone);                          /* (Bingham's, about the poles' S3: drawn) */
     free(p);
     cmd_fold_axis = F.axis; cmd_have_fold = 1;
@@ -163,8 +165,8 @@ void cmd_blind(const char *h, const char *al)
     char t[120];
     s32 az, pl, a;
     int n1;
-    if (!(n1 = st_parse_deg(h, &az)) || (h[n1] != '/' && h[n1] != ' ') || !st_parse_deg(h + n1 + 1, &pl) || pl < -FIX(90) || pl > FIX(90)) { cmd_say("type the hole as azimuth/plunge: 000/60"); return; }
-    if (!st_parse_deg(al, &a) || a <= 0 || a >= FIX(90)) { cmd_say("alpha: between 0 and 90"); return; }
+    if (!(n1 = st_parse_deg(h, &az)) || (h[n1] != '/' && h[n1] != ' ') || !st_parse_deg(h + n1 + 1, &pl) || pl < -FIX(90) || pl > FIX(90)) { cmd_no("type the hole as azimuth/plunge: 000/60"); return; }
+    if (!st_parse_deg(al, &a) || a <= 0 || a >= FIX(90)) { cmd_no("alpha: between 0 and 90"); return; }
     sprintf(t, "a hole %.20s's blind zone (alpha below %.8s): %ld of %ld planes plot in it", h, al, ov_blind(deg_norm(az), pl, a), nplanes);
     cmd_say(t);
 }
@@ -172,7 +174,7 @@ void cmd_sets(int how, int want)
 {
     char out[1400];
     int k = stat_find_sets(how == 'k', how == 'a' ? 0 : want, out, "\n");
-    if (k < 0) { cmd_say(out); return; }
+    if (k < 0) { cmd_no(out); return; }
     cmdh.text("Sets", out);                          /* (then the net redrawn: the means are on it) */
     cmd_say(k ? "the sets are in the column \"set\"; their means are drawn" : "no sets found");
 }
@@ -226,7 +228,7 @@ int cmd_run(char *line)
     static const char *const GEO[] = { "angle", "meet", "plane", "truedip", "apparent", "rake", "rakeof", "cone3", "points", 0 };
     char *p = line, *w = cl_word(&p), *a, text[2400];
     int r, k;
-    msg[0] = 0;
+    msg[0] = 0; cmd_failed = 0; cl_refused = 0;
     if (!w) return 0;
     if ((r = cmdh.verb(0, w, &p)) != CMD_NOT) return r;   /* (the program's own, first: open list) */
     if ((cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl") || cl_is(w, "wmf")) && export_figure(w, p)) return 0;   /* (... FILE figure N) */
@@ -234,7 +236,7 @@ int cmd_run(char *line)
     if ((r = cmdh.verb(1, w, &p)) != CMD_NOT) return r;   /* (after the shared verbs: new table pcx) */
     if (cl_is(w, "of")) {
         a = cl_word(&p);
-        if (!a || !(cl_is(a, "planes") || cl_is(a, "lines"))) { cmd_say("of planes | of lines"); return 0; }
+        if (!a || !(cl_is(a, "planes") || cl_is(a, "lines"))) { cmd_no("of planes | of lines"); return 0; }
         k = cl_is(a, "lines");
         akind = k; data_refresh();
         if (akind != k) sprintf(msg, "there are no %s", k ? "lines" : "planes");
@@ -243,9 +245,9 @@ int cmd_run(char *line)
     if (cl_is(w, "select")) {
         long c;
         char err[100];
-        if (!(a = cl_rest(&p))) { cmd_say("select all | none | invert | an expression: select dip > 60"); return 0; }
+        if (!(a = cl_rest(&p))) { cmd_no("select all | none | invert | an expression: select dip > 60"); return 0; }
         if (lower_eq(a, "all")) sel_all(); else if (lower_eq(a, "none")) sel_none(); else if (lower_eq(a, "invert")) sel_invert();
-        else { if (!sel_expr(a, SEL_SET, &c, err)) { cmd_say(err); return 0; } }
+        else { if (!sel_expr(a, SEL_SET, &c, err)) { cmd_no(err); return 0; } }
         sprintf(msg, "%ld of %ld selected", sel_count(), nrows);
         return 0;
     }
@@ -258,31 +260,31 @@ int cmd_run(char *line)
     }
     if (cl_is(w, "sets")) {
         a = cl_word(&p);
-        if (n < 5) { cmd_say("sets need five measurements or more"); return 0; }
+        if (n < 5) { cmd_no("sets need five measurements or more"); return 0; }
         if (!a || cl_is(a, "auto")) { cmd_sets('a', 0); return 0; }
         if (cl_is(a, "em") || cl_is(a, "kmeans")) {
             char *b = cl_word(&p);
             k = b ? atoi(b) : 0;
-            if (k < 1 || k > 6) { cmd_say("sets em N | sets kmeans N, N from 1 to 6"); return 0; }
+            if (k < 1 || k > 6) { cmd_no("sets em N | sets kmeans N, N from 1 to 6"); return 0; }
             cmd_sets(cl_is(a, "em") ? 'e' : 'k', k);
             return 0;
         }
-        cmd_say("sets auto | sets em N | sets kmeans N");
+        cmd_no("sets auto | sets em N | sets kmeans N");
         return 0;
     }
     if (cl_is(w, "compare")) {
         char *c, *b, *v;
         c = cl_word(&p); b = cl_word(&p); v = cl_word(&p);
-        if (!c || !b || !v) { cmd_say("compare COLUMN A B: compare set 1 2, compare station A B"); return 0; }
-        if (stat_compare_groups(c, b, v, text, "\n")) cmdh.text("Compare", text); else cmd_say(text);
+        if (!c || !b || !v) { cmd_no("compare COLUMN A B: compare set 1 2, compare station A B"); return 0; }
+        if (stat_compare_groups(c, b, v, text, "\n")) cmdh.text("Compare", text); else cmd_no(text);
         return 0;
     }
     if (cl_is(w, "spacing")) {
         char *c, *b, *v;
         dvec sl;
         c = cl_word(&p); b = cl_word(&p); v = cl_word(&p);
-        if (!c || !b || !cmd_typed_dir(v, 1, &sl, 0, 0)) { cmd_say("spacing SETCOL DISTCOL LINE: spacing set distance 0->090"); return 0; }
-        if (stat_set_spacing(c, b, &sl, text, "\n")) cmdh.text("Set spacing", text); else cmd_say(text);
+        if (!c || !b || !cmd_typed_dir(v, 1, &sl, 0, 0)) { cmd_no("spacing SETCOL DISTCOL LINE: spacing set distance 0->090"); return 0; }
+        if (stat_set_spacing(c, b, &sl, text, "\n")) cmdh.text("Set spacing", text); else cmd_no(text);
         return 0;
     }
     if (cl_is(w, "cone")) { stat_cone_overlays(text); cmd_say(text); return 0; }
@@ -302,8 +304,8 @@ int cmd_run(char *line)
         int nb = 500, meth = 0;
         a = cl_word(&p);
         if (a && cl_is(a, "optimise")) { meth = 1; nb = 0; }
-        else if (a) { nb = atoi(a); if (nb < 0 || nb > 5000) { cmd_say("stress [N]: N refits (0 to 5000, 500) -- or stress optimise"); return 0; } }
-        if (stat_stress(text, "\n", nb, 1, meth)) cmdh.text("Stress", text); else cmd_say(text);
+        else if (a) { nb = atoi(a); if (nb < 0 || nb > 5000) { cmd_no("stress [N]: N refits (0 to 5000, 500) -- or stress optimise"); return 0; } }
+        if (stat_stress(text, "\n", nb, 1, meth)) cmdh.text("Stress", text); else cmd_no(text);
         return 1;
     }
     if (cl_is(w, "tendency")) {                        /* tendency [S1 S3 [PF]] | slip | dilation | off ("t" stays table) */
@@ -311,25 +313,25 @@ int cmd_run(char *line)
         a = cl_word(&p);
         if (a && (cl_is(a, "slip") || cl_is(a, "dilation") || cl_is(a, "off"))) {
             show_tend = cl_is(a, "slip") ? 1 : cl_is(a, "dilation") ? 2 : 0;
-            if (show_tend && !fault_have) cmd_say("no stress held yet: \"stress\" on a dataset of faults first");
-            else if (show_tend == 1 && !fault_mags) cmd_say("the slip tendency needs magnitudes: tendency S1 S3 [PF]");
+            if (show_tend && !fault_have) cmd_no("no stress held yet: \"stress\" on a dataset of faults first");
+            else if (show_tend == 1 && !fault_mags) cmd_no("the slip tendency needs magnitudes: tendency S1 S3 [PF]");
             return 1;
         }
         if (a) {
             char *b = cl_word(&p), *c = cl_word(&p);
             if (!b || !st_parse_deg(a, &v1) || !st_parse_deg(b, &v3) || (c && !st_parse_deg(c, &vp)) || v1 <= v3 || v3 < 0 || vp < 0) {
-                cmd_say("tendency S1 S3 [PF]: s1 above s3 -- or tendency slip|dilation|off");
+                cmd_no("tendency S1 S3 [PF]: s1 above s3 -- or tendency slip|dilation|off");
                 return 0;
             }
             fault_s1mag = v1; fault_s3mag = v3; fault_pf = vp; fault_mags = 1;
         }
-        if (stat_tendency(text, "\n")) cmdh.text("Tendency", text); else cmd_say(text);
+        if (stat_tendency(text, "\n")) cmdh.text("Tendency", text); else cmd_no(text);
         return 1;
     }
     if (lower_eq(w, "results")) {                      /* (the whole word: "result" and its abbreviations are one result) results: every one, numbered -- its name, its dataset, shown, stale */
         int i;
         char *o = text;
-        if (!nres) { cmd_say("no results yet"); return 0; }
+        if (!nres) { cmd_no("no results yet"); return 0; }
         for (i = 0; i < nres; i++)
             o += sprintf(o, "%2d  %-30s %s%s%s%s\n", i + 1, results[i].name, results[i].kind == RK_TEXT ? "" : results[i].shown ? "shown" : "hidden",
                          res_stale(i) ? "  (stale: the data changed)" : "", results[i].notes ? "  [notes]" : "", results[i].omit ? "  [not in the report]" : "");
@@ -341,19 +343,19 @@ int cmd_run(char *line)
         a = cl_word(&p);
         i = a ? atoi(a) - 1 : -1;
         a = cl_word(&p);
-        if (i < 0 || i >= nres || !a) { cmd_say("result N show|hide|remove|report on|off|notes TEXT (\"results\" numbers them)"); return 0; }
-        if (cl_is(a, "show")) { if (!results[i].pay) cmd_say("an account only: nothing to draw"); else res_show_only(i); }
+        if (i < 0 || i >= nres || !a) { cmd_no("result N show|hide|remove|report on|off|notes TEXT (\"results\" numbers them)"); return 0; }
+        if (cl_is(a, "show")) { if (!results[i].pay) cmd_no("an account only: nothing to draw"); else res_show_only(i); }
         else if (cl_is(a, "report")) {               /* (in the report written, or left out of it) */
             int on = 1;
             char *b = cl_word(&p);
-            if (!b || !cl_onoff(b, &on, 0)) { cmd_say("result N report on|off: in the report, or left out of it"); return 0; }
+            if (!b || !cl_onoff(b, &on, 0)) { cmd_no("result N report on|off: in the report, or left out of it"); return 0; }
             results[i].omit = !on; changed = 1;
             return 0;
         }
         else if (cl_is(a, "hide")) results[i].shown = 0;
         else if (cl_is(a, "remove")) res_remove(i);
         else if (cl_is(a, "notes")) { while (*p == ' ') p++; res_notes(i, p); }
-        else { cmd_say("result N show|hide|remove|report on|off|notes TEXT"); return 0; }
+        else { cmd_no("result N show|hide|remove|report on|off|notes TEXT"); return 0; }
         return 1;
     }
     if (cl_is(w, "kinematic")) {                       /* kinematic FACE [PHI [LAT]] [nolimits] [MODE] | kinematic MODE | off */
@@ -362,20 +364,20 @@ int cmd_run(char *line)
         s32 a1, a2, v;
         static const char *const use = "kinematic FACE [PHI [LAT]] [nolimits] [planar|wedge|toppling|off]";
         a = cl_word(&p);
-        if (!a) { cmd_say(use); return 0; }
+        if (!a) { cmd_no(use); return 0; }
         if ((m = cmd_kin_mode(a)) >= 0) {                  /* the mode drawn, the analysis kept */
-            if (lk < 0) { cmd_say("no analysis yet: kinematic FACE first (kinematic 135/60)"); return 0; }
+            if (lk < 0) { cmd_no("no analysis yet: kinematic FACE first (kinematic 135/60)"); return 0; }
             results[lk].mode = m;                      /* (the latest slope's mode: drawn, or not) */
             if (m) res_show_only(lk); else results[lk].shown = 0;
             return 1;
         }
-        if (!att_parse(a, data_conv, 0, &kd, &a1, &a2) || kd != 0) { cmd_say(use); return 0; }
+        if (!att_parse(a, data_conv, 0, &kd, &a1, &a2) || kd != 0) { cmd_no(use); return 0; }
         s.dd = a1; s.dip = a2; s.nolim = 0;
         while ((a = cl_word(&p)) != 0) {
             if ((m = cmd_kin_mode(a)) > 0) show = m;
             else if (cl_is(a, "nolimits")) s.nolim = 1;
             else if (nums < 2 && st_parse_deg(a, &v)) { if (nums++) s.lat = v; else s.phi = v; }
-            else { cmd_say(use); return 0; }
+            else { cmd_no(use); return 0; }
         }
         return cmd_kin(&s, show);
     }
@@ -391,9 +393,9 @@ int cmd_run(char *line)
             else if (cl_is(a, "none")) clouds = 0;
             else if (nums < 2 && st_parse_deg(a, &v)) { if (nums++) s.sdip = v; else s.saz = v; }
             else if (nums == 2 && atoi(a) > 0) { s.draws = atoi(a); nums++; }
-            else { cmd_say(uuse); return 0; }
+            else { cmd_no(uuse); return 0; }
         }
-        if (nums == 1) { cmd_say(uuse); return 0; }
+        if (nums == 1) { cmd_no(uuse); return 0; }
         return cmd_unc(&s, clouds);
     }
     if (cl_is(w, "rose") || cl_is(w, "histogram")) {   /* rose [strike|dipdir|trend] [W [OFF]] [both|one] [area|length] [weighted]
@@ -413,7 +415,7 @@ int cmd_run(char *line)
             else if (!hist && cl_is(a, "area")) s.area = 1;
             else if (!hist && cl_is(a, "length")) s.area = 0;
             else if (!hist && cl_is(a, "weighted")) s.weighted = 1;
-            else if (!hist && cl_is(a, "smooth")) { if (!(a = cl_word(&p)) || !st_parse_deg(a, &s.kernel) || s.kernel <= 0) { cmd_say(ruse); return 0; } }
+            else if (!hist && cl_is(a, "smooth")) { if (!(a = cl_word(&p)) || !st_parse_deg(a, &s.kernel) || s.kernel <= 0) { cmd_no(ruse); return 0; } }
             else if (cl_is(a, "solid")) s.fill = RF_SOLID;
             else if (cl_is(a, "hatched")) s.fill = RF_HATCHED;
             else if (cl_is(a, "outline")) s.fill = RF_OUTLINE;
@@ -421,35 +423,35 @@ int cmd_run(char *line)
             else if (hist && cl_is(a, "plunge")) s.what = HS_PLUNGE;
             else if (hist && cl_is(a, "rake")) s.what = HS_RAKE;
             else if (nums < (hist ? 1 : 2) && st_parse_deg(a, &v)) { if (nums++) s.offset = v; else s.width = v; }
-            else { cmd_say(hist ? huse : ruse); return 0; }
+            else { cmd_no(hist ? huse : ruse); return 0; }
         }
         return cmd_rose(&s, hist);
     }
     if (cl_is(w, "phases")) {                          /* phases [K]: several stresses, the faults sorted into them ("p" stays poles) */
         int want = 0;
         a = cl_word(&p);
-        if (a) { want = atoi(a); if (want < 1 || want > MAXPH) { cmd_say("phases [K]: K stresses, 1 to 4 (none: as many as hold)"); return 0; } }
-        if (stat_phases(text, "\n", want, 1)) { cmdh.columns(); cmdh.text("Phases", text); } else cmd_say(text);
+        if (a) { want = atoi(a); if (want < 1 || want > MAXPH) { cmd_no("phases [K]: K stresses, 1 to 4 (none: as many as hold)"); return 0; } }
+        if (stat_phases(text, "\n", want, 1)) { cmdh.columns(); cmdh.text("Phases", text); } else cmd_no(text);
         return 1;
     }
     if (cl_is(w, "mohr")) {                            /* mohr on | off: the stress held's Mohr diagram in the net's place */
         a = cl_word(&p);
-        if (a && cl_is(a, "on")) { show_mohr = 1; if (!res_charts_many) res_hide_charts(); } else if (a && cl_is(a, "off")) show_mohr = 0; else { cmd_say("mohr on | off: the Mohr diagram of the stress held"); return 0; }
-        if (show_mohr && !fault_have) cmd_say("no stress held: \"stress\" on a dataset of faults first");
+        if (a && cl_is(a, "on")) { show_mohr = 1; if (!res_charts_many) res_hide_charts(); } else if (a && cl_is(a, "off")) show_mohr = 0; else { cmd_no("mohr on | off: the Mohr diagram of the stress held"); return 0; }
+        if (show_mohr && !fault_have) cmd_no("no stress held: \"stress\" on a dataset of faults first");
         return 1;
     }
     if (cl_is(w, "slip") || cl_is(w, "pt")) {          /* a fault dataset's arrows, its P and T axes: on | off */
         int bit = cl_is(w, "slip") ? 1 : 2;
         a = cl_word(&p);
         if (a && cl_is(a, "on")) show_faults |= bit; else if (a && cl_is(a, "off")) show_faults &= ~bit;
-        else { cmd_say(bit == 1 ? "slip on | off: the faults' slip arrows" : "pt on | off: the faults' P and T axes"); return 0; }
+        else { cmd_no(bit == 1 ? "slip on | off: the faults' slip arrows" : "pt on | off: the faults' P and T axes"); return 0; }
         return 1;
     }
     if (cl_is(w, "report")) {                          /* report | report save FILE (FILE.RTF: RTF; else text) */
         a = cl_word(&p);
         if (a && cl_is(a, "save")) {
             char *f = cl_word(&p), *dot;
-            if (!f) { cmd_say("report save FILE: everything computed, with the methods and their references"); return 0; }
+            if (!f) { cmd_no("report save FILE: everything computed, with the methods and their references"); return 0; }
             dot = strrchr(f, '.');
             report_write(f, dot && lower_eq(dot, ".rtf"), cmdh.who, msg);
             return 0;
@@ -458,7 +460,7 @@ int cmd_run(char *line)
     }
     if (cl_is(w, "rtf")) {                             /* rtf IN [OUT]: a Markdown file (a report, notes) as RTF, for a word processor */
         char *in = cl_word(&p), *o = cl_word(&p);
-        if (!in) { cmd_say("rtf IN [OUT]: a Markdown file (a saved report, notes) made into RTF, for a word processor"); return 0; }
+        if (!in) { cmd_no("rtf IN [OUT]: a Markdown file (a saved report, notes) made into RTF, for a word processor"); return 0; }
         md_file_to_rtf(in, o, msg);
         cmd_say(msg);
         return 0;
@@ -468,35 +470,35 @@ int cmd_run(char *line)
         char *b;
         memset(&R, 0, sizeof R);
         a = cl_word(&p); b = cl_word(&p);
-        if (!nrows) { cmd_say("nothing to rotate"); return 0; }
+        if (!nrows) { cmd_no("nothing to rotate"); return 0; }
         if (a && cl_is(a, "axis")) {
             char *c = cl_word(&p);
             R.mode = ROT_AXIS;
-            if (!cmd_typed_dir(b, 1, &R.axis, 0, 0) || !c || !st_parse_deg(c, &R.angle)) { cmd_say("rotate axis LINE ANGLE: rotate axis 30->045 60"); return 0; }
+            if (!cmd_typed_dir(b, 1, &R.axis, 0, 0) || !c || !st_parse_deg(c, &R.angle)) { cmd_no("rotate axis LINE ANGLE: rotate axis 30->045 60"); return 0; }
         } else if (a && cl_is(a, "untilt")) {
             dvec v;
             R.mode = ROT_UNTILT;
-            if (!cmd_typed_dir(b, 0, &v, &R.dd, &R.dip)) { cmd_say("rotate untilt PLANE: rotate untilt 090/30"); return 0; }
+            if (!cmd_typed_dir(b, 0, &v, &R.dd, &R.dip)) { cmd_no("rotate untilt PLANE: rotate untilt 090/30"); return 0; }
         } else if (a && cl_is(a, "level")) {
             R.mode = ROT_LEVEL;
-            if (!cmd_typed_dir(b, 1, &R.axis, 0, 0)) { cmd_say("rotate level LINE: rotate level 20->090"); return 0; }
+            if (!cmd_typed_dir(b, 1, &R.axis, 0, 0)) { cmd_no("rotate level LINE: rotate level 20->090"); return 0; }
         } else if (a && cl_is(a, "north")) {
             R.mode = ROT_DECL;
-            if (!b || !st_parse_deg(b, &R.angle)) { cmd_say("rotate north DECLINATION (east +): rotate north -21.5"); return 0; }
-        } else { cmd_say("rotate axis LINE ANGLE | untilt PLANE | level LINE | north DECLINATION"); return 0; }
+            if (!b || !st_parse_deg(b, &R.angle)) { cmd_no("rotate north DECLINATION (east +): rotate north -21.5"); return 0; }
+        } else { cmd_no("rotate axis LINE ANGLE | untilt PLANE | level LINE | north DECLINATION"); return 0; }
         cmd_rotate(&R);
         return 0;
     }
     if (cl_is(w, "weights")) {
         a = cl_word(&p);
-        if (!a) { cmd_say("weights terzaghi LINE [CAP] | weights COLUMN | weights none"); return 0; }
+        if (!a) { cmd_no("weights terzaghi LINE [CAP] | weights COLUMN | weights none"); return 0; }
         if (cl_is(a, "none")) { stat_weight_by("", text); cmd_say(text); return 0; }
         if (cl_is(a, "terzaghi")) {
             char *b = cl_word(&p), *c = cl_word(&p);
             dvec v;
             s32 cap = FIX(10);
-            if (!cmd_typed_dir(b, 1, &v, 0, 0)) { cmd_say("weights terzaghi LINE [CAP]: the scanline or hole, 90->000"); return 0; }
-            if (c && (!st_parse_deg(c, &cap) || cap < FIX(1))) { cmd_say("a cap of 1 or more"); return 0; }
+            if (!cmd_typed_dir(b, 1, &v, 0, 0)) { cmd_no("weights terzaghi LINE [CAP]: the scanline or hole, 90->000"); return 0; }
+            if (c && (!st_parse_deg(c, &cap) || cap < FIX(1))) { cmd_no("a cap of 1 or more"); return 0; }
             stat_terzaghi_column(&v, cap, text); cmd_say(text);
             return 0;
         }
@@ -517,15 +519,15 @@ int cmd_run(char *line)
             else if (!cmd_core_dir(&sp, a)) return 0;
             else dir = 1;
         }
-        if (sp.lines && sp.gamma < 0) { cmd_say("lines need a gamma column"); return 0; }
-        if (!dir) { cmd_say("core: the hole's direction? core 225/60, or core SURVEY.CSV"); return 0; }
+        if (sp.lines && sp.gamma < 0) { cmd_no("lines need a gamma column"); return 0; }
+        if (!dir) { cmd_no("core: the hole's direction? core 225/60, or core SURVEY.CSV"); return 0; }
         cmd_core_make(&sp);
         return 0;
     }
     if (cl_is(w, "blind")) {
         char *b;
         a = cl_word(&p); b = cl_word(&p);
-        if (!a || !b) { cmd_say("blind AZIMUTH/PLUNGE ALPHA: blind 000/60 15"); return 0; }
+        if (!a || !b) { cmd_no("blind AZIMUTH/PLUNGE ALPHA: blind 000/60 15"); return 0; }
         cmd_blind(a, b);
         return 0;
     }

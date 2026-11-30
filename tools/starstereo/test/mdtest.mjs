@@ -14,7 +14,7 @@ fs.rmSync(work, { recursive: true, force: true });
 fs.mkdirSync(work, { recursive: true });
 const exe = path.join(work, process.platform === 'win32' ? 'mdtest.exe' : 'mdtest');
 const core = path.join(root, 'core');
-execFileSync('clang', ['-std=c89', '-pedantic', '-Werror=declaration-after-statement', '-O2', '-Wall', '-Wno-deprecated-declarations', '-I' + core, '-o', exe, path.join(here, 'mdtest.c'), path.join(core, 'mdrtf.c')], { stdio: 'inherit' });
+execFileSync('clang', ['-std=c89', '-pedantic', '-Werror=declaration-after-statement', '-O2', '-Wall', '-Wno-deprecated-declarations', '-I' + core, '-o', exe, path.join(here, 'mdtest.c'), path.join(core, 'mdrtf.c'), path.join(core, 'fileio.c')], { stdio: 'inherit' });
 
 let fails = 0, n = 0;
 const check = (what, ok, detail) => { n++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`); if (!ok) { fails++; if (detail !== undefined) console.log(String(detail).split('\n').map((l) => '        | ' + l).join('\n')); } };

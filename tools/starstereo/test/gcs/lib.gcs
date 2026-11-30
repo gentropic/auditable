@@ -1,0 +1,11 @@
+gcs 1
+# lib.gcs -- used by files.gcs (use "lib.gcs" as lb): its subs and functions only
+function twice(x)
+  return x * 2
+end function
+function greet(who)
+  return "hello, " & who
+end function
+sub hello
+  print "hello from lib"
+end sub

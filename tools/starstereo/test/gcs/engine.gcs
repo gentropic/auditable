@@ -1,0 +1,37 @@
+# engine.gcs -- StarStereo's data and computations, from a script (run on JOINTS.CSV)
+gcs 1
+param minimum = 20
+print layers
+for each L in layers
+  if L.planes < minimum then
+    print L.name & ": too few planes, left out"
+    continue
+  end if
+  with layer L.name
+    sets auto
+    for each s in sets()
+      print L.name, s.number, s.pole, s.plane, fmt(s.kappa, 1), s.count, fmt(s.share * 100, 0) & "%"
+    next
+  end with
+next
+st = stats()
+print st.n, st.s1, st.k, st.shape, st.mean, st.r
+f = fisher()
+print fmt(f.kappa, 2), f.mean, fmt(f.a95, 2)
+k = kinematic(plane"135/60", 30, 20)
+print k.planes, k.planar, k.planar_pct, k.topple, k.pairs, k.wedge, k.wedge_pct
+t = rows()
+print len(t), t[0], t[194].row, mean(t.dip)
+by = [0, 0, 0, 0]
+for each r in t
+  if r.set > 0 then by[r.set] = by[r.set] + 1
+next
+print "by set", by
+bins = rose(30)
+print len(bins), bins[0], max(bins[0].count, bins[1].count)
+n = 2
+contour kamb
+select set = {n}
+print figures()
+net wulff
+select all

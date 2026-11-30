@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// GCS 1, the language (core/gcs_*.c), through STAR30's native build: `STAR30 data /RUN script.gcs /BATCH`.
+//   - the golden transcripts: each test/gcs/NAME.gcs run, its output byte for byte against test/gcs/NAME.out
+//     (node test/gcstest.mjs record: write them again, after looking at the difference);
+//   - every error message, pinned: read-time (nothing runs) and run-time, with the line, the column, the point;
+//   - parameters, the box (a script reaches only its own folder), ? at the console, help from one source.
+//   node tools/starstereo/test/gcstest.mjs [record]
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writeData } from '../docs/manual/data.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
+const work = path.join(root, 'build', 'gcstest');
+const RECORD = process.argv[2] === 'record';
+fs.rmSync(work, { recursive: true, force: true });
+fs.mkdirSync(work, { recursive: true });
+const dirs = ['core', 'dos'].map((d) => path.join(root, d));
+const sources = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.c') && f !== 'more.c').map((f) => path.join(d, f)));
+const exe = path.join(work, process.platform === 'win32' ? 'star30.exe' : 'star30');
+execFileSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', exe, ...sources], { stdio: 'inherit' });
+writeData(work);
+const G = path.join(here, 'gcs');
+for (const f of fs.readdirSync(G)) if (f.endsWith('.gcs')) fs.copyFileSync(path.join(G, f), path.join(work, f.toUpperCase()));
+
+let fails = 0, n = 0;
+const check = (what, ok, out) => { n++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`); if (!ok) { fails++; if (out !== undefined) console.log(String(out).split('\n').map((l) => '        | ' + l).join('\n')); } };
+const star = (args, cwd = work) => { const r = spawnSync(exe, args, { cwd, encoding: 'utf8' }); return (r.stdout + r.stderr).replace(/\r\n/g, '\n'); };
+const runText = (text, data = null, extra = [], name = 'T.GCS') => { fs.writeFileSync(path.join(work, name), text); return star([...(data ? [data] : []), '/RUN', name, ...extra, '/BATCH']); };
+
+// ---- the golden transcripts ----
+const GOLD = { values: null, control: null, geology: null, random: null, engine: 'JOINTS.CSV', files: null };
+for (const [name, data] of Object.entries(GOLD)) {
+  const out = star([...(data ? [data] : []), '/RUN', name.toUpperCase() + '.GCS', '/BATCH']);
+  const gold = path.join(G, name + '.out');
+  if (RECORD) { fs.writeFileSync(gold, out); console.log(`recorded ${name}.out`); continue; }
+  const want = fs.existsSync(gold) ? fs.readFileSync(gold, 'utf8') : '(no transcript yet: node gcstest.mjs record)';
+  if (out === want) check(`${name}.gcs: its transcript, byte for byte`, true);
+  else {
+    const a = out.split('\n'), b = want.split('\n');
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    check(`${name}.gcs: its transcript, byte for byte`, false, `first difference, line ${i + 1}:\n  got:  ${a[i]}\n  want: ${b[i]}`);
+  }
+}
+if (RECORD) process.exit(0);
+
+// ---- errors: when the script is read (nothing runs), then while it runs ----
+const E = [
+  ['a bad plane, found on reading', 'gcs 1\nprint "ran"\nx = plane"120/95"\n', /T\.GCS line 3, col 5: "120\/95" isn't a plane: dip direction\/dip, dip 0 to 90/],
+  ['... and nothing ran first', 'gcs 1\nprint "ran"\nx = plane"120/95"\n', /^(?![\s\S]*\nran\n)[\s\S]*/],
+  ['the point under the place', 'gcs 1\nx = 1 +\n', /T\.GCS line 2, col 8: the line ends where a value was expected\n  x = 1 \+\n         \^/],
+  ['an unknown name, before running', 'gcs 1\nprint "ran"\nprint y + 1\n', /line 3, col 7: "y" has no value: nothing gives it one/],
+  ['an unknown function', 'gcs 1\nprint frob(1)\n', /line 2, col 7: no function or sub is called "frob"/],
+  ['a next closing a while', 'gcs 1\nwhile true\n  x = 1\nnext\n', /line 4, col 1: this next doesn't close the while opened at line 2 \(end while does\)/],
+  ['a block not closed', 'gcs 1\nif true then\n  x = 1\n', /the script ends inside the if opened at line 2: end if missing/],
+  ['then is required', 'gcs 1\nif 1 < 2\n  x = 1\nend if\n', /line 2, col 9: then expected here/],
+  ['== is not =', 'gcs 1\nif 1 == 1 then print 1\n', /= compares \(one, not two\)/],
+  ['break outside a loop', 'gcs 1\nbreak\n', /break is for leaving a loop: there's none here/],
+  ['a statement after a statement needs :', 'gcs 1\nx = 1 y = 2\n', /the statement ends here: another on the same line goes after a :/],
+  ['gcs 2 refused', 'gcs 2\nprint 1\n', /speaks GCS 1, not "2"/],
+  ['division by zero, while running', 'gcs 1\nprint "before"\nx = 1 / 0\n', /before\nT\.GCS line 3, col 7: division by zero/],
+  ['+ is for numbers', 'gcs 1\nprint "a" + 1\n', /\+ adds numbers: texts are joined with &/],
+  ['if takes true or false', 'gcs 1\nn = 3\nif n then print n\n', /true or false is needed here, not a number \(if n <> 0 then \.\.\.\)/],
+  ['an index must be whole', 'gcs 1\nxs = [1, 2]\nprint xs[0.5]\n', /a whole number is needed here, not 0\.5/],
+  ['past the end of a list', 'gcs 1\nxs = [1, 2]\nprint xs[2]\n', /2 is past the end of a list of 2 \(its items are 0 to 1\)/],
+  ['a field that is not there', 'gcs 1\nr = {a: 1}\nprint r.b\n', /this record has no field "b" \(it has a\)/],
+  ['nothing used', 'gcs 1\nx = num("q") + 1\n', /\+ needs numbers \(or lists of them\), not nothing and a number/],
+  ['comparing unlike things', 'gcs 1\nprint 1 = "1"\n', /= compares like with like: a number and a text/],
+  ['assert', 'gcs 1\nn = 3\nassert n > 5, "n is {n}: too few"\n', /line 3, col 1: n is 3: too few/],
+  ['recursion without end', 'gcs 1\nfunction f(x)\n  return f(x)\nend function\nprint f(1)\n', /calls 200 deep: a sub or function calling itself without end\?/],
+  ['a wrong count of values', 'gcs 1\nfunction f(a, b)\n  return a\nend function\nprint f(1)\n', /function f takes 2 values, not 1/],
+  ['a refused command stops it, with its own message', 'gcs 1\nnet frob\nprint "after"\n', /line 2, col 1: net schmidt \| net wulff(?![\s\S]*after)/],
+  ['a text is not changed in place', 'gcs 1\ns = "abc"\ns[0] = "x"\n', /a text can't be changed in place/],
+  ['stop: quietly', 'gcs 1\nprint 1\nstop\nprint 2\n', /^1\n$/],
+];
+for (const [what, text, re] of E) { const o = runText(text); check(`error: ${what}`, re.test(o), o); }
+
+// ---- parameters ----
+fs.writeFileSync(path.join(work, 'P.GCS'), 'gcs 1\nparam minimum = 20\nparam face = plane"135/60"\nparam name = "x"\nparam on = true\nprint minimum + 1, face, name, on\n');
+let o = star(['/RUN', 'P.GCS', '/BATCH']);
+check('param: the defaults', o === '21 135/60 x true\n', o);
+o = star(['/RUN', 'P.GCS', 'minimum=30', 'face=140/50', 'name=Road Cut', 'on=false', '/BATCH']);
+check('param: given on the command line, each read as its default\'s type', o === '31 140/50 Road Cut false\n', o);
+o = star(['/RUN', 'P.GCS', 'minimum=lots', '/BATCH']);
+check('param: a number wanted, said so', /minimum=lots: a number is wanted/.test(o), o);
+fs.writeFileSync(path.join(work, 'Q.GCS'), 'gcs 1\nparam needed\nprint needed\n');
+o = star(['/RUN', 'Q.GCS', '/BATCH']);
+check('param: none given and no default (a batch run: no one to ask)', /the parameter needed has no value: \/RUN script needed=VALUE/.test(o), o);
+
+// ---- the box ----
+fs.mkdirSync(path.join(work, 'sub'), { recursive: true });
+fs.writeFileSync(path.join(work, 'sub', 'B.GCS'), 'gcs 1\nfile.write("in.txt", "in the box")\nprint file.read("in.txt")\nprint file.exists("../T.GCS")\n');
+o = star(['/RUN', 'sub\\B.GCS'.replace(/\\/g, path.sep), '/BATCH']);
+check('the box: a script\'s files are in its own folder', o.startsWith('in the box\n') && fs.existsSync(path.join(work, 'sub', 'in.txt')), o);
+check('the box: .. leads out of it: refused', /"\.\.\/T\.GCS": a script reads and writes in its own folder/.test(o), o);
+o = runText('gcs 1\nsave "C:\\\\x.csv"\n', 'JOINTS.CSV');
+check('the box: a command\'s file outside it: refused, the box said', /a script reads and writes in its own folder/.test(o), o);
+fs.writeFileSync(path.join(work, 'R.GCS'), 'gcs 1\nparam out = "x.txt"\nfile.write(out, "given")\nprint file.read(out)\n');
+o = star(['/RUN', 'R.GCS', `out=${path.join(work, 'sub', 'given.txt')}`, '/BATCH']);
+check('the box: a path that came in as a parameter may go anywhere', o === 'given\n' && fs.existsSync(path.join(work, 'sub', 'given.txt')), o);
+o = runText('gcs 1\nsave\nprint "saved"\n', 'JOINTS.CSV');
+check('the box: the data open when it started may be saved', /saved/.test(o) && !/own folder/.test(o), o);
+
+// ---- the console: ? and help ----
+fs.writeFileSync(path.join(work, 'C.SCR'), '? 0.1 + 0.2\r\n? angle(plane"120/35", plane"300/40")\r\n? 1 +\r\nhelp sets\r\nhelp frob\r\n');
+o = star(['JOINTS.CSV', '/RUN', 'C.SCR', '/BATCH']);
+check('? EXPR at the console: its value', /^0\.3\n75\n/.test(o), o);
+check('? with an error: said, the console goes on', /\? line 1, col 4: the line ends where a value was expected/.test(o) && /sets\(\)\n  the sets found last/.test(o), o);
+check('help NAME: one table (the same the manual\'s appendix is made from)', /no help for frob/.test(o), o);
+o = runText('gcs 1\nsets auto\nprint len(sets())\nundo\nprint "undone"\n', 'JOINTS.CSV');
+check('commands inside a script: run as typed, their answers shown', /the sets are in the column "set"/.test(o) && /\n3\n/.test(o), o);
+
+console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
+process.exit(fails ? 1 : 0);

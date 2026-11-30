@@ -26,6 +26,8 @@ extern cmd_host cmdh;
 
 int  cmd_run(char *line);                        /* one line; -1: quit */
 void cmd_say(const char *s);
+void cmd_no(const char *s);                     /* the line refused, and why: cmd_failed set */
+extern int cmd_failed;                           /* the last line was refused (cmd_no, or CMDLINE.C's cl_refused) */
 void cmd_report(char *out);
 int  cmd_figure(int n, int *kind, int *ri, char *name);   /* figure n (1 the net, then the charts, then the Mohr diagram):
                                                             NET.H's fig_kind / fig_res for it, and its name; 0: none */

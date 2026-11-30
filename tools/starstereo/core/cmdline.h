@@ -13,6 +13,7 @@
 #ifndef CMDLINE_H
 #define CMDLINE_H
 
+extern int cl_refused;                            /* the last common verb was refused (GCS stops a script there) */
 extern int cl_strict;                             /* a `gcs 1` script: whole verbs only */
 char *cl_word(char **p);                          /* the next word, as typed (quotes taken off); 0: no more (or a #) */
 char *cl_rest(char **p);                          /* the rest of the line, as typed, to a # (an expression); 0: nothing */

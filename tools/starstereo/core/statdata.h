@@ -32,6 +32,11 @@ int  stat_axis_cone(const dvec *poles, long k, char *s);
    row's set goes in the column "set" (1 the largest, 0 in none; empty: not analysed), the sets' means are drawn as
    constructions, the account goes in out (holds 1400; lines ended by nl). Returns the sets found, -1 refused */
 int  stat_find_sets(int method, int k, char *out, const char *nl);
+/* ... the last ones found, as numbers (GCS's sets()): for the data with that fingerprint and row count (-1: none yet) */
+#include "sets.h"
+extern set_fit stat_sets;
+extern unsigned long stat_sets_fp;
+extern long stat_sets_rows;
 /* one new layer per value of a column (sets, stations ...), the source layer hidden; the layers made, -1 refused */
 int  stat_split_by(const char *colname, char *msg);
 /* the analysed rows whose column holds value a, against those holding b: the same mean direction? the same

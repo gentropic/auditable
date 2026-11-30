@@ -17,6 +17,9 @@
 #include "unc.h"
 #include "result.h"
 
+set_fit stat_sets;                                       /* the last sets found (STATDATA.H) */
+unsigned long stat_sets_fp; long stat_sets_rows = -1;
+
 void stat_report_more(char *out, const char *nl)
 {
     st_shape S;
@@ -150,6 +153,7 @@ int stat_find_sets(int method, int k, char *out, const char *nl)
         best = k;
     } else best = set_choose(dv, n, SET_MAX, lab, &F, bic);
     if (best) set_order(&F, lab, n);
+    stat_sets = F; stat_sets.k = best; stat_sets_fp = res_fingerprint(-1); stat_sets_rows = nrows;   /* (GCS's sets()) */
     for (c = 0; c < ncols; c++) if (lower_eq(cols[c].name, "set")) break;
     if (c == ncols && !col_add(ncols, "set", CT_NUM, 0)) { free(lab); strcpy(out, "no room for another column"); return -1; }
     for (i = j = 0; i < nrows; i++) {

@@ -133,8 +133,8 @@ o = run(null, `
   run STRICT.SCR
   n wulff
   gcs 2`);
-check('gcs 1: whole verbs only ("n" is refused there)', /n\? -- help lists the commands/.test(o), o);
-check('... and only there: the script that ran it may still abbreviate', (o.match(/\? -- help/g) || []).length === 1, o);
+check('gcs 1: whole verbs only ("n" is refused there, pointed at)', /STRICT\.SCR line 3, col 1: "n" isn't a command \(whole words/.test(o) && /\n  n schmidt\n  \^/.test(o), o);
+check('... and only there: the script that ran it may still abbreviate', (o.match(/isn't a command/g) || []).length === 1, o);
 check('gcs 2: refused, saying which it speaks', /speaks GCS 1, not "2"/.test(o), o);
 o = run(null, 'help');
 check('help: the command list', /run SCRIPT/.test(o) && /any beginning of a command/i.test(o), o);

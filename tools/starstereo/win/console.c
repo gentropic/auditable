@@ -22,6 +22,7 @@
 #include "report.h"
 #include "result.h"
 #include "ssd.h"
+#include "gcs.h"
 
 #define PROMPT "> "
 #define KEEP   20000
@@ -162,24 +163,79 @@ static const char HELP[] =
     "# begins a remark; \"quoted names\" keep spaces and case.";
 
 static int run_line(char *line);
-static int run_script(const char *path)
+static void host_init(void);
+/* ---- scripts: an old command script (a command a line, each shown as if typed), or a GCS script (`gcs 1` first: GCS.H),
+   run by the language -- its commands shown as typed, its braces filled in, what it prints in the record ---- */
+static void gcs_print(const char *line)
+{
+    char *t = (char *)malloc(strlen(line) + 1);
+    if (!t) return;
+    strcpy(t, line);
+    ui_text(t);                                          /* (UTF-8 made the code page's: the record is an 8-bit edit control) */
+    con_print(t);
+    free(t);
+}
+static int gcs_command(char *line, char *why, int size)
+{
+    int r;
+    {   char e[320]; sprintf(e, "%s%.300s", PROMPT, line); gcs_print(e); }
+    host_init();
+    cmsg[0] = 0;
+    app_sync(0);
+    running = 1;
+    r = cmd_run(line);
+    running = 0;
+    app_sync(1);
+    app_refresh();
+    if (cmd_failed || cl_refused) { strncpy(why, cmsg, (size_t)size - 1); why[size - 1] = 0; cmsg[0] = 0; return r < 0 ? -1 : 1; }
+    if (cmsg[0]) gcs_print(cmsg);
+    cmsg[0] = 0;
+    return r < 0 ? -1 : 0;
+}
+static void gcs_changed(void) { app_refresh(); }
+static int run_script(const char *path, const char *const *params, int np)
 {
     FILE *f;
-    char l[160];
-    int r = 0, strict = cl_strict;
-    if (depth >= 4) { cmd_say("scripts run scripts four deep at most"); return 0; }
-    if (!(f = file_open(path, "r"))) { sprintf(cmsg, "can't open %.60s", path); return 0; }
+    char *text, *p, err[1200];
+    long len;
+    int r = 0, strict = cl_strict, g;
+    if (depth >= 4) { cmd_no("scripts run scripts four deep at most"); return 0; }
+    if (!(f = file_open(path, "rb"))) { sprintf(cmsg, "can't open %.60s", path); cmd_failed = 1; return 0; }
+    fseek(f, 0, SEEK_END); len = ftell(f); fseek(f, 0, SEEK_SET);
+    if (!(text = (char *)malloc((size_t)len + 1))) { fclose(f); cmd_no("no memory for the script"); return 0; }
+    len = (long)fread(text, 1, (size_t)len, f); text[len] = 0;
+    fclose(f);
+    g = gcs_is_script(text, err);
+    if (g < 0) { free(text); cmd_no(err); return 0; }
+    if (g) {
+        static int in_gcs = 0;
+        if (in_gcs) { free(text); cmd_no("a script is running: another is used (use \"x.gcs\" as x), not run"); return 0; }
+        gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = 0; gcsh.changed = gcs_changed;
+        in_gcs = 1;
+        r = gcs_run(text, path, params, np, err, sizeof err);
+        in_gcs = 0;
+        free(text);
+        if (r == 1) gcs_print(err);
+        host_init();
+        cmsg[0] = 0;
+        return r < 0 ? -1 : 0;
+    }
     depth++;
     cl_strict = 0;
-    while (fgets(l, sizeof l, f)) {
-        l[strcspn(l, "\r\n")] = 0;
-        if (!l[0] || l[0] == ';' || l[0] == '#') continue;
-        { char e[170]; sprintf(e, "%s%s", PROMPT, l); con_print(e); }   /* (shown as if typed) */
+    for (p = text; *p; ) {
+        char l[160], *e = p;
+        size_t k;
+        while (*e && *e != '\n' && *e != '\r') e++;
+        k = (size_t)(e - p) < sizeof l - 1 ? (size_t)(e - p) : sizeof l - 1;
+        memcpy(l, p, k); l[k] = 0;
+        p = e; while (*p == '\r' || *p == '\n') p++;
+        if (!l[0] || l[0] == ';' || l[0] == '#' || l[0] == 0x1A) continue;
+        { char e2[170]; sprintf(e2, "%s%s", PROMPT, l); con_print(e2); }   /* (shown as if typed) */
         r = run_line(l);
         if (r < 0) break;
     }
     depth--;
-    fclose(f);
+    free(text);
     cl_strict = strict;
     cmsg[0] = 0;
     return r < 0 ? -1 : 0;
@@ -207,7 +263,14 @@ static int host_verb(int stage, const char *w, char **pp)
         return CMD_NOT;
     }
     if (cl_is(w, "screen")) { cmd_say("screen is STAR30's (its video modes): a window is any size"); return 0; }
-    if (cl_is(w, "run")) { if (!(a = cl_word(&p))) { cmd_say("run SCRIPT"); return 0; } return run_script(a); }
+    if (cl_is(w, "run")) {                               /* run SCRIPT [name=value ...] */
+        const char *pv[GCS_MAXPARAM];
+        char *b;
+        int np = 0;
+        if (!(a = cl_word(&p))) { cmd_no("run SCRIPT [name=value ...]"); return 0; }
+        while ((b = cl_word(&p)) != 0) { if (!strchr(b, '=') || np == GCS_MAXPARAM) { cmd_no("run SCRIPT [name=value ...]: a script's parameters, each name=value"); return 0; } pv[np++] = b; }
+        return run_script(a, pv, np);
+    }
     if (cl_is(w, "cls")) { SetWindowText(ed, ""); live = 0; inpos = 0; return 0; }
     if (cl_is(w, "diary")) {                             /* the record to a file (MATLAB's word for it) */
         FILE *f;
@@ -218,7 +281,11 @@ static int host_verb(int stage, const char *w, char **pp)
         sprintf(cmsg, "the record written to %.60s", a);
         return 0;
     }
-    if (cl_is(w, "help") || !strcmp(w, "?")) { con_print(HELP); return 0; }
+    if (cl_is(w, "help") || !strcmp(w, "?")) {           /* help: the commands; help NAME: GCS's function or keyword */
+        char h[700];
+        if ((a = cl_word(&p)) != 0) { if (gcs_help(a, h, sizeof h)) gcs_print(h); else { sprintf(h, "no help for %.40s (help alone: the commands)", a); cmd_no(h); } return 0; }
+        con_print(HELP); return 0;
+    }
     if (cl_is(w, "quit") || cl_is(w, "exit")) { PostMessage(frame, WM_CLOSE, 0, 0); return 0; }
     return CMD_NOT;
 }
@@ -235,8 +302,16 @@ static void host_init(void)
 static int run_line(char *line)
 {
     int r;
+    char *q = line;
     host_init();
     cmsg[0] = 0;
+    while (*q == ' ') q++;
+    if (q[0] == '?' && q[1] && q[1] != '?') {             /* ? EXPR: a GCS expression's value -- the console a calculator */
+        char out[600];
+        gcs_query(q + 1, out, sizeof out);
+        gcs_print(out);
+        return 0;
+    }
     app_sync(0);                                         /* (the current layer's poles, circles, contours: the language's) */
     running = 1;
     r = cmd_run(line);
@@ -356,13 +431,14 @@ void con_make(void)
     work_panel(TAB_CONSOLE, conwin, "Console", 1);
 }
 
-/* STAR93 /RUN SCRIPT: the script run in the console, as if typed (run "SCRIPT") */
-void con_run(const char *path)
+/* STAR93 /RUN SCRIPT [name=value ...]: the script run in the console, as if typed (run "SCRIPT" name=value) -- args: the
+   script's name, quoted, and its parameters */
+void con_run(const char *args)
 {
     char line[300];
     con_open();
     if (!ed) return;
-    sprintf(line, "run \"%.280s\"", path);
+    sprintf(line, "run %.280s", args);
     sel(inpos, tlen()); SendMessage(ed, EM_REPLACESEL, FALSE, (LPARAM)line);
     enter();
 }

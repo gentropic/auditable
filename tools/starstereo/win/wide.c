@@ -74,6 +74,8 @@ void wide_to_8(const wchar_t *w, char *s, int size)
 FILE *file_open(const char *path, const char *mode)
 {
     wchar_t wp[MAX_PATH], wm[8];
+    char b[300];
+    if (file_box) { if (!file_box(path, b, sizeof b)) return 0; path = b; }   /* (a script running: its box, FILEIO.H) */
     if (!wide_on() || !has_utf8(path)) return fopen(path, mode);
     to_wide(path, wp, MAX_PATH); to_wide(mode, wm, 8);
     return _wfopen(wp, wm);
@@ -81,6 +83,8 @@ FILE *file_open(const char *path, const char *mode)
 int file_remove(const char *path)
 {
     wchar_t wp[MAX_PATH];
+    char b[300];
+    if (file_box) { if (!file_box(path, b, sizeof b)) return -1; path = b; }
     if (!wide_on() || !has_utf8(path)) return remove(path);
     to_wide(path, wp, MAX_PATH);
     return _wremove(wp);

@@ -1,0 +1,26 @@
+[{name: "JOINTS.CSV", planes: 195, lines: 0, shown: true}]
+sets by EM: bipolar Fisher distributions + a uniform background;
+how many by BIC (the lowest wins)
+ sets        0       1       2       3*      4       5       6 
+ BIC     987.2   955.7   681.1   519.7   534.9   551.1       - 
+
+ set     n  plane   pole     kappa   a95  share   (drawn J1, J2 ...)
+   1    82  130/69  310/21    39.7   2.5    42%
+   2    59  218/60  038/30    29.6   3.4    30%
+   3    41  013/17  193/73    69.5   2.8    20%
+ background 8.2%: 13 in no set (set 0)
+
+each row's set is in the column "set"
+the sets are in the column "set"; their means are drawn
+JOINTS.CSV 1 20.62->310.28 130.28/69.38 39.7 82 42%
+JOINTS.CSV 2 30.32->038.19 218.19/59.68 29.6 59 30%
+JOINTS.CSV 3 73.44->193.2 013.2/16.56 69.5 41 20%
+195 {value: 0.4866, axis: 39.93->328.44} 1.4512 cluster 157.71/36.98 0.6534
+3.02 158.53/40.94 7.07
+195 8 4.1 2 18912 1882 10
+195 {row: 1, kind: "plane", dipdir: 123, dip: 64, attitude: 123/64, label: nothing, set: 1, kinematic: "wedge"} 195 55.43076923
+by set [0, 82, 59, 41]
+12 {from: 0, to: 30, count: 17} 69
+59 of 195 selected
+[{number: 1, name: "the net"}]
+195 of 195 selected

@@ -1,0 +1,344 @@
+/* GCS_SS.C -- GCS in StarStereo (GCS.H): which words are commands, a command run and refused, the functions that are
+   the commands' twins -- the same computations, their numbers given back as values (STATDATA.H's rule) -- the layers,
+   and the box a script runs in. The engine's numbers come in rounded as it holds them (Q16.16: four decimals). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "gcsi.h"
+#include "fileio.h"
+#include "data.h"
+#include "doc.h"
+#include "edit.h"
+#include "stats.h"
+#include "statdata.h"
+#include "sets.h"
+#include "kin.h"
+#include "rose.h"
+#include "fault.h"
+#include "report.h"
+#include "result.h"
+
+/* ---- the commands: every edition's verbs (Appendix B), whole words. A line that starts with one is a command ---- */
+static const char *const VERBS[] = {
+    "add", "del", "save", "net", "poles", "circles", "stats", "contour", "eps", "pdf", "dxf", "hpgl", "wmf",
+    "open", "list", "new", "table", "pcx", "screen", "run", "help", "quit", "exit", "cls", "diary",
+    "of", "select", "undo", "redo", "sets", "compare", "spacing", "cone", "kent", "bingham", "fold", "faults", "figures",
+    "stress", "tendency", "results", "result", "kinematic", "uncertainty", "rose", "histogram", "phases", "mohr", "slip",
+    "pt", "report", "rtf", "rotate", "weights", "core", "blind", "clear",
+    "angle", "meet", "plane", "truedip", "apparent", "rake", "rakeof", "cone3", "points", 0 };
+int gcs_is_command(const char *w) { int i; for (i = 0; VERBS[i]; i++) if (name_eq(VERBS[i], w)) return 1; return 0; }
+
+char gcs_box_refused[80];
+int ss_command(const gnode *at, char *line)
+{
+    char why[400];
+    int r;
+    gcs_box_refused[0] = 0;
+    if (!gcsh.command) gx_error(at, "commands need StarStereo: none here");
+    r = gcsh.command(line, why, sizeof why);
+    if (r < 0) { GR->code = 3; longjmp(GR->jb, 1); }
+    if (r > 0) {
+        if (gcs_box_refused[0]) gx_error(at, "\"%s\": a script reads and writes in its own folder (a path that came in as a parameter may go anywhere)", gcs_box_refused);
+        gx_error(at, "%s", why[0] ? why : "refused");
+    }
+    if (gcsh.changed) gcsh.changed();
+    return 0;
+}
+
+/* ---- the box ---- */
+static int box_on, box_undo;
+static char blessed[2][260];                       /* the data open when the script started (it may save to it) */
+int gcs_box_path(const char *path, char *out, int size)
+{
+    const char *p;
+    long i;
+    if (!box_on) { strncpy(out, path, (size_t)size - 1); out[size - 1] = 0; return 1; }
+    for (i = 0; i < 2; i++) if (blessed[i][0] && !strcmp(path, blessed[i])) goto as_is;
+    for (i = 0; GR && i < GR->nparams; i++) { const char *e = strchr(GR->params[i], '='); if (e && !strcmp(e + 1, path)) goto as_is; }
+    /* its own folder, or under it: no drive, no root, no .. */
+    if (path[0] == '/' || path[0] == '\\' || strchr(path, ':')) goto refused;
+    for (p = path; *p; ) {
+        if (p[0] == '.' && p[1] == '.' && (p[2] == 0 || p[2] == '/' || p[2] == '\\')) goto refused;
+        while (*p && *p != '/' && *p != '\\') p++;
+        if (*p) p++;
+    }
+    if ((int)(strlen(GR ? GR->dir : "") + strlen(path)) >= size) goto refused;
+    sprintf(out, "%s%s", GR ? GR->dir : "", path);
+    return 1;
+as_is:
+    strncpy(out, path, (size_t)size - 1); out[size - 1] = 0;
+    return 1;
+refused:
+    strncpy(gcs_box_refused, path, sizeof gcs_box_refused - 1); gcs_box_refused[sizeof gcs_box_refused - 1] = 0;
+    return 0;
+}
+void ss_box_begin(void)
+{
+    strncpy(blessed[0], fname, sizeof blessed[0] - 1); blessed[0][sizeof blessed[0] - 1] = 0;
+    blessed[1][0] = 0;
+    box_on = 1;
+    file_box = gcs_box_path;
+    lib_seed(0);
+    ed_begin("the script");                        /* (one undo: the whole run) */
+    box_undo = 1;
+}
+void ss_box_end(void)
+{
+    if (box_undo) { ed_end(); box_undo = 0; }
+    box_on = 0;
+    file_box = 0;
+}
+
+/* ---- the engine's numbers as values ---- */
+static gval fixv(s32 v, int shift) { dec d; dec_from_fix(&d, v, shift, 4); return gv_num(&d); }
+static gval linev(const dvec *d) { s32 t, p; dec a, b; st_to_line(d, &t, &p); dec_from_fix(&a, t, 16, 4); dec_from_fix(&b, p, 16, 4); return gv_att(1, &a, &b); }
+static gval planev(const dvec *pole) { s32 dd, dp; dec a, b; st_to_plane(pole, &dd, &dp); dec_from_fix(&a, dd, 16, 4); dec_from_fix(&b, dp, 16, 4); return gv_att(0, &a, &b); }
+static gval dirv(const dvec *d) { return akind ? linev(d) : planev(d); }   /* (the analysed kind's: a pole is a plane) */
+static void need_data(const gnode *at, long min, const char *fn)
+{
+    if (n < min) gx_error(at, "%s needs %ld measurements or more (the active layer has %ld %s)", fn, min, n, akind ? "lines" : "planes");
+}
+static void fresh(void) { if (dirty) analyse(); }
+static gval axisrec(s32 val, const dvec *v)
+{
+    grec *r = gr_new(2);
+    gr_set(r, "value", fixv(val, 30));
+    gr_set(r, "axis", linev(v));
+    return gv_rec(r);
+}
+static gval texts(const char *s) { return gv_text(s, -1); }
+
+static const char *const TWINS[] = { "stats", "fisher", "kent", "bingham", "sets", "kinematic", "rose", "stress", "layers", "rows", "figures", 0 };
+int ss_has(const char *name) { int i; for (i = 0; TWINS[i]; i++) if (name_eq(TWINS[i], name)) return 1; return 0; }
+
+static gval layer_rec(const char *name, long planes, long lines, int shown)
+{
+    grec *r = gr_new(4);
+    gr_set(r, "name", gv_text(name, -1));
+    gr_set(r, "planes", gv_int(planes));
+    gr_set(r, "lines", gv_int(lines));
+    gr_set(r, "shown", gv_bool(shown));
+    return gv_rec(r);
+}
+static const char *base(const char *p)
+{
+    const char *b = strrchr(p, '\\'), *c = strrchr(p, '/');
+    if (c > b) b = c;
+    if (!b) b = strrchr(p, ':');
+    return b ? b + 1 : p;
+}
+static gval rows_table(void)
+{
+    gtable *t;
+    long i, k = 0;
+    int c, nc = 5 + ncols;
+    for (i = 0; i < nrows; i++) if (data_valid(&rows[i])) k++;
+    t = gt_new(nc, k);
+    t->names[0] = intern("kind"); t->names[1] = intern("dipdir"); t->names[2] = intern("dip"); t->names[3] = intern("attitude"); t->names[4] = intern("label");
+    for (c = 0; c < ncols; c++) t->names[5 + c] = intern(cols[c].name);
+    for (i = k = 0; i < nrows; i++) {
+        const row *w = &rows[i];
+        gval *o;
+        dec a, b;
+        if (!data_valid(w)) continue;
+        o = &t->c[k * nc];
+        dec_from_fix(&a, w->a1, 16, 4); dec_from_fix(&b, w->a2, 16, 4);
+        o[0] = texts(w->kind ? "line" : "plane");
+        o[1] = gv_num(&a); o[2] = gv_num(&b);
+        o[3] = gv_att(w->kind, &a, &b);
+        o[4] = w->label[0] ? gv_text(w->label, -1) : G_NOTHING;
+        for (c = 0; c < ncols; c++) {
+            if (!w->x) { o[5 + c] = G_NOTHING; continue; }
+            if (cols[c].type == CT_TEXT) o[5 + c] = w->x[c].s ? gv_text(w->x[c].s, -1) : G_NOTHING;
+            else if (w->x[c].v == NOVAL) o[5 + c] = G_NOTHING;
+            else if (cols[c].type == CT_DATE) { char s[16]; long v = (long)w->x[c].v; sprintf(s, "%04ld-%02ld-%02ld", v / 10000, v / 100 % 100, v % 100); o[5 + c] = texts(s); }
+            else { dec d, p; int j; dec_int(&d, (long)w->x[c].v); dec_int(&p, 1); for (j = 0; j < cols[c].dec; j++) { dec ten; dec_int(&ten, 10); dec_mul(&p, &ten, &p); } dec_div(&d, &p, &d); o[5 + c] = gv_num(&d); }
+        }
+        k++;
+    }
+    return gv_table(t);
+}
+
+int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
+{
+    char err[200];
+    if (!ss_has(name)) return 0;
+    if (!a && !name_eq(name, "layers")) return 0;  /* (bare: only layers) */
+    if (name_eq(name, "layers")) {
+        glist *l = gl_new(4);
+        int i;
+        if (na) gx_error(at, "layers takes nothing");
+        if (!nlayers) gl_push(l, layer_rec(fname[0] ? base(fname) : "(untitled)", nplanes, nlines, 1));
+        for (i = 0; i < nlayers; i++) { long p, q; doc_count(layers[i].ds, &p, &q); gl_push(l, layer_rec(ds_name[layers[i].ds], p, q, layers[i].visible)); }
+        *out = gv_list(l); return 1;
+    }
+    if (name_eq(name, "rows")) { if (na) gx_error(at, "rows() takes nothing"); *out = rows_table(); return 1; }
+    if (name_eq(name, "figures")) {
+        glist *l = gl_new(4);
+        int k, kind, ri;
+        char nm[48];
+        for (k = 1; report_figure(k, &kind, &ri, nm); k++) { grec *r = gr_new(2); gr_set(r, "number", gv_int(k)); gr_set(r, "name", texts(nm)); gl_push(l, gv_rec(r)); }
+        *out = gv_list(l); return 1;
+    }
+    if (name_eq(name, "stats")) {
+        grec *r = gr_new(12);
+        st_shape s;
+        dvec m; s32 rb;
+        if (na) gx_error(at, "stats() takes nothing");
+        need_data(at, 2, "stats()");
+        fresh();
+        stat_shape(&E, &s);
+        gr_set(r, "n", gv_int(n));
+        gr_set(r, "s1", axisrec(E.val[0], &E.vec[0])); gr_set(r, "s2", axisrec(E.val[1], &E.vec[1])); gr_set(r, "s3", axisrec(E.val[2], &E.vec[2]));
+        gr_set(r, "k", Kinf ? G_NOTHING : fixv(K, 16));
+        gr_set(r, "shape", texts(E.shape == ST_CLUSTER ? "cluster" : E.shape == ST_GIRDLE ? "girdle" : "uniform"));
+        st_mean(dv, n, &m, &rb);
+        gr_set(r, "mean", dirv(&m));
+        gr_set(r, "r", fixv(rb, 30));
+        gr_set(r, "c", s.c < 0 ? G_NOTHING : fixv(s.c, 16));
+        gr_set(r, "p", fixv(s.p, 16)); gr_set(r, "g", fixv(s.g, 16)); gr_set(r, "b", fixv(s.b, 16)); gr_set(r, "i", fixv(s.i, 16));
+        *out = gv_rec(r); return 1;
+    }
+    if (name_eq(name, "fisher")) {
+        st_fisher f;
+        grec *r = gr_new(6);
+        if (na) gx_error(at, "fisher() takes nothing");
+        need_data(at, 2, "fisher()");
+        fresh();
+        if (!stat_fisher(dv, n, dw, &f)) gx_error(at, "fisher(): too few measurements");
+        gr_set(r, "n", fixv(f.nw, 16)); gr_set(r, "mean", dirv(&f.mean)); gr_set(r, "r", fixv(f.rbar, 30));
+        gr_set(r, "kappa", fixv(f.kappa, 16)); gr_set(r, "a95", fixv(f.a95, 16)); gr_set(r, "t63", fixv(f.t63, 16));
+        *out = gv_rec(r); return 1;
+    }
+    if (name_eq(name, "kent")) {
+        st_kent k;
+        grec *r = gr_new(7);
+        if (na) gx_error(at, "kent() takes nothing");
+        need_data(at, 5, "kent()");
+        fresh();
+        if (!stat_kent(dv, n, &k)) gx_error(at, "kent(): no single mode (a girdle, or two clusters)");
+        gr_set(r, "mean", dirv(&k.g1)); gr_set(r, "major", linev(&k.g2)); gr_set(r, "minor", linev(&k.g3));
+        gr_set(r, "kappa", fixv(k.kappa, 16)); gr_set(r, "beta", fixv(k.beta, 16)); gr_set(r, "e2", fixv(k.e2, 16)); gr_set(r, "e3", fixv(k.e3, 16));
+        *out = gv_rec(r); return 1;
+    }
+    if (name_eq(name, "bingham")) {
+        st_bingham b;
+        grec *r = gr_new(8);
+        if (na) gx_error(at, "bingham() takes nothing");
+        need_data(at, 5, "bingham()");
+        fresh();
+        if (!stat_bingham(dv, n, &b)) gx_error(at, "bingham(): too few measurements");
+        gr_set(r, "k2", fixv(b.k[1], 16)); gr_set(r, "k3", fixv(b.k[2], 16));
+        gr_set(r, "e1", linev(&b.E.vec[0])); gr_set(r, "e2", linev(&b.E.vec[1])); gr_set(r, "e3", linev(&b.E.vec[2]));
+        gr_set(r, "s1", fixv(b.E.val[0], 30)); gr_set(r, "s2", fixv(b.E.val[1], 30)); gr_set(r, "s3", fixv(b.E.val[2], 30));
+        *out = gv_rec(r); return 1;
+    }
+    if (name_eq(name, "sets")) {
+        glist *l = gl_new(4);
+        int i;
+        if (na) gx_error(at, "sets() takes nothing: `sets auto` (or em N, kmeans N) finds them first");
+        if (stat_sets_rows < 0 || stat_sets_rows != nrows || stat_sets_fp != res_fingerprint(-1)) gx_error(at, "sets(): no sets found on this data yet -- `sets auto` first");
+        for (i = 0; i < stat_sets.k; i++) {
+            grec *r = gr_new(6);
+            gr_set(r, "number", gv_int(i + 1));
+            gr_set(r, "pole", linev(&stat_sets.axis[i]));
+            gr_set(r, "plane", planev(&stat_sets.axis[i]));
+            gr_set(r, "count", gv_int(stat_sets.cnt[i]));
+            gr_set(r, "kappa", fixv(stat_sets.kappa[i], 16));
+            gr_set(r, "share", fixv(stat_sets.pi[i], 30));
+            gl_push(l, gv_rec(r));
+        }
+        *out = gv_list(l); return 1;
+    }
+    if (name_eq(name, "kinematic")) {
+        kin_spec s;
+        kin_result k;
+        grec *r = gr_new(10);
+        s32 v;
+        if (na < 2 || na > 3) gx_error(at, "kinematic(face, phi[, limits]): a plane, the friction angle, the lateral limits (20)");
+        if (a[0].t != T_PLANE) gx_need(at, &a[0], T_PLANE, "kinematic's face: a plane");
+        memset(&s, 0, sizeof s);
+        if (dec_to_fix(&a[0].u.att.a1, 16, &s.dd) || dec_to_fix(&a[0].u.att.a2, 16, &s.dip)) gx_error(at, "kinematic: the face?");
+        gx_need(at, &a[1], T_NUM, "kinematic's friction angle: a number");
+        if (dec_to_fix(&a[1].u.n, 16, &s.phi)) gx_error(at, "kinematic: the friction angle?");
+        s.lat = FIX(20);
+        if (na == 3) { gx_need(at, &a[2], T_NUM, "kinematic's lateral limits: a number"); if (dec_to_fix(&a[2].u.n, 16, &v)) gx_error(at, "kinematic: the limits?"); s.lat = v; }
+        memset(&k, 0, sizeof k);
+        if (!kin_analyse(&s, &k, err)) gx_error(at, "kinematic: %s", err);
+        gr_set(r, "planes", gv_int(k.planes)); gr_set(r, "planar", gv_int(k.planar)); gr_set(r, "topple", gv_int(k.topple));
+        gr_set(r, "pairs", gv_int(k.pairs)); gr_set(r, "wedge", gv_int(k.wedge1)); gr_set(r, "wedge2", gv_int(k.wedge2));
+        {   dec c, t, h; int j;
+            long num[3], den[3];
+            static const char *const nm[3] = { "planar_pct", "topple_pct", "wedge_pct" };
+            num[0] = k.planar; num[1] = k.topple; num[2] = k.wedge1; den[0] = den[1] = k.planes; den[2] = k.pairs;
+            for (j = 0; j < 3; j++) {
+                if (!den[j]) { gr_set(r, nm[j], G_NOTHING); continue; }
+                dec_int(&c, num[j] * 100L); dec_int(&t, den[j]); dec_div(&c, &t, &h); dec_round(&h, 1, &h);
+                gr_set(r, nm[j], gv_num(&h));
+            } }
+        kin_free(&k);
+        *out = gv_rec(r); return 1;
+    }
+    if (name_eq(name, "rose")) {
+        rose_spec s;
+        static rose_result rr;
+        glist *l = gl_new(36);
+        int i;
+        if (na != 1) gx_error(at, "rose(width): the bins' width, degrees (10)");
+        gx_need(at, &a[0], T_NUM, "rose's width: a number");
+        memset(&s, 0, sizeof s);
+        s.what = RS_STRIKE; s.bidir = 1;
+        if (dec_to_fix(&a[0].u.n, 16, &s.width)) gx_error(at, "rose: the width?");
+        if (!rose_compute(&s, 0, &rr, err)) gx_error(at, "rose: %s", err);
+        for (i = 0; i < rr.nb; i++) {
+            grec *r = gr_new(3);
+            dec w, f, t, k;
+            dec_from_fix(&w, rr.s.width, 16, 4); dec_int(&k, i);
+            dec_mul(&w, &k, &f); dec_from_fix(&t, rr.s.offset, 16, 4); dec_add(&f, &t, &f);
+            dec_add(&f, &w, &t);
+            gr_set(r, "from", gv_num(&f)); gr_set(r, "to", gv_num(&t)); gr_set(r, "count", fixv(rr.bin[i], 16));
+            gl_push(l, gv_rec(r));
+        }
+        *out = gv_list(l); return 1;
+    }
+    if (name_eq(name, "stress")) {
+        grec *r = gr_new(8);
+        if (na) gx_error(at, "stress() takes nothing: `stress` (on a dataset of faults) works it out first");
+        if (!fault_have) gx_error(at, "stress(): no stress held -- `stress` on a dataset of faults first");
+        gr_set(r, "s1", linev(&fault_last.s1)); gr_set(r, "s2", linev(&fault_last.s2)); gr_set(r, "s3", linev(&fault_last.s3));
+        gr_set(r, "phi", fixv(fault_last.phi, 16)); gr_set(r, "misfit", fixv(fault_last.misfit_mean, 16)); gr_set(r, "faults", gv_int(fault_last.n));
+        if (fault_last.boot) { gr_set(r, "cone1", fixv(fault_last.c1, 16)); gr_set(r, "cone3", fixv(fault_last.c3, 16)); }
+        *out = gv_rec(r); return 1;
+    }
+    return 0;
+}
+
+/* ---- with layer NAME: that layer's data the active ones for a block ---- */
+void ss_with_begin(const gnode *at, const gval *layer, int *saved)
+{
+    const char *nm;
+    int i;
+    if (layer->t == T_REC) { gval *f = gr_get((grec *)layer->u.o, "name"); if (!f) gx_error(at, "with layer: a layer's name (or a record of layers)"); layer = f; }
+    if (layer->t != T_TEXT) gx_need(at, layer, T_TEXT, "with layer: a layer's name");
+    nm = gv_s(layer);
+    if (!nlayers) {                                 /* (STAR30: the one data set, by its file's name) */
+        const char *b = fname[0] ? base(fname) : "(untitled)";
+        gval t = gv_text(b, -1);
+        int same = tx_equal(&t, layer);
+        gv_drop(&t);
+        if (!same) gx_error(at, "no layer called \"%s\" (there's one: %s)", nm, b);
+        *saved = -1;
+        return;
+    }
+    for (i = 0; i < nlayers; i++) { gval t = gv_text(ds_name[layers[i].ds], -1); int same = tx_equal(&t, layer); gv_drop(&t); if (same) break; }
+    if (i == nlayers) gx_error(at, "no layer called \"%s\" (layers lists them)", nm);
+    *saved = active;
+    doc_select(layers[i].ds);
+    if (gcsh.changed) gcsh.changed();
+}
+void ss_with_end(int saved)
+{
+    if (saved < 0 || saved >= ndocs) return;
+    doc_select(saved);
+    if (gcsh.changed) gcsh.changed();
+}
