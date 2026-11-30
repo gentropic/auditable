@@ -56,10 +56,17 @@ function shots() {
       for (const n of names) if (wanted(n)) fs.copyFileSync(path.join(out, n + '.png'), path.join(SHOTS, n + '.png'));
     } else {
       if (!fs.existsSync(shotDos)) { console.log(`shots: no shot-dos.mjs at ${shotDos} -- scene ${i} skipped`); return; }
-      fs.copyFileSync(path.join(SS, 'build', 'dos', 'STAR30.EXE'), path.join(dir, 'STAR30.EXE'));
+      const exe = sc.edition === 'field' ? 'STAR19.EXE' : 'STAR30.EXE';   // (the Field Edition's own machine: sc.machine, e.g. cga)
+      fs.copyFileSync(path.join(SS, 'build', sc.edition === 'field' ? 'field' : 'dos', exe), path.join(dir, exe));
       fs.mkdirSync(out, { recursive: true });
-      run(process.execPath, [shotDos, dir, sc.cmd, path.join(out, 's'), ...sc.keys.map(String)], { env: { ...process.env, MACHINE: 'vgaonly' } });
-      for (const [k, n] of Object.entries(sc.keep)) if (wanted(n)) fs.copyFileSync(path.join(out, `s-${k}.png`), path.join(SHOTS, n + '.png'));
+      run(process.execPath, [shotDos, dir, sc.cmd, path.join(out, 's'), ...sc.keys.map(String)], { env: { ...process.env, MACHINE: sc.machine || 'vgaonly' } });
+      for (const [k, n] of Object.entries(sc.keep)) {
+        if (!wanted(n)) continue;
+        const to = path.join(SHOTS, n + '.png');
+        fs.copyFileSync(path.join(out, `s-${k}.png`), to);
+        // a screen whose pixels aren't square (CGA's 640x200, which DOSBox doubles to 400): as a 4:3 monitor shows it
+        if (sc.aspect === '4:3') run('python', ['-c', 'import sys; from PIL import Image; p = sys.argv[1]; im = Image.open(p); w = im.size[0]; im.resize((w, w * 3 // 4), Image.LANCZOS).save(p)', to]);
+      }
     }
     console.log(`shots: ${names.filter(wanted).join(', ')}`);
   });

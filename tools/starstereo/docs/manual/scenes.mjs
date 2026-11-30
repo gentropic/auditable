@@ -14,6 +14,10 @@ const ID = { CORE: 1160, FOLD: 1161, REPORT: 1052, SETS: 1168, SPLIT: 1169, COMP
 const ANALYSIS = [299, 263, 263];                        // F10, then left twice: Analysis
 
 export const SCENES = [
+  // chapter 1: the three editions with the road cut and its Kamb contours
+  { edition: 'win', file: 'JOINTS.CSV', steps: [['star93-welcome', '1041']] },
+  { edition: 'dos', cmd: 'STAR30 JOINTS.CSV /KAMB /NOLOGO', keys: ['wait:6000'], keep: { 0: 'star30-welcome' } },
+  { edition: 'field', machine: 'cga', aspect: '4:3', cmd: 'STAR19 JOINTS.CSV /KAMB', keys: ['wait:8000'], keep: { 0: 'star19-welcome' } },
   { edition: 'win', file: 'CORE.CSV', steps: [
     ['star93-oriented-core-panel', `p:${ID.CORE}`],              // (a tool: its panel; Enter runs it, Escape closes it)
     ['_run', 'k:{ENTER}'], ['_x', 'k:{ESC}'],

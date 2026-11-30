@@ -1,5 +1,196 @@
-% Welcome to StarStereo -- STUB: being written
+% Welcome to StarStereo: the family, what each needs, what is new in the 2007 release, installing (plain disks), the
+% sample data. Shots: star93-welcome, star30-welcome, star19-welcome. Drawn: the family's line (TikZ).
 \chapter{Welcome to StarStereo}
 \label{ch:welcome}
 
-\noindent\emph{This chapter is being written.}
+\textbf{StarStereo puts the orientations you measure where you can see them.} Joints and bedding, faults and their
+slips, fold axes, the planes logged down a drill core: on the stereographic net they fall into sets and girdles, and
+StarStereo turns those into numbers you can defend---means and their cones, sets and their spreads, the stress that
+slipped the faults, the blocks a slope will lose. This chapter introduces the three programs that make up StarStereo,
+says what each needs, and puts them on your machine.
+
+\section{One engine, three programs}
+
+StarStereo comes as three programs. They were written for three kinds of computer, but they share one engine---the
+same arithmetic, to the last digit---so a data file made in one opens in the others, and a number worked out in one is
+the number the others give.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=3pt]
+  \item[StarStereo 93 for Windows (STAR93.EXE)] The full program: a workspace of panels and tabs, any number of
+    datasets drawn as layers on one net, a table to edit them in, and every analysis in this guide. It runs on
+    Windows~3.1 with Win32s and on every Windows since. Most of this guide shows it.
+  \item[StarStereo 3.0 for DOS (STAR30.EXE)] The same analyses, for a 386 or better with a VGA: a screen at a time,
+    with menus, keys, a table and a command line. Where it differs from Windows, a section \emph{In DOS} says how,
+    and Chapter~\ref{ch:dos} is its own.
+  \item[StarStereo 1.9, the Field Edition (STAR19.EXE)] The net, the contours and the statistics for any PC that goes
+    into the field---down to an 8086 with a CGA screen and two floppy drives---talked to through a command line.
+    Chapter~\ref{ch:field} is its own.
+\end{description}
+
+\screen{star93-welcome}{0.86\linewidth}{StarStereo~93 for Windows with \typed{JOINTS.CSV}, the road cut the next
+chapters work through: 195 joints, Kamb contours, and the statistics of the poles beside the net.}
+
+\screen{star30-welcome}{0.62\linewidth}{The same joints in StarStereo~3.0 for DOS. The contours, the axes and the
+numbers are the Windows edition's, to the last digit.}
+
+\screen{star19-welcome}{0.62\linewidth}{And in StarStereo~1.9 on a CGA screen, 640 by 200 in two colours: the graticule
+dotted so that it stays lighter than the data.}
+
+StarStereo~93 also carries the Field Edition inside it. Start \typed{STAR93.EXE} on a PC that has no Windows---at
+the DOS prompt, or from a boot floppy---and StarStereo~1.9 answers, with the file you named already open. One file on
+a disk serves every PC you are likely to meet.
+
+\subsection{How they came to be}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=1cm, y=1cm, line cap=round, line join=round,
+    ev/.style={font=\sffamily\scriptsize, align=center, anchor=north, text width=2.5cm},
+    yr/.style={font=\sffamily\bfseries\small, anchor=south}]
+  \draw[line width=1.2pt, ink] (0,0) -- (12.4,0);
+  \draw[line width=1.2pt, ink, dashed] (-0.8,0) -- (0,0);
+  \foreach \x/\y/\t in {0/1989/{StarStereo 1.0\\the first DOS\\edition}, 3.1/1991/{StarStereo 1.9\\the Field Edition:\\an 8086, CGA}, 6.2/1993/{StarStereo 93\\for Windows, with\\3.0 for DOS}, 9.3/2007/{the revised\\release: Unicode\\names, RTF reports}} {
+    \fill[white, draw=ink, line width=.8pt] (\x,0) circle (3.2pt);
+    \node[yr] at (\x,0.18) {\y};
+    \node[ev] at (\x,-0.2) {\t};
+  }
+  \node[font=\sffamily\scriptsize\itshape, color=rule, anchor=west, align=left] at (11.15,0.32) {and still\\running};
+  \draw[->, line width=1.2pt, ink, >={Stealth[length=5pt]}] (12.4,0) -- (12.9,0);
+\end{tikzpicture}
+\caption{The StarStereo line. The 1.x and 2.x editions for DOS are long out of print; 1.9 lives on as the Field Edition,
+and inside StarStereo~93.}
+\label{fig:family}
+\end{figure}
+
+StarStereo began in 1989 as a program for plotting a field season's joints on a PC instead of on tracing paper over
+a Schmidt net. The Field Edition of 1991, the last of the 1.x line, was cut down to fit the portables that went into
+the field. StarStereo~93 was the first for Windows, and the box carried 3.0 for DOS for the machines Windows had
+not reached; this guide describes the revised release of 2007, which runs on everything from those machines to
+today's (Figure~\ref{fig:family}).
+
+\section{What you need}
+
+\begin{table}[h]
+\centering\small\sffamily
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Computer and system & Screen \\
+\midrule
+StarStereo 93 & Windows 3.1 or Windows for Workgroups 3.11 with Win32s 1.30c; Windows 95 and every Windows
+since & any Windows screen; 800 by 600 or more is comfortable \\
+StarStereo 3.0 & a 386 or better, MS-DOS (it brings its own DOS extender) & VGA \\
+StarStereo 1.9 & any IBM PC or compatible from an 8086, DOS 2.11 or later; 96 KB of free memory draws a net with
+contours & CGA, Hercules, EGA, MCGA, VGA, a text screen; also the NEC PC-98, and any other MS-DOS machine as a
+teletype \\
+\bottomrule
+\end{tabularx}
+\caption{What each edition needs.}
+\label{tab:needs}
+\end{table}
+
+None of them needs a mathematics coprocessor, and none uses one if it is there: StarStereo does its arithmetic in
+whole numbers, so that every machine gets exactly the same answers---the reason a figure made on a laptop in camp
+matches the one made at the office.
+
+\section{What is new in this release}
+
+The 2007 release revises StarStereo~93 for the computers of its day, without leaving the old ones behind:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[The workspace] Panels and tabs that dock, stack and float; the Properties panel; accounts and charts in tabs
+    of their own; a console (Chapter~\ref{ch:workspace}).
+  \item[Reports] Written once in plain text and converted to Rich Text for Word, with the figures in them as
+    Windows metafiles; your own notes converted the same way (Chapter~\ref{ch:reports}).
+  \item[File names in any alphabet] On Windows~2000 and later, a file whose name has characters outside your code
+    page---a Chinese folder, a Polish town on a Brazilian computer---opens and saves.
+  \item[Spreadsheet files from Brazil and Europe] A CSV with semicolons and decimal commas reads as it should, and
+    can be written that way for Excel (Chapter~\ref{ch:data}).
+  \item[Dropping files, opening documents] Files dropped on the window open; \typed{.SSD} documents open with a double
+    click once you ask for that.
+  \item[Faults, slopes, uncertainty] Stress inversion, slip and dilation tendency, the Mohr diagram; kinematic slope
+    analysis; uncertainty by Monte Carlo (Chapters~\ref{ch:faults} and~\ref{ch:rock}).
+\end{description}
+
+\section{Installing}
+
+StarStereo comes on a single 1.44 MB disk, and as a ZIP file with the same contents. Nothing on it needs installing:
+each program is one file, which runs from wherever you put it.
+
+\begin{procedure}{To put StarStereo on a Windows computer}
+  \item Make a folder for it---\typed{C:\textbackslash STEREO}, or anywhere you like.
+  \item Copy the files from the disk (or the ZIP) into it.
+  \item Start \typed{STAR93.EXE}: double-click it, or make a shortcut to it on the desktop or the Start menu
+    (in Windows~3.1, a Program Manager item).
+\end{procedure}
+
+On Windows~3.1 and Windows for Workgroups 3.11, StarStereo~93 needs \emph{Win32s}, version 1.30c, Microsoft's
+extension that runs 32-bit programs on them. Install it first, from Microsoft's own disks. Without it, Windows
+runs the part of \typed{STAR93.EXE} that is for DOS---the Field Edition---which says that it needs to be started from
+Windows with Win32s. Windows~95 and every Windows since run StarStereo~93 as it is.
+
+\begin{procedure}{To put StarStereo on a DOS computer}
+  \item Copy \typed{STAR30.EXE} (a 386 or better) or \typed{STAR19.EXE} (any PC) to the hard disk, with the
+    sample files if you want them---or run it straight from the floppy.
+  \item Type \typed{STAR30 JOINTS.CSV} or \typed{STAR19 JOINTS.CSV} to start it with the road cut open.
+\end{procedure}
+
+\margin{A 5\(\frac14\)-inch drive}{STAR19.EXE and the samples fit a 360~KB disk with room to spare: copy them across
+for a PC that has only the older drives.}
+
+\subsection{What StarStereo remembers, and where}
+
+StarStereo~93 remembers its settings, its window and the files you opened last in a file called \typed{STAR93.INI}.
+It looks for it first \emph{beside} \typed{STAR93.EXE}; if one is there, it uses that one and writes nothing
+anywhere else on the computer. The disk comes with an empty \typed{STAR93.INI}, so a copy of StarStereo on a USB
+stick or a floppy carries its settings with it, and leaves no trace on the computers it visits.
+
+Without one beside it, StarStereo keeps \typed{STAR93.INI} where Windows expects programs to keep such things: on
+Windows~2000 and later in your user profile, in a folder called \typed{StarStereo} in \typed{\%APPDATA\%}; on older
+Windows, in the Windows directory. Delete the one beside the program if you would rather StarStereo remembered for each person who
+logs on.
+
+\subsection{Opening documents with a double click}
+
+\cmd{Open .SSD files with StarStereo}, on the \cmd{File} menu, asks Windows to open StarStereo's documents with
+this copy of StarStereo when you double-click them, and puts StarStereo in the \cmd{Open with} list of CSV files.
+It is never done without your asking, it changes nothing for anyone else who uses the computer, and choosing it
+again undoes it. (It needs Windows~2000 or later; on Windows~3.1, File Manager's own \cmd{Associate} on its
+\cmd{File} menu does the same.)
+
+\subsection{Removing StarStereo}
+
+Delete the folder. If you made StarStereo open \typed{.SSD} files, choose \cmd{Open .SSD files with StarStereo}
+again first, so that Windows forgets it; and if \typed{STAR93.INI} was not beside the program, delete the
+\typed{StarStereo} folder in your profile as well (or \typed{STAR93.INI} in the Windows directory).
+
+\section{The sample data}
+
+The examples in this guide all use the files on the disk, so that you can follow them step by step and get the
+numbers in the pictures:
+
+\begin{table}[h]
+\centering\small\sffamily
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.3cm}@{}}
+\toprule
+\normalfont\sffamily File & What it holds & Used in \\
+\midrule
+JOINTS.CSV & 195 joints from a road cut: three sets and a scatter of odd ones & most chapters \\
+FOLD.CSV & 80 bedding planes round an open, upright fold & Chapters~\ref{ch:geometry}, \ref{ch:statistics} \\
+SCAN.CSV & two joint sets met along a 30-metre scanline, with each joint's set and distance & Chapter~\ref{ch:statistics} \\
+CORE.CSV & a core log that carries its hole's direction & Chapter~\ref{ch:core} \\
+CORELOG.CSV SURVEY.CSV & a core log without it, and the holes' downhole survey & Chapter~\ref{ch:core} \\
+FAULTS.CSV & 60 strike-slip faults with their slips, from one stress & Chapter~\ref{ch:faults} \\
+TWOPHASE.CSV & 45 normal faults and 30 thrusts, from two stresses & Chapter~\ref{ch:faults} \\
+\bottomrule
+\end{tabularx}
+\caption{The sample files on the disk.}
+\label{tab:samples}
+\end{table}
+
+\section{Where to go next}
+
+If StarStereo is new to you, Chapter~\ref{ch:session} is an hour's tour with the road cut, from opening the file to
+handing in the report; it touches most of what the rest of this guide explains in full. If you have used a
+stereonet program before, Chapter~\ref{ch:workspace} shows how StarStereo~93's window works, and Chapter~\ref{ch:data}
+what it reads. The DOS editions' own chapters, \ref{ch:dos} and~\ref{ch:field}, assume you know the net from the
+chapters before them.
