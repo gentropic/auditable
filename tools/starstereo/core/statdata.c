@@ -584,16 +584,18 @@ static void pct(char *t, long num, long of) { fdec(t, of ? divsh((s32)num * 100L
 int stat_kinematic(char *out, const char *nl, const kin_spec *s, int show)
 {
     kin_result *rp = (kin_result *)calloc(1, sizeof *rp);
-    char err[120], a[16], b[16], c[16], p[16], *o0 = out;
+    char err[120], a[16], b[16], c[16], t[16], p[16], *o0 = out;
     dvec fp;
     int ri;
     if (!rp) { strcpy(out, "No analysis: out of memory."); return 0; }
     if (!kin_analyse(s, rp, err)) { sprintf(out, "No analysis: %s.", err); free(rp); return 0; }
     if ((ri = res_for(RK_KIN, s, "Kinematic analysis")) < 0) { strcpy(out, "No analysis: too many results (remove some)."); kin_free(rp); free(rp); return 0; }
-    st_pole(s->dd, s->dip, &fp); fatt(a, &fp, 1); fval(b, s->phi); fval(c, s->lat);
+    st_pole(s->dd, s->dip, &fp); fatt(a, &fp, 1); fval(b, s->phi); fval(c, s->lat); fval(t, rp->s.tlat);
     out += sprintf(out, "Kinematic analysis of %ld planes against a slope face%s", rp->planes, nl);
     out += sprintf(out, "(Markland 1972; Hoek & Bray 1981; Goodman 1976)%s%s", nl, nl);
-    out += sprintf(out, "  slope face %s, friction angle %s, lateral limits +/-%s%s%s", a, b, c, s->nolim ? " (planar: none)" : "", nl);
+    out += sprintf(out, "  slope face %s, friction angle %s%s", a, b, nl);
+    if (s->nolim) out += sprintf(out, "  lateral limits: none for planar sliding, +/-%s for flexural toppling%s", t, nl);
+    else out += sprintf(out, "  lateral limits +/-%s for planar sliding, +/-%s for flexural toppling%s", c, t, nl);
     out += sprintf(out, "%s", nl);
     pct(p, rp->planar, rp->planes);
     out += sprintf(out, "  planar sliding       %6ld of %6ld planes        %5s%%%s", rp->planar, rp->planes, p, nl);

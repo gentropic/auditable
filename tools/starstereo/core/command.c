@@ -202,22 +202,22 @@ int cmd_unc(const unc_spec *s, int clouds)
 {
     static char text[1600];
     if (stat_uncertainty(text, "\n", s, clouds)) { cmd_uspec = *s; cmdh.text("Uncertainty", text); return 1; }
-    cmd_say(text);
+    cmd_no(text);
     return 0;
 }
 int cmd_rose(const rose_spec *s, int hist)
 {
     static char text[1700];
     if (stat_rose(text, "\n", s, hist)) { cmdh.text(hist ? "Histogram" : "Rose diagram", text); return 1; }
-    cmd_say(text);
+    cmd_no(text);
     return 0;
 }
-kin_spec cmd_kspec = { 0, 0, 30L << 16, 20L << 16, 0 };
+kin_spec cmd_kspec = { 0, 0, 30L << 16, 20L << 16, 30L << 16, 0 };
 int cmd_kin(const kin_spec *s, int show)
 {
     static char text[1400];
     if (stat_kinematic(text, "\n", s, show)) { cmd_kspec = *s; cmdh.columns(); cmdh.text("Kinematic analysis", text); return 1; }
-    cmd_say(text);
+    cmd_no(text);                                        /* (refused: a script stops, a pipe says error) */
     return 0;
 }
 int cmd_kin_mode(const char *a)
@@ -360,11 +360,11 @@ int cmd_run(char *line)
         else { cmd_no("result N show|hide|remove|report on|off|notes TEXT"); return 0; }
         return 1;
     }
-    if (cl_is(w, "kinematic")) {                       /* kinematic FACE [PHI [LAT]] [nolimits] [MODE] | kinematic MODE | off */
+    if (cl_is(w, "kinematic")) {                       /* kinematic FACE [PHI [LAT [TLAT]]] [nolimits] [MODE] | kinematic MODE | off */
         kin_spec s = cmd_kspec;
         int lk = res_latest(RK_KIN), show = lk >= 0 && results[lk].mode ? results[lk].mode : KM_PLANAR, kd, m, nums = 0;
         s32 a1, a2, v;
-        static const char *const use = "kinematic FACE [PHI [LAT]] [nolimits] [planar|wedge|toppling|off]";
+        static const char *const use = "kinematic FACE [PHI [LAT [TLAT]]] [nolimits] [planar|wedge|toppling|off]";
         a = cl_word(&p);
         if (!a) { cmd_no(use); return 0; }
         if ((m = cmd_kin_mode(a)) >= 0) {                  /* the mode drawn, the analysis kept */
@@ -378,7 +378,7 @@ int cmd_run(char *line)
         while ((a = cl_word(&p)) != 0) {
             if ((m = cmd_kin_mode(a)) > 0) show = m;
             else if (cl_is(a, "nolimits")) s.nolim = 1;
-            else if (nums < 2 && st_parse_deg(a, &v)) { if (nums++) s.lat = v; else s.phi = v; }
+            else if (nums < 3 && st_parse_deg(a, &v)) { if (nums == 2) s.tlat = v; else if (nums) s.lat = v; else s.phi = v; nums++; }   /* (TLAT: toppling's, 30) */
             else { cmd_no(use); return 0; }
         }
         return cmd_kin(&s, show);

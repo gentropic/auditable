@@ -75,6 +75,8 @@ int ssd_save(const char *path, char *msg)
             if (r->kind == RK_KIN) {
                 fdec(a, r->spec.kin.dd, 16, 2); fdec(b, r->spec.kin.dip, 16, 2); fdec(c, r->spec.kin.phi, 16, 2); fdec(d, r->spec.kin.lat, 16, 2);
                 fprintf(f, "face=%s/%s\nfriction=%s\nlateral=%s\nno lateral limits=%d\nmode=%s\n", a, b, c, d, r->spec.kin.nolim, KSHOW[r->mode]);
+                fdec(d, r->spec.kin.tlat > 0 ? r->spec.kin.tlat : 30L << 16, 16, 2);
+                fprintf(f, "toppling lateral=%s\n", d);       /* (flexural toppling's own limits; 30 if a document hasn't them) */
             } else if (r->kind == RK_ROSE || r->kind == RK_HIST) {
                 const rose_spec *q = &r->spec.rose;
                 fdec(a, q->width, 16, 2); fdec(b, q->offset, 16, 2); fdec(c, q->kernel, 16, 2);
@@ -188,7 +190,7 @@ int ssd_load(const char *path, char *msg)
             in_set = 0; sect = 9;
         } else if (!strncmp(line, "[result ", 8)) {         /* a result: kept aside, redone below */
             in_set = 0; sect = 8;
-            if (nsav < MAXRES) { memset(&sav[nsav], 0, sizeof sav[nsav]); sav[nsav].r.ds = -1; sav[nsav].r.spec.kin.phi = 30L << 16; sav[nsav].r.spec.kin.lat = 20L << 16;
+            if (nsav < MAXRES) { memset(&sav[nsav], 0, sizeof sav[nsav]); sav[nsav].r.ds = -1; sav[nsav].r.spec.kin.phi = 30L << 16; sav[nsav].r.spec.kin.lat = 20L << 16; sav[nsav].r.spec.kin.tlat = 30L << 16;
                                  sav[nsav].r.spec.rose.width = 10L << 16; sav[nsav].r.spec.unc.draws = 300; nsav++; }
         } else if (line[0] == '[' && strncmp(line, "[data ", 6)) {   /* [StarStereo] -- or a section this program doesn't know
                                                                          (another's, wuffle's): its keys skipped, all of them */
@@ -263,6 +265,7 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "face")) && (sl = strchr(v, '/')) != 0) { *sl = 0; if (st_parse_deg(v, &x)) q->r.spec.kin.dd = x; if (st_parse_deg(sl + 1, &x)) q->r.spec.kin.dip = x; }
             else if ((v = val(line, "friction"))) { if (st_parse_deg(v, &x)) q->r.spec.kin.phi = x; }
             else if ((v = val(line, "lateral"))) { if (st_parse_deg(v, &x)) q->r.spec.kin.lat = x; }
+            else if ((v = val(line, "toppling lateral"))) { if (st_parse_deg(v, &x)) q->r.spec.kin.tlat = x; }
             else if ((v = val(line, "no lateral limits"))) q->r.spec.kin.nolim = atoi(v) != 0;
             else if ((v = val(line, "mode"))) { if ((k = which(v, KSHOW, 4)) >= 0) q->r.mode = k; }
             else if ((v = val(line, "of"))) { if ((k = which(v, RWHAT, 3)) >= 0 || (k = which(v, HWHAT, 3)) >= 0) q->r.spec.rose.what = k; }

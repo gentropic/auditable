@@ -550,11 +550,11 @@ static void rose_menu(int hist)
     cmd_rose(&s, hist);
 }
 
-/* Analysis > Kinematic, and "kinematic FACE [PHI [LAT]] [nolimits] [planar|wedge|toppling]": the active dataset's
+/* Analysis > Kinematic, and "kinematic FACE [PHI [LAT [TLAT]]] [nolimits] [planar|wedge|toppling]": the active dataset's
    planes against a slope face (KIN.H); the analysis kept, one mode drawn */
 static void kin_menu(void)
 {
-    char face[24] = "", fl[24] = "", t1[16], t2[16];
+    char face[24] = "", fl[32] = "", t1[16], t2[16], t3[16];
     kin_spec s = cmd_kspec;
     int k, kd;
     s32 a1, a2;
@@ -562,10 +562,10 @@ static void kin_menu(void)
     if (!ui_input(&scr, &base, "Kinematic analysis", "The slope face, dip direction/dip (135/60):", face, sizeof face - 1)) { light = 1; return; }
     if (!att_parse(face, data_conv, 0, &kd, &a1, &a2) || kd != 0) { say("the slope face: a plane, dip direction/dip (135/60)"); return; }
     s.dd = a1; s.dip = a2;
-    fdec(t1, s.phi, 16, 0); fdec(t2, s.lat, 16, 0); sprintf(fl, "%s %s", t1, t2);
-    if (!ui_input(&scr, &base, "Kinematic analysis", "Friction angle and lateral limits (30 20):", fl, sizeof fl - 1)) { light = 1; return; }
-    {   char *p = fl, *a = cl_word(&p), *b = cl_word(&p);
-        if (!a || !st_parse_deg(a, &s.phi) || (b && !st_parse_deg(b, &s.lat))) { say("friction angle and lateral limits: two numbers (30 20)"); return; } }
+    fdec(t1, s.phi, 16, 0); fdec(t2, s.lat, 16, 0); fdec(t3, s.tlat, 16, 0); sprintf(fl, "%s %s %s", t1, t2, t3);
+    if (!ui_input(&scr, &base, "Kinematic analysis", "Friction angle, lateral limits, toppling's (30 20 30):", fl, sizeof fl - 1)) { light = 1; return; }
+    {   char *p = fl, *a = cl_word(&p), *b = cl_word(&p), *c = cl_word(&p);
+        if (!a || !st_parse_deg(a, &s.phi) || (b && !st_parse_deg(b, &s.lat)) || (c && !st_parse_deg(c, &s.tlat))) { say("friction angle, lateral limits, toppling's: numbers (30 20 30)"); return; } }
     k = ui_ask(&scr, &base, "Kinematic analysis", "Draw which on the net?", "Planar|Wedge|Toppling");
     if (!k) { light = 1; return; }
     cmd_kin(&s, k == 'w' ? KM_WEDGE : k == 't' ? KM_TOPPLE : KM_PLANAR);

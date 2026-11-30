@@ -166,7 +166,7 @@ static const char HELP[] =
     "blind AZI/PLUNGE ALPHA                       a hole's blind zone\n"
     "faults   stress [N | optimise]   phases [K]   tendency [S1 S3 [PF]]\n"
     "mohr on|off   slip on|off   pt on|off\n"
-    "kinematic FACE [PHI [LAT]] [nolimits] [planar|wedge|toppling|off]\n"
+    "kinematic FACE [PHI [LAT [TLAT]]] [nolimits] [planar|wedge|toppling|off]\n"
     "rose [strike|dipdir|trend] [W [OFF]] [both|one] ... | histogram [dip|plunge|rake]\n"
     "uncertainty AZ DIP [DRAWS] [clouds|all|none] | off\n"
     "results   result N show|hide|remove|notes TEXT\n"

@@ -279,10 +279,10 @@ o = run('JOINTS.CSV', `
   const words = (w) => cells.filter((c) => c.split(' ').includes(w)).length;
   const m = o.match(/planar sliding\s+(\d+) of\s+(\d+) planes[\s\S]*?flexural toppling\s+(\d+) of[\s\S]*?wedge sliding\s+(\d+) of\s+(\d+) intersections[\s\S]*?on one plane only\s+(\d+)/);
   check('kinematic: a mode before any analysis refused, saying what to do', /no analysis yet: kinematic FACE first/.test(o), o);
-  check('kinematic: the report -- the face, phi, the limits, the four counts', /slope face 135\/60, friction angle 30(\.0)?, lateral limits \+\/-20/.test(o) && !!m && m[2] === '195', o);
+  check('kinematic: the report -- the face, phi, the limits, the four counts', /slope face 135\/60, friction angle 30(\.0)?\n\s+lateral limits \+\/-20 for planar sliding, \+\/-30 for flexural toppling/.test(o) && !!m && m[2] === '195', o);
   check('kinematic: the report in 72 columns', o.split('\n').every((l) => l.length <= 72), o);
   check('kinematic: the column saved, its words agreeing with the counts (planar, toppling)', kc >= 0 && !!m && words('planar') === +m[1] && words('toppling') === +m[3], `${kc} ${m && m.slice(1).join(' ')} planar ${words('planar')} toppling ${words('toppling')}`);
-  check('kinematic 135/95: refused, saying the form', /kinematic FACE \[PHI \[LAT\]\]/.test(o), o);
+  check('kinematic 135/95: refused, saying the form', /kinematic FACE \[PHI \[LAT \[TLAT\]\]\]/.test(o), o);
 }
 
 // rose / histogram: the road cut's strikes as a rose (both ways), its dips as a histogram -- the reports in 72 columns,

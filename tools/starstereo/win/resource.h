@@ -277,6 +277,7 @@
 #define IDC_K1        377
 #define IDC_K2        378
 #define IDC_K3        379
+#define IDC_KTLAT     3790                /* (flexural toppling's own lateral limits) */
 #define IDD_TEND      380
 #define IDC_S1MAG     366
 #define IDC_S3MAG     367

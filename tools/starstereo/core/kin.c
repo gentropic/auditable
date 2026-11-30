@@ -21,6 +21,7 @@ void kin_setup(kin_result *k, const kin_spec *s)
 {
     s32 c, sn;
     k->s = *s;
+    if (k->s.tlat <= 0) k->s.tlat = 30L << 16;          /* (a spec from before toppling had its own: Goodman's 30) */
     up_normal(s->dd, s->dip, &k->nf);
     up_normal(s->dd, s->phi, &k->nphi);
     k->topple_ok = s->dip > s->phi;
@@ -28,14 +29,15 @@ void kin_setup(kin_result *k, const kin_spec *s)
     cordic_rot(s->dd, &c, &sn); k->ae = sn; k->an = c;
     cordic_rot(s->phi, &c, &sn); k->sinphi = sn;
     cordic_rot(s->lat, &c, &sn); k->coslat = c;
+    cordic_rot(k->s.tlat, &c, &sn); k->coslatt = c;
 }
 
 /* a horizontal direction (he, hn) within the lateral limits of the face's dip direction (a vertical one: no) */
-static int within(const kin_result *k, s32 he, s32 hn)
+static int within(const kin_result *k, s32 he, s32 hn, s32 coslat)
 {
     s32 len = frac_sqrt(mulsh(he, he, 30) + mulsh(hn, hn, 30));
     if (len < (1L << 16)) return 0;
-    return mulsh(he, k->ae, 30) + mulsh(hn, k->an, 30) >= mulsh(k->coslat, len, 30);
+    return mulsh(he, k->ae, 30) + mulsh(hn, k->an, 30) >= mulsh(coslat, len, 30);
 }
 
 int kin_zone(const kin_result *k, int mode, const dvec *d)
@@ -49,12 +51,12 @@ int kin_zone(const kin_result *k, int mode, const dvec *d)
         v.e = divsh(mulsh(n.u, n.e, 30), s, 30); v.n = divsh(mulsh(n.u, n.n, 30), s, 30); v.u = -s;
         if (dot3(&v, &k->nf) <= 0) return 0;             /* it doesn't daylight */
         if (s <= k->sinphi) return 0;                    /* no steeper than phi: friction holds it */
-        if (!k->s.nolim && !within(k, n.e, n.n)) return 0;
+        if (!k->s.nolim && !within(k, n.e, n.n, k->coslat)) return 0;
         return 1;
     }
     if (mode == KM_TOPPLE) {                             /* d a pole */
         if (!k->topple_ok) return 0;
-        if (!within(k, d->e, d->n)) return 0;            /* (a plane dipping into the slope: its pole toward the face) */
+        if (!within(k, d->e, d->n, k->coslatt)) return 0;            /* (a plane dipping into the slope: its pole toward the face) */
         return dot3(d, &k->nslip) > 0;                   /* less steep than the slip limit plane */
     }
     if (mode == KM_WEDGE) {                              /* d a line */
@@ -84,6 +86,7 @@ int kin_analyse(const kin_spec *s, kin_result *r, char *err)
     if (s->dip <= 0 || s->dip > (90L << 16)) { strcpy(err, "the slope face: a dip above 0, up to 90"); return 0; }
     if (s->phi <= 0 || s->phi >= (90L << 16)) { strcpy(err, "the friction angle: between 0 and 90"); return 0; }
     if (s->lat <= 0 || s->lat > (90L << 16)) { strcpy(err, "the lateral limits: between 0 and 90"); return 0; }
+    if (s->tlat < 0 || s->tlat > (90L << 16)) { strcpy(err, "toppling's lateral limits: between 0 and 90"); return 0; }
     kin_setup(r, s);
     for (i = 0; i < nrows; i++) if (rows[i].kind == 0 && data_valid(&rows[i])) m++;
     if (!m) { strcpy(err, "no planes in this dataset"); return 0; }

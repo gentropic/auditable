@@ -87,7 +87,8 @@ void res_detached(int ds) { int i; for (i = 0; i < nres; i++) if (results[i].ds 
 
 static int same_spec(int kind, const void *a, const void *b)
 {
-    if (kind == RK_KIN) { const kin_spec *x = (const kin_spec *)a, *y = (const kin_spec *)b; return x->dd == y->dd && x->dip == y->dip && x->phi == y->phi && x->lat == y->lat && x->nolim == y->nolim; }
+    if (kind == RK_KIN) { const kin_spec *x = (const kin_spec *)a, *y = (const kin_spec *)b; return x->dd == y->dd && x->dip == y->dip && x->phi == y->phi && x->lat == y->lat && x->nolim == y->nolim &&
+                                (x->tlat > 0 ? x->tlat : 30L << 16) == (y->tlat > 0 ? y->tlat : 30L << 16); }
     if (kind == RK_ROSE || kind == RK_HIST) { const rose_spec *x = (const rose_spec *)a, *y = (const rose_spec *)b;
         return x->what == y->what && x->bidir == y->bidir && x->area == y->area && x->weighted == y->weighted && x->width == y->width &&
                x->offset == y->offset && x->kernel == y->kernel && x->fill == y->fill; }

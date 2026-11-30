@@ -11,7 +11,7 @@
  *                      primary zone (the crescent between the face's great circle and the friction circle). The
  *                      secondary zone: daylighting, no steeper than phi, but steeper than a plane dipping phi
  *                      toward the face -- such a wedge slides on one of its planes. No lateral limits.
- *   flexural toppling  a plane dipping INTO the slope, its pole within +/-lat of the face's dip direction and less
+ *   flexural toppling  a plane dipping INTO the slope, its pole within +/-tlat (30) of the face's dip direction and less
  *                      steep than the slip limit plane (dipping face dip - phi toward the face): its layers can
  *                      slip on one another and rotate out. Needs face dip > phi.
  * (Direct toppling -- Hudson & Harrison 1997 -- is not here yet: its zones are kept back until they can be checked
@@ -31,7 +31,8 @@ enum { KM_OFF, KM_PLANAR, KM_WEDGE, KM_TOPPLE };          /* the mode drawn on t
 typedef struct {
     s32 dd, dip;                         /* the slope face: dip direction, dip (Q16.16 degrees) */
     s32 phi;                             /* the friction angle */
-    s32 lat;                             /* the lateral limits, +/- degrees about the face's dip direction */
+    s32 lat;                             /* the lateral limits, +/- degrees about the face's dip direction: planar sliding */
+    s32 tlat;                            /* ... flexural toppling's (Goodman: wider, 30; 0 taken as 30) */
     int nolim;                           /* planar sliding without lateral limits (the whole daylight envelope) */
 } kin_spec;
 
@@ -46,7 +47,7 @@ typedef struct {
     /* the geometry, from the spec (kin_setup): */
     dvec nf, nphi, nslip;                /* upward normals: the face, the plane dipping phi toward it, the slip limit plane */
     s32 ae, an;                          /* the face's dip direction, horizontal (unit) */
-    s32 sinphi, coslat;
+    s32 sinphi, coslat, coslatt;         /* (coslatt: toppling's limits) */
     int topple_ok;                       /* face dip > phi */
     dvec *x;                             /* the critical intersections kept, to draw (malloc'd: kin_free) */
     char *xz;                            /* ... their zones: 1 primary, 2 secondary */

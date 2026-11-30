@@ -82,7 +82,7 @@ const ghelp gcs_helps[] = {
     { "kent", "kent()", "Kent's (FB5): mean, major, minor, kappa, beta, e2, e3", "kent().beta" },
     { "bingham", "bingham()", "Bingham's: k2, k3, axes e1 e2 e3, values s1 s2 s3", "bingham().k3" },
     { "sets", "sets()", "the sets found last (sets auto): number, pole, count, kappa, share", "for each s in sets()" },
-    { "kinematic", "kinematic(face, phi[, limits])", "a slope's analysis, counted: planar, topple, wedge (and their percentages), planes, pairs", "kinematic(plane\"135/60\", 30, 20).planar" },
+    { "kinematic", "kinematic(face, phi[, limits[, tlimits]])", "a slope's analysis, counted: planar, topple, wedge (and their percentages), planes, pairs; limits 20, toppling's 30", "kinematic(plane\"135/60\", 30, 20).planar" },
     { "rose", "rose(width)", "the active layer's strikes in bins of width: from, to, count", "rose(10)" },
     { "stress", "stress()", "the stress held (stress, on faults): s1 s2 s3 (lines), phi, misfit", "stress().phi" },
     { "layers", "layers", "the layers: name, planes, lines, shown", "for each L in layers" },

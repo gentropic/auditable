@@ -379,7 +379,7 @@ int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
         kin_result k;
         grec *r = gr_new(10);
         s32 v;
-        if (na < 2 || na > 3) gx_error(at, "kinematic(face, phi[, limits]): a plane, the friction angle, the lateral limits (20)");
+        if (na < 2 || na > 4) gx_error(at, "kinematic(face, phi[, limits[, toppling's]]): a plane, the friction angle, the lateral limits (20, toppling's 30)");
         if (a[0].t != T_PLANE) gx_need(at, &a[0], T_PLANE, "kinematic's face: a plane");
         memset(&s, 0, sizeof s);
         if (dec_to_fix(&a[0].u.att.a1, 16, &s.dd) || dec_to_fix(&a[0].u.att.a2, 16, &s.dip)) gx_error(at, "kinematic: the face?");
@@ -387,6 +387,8 @@ int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
         if (dec_to_fix(&a[1].u.n, 16, &s.phi)) gx_error(at, "kinematic: the friction angle?");
         s.lat = FIX(20);
         if (na == 3) { gx_need(at, &a[2], T_NUM, "kinematic's lateral limits: a number"); if (dec_to_fix(&a[2].u.n, 16, &v)) gx_error(at, "kinematic: the limits?"); s.lat = v; }
+        s.tlat = FIX(30);
+        if (na == 4) { gx_need(at, &a[3], T_NUM, "kinematic's toppling limits: a number"); if (dec_to_fix(&a[3].u.n, 16, &v)) gx_error(at, "kinematic: toppling's limits?"); s.tlat = v; }
         memset(&k, 0, sizeof k);
         if (!kin_analyse(&s, &k, err)) gx_error(at, "kinematic: %s", err);
         gr_set(r, "planes", gv_int(k.planes)); gr_set(r, "planar", gv_int(k.planar)); gr_set(r, "topple", gv_int(k.topple));

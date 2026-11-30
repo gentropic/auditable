@@ -531,7 +531,7 @@ static void kin_marks_one(canvas *c, const kin_result *K, int mode, int ds)
         }
     } else {
         if (K->topple_ok) kin_plane(c, k->dd, k->dip - k->phi, C_KDAY, 0);   /* the slip limit plane */
-        kin_radial(c, deg_norm(k->dd - k->lat)); kin_radial(c, deg_norm(k->dd + k->lat));
+        kin_radial(c, deg_norm(k->dd - k->tlat)); kin_radial(c, deg_norm(k->dd + k->tlat));   /* (toppling's own limits) */
     }
     if (mode != KM_WEDGE) {                                      /* the planes whose poles fell in the zone: ringed --
                                                                     the analysed dataset's, whichever layer is active */
@@ -1069,7 +1069,7 @@ rest:
         fdec(b, K->s.phi, 16, 0);
         sprintf(s, "face %s  phi %s", a, b); c->text(c, x, y, s, C_INK, 0); y += lh;
         if (mode != KM_WEDGE) {
-            fdec(b, K->s.lat, 16, 0);
+            fdec(b, mode == KM_TOPPLE ? K->s.tlat : K->s.lat, 16, 0);
             sprintf(s, mode == KM_PLANAR && K->s.nolim ? "no lateral limits" : "lateral limits +/-%s", b);
             c->text(c, x, y, s, C_DIM, 0); y += lh;
         }

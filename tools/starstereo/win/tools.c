@@ -456,7 +456,7 @@ void tools_rose_go(int hist)
 }
 
 /* ---- kinematic analysis of a slope (KIN.H) ---- */
-static kin_spec kspec = { 0, 0, 30L << 16, 20L << 16, 0 };
+static kin_spec kspec = { 0, 0, 30L << 16, 20L << 16, 30L << 16, 0 };
 static int kmode = KM_PLANAR;
 static BOOL CALLBACK KinDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -470,6 +470,7 @@ static BOOL CALLBACK KinDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
         if (kspec.dip) { char a[16], b[16]; fdec(a, kspec.dd, 16, 0); fdec(b, kspec.dip, 16, 0); sprintf(t, "%s/%s", a, b); SetDlgItemText(d, IDC_KFACE, t); }
         fval(t, kspec.phi); SetDlgItemText(d, IDC_KPHI, t);
         fval(t, kspec.lat); SetDlgItemText(d, IDC_KLAT, t);
+        fval(t, kspec.tlat > 0 ? kspec.tlat : 30L << 16); SetDlgItemText(d, IDC_KTLAT, t);
         CheckDlgButton(d, IDC_KNOLIM, kspec.nolim ? BST_CHECKED : BST_UNCHECKED);
         CheckRadioButton(d, IDC_K0, IDC_K3, IDC_K0 + kmode);
         return TRUE;
@@ -486,6 +487,8 @@ static BOOL CALLBACK KinDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             if (!st_parse_deg(t, &s.phi)) { MessageBox(d, "The friction angle: degrees (30).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             GetDlgItemText(d, IDC_KLAT, t, sizeof t);
             if (!st_parse_deg(t, &s.lat)) { MessageBox(d, "The lateral limits: degrees either side (20).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            GetDlgItemText(d, IDC_KTLAT, t, sizeof t);
+            if (!st_parse_deg(t, &s.tlat)) { MessageBox(d, "Flexural toppling's lateral limits: degrees either side (30).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             s.nolim = IsDlgButtonChecked(d, IDC_KNOLIM) == BST_CHECKED;
             kmode = IsDlgButtonChecked(d, IDC_K1) == BST_CHECKED ? KM_PLANAR : IsDlgButtonChecked(d, IDC_K2) == BST_CHECKED ? KM_WEDGE :
                     IsDlgButtonChecked(d, IDC_K3) == BST_CHECKED ? KM_TOPPLE : KM_OFF;
@@ -502,9 +505,9 @@ void tools_kinematic(void) { if (app_dialog(IDD_KIN, (DLGPROC)KinDlg) == 1) tool
 void tools_kin_go(void)
 {
     static char out[1400];
-    {   char e[100], a[16], b[16], c[16], d[16];
-        fdeg(a, kspec.dd, 3); fval(b, kspec.dip); fval(c, kspec.phi); fval(d, kspec.lat);
-        sprintf(e, "kinematic %s/%s %s %s%s %s", a, b, c, d, kspec.nolim ? " nolimits" : "",
+    {   char e[100], a[16], b[16], c[16], d[16], g[16];
+        fdeg(a, kspec.dd, 3); fval(b, kspec.dip); fval(c, kspec.phi); fval(d, kspec.lat); fval(g, kspec.tlat > 0 ? kspec.tlat : 30L << 16);
+        sprintf(e, "kinematic %s/%s %s %s %s%s %s", a, b, c, d, g, kspec.nolim ? " nolimits" : "",
                 kmode == KM_WEDGE ? "wedge" : kmode == KM_TOPPLE ? "toppling" : kmode == KM_OFF ? "off" : "planar");
         con_echo(e); }
     if (!stat_kinematic(out, "\r\n", &kspec, kmode)) { app_status(out); return; }

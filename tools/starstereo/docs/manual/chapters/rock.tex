@@ -26,7 +26,7 @@ joints, StarStereo tests every joint, and every line where two joints meet, agai
     the face: the \emph{secondary} zone.
   \item[Flexural toppling] Steep joints dipping \emph{into} the slope let the slabs between them slip on one another
     and bend out over the face (Goodman 1976). The joint's pole must lie within the lateral limits of the face's
-    dip direction, and plunge less steeply than the \emph{slip limit plane}, which dips at the face's dip less
+    dip direction---toppling's own, wider: 30 degrees either side, as Goodman suggests---and plunge less steeply than the \emph{slip limit plane}, which dips at the face's dip less
     \(\phi\).
 \end{description}
 
@@ -91,7 +91,8 @@ the same: \typed{kinematic 135/60 30 20 planar}. Appendix~\ref{ap:commands} has 
   \item Open the joints, and choose \cmd{Kinematic Analysis} from the \cmd{Analysis} menu. Its form opens in the
     \cmd{Properties} panel, the typing in its first box.
   \item Type the slope face, as dip direction and dip: \typed{135/60}.
-  \item Leave the friction angle at 30 degrees and the lateral limits at 20, or change them.
+  \item Leave the friction angle at 30 degrees and the lateral limits at 20 for sliding and 30 for toppling, or
+    change them.
   \item Choose which mode to draw on the net---\cmd{Planar}, \cmd{Wedge}, \cmd{Toppling} or \cmd{None}---and
     \cmd{Compute}.
 \end{procedure}
@@ -102,7 +103,7 @@ second one beside it. Its tick in the layers draws it on the net or not. Its acc
 its row (or \cmd{Show the Account} on the menu its row's right button brings up), in a tab of its own.
 
 \screen{star93-kin-report}{0.9\linewidth}{The account of the slope: the road cut against a face of 135/60---eight
-joints could slide on their own, two could topple, and a tenth of all the lines where two joints meet could carry a
+joints could slide on their own, three could topple, and a tenth of all the lines where two joints meet could carry a
 wedge.}
 
 The account counts each mode: the joints, out of all of them, for planar sliding and toppling; the intersections, out
