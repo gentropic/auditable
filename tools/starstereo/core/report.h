@@ -18,6 +18,28 @@
 unsigned long report_fingerprint(void);                  /* the active dataset's (CRC-32) */
 /* the report into path: rtf 1 RTF, 0 text; who: "StarStereo 93 for Windows 1.0" and the like. 1 written; 0 (msg why) */
 int  report_write(const char *path, int rtf, const char *who, char *msg);
+/* ... made by a template (.GCT, GCS.H gcs_template) of the user's; tpl 0: the built-in one (REPORT_GCT). report_error
+   has a template's error whole (msg its first line) */
+int  report_write_with(const char *path, int rtf, const char *who, const char *tpl, int form, char *msg);   /* form: its params asked */
+extern const char REPORT_GCT[];
+extern char report_tpl[260];                             /* the template report_write uses ("": REPORT_GCT) -- a setting */
+int  report_tpl_check(const char *path, char *msg);      /* 1: a template (there, .gcs 1 first); 0, msg why */
+extern char report_error[1200];
+
+/* what a template has while it makes a report (GCS_SS.C's md() head() code() figure() results() references() report):
+   Markdown pieces (malloc'd, lines ending \n), the figures, the references, the heading's facts */
+extern int report_writing;
+extern const char *report_who;
+char *report_md(const char *s);                          /* text as text: Markdown's marks escaped */
+char *report_head(int level, const char *s);             /* a heading: underlined (1 =, 2 -), or ### */
+char *report_code(const char *s);                        /* an account: its lines indented four (a code block) */
+int  report_figure_md(int n, char *out);                 /* figure n's picture line (RTF), out 120; 0: none ("" in text) */
+int  report_figures_after(int ri, int *list, int max);   /* the figures under result ri's account */
+int  report_fig_file(const char *path);                  /* one of the figure files being written beside the report */
+int  report_refs(const char **out);                      /* the references, in order (out: room for 64) */
+const char *report_contour(char *t);                     /* the contouring's name; 0: none */
+const char *report_date(char *t);                        /* when written; 0: no clock */
+const char *report_file(void);                           /* the data's name, or (untitled) */
 /* the figures, numbered: 1 the net; then each chart (a rose, a histogram) as made; then the Mohr diagram, if a stress
    is held. Figure n -> what net_figure draws for it (NET.H's fig_kind, fig_res) and its name; 0: no such. An RTF report
    has them in it (Windows metafiles): the net after the heading, a chart after its own account, the Mohr diagram

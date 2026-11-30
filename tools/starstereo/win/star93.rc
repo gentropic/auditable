@@ -25,6 +25,7 @@ BEGIN
         MENUITEM "Save the net as a &picture...",    IDM_SAVEBMP
         MENUITEM "&Export the net (EPS, PDF, DXF, HP-GL, WMF)...", IDM_EXPORT
         MENUITEM "Save the &report (text, RTF)...", IDM_SAVEREP
+        MENUITEM "Report te&mplate...",             IDM_REPTPL
         MENUITEM "Run a scrip&t...",                IDM_RUNSCRIPT
         MENUITEM "&Print the net...\tCtrl+P",       IDM_PRINT
         MENUITEM SEPARATOR

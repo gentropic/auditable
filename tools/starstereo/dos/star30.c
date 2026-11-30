@@ -55,6 +55,7 @@ static void cfg_read(void)
         else if (lower_eq(line, "circles")) show_gc = lower_eq(v, "auto") ? -1 : atoi(v) != 0;
         else if (lower_eq(line, "stats")) show_stats = atoi(v) != 0;
         else if (lower_eq(line, "dir")) { strncpy(lastdir, v, sizeof lastdir - 1); lastdir[sizeof lastdir - 1] = 0; }
+        else if (lower_eq(line, "template")) { strncpy(report_tpl, v, sizeof report_tpl - 1); report_tpl[sizeof report_tpl - 1] = 0; }
     }
     fclose(f);
 }
@@ -68,6 +69,7 @@ static void cfg_write(void)
     fprintf(f, "; StarStereo 3.0 - what was on the screen last time\nscreen=%s\nnet=%s\ncontours=%s\npoints=%d\ncircles=%s\nstats=%d\nfaults=%d\ndir=%s\n",
         vmode == VM_X ? "x" : "12", proj ? "wulff" : "schmidt", contour == 1 ? "kamb" : contour == 2 ? "pct" : contour == 3 ? "dihedra" : contour == 4 ? "modified" : contour == 5 ? "kernel" : "off", show_data,
         show_gc == 0 || show_gc == 1 ? (show_gc ? "1" : "0") : "auto", show_stats, show_faults, d);
+    if (report_tpl[0]) fprintf(f, "template=%s\n", report_tpl);   /* (the template reports are made by) */
     fclose(f);
 }
 
@@ -676,6 +678,7 @@ const char *ui_command_of(int cmd)
     case CMD_UNC: return "uncertainty";
     case CMD_SAVEREP: return "report save";
     case CMD_RUNSCR: return "run SCRIPT [name=value ...]";
+    case CMD_REPTPL: return "report template T.GCT | default | copy FILE";
     case CMD_KENT: return "kent";            case CMD_BINGHAM: return "bingham";
     case CMD_G0: return "angle 30->045 60->120"; case CMD_G1: return "angle 045/30 120/60";
     case CMD_G2: return "meet 045/30 120/60";    case CMD_G3: return "plane 30->045 60->120";
@@ -782,6 +785,15 @@ static int run(int cmd)
         if (!ui_input(&scr, &base, "Save the report", "Everything computed, into (.TXT, or .RTF for Word):", f, sizeof f - 1)) { light = 1; break; }
         dot = strrchr(f, '.');
         report_write(f, dot && lower_eq(dot, ".rtf"), PRODUCT " " ENGINE, msg);
+        light = 1;
+        break;
+    }
+    case CMD_REPTPL: {                                   /* File > Report template: what reports are made by (the command's) */
+        char t[160], line[200];
+        strcpy(t, report_tpl[0] ? report_tpl : "DEFAULT");
+        if (!ui_input(&scr, &base, "Report template", "A template (.GCT) -- or DEFAULT, StarStereo's own:", t, sizeof t - 1)) { light = 1; break; }
+        sprintf(line, "report template \"%s\"", lower_eq(t, "default") ? "default" : t);
+        command(line);
         light = 1;
         break;
     }

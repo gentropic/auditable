@@ -34,9 +34,14 @@ int ss_command(const gnode *at, char *line)
     char why[400];
     int r;
     gcs_box_refused[0] = 0;
+    report_error[0] = 0;
     if (!gcsh.command) gx_error(at, "commands need StarStereo: none here");
     r = gcsh.command(line, why, sizeof why);
     if (r < 0) { GR->code = 3; longjmp(GR->jb, 1); }
+    if (r > 0 && report_error[0]) {               /* (a report's template stopped: its own error, whole -- its line, its point) */
+        strncpy(GR->err, report_error, (size_t)GR->errsz - 1); GR->err[GR->errsz - 1] = 0;
+        GR->code = 1; longjmp(GR->jb, 1);
+    }
     if (r > 0) {
         if (gcs_box_refused[0]) gx_error(at, "\"%s\": a script reads and writes in its own folder (a path that came in as a parameter may go anywhere)", gcs_box_refused);
         gx_error(at, "%s", why[0] ? why : "refused");
@@ -55,6 +60,7 @@ int gcs_box_path(const char *path, char *out, int size)
     if (!box_on) { strncpy(out, path, (size_t)size - 1); out[size - 1] = 0; return 1; }
     for (i = 0; i < 2; i++) if (blessed[i][0] && !strcmp(path, blessed[i])) goto as_is;
     for (i = 0; GR && i < GR->nparams; i++) { const char *e = strchr(GR->params[i], '='); if (e && !strcmp(e + 1, path)) goto as_is; }
+    if (report_fig_file(path)) goto as_is;         /* (a report's figures, beside it wherever it was asked to go) */
     /* its own folder, or under it: no drive, no root, no .. */
     if (path[0] == '/' || path[0] == '\\' || strchr(path, ':')) goto refused;
     for (p = path; *p; ) {
@@ -72,11 +78,11 @@ refused:
     strncpy(gcs_box_refused, path, sizeof gcs_box_refused - 1); gcs_box_refused[sizeof gcs_box_refused - 1] = 0;
     return 0;
 }
-void ss_box_begin(void)
+void ss_box_begin(void)                           /* (a run inside another -- a script's report's template -- nests) */
 {
+    if (box_on++) { ed_begin("the script"); return; }
     strncpy(blessed[0], fname, sizeof blessed[0] - 1); blessed[0][sizeof blessed[0] - 1] = 0;
     blessed[1][0] = 0;
-    box_on = 1;
     file_box = gcs_box_path;
     lib_seed(0);
     ed_begin("the script");                        /* (one undo: the whole run) */
@@ -84,8 +90,10 @@ void ss_box_begin(void)
 }
 void ss_box_end(void)
 {
-    if (box_undo) { ed_end(); box_undo = 0; }
-    box_on = 0;
+    if (!box_on) return;                           /* (the console's ? had none) */
+    ed_end();
+    if (--box_on) return;
+    box_undo = 0;
     file_box = 0;
 }
 
@@ -108,7 +116,8 @@ static gval axisrec(s32 val, const dvec *v)
 }
 static gval texts(const char *s) { return gv_text(s, -1); }
 
-static const char *const TWINS[] = { "stats", "fisher", "kent", "bingham", "sets", "kinematic", "rose", "stress", "layers", "rows", "figures", 0 };
+static const char *const TWINS[] = { "stats", "fisher", "kent", "bingham", "sets", "kinematic", "rose", "stress", "layers", "rows", "figures",
+    "report", "results", "references", "md", "head", "code", "figure", "account", 0 };   /* (the last eight: a report template's) */
 int ss_has(const char *name) { int i; for (i = 0; TWINS[i]; i++) if (name_eq(TWINS[i], name)) return 1; return 0; }
 
 static gval layer_rec(const char *name, long planes, long lines, int shown)
@@ -159,11 +168,126 @@ static gval rows_table(void)
     return gv_table(t);
 }
 
+/* ---- a report template's own: the report's facts, its results and references, and the report's Markdown pieces
+   (REPORT.H) -- only while a template is making a report ---- */
+static gval textv(char *m) { gval v = gv_text(m ? m : "", -1); free(m); return v; }
+static gval result_rec(int i)
+{
+    const result *r = &results[i];
+    grec *g = gr_new(14);
+    glist *figs = gl_new(2);
+    int fl[16], nf = report_figures_after(i, fl, 16), k;
+    char t[16];
+    gr_set(g, "title", gv_text(r->title, -1));
+    gr_set(g, "name", gv_text(r->name, -1));
+    gr_set(g, "text", gv_text(r->text ? r->text : "", -1));
+    gr_set(g, "notes", r->notes && r->notes[0] ? gv_text(r->notes, -1) : G_NOTHING);
+    gr_set(g, "stale", gv_bool(res_stale(i)));
+    gr_set(g, "rows", gv_int(r->rows));
+    sprintf(t, "%08lX", r->fp); gr_set(g, "fingerprint", gv_text(t, -1));
+    gr_set(g, "script", r->script[0] ? gv_text(r->script, -1) : G_NOTHING);
+    gr_set(g, "ds", gv_int(r->ds));
+    gr_set(g, "layer", gv_text(r->ds >= 0 && r->ds < ndocs ? ds_name[r->ds] : "(no dataset)", -1));
+    gr_set(g, "history", r->ds >= 0 && r->ds < ndocs && doc_history(r->ds)[0] ? gv_text(doc_history(r->ds), -1) : G_NOTHING);
+    for (k = 0; k < nf; k++) gl_push(figs, gv_int(fl[k]));
+    gr_set(g, "figures", gv_list(figs));
+    return gv_rec(g);
+}
+static int report_twin(const gnode *at, const char *name, gval *a, int na, gval *out)
+{
+    static const char *const R[] = { "report", "results", "references", "md", "head", "code", "figure", "account", 0 };
+    int i;
+    for (i = 0; R[i] && !name_eq(R[i], name); i++) ;
+    if (!R[i]) return 0;
+    if (!report_writing) gx_error(at, "%s is a report template's (.GCT): report save FILE template T.GCT", name);
+    if (name_eq(name, "report")) {
+        grec *g = gr_new(12);
+        char t[64];
+        long left = 0;
+        for (i = 0; i < nres; i++) if (results[i].text && results[i].omit) left++;
+        gr_set(g, "file", gv_text(report_file(), -1));
+        gr_set(g, "who", gv_text(report_who, -1));
+        gr_set(g, "date", report_date(t) ? gv_text(t, -1) : G_NOTHING);
+        gr_set(g, "rows", gv_int(nrows)); gr_set(g, "planes", gv_int(nplanes)); gr_set(g, "lines", gv_int(nlines));
+        sprintf(t, "%08lX", report_fingerprint()); gr_set(g, "fingerprint", gv_text(t, -1));
+        gr_set(g, "projection", gv_text(proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)", -1));
+        gr_set(g, "contour", report_contour(t) ? gv_text(t, -1) : G_NOTHING);
+        gr_set(g, "history", data_hist[0] ? gv_text(data_hist, -1) : G_NOTHING);
+        gr_set(g, "layered", gv_bool(nlayers > 1));
+        gr_set(g, "left_out", gv_int(left));
+        *out = gv_rec(g);
+        return 1;
+    }
+    if (name_eq(name, "results")) {
+        int ord[MAXRES], n = res_report_order(ord);
+        glist *l = gl_new(n);
+        if (na) gx_error(at, "results() takes nothing");
+        for (i = 0; i < n; i++) gl_push(l, result_rec(ord[i]));
+        *out = gv_list(l);
+        return 1;
+    }
+    if (name_eq(name, "references")) {
+        const char *refs[64];
+        int n = report_refs(refs);
+        glist *l = gl_new(n);
+        if (na) gx_error(at, "references() takes nothing");
+        for (i = 0; i < n; i++) gl_push(l, gv_text(refs[i], -1));
+        *out = gv_list(l);
+        return 1;
+    }
+    if (name_eq(name, "md") || name_eq(name, "code")) {
+        if (na != 1) gx_error(at, "%s(text)", name);
+        if (a[0].t != T_TEXT) gx_need(at, &a[0], T_TEXT, name_eq(name, "md") ? "md takes a text" : "code takes a text");
+        *out = textv(name_eq(name, "md") ? report_md(gv_s(&a[0])) : report_code(gv_s(&a[0])));
+        return 1;
+    }
+    if (name_eq(name, "head")) {
+        long lv;
+        if (na != 2) gx_error(at, "head(level, text): level 1, 2 or 3");
+        gx_whole(at, &a[0], &lv);
+        if (lv < 1 || lv > 3) gx_error(at, "head(level, text): level 1, 2 or 3");
+        if (a[1].t != T_TEXT) gx_need(at, &a[1], T_TEXT, "head's text");
+        *out = textv(report_head((int)lv, gv_s(&a[1])));
+        return 1;
+    }
+    if (name_eq(name, "figure")) {
+        long n;
+        char t[160];
+        if (na != 1) gx_error(at, "figure(n): the figure's number (figures() lists them)");
+        gx_whole(at, &a[0], &n);
+        report_figure_md((int)n, t);
+        *out = gv_text(t, -1);
+        return 1;
+    }
+    if (name_eq(name, "account")) {                    /* a result's account as the report gives it: by its title */
+        int ord[MAXRES], n = res_report_order(ord), k;
+        sbuf b;
+        char t[200];
+        if (na != 1 || a[0].t != T_TEXT) gx_error(at, "account(title): a result's title, as its heading reads (\"Sets\")");
+        for (k = 0; k < n && !res_same_title(results[ord[k]].title, gv_s(&a[0])); k++) ;
+        if (k == n) { *out = gv_text("", 0); return 1; }
+        i = ord[k];
+        b.s = 0; b.n = b.cap = 0; sb_add(&b, "", 0);
+        if (res_stale(i)) { sprintf(t, "*Computed on other data: %ld rows, fingerprint %08lX -- not the data as it is now; run it again.*\n\n", results[i].rows, results[i].fp); sb_add(&b, t, -1); }
+        if (results[i].script[0]) { char *m = report_md(results[i].script); sb_add(&b, "*Made by the script ", -1); sb_add(&b, m, -1); sb_add(&b, ".*\n\n", -1); free(m); }
+        {   char *c = report_code(results[i].text ? results[i].text : ""); sb_add(&b, c, -1); sb_add(&b, "\n", 1); free(c); }
+        {   int fl[16], nf = report_figures_after(i, fl, 16), j;
+            for (j = 0; j < nf; j++) { char ft[160]; if (report_figure_md(fl[j], ft)) { sb_add(&b, ft, -1); sb_add(&b, "\n", 1); } } }
+        if (results[i].notes && results[i].notes[0]) { char *m = report_md(results[i].notes); sb_add(&b, "**Notes:** ", -1); sb_add(&b, m, -1); sb_add(&b, "\n\n", 2); free(m); }
+        while (b.n && b.s[b.n - 1] == '\n') b.s[--b.n] = 0;   /* (the line it is on ends it) */
+        *out = gv_text(b.s, b.n);
+        sb_free(&b);
+        return 1;
+    }
+    return 0;
+}
+
 int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
 {
     char err[200];
     if (!ss_has(name)) return 0;
-    if (!a && !name_eq(name, "layers")) return 0;  /* (bare: only layers) */
+    if (!a && !name_eq(name, "layers") && !name_eq(name, "report")) return 0;  /* (bare: only layers, report) */
+    if (report_twin(at, name, a, na, out)) return 1;
     if (name_eq(name, "layers")) {
         glist *l = gl_new(4);
         int i;

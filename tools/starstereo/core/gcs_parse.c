@@ -11,7 +11,8 @@
 
 /* ---- the lines ---- */
 typedef struct { int off, line, col; } piece;     /* from logical offset off: physical line, column */
-typedef struct { char *s; int len; piece *pc; int npc; } lline;
+typedef struct { char *s; int len; piece *pc; int npc; int text; } lline;   /* text: a template's text line (.GCT) */
+static int TPL, RAWQ;                              /* reading a template; a text line's quotes as themselves */
 static lline *LL; static int NLL;
 static char **PL; static int NPL;                  /* the physical lines */
 static int li;                                     /* the logical line being read */
@@ -100,10 +101,22 @@ static void lines_of(const char *t)
         lline *L = &LL[NLL++];
         int cap2 = 256, more;
         L->s = (char *)malloc(cap2); L->len = 0; L->pc = (piece *)malloc(sizeof(piece) * 8); L->npc = 0;
-        do {
+        if (TPL && !(PL[i][0] == '.' && PL[i][1] != '.')) {   /* a template's text line: as it is (\. and .. a dot) */
             const char *s = PL[i];
-            int semi = s[strspn(s, " ")] == ';';     /* (; first: the line a comment, as in old scripts) */
-            int n = semi ? 0 : (int)strlen(s), c = semi ? 0 : comment_at(s), e = c, st = 0;
+            int st = (s[0] == '\\' && s[1] == '.') || (s[0] == '.' && s[1] == '.') ? 1 : 0, n = (int)strlen(s + st);
+            if (n + 2 > cap2) L->s = (char *)realloc(L->s, (size_t)n + 2);
+            memcpy(L->s, s + st, (size_t)n + 1); L->len = n; L->text = 1;
+            L->pc[0].off = 0; L->pc[0].line = i; L->pc[0].col = st; L->npc = 1;
+            i++;
+            continue;
+        }
+        do {
+            char *dot = TPL && PL[i][0] == '.' ? PL[i] : 0;   /* (a statement line: its dot made a space, the columns kept) */
+            const char *s = PL[i];
+            int semi, n, c, e, st = 0;
+            if (dot) dot[0] = ' ';
+            semi = s[strspn(s, " ")] == ';';               /* (; first: the line a comment, as in old scripts) */
+            n = semi ? 0 : (int)strlen(s); c = semi ? 0 : comment_at(s); e = c;
             while (e > 0 && s[e - 1] == ' ') e--;
             more = e >= 1 && s[e - 1] == '_' && (e == 1 || s[e - 2] == ' ') && i + 1 < NPL;
             if (L->npc) while (s[st] == ' ') st++;           /* (a continued line's indent: one space stands for it) */
@@ -114,7 +127,9 @@ static void lines_of(const char *t)
             memcpy(L->s + L->len, s + st, (size_t)(n - st > 0 ? n - st : 0)); L->len += n - st > 0 ? n - st : 0;
             if (more) L->s[L->len++] = ' ';
             L->s[L->len] = 0;
+            if (dot) dot[0] = '.';
             i++;
+            if (more && TPL && PL[i][0] != '.') more = 0;   /* (a template's statement goes on only into another dot line) */
         } while (more);
     }
 }
@@ -397,7 +412,7 @@ static gnode *interp(const char *s, const char *e, const char *at)
     sb_add(&b, "", 0);
     while (p < e) {
         if (*p == '\\' && p[1] == '{') { sb_add(&b, "{", 1); p += 2; continue; }
-        if (*p == '"' && p[1] == '"') { sb_add(&b, "\"", 1); p += 2; continue; }
+        if (!RAWQ && *p == '"' && p[1] == '"') { sb_add(&b, "\"", 1); p += 2; continue; }
         if (*p == '{') {
             const char *save = P;
             gnode *x;
@@ -426,7 +441,7 @@ static const char *ALIAS[8]; static int NALIAS;   /* the used scripts' names her
 static int is_alias(const char *w, int k) { int i; char t[64]; if (k > 63) return 0; memcpy(t, w, (size_t)k); t[k] = 0; for (i = 0; i < NALIAS; i++) if (name_eq(ALIAS[i], t)) return 1; return 0; }
 static int is_sub(const char *w, int k)          /* a sub of the script's, or append / insert / remove (a list changed) */
 {
-    static const char *const L[] = { "append", "insert", "remove", 0 };
+    static const char *const L[] = { "append", "insert", "remove", "figure", "account", 0 };   /* (the last two: a template's, in its document) */
     int i, j;
     for (i = 0; i < NSUBS; i++) if ((int)strlen(SUBS[i]) == k) { char t[64]; memcpy(t, w, (size_t)k); t[k] = 0; if (name_eq(SUBS[i], t)) return 1; }
     for (i = 0; L[i]; i++) if ((int)strlen(L[i]) == k) { j = 0; while (j < k && (w[j] | 32) == L[i][j]) j++; if (j == k) return 1; }
@@ -434,6 +449,15 @@ static int is_sub(const char *w, int k)          /* a sub of the script's, or ap
 }
 static gnode *statement(void);
 static int next_line(void) { if (++li >= NLL) return 0; P0 = P = LL[li].s; return 1; }
+static gnode *emit_line(void)                      /* a template's text line: emitted, its {braces} filled */
+{
+    gnode *n = mk(S_EMIT, P0);
+    RAWQ = 1;
+    n->a = interp(P0, P0 + LL[li].len, P0);
+    RAWQ = 0;
+    P = P0 + LL[li].len;
+    return n;
+}
 
 /* the statements up to a line starting with one of the enders (left unread: the caller reads it) */
 static gnode *block(const char *const *enders, const char *what, const char *opened, int oline)
@@ -445,6 +469,7 @@ static gnode *block(const char *const *enders, const char *what, const char *ope
             li = NLL - 1; P0 = P = LL[li].s + LL[li].len;
             {   char m[100]; sprintf(m, "the script ends inside the %s opened at line %d: %s missing", opened, oline + 1, what); perr("%s", m); }
         }
+        if (LL[li].text) { *t = emit_line(); t = &(*t)->next; continue; }
         sp();
         if (at_eol()) continue;
         for (i = 0; enders[i]; i++) {
@@ -781,6 +806,7 @@ static void chk(const gnode *n, nset *s)          /* one node (its own chain lef
     case S_FOR: chk(n->a, s); chk(n->b, s); chk(n->c, s); chks(n->body, s); break;
     case S_EACH: case S_WHILE: case S_WITH: chk(n->a, s); chks(n->body, s); break;
     case S_SUB: case S_FUNC: chks(n->body, s); break;
+    case S_EMIT: chk(n->a, s); break;
     default: break;
     }
 }
@@ -797,6 +823,7 @@ static gnode *statements(void)                     /* the script's top: every li
     gnode *h = 0, **t = &h;
     li = -1;
     while (next_line()) {
+        if (LL[li].text) { *t = emit_line(); t = &(*t)->next; continue; }
         sp();
         if (at_eol()) continue;
         if (peek_kw("end") || peek_kw("next") || peek_kw("else") || peek_kw("elseif")) { int k = word_len(P); perr("this %.*s closes nothing that's open", k, P); }
@@ -815,18 +842,20 @@ gscript *gcs_read(const char *text, const char *file, int expr_only, char *err, 
     gscript *g = (gscript *)calloc(1, sizeof *g);
     int i;
     FILE_ = file; ERR = err; ERRSZ = errsz; err[0] = 0;
+    TPL = expr_only == 2; RAWQ = 0;                  /* (2: a template, .GCT) */
     NODES = 0; in_func = in_loop = 0; top_level = 1; GROUP = 0;
     lines_of(text);
     SUBS = (const char **)malloc(sizeof(char *) * (NLL + 1)); NSUBS = 0; NALIAS = 0;
     g->file = file; g->lines = PL; g->nlines = NPL;
     if (setjmp(PJ)) { g->nodes = NODES; free_ll(); gcs_free(g); return 0; }
     if (!NLL) { NLL = 1; LL = (lline *)realloc(LL, sizeof(lline)); LL[0].s = (char *)calloc(1, 1); LL[0].len = 0; LL[0].pc = (piece *)calloc(1, sizeof(piece)); LL[0].npc = 1; }
-    if (expr_only) {
+    if (expr_only == 1) {
         li = 0; P0 = P = LL[0].s;
         g->body = expr();
         if (!at_eol()) perr("the expression ends here");
     } else {
         for (i = 0; i < NLL; i++) {                /* the subs and functions by name first: one may be called above it */
+            if (LL[i].text) continue;
             li = i; P0 = P = LL[i].s; sp();
             if (kw("sub") || kw("function")) { sp(); if (word_len(P)) SUBS[NSUBS++] = name("a name"); }
             else if (kw("use")) {                  /* (and what a used script is called here: alias.sub 1, 2) */

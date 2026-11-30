@@ -73,7 +73,7 @@ int    gv_equal(const gval *a, const gval *b);       /* = (deep; planes and line
 enum {
     N_LIT, N_VAR, N_LIST, N_REC, N_UNARY, N_BIN, N_FIELD, N_INDEX, N_SLICE, N_CALL, N_INTERP, N_ARG,
     S_ASSIGN, S_PARAM, S_IF, S_FOR, S_EACH, S_WHILE, S_BREAK, S_CONTINUE, S_WITH, S_SUB, S_FUNC, S_RETURN,
-    S_PRINT, S_ASSERT, S_USE, S_STOP, S_CMD, S_CALL, S_SEED, S_NOP
+    S_PRINT, S_ASSERT, S_USE, S_STOP, S_CMD, S_CALL, S_SEED, S_NOP, S_EMIT
 };
 enum { O_OR = 1, O_AND, O_NOT, O_EQ, O_NE, O_LT, O_LE, O_GT, O_GE, O_CAT, O_ADD, O_SUB, O_MUL, O_DIV, O_MOD, O_IDIV, O_NEG, O_POW };
 typedef struct gnode gnode;
@@ -118,9 +118,11 @@ typedef struct {
     int brk, cont, ret;                   /* a break / continue / return on its way out */
     gval retv;
     const char *dir;                      /* the script's folder ("" the current one) */
+    char dirbuf[260];                     /* (dir's own copy: a run inside another keeps its own) */
     long nparams; const char *const *params;
     gscript *scripts;                     /* every script read: the one run, the ones it uses */
     int withs[16], nwith;                 /* the layers to put back (with layer), innermost last */
+    sbuf *out;                            /* a template's document, being written (0: a script) */
 } grun;
 extern grun *GR;
 void   gx_error(const gnode *at, const char *fmt, ...);  /* stops the script: where, and why */

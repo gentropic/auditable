@@ -11,6 +11,7 @@
 #include "mdrtf.h"
 #include "export.h"
 #include "fault.h"
+#include "gcs.h"
 
 /* CRC-32 (the zip polynomial), by a small table built once */
 static unsigned long crc_tab[256];
@@ -97,40 +98,54 @@ static const citation REFS[] = {
 #define NMETH ((int)(sizeof METHODS / sizeof METHODS[0]))
 #define NREFS ((int)(sizeof REFS / sizeof REFS[0]))
 
-/* ---- the writing: Markdown (MDRTF.H's), plain text a reader reads as it is; RTF is made from it ---- */
-static FILE *wf;
-static void w_raw(const char *s) { for (; *s; s++) { if (*s == '\r') continue; if (*s == '\n') fputc('\r', wf); fputc(*s, wf); } }
+/* ---- the writing: Markdown (MDRTF.H's), plain text a reader reads as it is; RTF is made from it. Every report is made
+   by a template (GCS.H gcs_template, a .GCT): the user's, or the one below. These are its formatting functions --
+   md(), head(), code(), figure() in a template (GCS_SS.C) -- each a piece of Markdown, in memory, lines ending \n
+   (made \r\n when the report is written) ---- */
+typedef struct { char *s; size_t n, cap; } mbuf;
+static void mput(mbuf *b, const char *s, size_t k)
+{
+    if (b->n + k + 1 > b->cap) { char *t; b->cap = (b->n + k + 1) * 2; if (!(t = (char *)realloc(b->s, b->cap))) return; b->s = t; }
+    memcpy(b->s + b->n, s, k); b->n += k; b->s[b->n] = 0;
+}
+static void mc(mbuf *b, char c) { mput(b, &c, 1); }
+static void mstart(mbuf *b) { b->s = 0; b->n = b->cap = 0; mput(b, "", 0); }
 /* text that is meant as text: Markdown's marks in it taken literally (\ before them), a line break kept as one */
-static void w_text(const char *s)
+static void mtext(mbuf *b, const char *s)
 {
     int start = 1;
     for (; *s; s++) {
         if (*s == '\r') continue;
-        if (*s == '\n') { if (s[1]) fputs("\\\r\n", wf); else fputs("\r\n", wf); start = 1; continue; }
+        if (*s == '\n') { mput(b, s[1] ? "\\\n" : "\n", s[1] ? 2 : 1); start = 1; continue; }
         if (start) {                                     /* (a line's beginning: what would start a list, a heading, a quote) */
             const char *d = s;
             while (*d >= '0' && *d <= '9') d++;
-            if (d > s && (*d == '.' || *d == ')')) { fwrite(s, 1, (size_t)(d - s), wf); fputc('\\', wf); s = d; fputc(*s, wf); start = 0; continue; }
-            if (*s == '-' || *s == '+' || *s == '=' || *s == '>') fputc('\\', wf);
+            if (d > s && (*d == '.' || *d == ')')) { mput(b, s, (size_t)(d - s)); mc(b, '\\'); s = d; mc(b, *s); start = 0; continue; }
+            if (*s == '-' || *s == '+' || *s == '=' || *s == '>') mc(b, '\\');
             start = 0;
         }
-        if (strchr("\\`*_[]<#", *s)) fputc('\\', wf);
-        fputc(*s, wf);
+        if (strchr("\\`*_[]<#", *s)) mc(b, '\\');
+        mc(b, *s);
     }
 }
-static void w_line(const char *s) { w_text(s); w_raw("\n"); }
-static void w_head(int level, const char *s)            /* a heading: underlined (= and -), or ### for a third level */
+char *report_md(const char *s) { mbuf b; mstart(&b); mtext(&b, s); return b.s; }
+char *report_head(int level, const char *s)              /* a heading: underlined (= and -), or ### for a third level */
 {
+    mbuf b;
     size_t k;
-    if (level >= 3) { w_raw("### "); w_line(s); w_raw("\n"); return; }
-    w_line(s);
-    for (k = strlen(s); k; k--) fputc(level == 1 ? '=' : '-', wf);
-    w_raw("\n\n");
+    mstart(&b);
+    if (level >= 3) { mput(&b, "### ", 4); mtext(&b, s); mc(&b, '\n'); return b.s; }
+    mtext(&b, s); mc(&b, '\n');
+    for (k = strlen(s); k; k--) mc(&b, level == 1 ? '=' : '-');
+    mc(&b, '\n');
+    return b.s;
 }
-static void w_code(const char *s)                        /* an account: a code block, its lines as they are */
+char *report_code(const char *s)                         /* an account: a code block, its lines as they are */
 {
+    mbuf b;
     const char *e;
     int blanks = 0;
+    mstart(&b);
     while (*s == '\r' || *s == '\n') s++;
     while (*s) {
         e = strchr(s, '\n');
@@ -138,14 +153,14 @@ static void w_code(const char *s)                        /* an account: a code b
         {   const char *q = s; while (q < e && (*q == ' ' || *q == '\r')) q++;
             if (q == e) blanks++;
             else {
-                for (; blanks; blanks--) w_raw("\n");    /* (a blank inside the block: kept; at its end: dropped) */
-                w_raw("    ");
-                fwrite(s, 1, (size_t)(e - s - (e > s && e[-1] == '\r')), wf);
-                w_raw("\n");
+                for (; blanks; blanks--) mc(&b, '\n');  /* (a blank inside the block: kept; at its end: dropped) */
+                mput(&b, "    ", 4);
+                mput(&b, s, (size_t)(e - s - (e > s && e[-1] == '\r')));
+                mc(&b, '\n');
             } }
         s = *e ? e + 1 : e;
     }
-    w_raw("\n");
+    return b.s;
 }
 
 int report_figure(int n, int *kind, int *ri, char *name)
@@ -163,115 +178,205 @@ int report_figure(int n, int *kind, int *ri, char *name)
 static const char *figdir;                               /* where they go (the report's folder); 0: a text report, none */
 static int nfigs;
 static void fig_path(char *p, int n) { sprintf(p, "%.240s~FIG%d.WMF", figdir, n); }
-static void w_figure(int n)
+int report_fig_file(const char *p)                       /* one of this report's figure files (the template's box lets it by) */
 {
-    char p[260], name[48], msg[120], t[120];
+    size_t k;
+    if (!report_writing || !figdir) return 0;
+    k = strlen(figdir);
+    return !strncmp(p, figdir, k) && !strncmp(p + k, "~FIG", 4);
+}
+int report_figure_md(int n, char *out)                   /* figure n's picture line (out: 120), or "" */
+{
+    char p[260], name[48], msg[120];
     int kind, ri, ok, k0 = fig_kind, r0 = fig_res;
-    if (!figdir || !report_figure(n, &kind, &ri, name)) return;
+    out[0] = 0;
+    if (!figdir || !report_figure(n, &kind, &ri, name)) return 0;
     fig_path(p, n);
     fig_kind = kind; fig_res = ri;
     ok = net_export(p, EXP_WMF, fname[0] ? base_of(fname) : "(untitled)", msg);
     fig_kind = k0; fig_res = r0;
-    if (!ok) return;
+    if (!ok) return 0;
     if (n > nfigs) nfigs = n;
-    sprintf(t, "![Figure %d: %.60s](~FIG%d.WMF)\n\n", n, name, n);
-    w_raw(t);
+    sprintf(out, "![Figure %d: %.60s](~FIG%d.WMF)\n", n, name, n);
+    return 1;
 }
-static void figures_after(int ri)                        /* the figures that go under result ri's account */
+int report_figures_after(int ri, int *list, int max)     /* the figures that go under result ri's account */
 {
-    int n, kind, r;
+    int n, kind, r, k = 0;
     char name[48];
-    if (!figdir) return;
-    for (n = 2; report_figure(n, &kind, &r, name); n++)
-        if ((kind == 2 && r == ri) || (kind == 3 && res_same_title(results[ri].title, "Stress"))) w_figure(n);
+    for (n = 2; report_figure(n, &kind, &r, name) && k < max; n++)
+        if ((kind == 2 && r == ri) || (kind == 3 && res_same_title(results[ri].title, "Stress"))) list[k++] = n;
+    return k;
 }
-
-static int write_md(const char *who)
+int report_refs(const char **out)                        /* the references of the methods in the report (its order) */
 {
-    char t[200];
-    int i, j, k, used[NREFS];
-    unsigned long fp = report_fingerprint();
-    time_t now = time(0);
-    struct tm *tm = localtime(&now);
-    int ord[MAXRES], nord = res_report_order(ord), o, lastds = -2, sub = nlayers > 1;
-    w_head(1, "Report");
-    w_raw("- "); w_line(fname[0] ? base_of(fname) : "(untitled)");
-    sprintf(t, "computed by %s", who); w_raw("- "); w_line(t);
-    if (getenv("STARSTEREO_DATE")) { sprintf(t, "written %.20s", getenv("STARSTEREO_DATE")); w_raw("- "); w_line(t); }   /* (a fixed date: a reproducible report -- the manual's sample, tests) */
-    else if (tm) { sprintf(t, "written %04d-%02d-%02d %02d:%02d", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min); w_raw("- "); w_line(t); }
-    sprintf(t, "the data: %ld rows (%ld planes, %ld lines), fingerprint %08lX (CRC-32 of each row's kind and attitude)", nrows, nplanes, nlines, fp);
-    w_raw("- "); w_line(t);
-    sprintf(t, "%s net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge", proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)");
-    w_raw("- "); w_line(t);
-    if (contour > 0 && contour < 6) {                    /* (the method, as the net's key names it) */
-        static const char *const CN[6] = { "", "Kamb's method, a 3-sigma cone", "1% counting", "right dihedra", "modified Kamb (Vollmer's)", "kernel density" };
-        if (contour == 5) { char kk[16]; fdec(kk, cnt_kappa, 16, 0); sprintf(t, "contoured by kernel density, kappa %s", kk); }
-        else sprintf(t, "contoured by %s", CN[contour]);
-        w_raw("- "); w_line(t);
-    }
-    if (!sub && data_hist[0]) { sprintf(t, "made from its source: %.150s", data_hist); w_raw("- "); w_line(t); }   /* (the active dataset's) */
-    w_raw("\n");
-    w_figure(1);                                         /* (RTF: the net, as it is drawn now) */
-    for (o = 0; o < nord; o++) {                         /* (the tree's order: each layer's results under its name) */
-        const result *r = &results[i = ord[o]];
-        if (sub && r->ds != lastds) {
-            lastds = r->ds;
-            w_head(2, r->ds >= 0 && r->ds < ndocs ? ds_name[r->ds] : "(no dataset)");
-            if (doc_history(r->ds)[0]) { sprintf(t, "*Made from its source: %.150s.*\n\n", doc_history(r->ds)); w_raw(t); }
-        }
-        w_head(sub ? 3 : 2, r->title);
-        if (res_stale(i)) {
-            sprintf(t, "*Computed on other data: %ld rows, fingerprint %08lX -- not the data as it is now; run it again.*\n\n", r->rows, r->fp);
-            w_raw(t);
-        }
-        if (r->script[0]) { w_raw("*Made by the script "); w_text(r->script); w_raw(".*\n\n"); }   /* (with the values it was given) */
-        w_code(r->text);
-        figures_after(i);
-        if (r->notes) { w_raw("**Notes:** "); w_line(r->notes); w_raw("\n"); }
-    }
-    for (k = 0; k < NREFS; k++) used[k] = 0;             /* the methods' references, for the accounts given */
+    int i, j, k, o, used[NREFS], ord[MAXRES], nord = res_report_order(ord), n = 0;
+    for (k = 0; k < NREFS; k++) used[k] = 0;
     for (o = 0; o < nord; o++) for (i = ord[o], j = 0; j < NMETH; j++) if (res_same_title(results[i].title, METHODS[j].title))
         for (k = 0; k < 6 && METHODS[j].refs[k]; k++) { int r; for (r = 0; r < NREFS; r++) if (!strcmp(REFS[r].key, METHODS[j].refs[k])) used[r] = 1; }
     if (contour > 0 && contour < 6)
         for (k = 0; CONT_REFS[contour][k]; k++) { int r; for (r = 0; r < NREFS; r++) if (!strcmp(REFS[r].key, CONT_REFS[contour][k])) used[r] = 1; }
-    for (k = 0; k < NREFS && !used[k]; k++) ;
-    if (k < NREFS) {
-        w_head(2, "References");
-        for (k = 0; k < NREFS; k++) if (used[k]) { w_raw("- "); w_line(REFS[k].text); }
-        w_raw("\n");
-    }
-    w_line("Every number above was computed by the program from the data with this fingerprint: the same data, the same program, the same numbers (the random draws start from fixed seeds).");
-    {   int left = 0;
-        for (i = 0; i < nres; i++) if (results[i].text && results[i].omit) left++;
-        if (left) { sprintf(t, "(%d result%s left out of this report.)", left, left == 1 ? "" : "s"); w_raw("\n"); w_line(t); } }
-    return !ferror(wf);
+    for (k = 0; k < NREFS; k++) if (used[k]) out[n++] = REFS[k].text;
+    return n;
 }
-
-int report_write(const char *path, int rtf, const char *who, char *msg)
+const char *report_contour(char *t)                      /* the net's contouring, as the net's key names it; 0: none */
 {
-    int i, ok;
+    static const char *const CN[6] = { "", "Kamb's method, a 3-sigma cone", "1% counting", "right dihedra", "modified Kamb (Vollmer's)", "kernel density" };
+    if (contour <= 0 || contour >= 6) return 0;
+    if (contour == 5) { char kk[16]; fdec(kk, cnt_kappa, 16, 0); sprintf(t, "kernel density, kappa %s", kk); }
+    else strcpy(t, CN[contour]);
+    return t;
+}
+const char *report_date(char *t)                         /* when it is written (STARSTEREO_DATE: a fixed one); 0: no clock */
+{
+    time_t now = time(0);
+    struct tm *tm = localtime(&now);
+    if (getenv("STARSTEREO_DATE")) { sprintf(t, "%.20s", getenv("STARSTEREO_DATE")); return t; }
+    if (!tm) return 0;
+    sprintf(t, "%04d-%02d-%02d %02d:%02d", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min);
+    return t;
+}
+const char *report_file(void) { return fname[0] ? base_of(fname) : "(untitled)"; }
+
+/* ---- the report StarStereo writes when no other template is asked for: itself a template (report template FILE
+   writes it out, a start for your own) ---- */
+const char REPORT_GCT[] =
+    ".gcs 1\n"
+    ".# REPORT.GCT -- the report StarStereo writes when no other template is asked for. Its text lines are the\n"
+    ".# report, Markdown; a line starting with a dot is GCS (Chapter 12: Reports, Chapter 14: Scripts).\n"
+    "{head(1, \"Report\")}\n"
+    "- {md(report.file)}\n"
+    "- {md(\"computed by \" & report.who)}\n"
+    ".if report.date <> nothing then\n"
+    "- {md(\"written \" & report.date)}\n"
+    ".end if\n"
+    ".data = \"the data: \" & report.rows & \" rows (\" & report.planes & \" planes, \" & report.lines & \" lines), \" _\n"
+    ".     & \"fingerprint \" & report.fingerprint & \" (CRC-32 of each row's kind and attitude)\"\n"
+    "- {md(data)}\n"
+    "- {md(report.projection & \" net, lower hemisphere; planes as dip direction/dip, lines as trend/plunge\")}\n"
+    ".if report.contour <> nothing then\n"
+    "- {md(\"contoured by \" & report.contour)}\n"
+    ".end if\n"
+    ".if not report.layered and report.history <> nothing then\n"
+    "- {md(\"made from its source: \" & left(report.history, 150))}\n"
+    ".end if\n"
+    "\n"
+    ".figure 1\n"
+    ".# each result, in the layers' order -- under its layer's name when there are several\n"
+    ".last = -2\n"
+    ".for each r in results()\n"
+    ".  if report.layered and r.ds <> last then\n"
+    ".    last = r.ds\n"
+    "{head(2, r.layer)}\n"
+    ".    if r.history <> nothing then\n"
+    "*Made from its source: {left(r.history, 150)}.*\n"
+    "\n"
+    ".    end if\n"
+    ".  end if\n"
+    ".  level = 2\n"
+    ".  if report.layered then level = 3\n"
+    "{head(level, r.title)}\n"
+    ".  if r.stale then\n"
+    "*Computed on other data: {r.rows} rows, fingerprint {r.fingerprint} -- not the data as it is now; run it again.*\n"
+    "\n"
+    ".  end if\n"
+    ".  if r.script <> nothing then\n"
+    "*Made by the script {md(r.script)}.*\n"
+    "\n"
+    ".  end if\n"
+    "{code(r.text)}\n"
+    ".  for each n in r.figures\n"
+    ".    figure n\n"
+    ".  next\n"
+    ".  if r.notes <> nothing then\n"
+    "**Notes:** {md(r.notes)}\n"
+    "\n"
+    ".  end if\n"
+    ".next\n"
+    ".refs = references()\n"
+    ".if len(refs) > 0 then\n"
+    "{head(2, \"References\")}\n"
+    ".  for each ref in refs\n"
+    "- {md(ref)}\n"
+    ".  next\n"
+    "\n"
+    ".end if\n"
+    "Every number above was computed by the program from the data with this fingerprint: the same data, the same program, the same numbers (the random draws start from fixed seeds).\n"
+    ".if report.left_out > 0 then\n"
+    ".  s = \"s\"\n"
+    ".  if report.left_out = 1 then s = \"\"\n"
+    "\n"
+    "{md(\"(\" & report.left_out & \" result\" & s & \" left out of this report.)\")}\n"
+    ".end if\n";
+
+int report_writing = 0;                                  /* a template making a report (its functions work now) */
+const char *report_who = "";
+char report_error[1200];                                 /* the template's error, whole (msg has its first line) */
+
+int report_write_with(const char *path, int rtf, const char *who, const char *tpl, int form, char *msg)
+{
+    int i, ok = 1, r;
     FILE *f;
+    char *text = (char *)REPORT_GCT, *doc = 0, *p, dir[260];
     for (i = 0; i < nres && !results[i].text; i++) ;
     if (i == nres) { strcpy(msg, "nothing computed yet: run an analysis first"); return 0; }
     {   int ord[MAXRES]; if (!res_report_order(ord)) { strcpy(msg, "every result is left out of the report: put one back in"); return 0; } }
-    if (!(f = file_open(path, "wb"))) { sprintf(msg, "can't write %.100s", path); return 0; }
-    figdir = 0; nfigs = 0;
-    if (!rtf) { wf = f; ok = write_md(who); }
-    else {                                               /* RTF: the Markdown, written aside, converted (MDRTF.C) */
-        char dir[260];
-        const char *b = path, *p;
-        for (p = path; *p; p++) if (*p == '/' || *p == '\\' || *p == ':') b = p + 1;
-        sprintf(dir, "%.*s", (int)(b - path) < 250 ? (int)(b - path) : 250, path);
-        if (!(wf = tmpfile())) { fclose(f); sprintf(msg, "can't write %.50s (no room for the Markdown it's made from)", path); return 0; }
-        figdir = dir;
-        ok = write_md(who);
-        rewind(wf);
-        ok = ok && md_to_rtf(wf, f, dir);
-        fclose(wf);
-        for (i = 1; i <= nfigs; i++) { char p[260]; fig_path(p, i); file_remove(p); }   /* (the RTF holds them now) */
-        figdir = 0;
+    if (tpl) {                                           /* a template of the user's */
+        long len;
+        FILE *t = file_open(tpl, "rb");
+        if (!t) { sprintf(msg, "can't open the template %.80s", tpl); return 0; }
+        fseek(t, 0, SEEK_END); len = ftell(t); fseek(t, 0, SEEK_SET);
+        if (!(text = (char *)malloc((size_t)len + 1))) { fclose(t); strcpy(msg, "no memory for the template"); return 0; }
+        len = (long)fread(text, 1, (size_t)len, t); text[len] = 0;
+        fclose(t);
     }
+    {   const char *b = path, *q;
+        for (q = path; *q; q++) if (*q == '/' || *q == '\\' || *q == ':') b = q + 1;
+        sprintf(dir, "%.*s", (int)(b - path) < 250 ? (int)(b - path) : 250, path); }
+    figdir = rtf ? dir : 0; nfigs = 0;
+    report_writing = 1; report_who = who; report_error[0] = 0;
+    r = gcs_template(text, tpl ? tpl : "REPORT.GCT", 0, 0, form, &doc, report_error, sizeof report_error);
+    report_writing = 0;
+    if (r == 2) { strcpy(msg, "the report is not written"); report_error[0] = 0; figdir = 0; if (tpl) free(text); return 0; }   /* (its form cancelled) */
+    if (tpl) free(text);
+    if (r) {
+        char *nl = strchr(report_error, '\n');
+        sprintf(msg, "%.110s", report_error);
+        if (nl && nl - report_error < 110) msg[nl - report_error] = 0;
+        for (i = 1; i <= nfigs; i++) { char fp[260]; fig_path(fp, i); file_remove(fp); }
+        figdir = 0;
+        return 0;
+    }
+    if (!(f = file_open(path, "wb"))) { free(doc); sprintf(msg, "can't write %.100s", path); figdir = 0; return 0; }
+    if (!rtf) { for (p = doc; *p; p++) { if (*p == '\r') continue; if (*p == '\n') fputc('\r', f); fputc(*p, f); } }
+    else {                                               /* RTF: the Markdown, written aside, converted (MDRTF.C) */
+        FILE *w = tmpfile();
+        if (!w) { fclose(f); free(doc); sprintf(msg, "can't write %.50s (no room for the Markdown it's made from)", path); figdir = 0; return 0; }
+        for (p = doc; *p; p++) { if (*p == '\r') continue; if (*p == '\n') fputc('\r', w); fputc(*p, w); }
+        rewind(w);
+        ok = md_to_rtf(w, f, dir);
+        fclose(w);
+        for (i = 1; i <= nfigs; i++) { char fp[260]; fig_path(fp, i); file_remove(fp); }   /* (the RTF holds them now) */
+    }
+    figdir = 0;
+    free(doc);
     if (fclose(f) || !ok) { sprintf(msg, "couldn't write %.100s", path); return 0; }
     sprintf(msg, "the report is in %.100s", path);
+    return 1;
+}
+char report_tpl[260];                                    /* the template reports are made by ("": StarStereo's own) */
+int report_write(const char *path, int rtf, const char *who, char *msg) { return report_write_with(path, rtf, who, report_tpl[0] ? report_tpl : 0, 1, msg); }   /* (the menus: someone there, a template's form if it has one) */
+int report_tpl_check(const char *p, char *msg)          /* a template that can be used: there, and .gcs 1 its first line */
+{
+    FILE *f = file_open(p, "rb");
+    char l[64];
+    size_t k;
+    if (!f) { sprintf(msg, "can't open the template %.80s", p); return 0; }
+    k = fread(l, 1, sizeof l - 1, f); l[k] = 0;
+    fclose(f);
+    {   char *q = l;
+        if ((unsigned char)q[0] == 0xEF && (unsigned char)q[1] == 0xBB) q += 3;
+        while (*q == ' ' || *q == '\r' || *q == '\n') q++;
+        if (strncmp(q, ".gcs 1", 6) && strncmp(q, ".GCS 1", 6)) { sprintf(msg, "%.80s: a template's first line is .gcs 1", p); return 0; } }
     return 1;
 }

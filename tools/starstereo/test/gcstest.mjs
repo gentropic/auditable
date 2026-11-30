@@ -120,6 +120,32 @@ check('help NAME: one table (the same the manual\'s appendix is made from)', /no
 o = runText('gcs 1\nsets auto\nprint len(sets())\nundo\nprint "undone"\n', 'JOINTS.CSV');
 check('commands inside a script: run as typed, their answers shown', /the sets are in the column "set"/.test(o) && /\n3\n/.test(o), o);
 
+// ---- report templates (.GCT): Markdown text lines, {braces}, dot lines of GCS ----
+fs.writeFileSync(path.join(work, 'SITE.GCT'), [
+  '.gcs 1', '.param site = "Road cut, km 12"', '.# a site report', '{head(1, site)}',
+  '.st = stats()', 'The {st.n} joints form a {st.shape} (K = {fmt(st.k, 2)}); "quotes" and # stay as they are.', '',
+  '.for each s in sets()', '- J{s.number}: {s.plane}, kappa {fmt(s.kappa, 1)}', '.next', '',
+  '\\.a line starting with a dot', '..and another', '.account "Sets"', '{len(results())} results; file {md(report.file)}',
+].join('\r\n') + '\r\n');
+o = runText('gcs 1\nsets auto\nreport save "SITE.TXT" template "SITE.GCT"\nprint "after the report"\n', 'JOINTS.CSV', [], 'T.GCS');
+{ const t = fs.existsSync(path.join(work, 'SITE.TXT')) ? fs.readFileSync(path.join(work, 'SITE.TXT'), 'latin1') : '(none)';
+  check('a template: its text, braces filled, the loops and the account', /^Road cut, km 12\r\n===============\r\n\r\nThe 195 joints form a cluster \(K = 1\.45\); "quotes" and # stay as they are\.\r\n\r\n- J1: 130\.28\/69\.38, kappa 39\.7\r\n/.test(t) && /\r\n\.a line starting with a dot\r\n\.and another\r\n/.test(t) && /    sets by EM/.test(t) && /\r\n1 results; file JOINTS\.CSV\r\n$/.test(t), t);
+  check('... saved from inside a script, which goes on after it', /the report is in SITE\.TXT\nafter the report\n/.test(o), o); }
+fs.writeFileSync(path.join(work, 'BAD.GCT'), '.gcs 1\r\nline one\r\n.x = 1 +\r\n');
+o = runText('gcs 1\nsets auto\nreport save "B.TXT" template "BAD.GCT"\n', 'JOINTS.CSV', [], 'T.GCS');
+check('a template\'s error: its own line, and the script stops there', /^the sets are[^\n]*\nBAD\.GCT line 3, col 9: the line ends where a value was expected\n  \.x = 1 \+\n          \^/.test(o), o);
+fs.writeFileSync(path.join(work, 'NODOT.GCT'), 'Report\r\n');
+o = runText('gcs 1\nsets auto\nreport save "B.TXT" template "NODOT.GCT"\n', 'JOINTS.CSV', [], 'T.GCS');
+check('a template without .gcs 1 first: refused, saying so', /a template's first line is \.gcs 1/.test(o), o);
+fs.writeFileSync(path.join(work, 'RT.SCR'), 'report template copy MINE.GCT\r\nsets auto\r\nkinematic 135/60\r\nreport save A.TXT\r\nreport save B.TXT template MINE.GCT\r\nreport template MINE.GCT\r\nreport save C.TXT\r\nreport template\r\nreport template default\r\nreport template NODOT.GCT\r\n');
+const rto = star(['JOINTS.CSV', '/RUN', 'RT.SCR', '/BATCH']);
+check('report template T.GCT: reports from then on made by it; alone, says which; default, StarStereo\'s own; one without .gcs 1 refused',
+  fs.existsSync(path.join(work, 'C.TXT')) && fs.readFileSync(path.join(work, 'C.TXT')).equals(fs.readFileSync(path.join(work, 'A.TXT'))) &&
+  /reports are made by MINE\.GCT from now on/.test(rto) && /reports are made by MINE\.GCT\n/.test(rto) && /reports are made by StarStereo's own template/.test(rto) &&
+  /NODOT\.GCT: a template's first line is \.gcs 1/.test(rto), rto);
+{ const a = fs.readFileSync(path.join(work, 'A.TXT')), b = fs.readFileSync(path.join(work, 'B.TXT')), m = fs.readFileSync(path.join(work, 'MINE.GCT'), 'latin1');
+  check('report template copy FILE: the built-in template written out -- and used, the same report byte for byte', a.equals(b) && /^\.gcs 1\r\n/.test(m) && a.length > 1000, `${a.length} / ${b.length}`); }
+
 // ---- the help's examples are true: each "x  -> y" in `help functions`, worked out by ? x, gives y ----
 {
   fs.writeFileSync(path.join(work, 'H.SCR'), 'help functions\r\n');

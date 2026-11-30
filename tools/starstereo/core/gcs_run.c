@@ -767,10 +767,20 @@ static void exec(const gnode *s)
         case S_STOP: GR->code = 2; longjmp(GR->jb, 1);
         case S_SEED: { long n; gx_eval(s->a, &v); gx_whole(s->a, &v, &n); lib_seed((unsigned long)n); break; }
         case S_CMD: run_command(s); break;
+        case S_EMIT: {                             /* a template's text line, filled in: into the document */
+            gx_eval(s->a, &v);
+            if (GR->out) { sb_add(GR->out, gv_s(&v), gv_len(&v)); sb_add(GR->out, "\n", 1); }
+            else if (gcsh.print) gcsh.print(gv_s(&v));
+            gv_drop(&v);
+            break; }
         case S_CALL:
             if (!def_of(s->name) && s->b && (s->b->k == N_VAR || s->b->k == N_INDEX || s->b->k == N_FIELD) &&
                 (name_eq(s->name, "append") || name_eq(s->name, "insert") || name_eq(s->name, "remove"))) { in_place(s); break; }
-            call(s, &v); gv_drop(&v);
+            call(s, &v);
+            if (GR->out && v.t == T_TEXT && gv_len(&v) && (name_eq(s->name, "figure") || name_eq(s->name, "account"))) {
+                sb_add(GR->out, gv_s(&v), gv_len(&v)); sb_add(GR->out, "\n", 1);   /* (.figure 1 in a template: into its document) */
+            }
+            gv_drop(&v);
             break;
         default: gx_error(s, "(a statement this program can't run)");
         }
@@ -831,30 +841,31 @@ static void run_end(void)
     for (g = GR->scripts; g; g = gn) { gn = g->next; gcs_free(g); }
     GR = 0;
 }
-int gcs_run(const char *text, const char *path, const char *const *params, int nparams, int form, char *err, int errsz)
+/* a script (mode 0) or a template (2, its document into out) */
+static int run_one(const char *text, const char *path, const char *const *params, int nparams, int form, int mode, sbuf *out, char *err, int errsz)
 {
-    static char dir[260];
+    char dir[260];
     char *t;
     const char *base, *b1 = strrchr(path, '\\'), *b2 = strrchr(path, '/');
     gscript *g;
     int r;
-    if (GR) { sprintf(err, "a script is running already: run another with use, not run"); return 1; }
     base = b1 > b2 ? b1 : b2;
     if (!base) base = strrchr(path, ':');
     strncpy(dir, path, sizeof dir - 1); dir[sizeof dir - 1] = 0;
     dir[base ? base - path + 1 : 0] = 0;
     base = intern(base ? base + 1 : path);
     if (!(t = clean(text))) { strcpy(err, "out of memory"); return 1; }
-    g = gcs_read(t, base, 0, err, errsz);
+    g = gcs_read(t, base, mode, err, errsz);
     free(t);
     if (!g) return 1;
     collect_defs(g);
     memset(&RUN, 0, sizeof RUN);
     GR = &RUN;
+    GR->out = out;
     GR->err = err; GR->errsz = errsz; err[0] = 0;
     GR->top = g; GR->scripts = g;
     GR->fr = &GR->glob;
-    GR->dir = dir;
+    strcpy(GR->dirbuf, dir); GR->dir = GR->dirbuf;
     GR->params = params; GR->nparams = nparams;
     GR->retv = G_NOTHING;
     strncpy(res_script, base, sizeof res_script - 1); res_script[sizeof res_script - 1] = 0;   /* (its accounts stamped with it) */
@@ -868,6 +879,46 @@ int gcs_run(const char *text, const char *path, const char *const *params, int n
     exec(g->body);
     run_end();
     return 0;
+}
+/* ... the run inside another (a script saving a report: its template): the outer one set aside, then put back */
+static int run_text(const char *text, const char *path, const char *const *params, int nparams, int form, int mode, sbuf *out, char *err, int errsz)
+{
+    grun *saved = 0;
+    char rs[sizeof res_script];
+    int r;
+    if (GR) {
+        if (!(saved = (grun *)malloc(sizeof RUN))) { strcpy(err, "out of memory"); return 1; }
+        *saved = RUN; strcpy(rs, res_script); GR = 0;
+    }
+    r = run_one(text, path, params, nparams, form, mode, out, err, errsz);
+    if (saved) {
+        RUN = *saved; free(saved); GR = &RUN; strcpy(res_script, rs);
+        GR->dir = GR->dirbuf;
+    }
+    return r;
+}
+int gcs_running(void) { return GR != 0; }
+int gcs_run(const char *text, const char *path, const char *const *params, int nparams, int form, char *err, int errsz)
+{
+    return run_text(text, path, params, nparams, form, 0, 0, err, errsz);
+}
+/* a template (.GCT): its first line .gcs 1; its document, Markdown, into *doc (malloc'd) */
+int gcs_template(const char *text, const char *path, const char *const *params, int nparams, int form, char **doc, char *err, int errsz)
+{
+    sbuf out;
+    const char *p = text;
+    int r;
+    *doc = 0;
+    if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF) p += 3;
+    while (*p == '\r' || *p == '\n' || *p == ' ') p++;
+    if (!(p[0] == '.' && (p[1] | 32) == 'g' && (p[2] | 32) == 'c' && (p[3] | 32) == 's' && p[4] == ' ' && p[5] == '1')) {
+        sprintf(err, "%.60s: a template's first line is .gcs 1", path);
+        return 1;
+    }
+    out.s = 0; out.n = out.cap = 0; sb_add(&out, "", 0);
+    r = run_text(text, path, params, nparams, form, 2, &out, err, errsz);
+    if (r == 0) *doc = out.s; else sb_free(&out);
+    return r;
 }
 int gcs_query(const char *expr, char *out, int size)
 {

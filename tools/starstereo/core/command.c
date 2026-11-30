@@ -25,6 +25,8 @@
 #include "report.h"
 #include "mdrtf.h"
 #include "result.h"
+#include "fileio.h"
+#include "gcs.h"
 #include "kin.h"
 #include "rose.h"
 #include "unc.h"
@@ -449,11 +451,32 @@ int cmd_run(char *line)
     }
     if (cl_is(w, "report")) {                          /* report | report save FILE (FILE.RTF: RTF; else text) */
         a = cl_word(&p);
-        if (a && cl_is(a, "save")) {
-            char *f = cl_word(&p), *dot;
-            if (!f) { cmd_no("report save FILE: everything computed, with the methods and their references"); return 0; }
+        if (a && cl_is(a, "save")) {                   /* report save FILE [template T.GCT] */
+            char *f = cl_word(&p), *dot, *t = 0, *k;
+            if (!f) { cmd_no("report save FILE [template T.GCT]: everything computed, with the methods and their references"); return 0; }
+            if ((k = cl_word(&p)) != 0) {
+                if (!cl_is(k, "template") || !(t = cl_word(&p))) { cmd_no("report save FILE template T.GCT: the report made by a template of yours"); return 0; }
+            }
             dot = strrchr(f, '.');
-            report_write(f, dot && lower_eq(dot, ".rtf"), cmdh.who, msg);
+            if (!report_write_with(f, dot && lower_eq(dot, ".rtf"), cmdh.who, t ? t : report_tpl[0] ? report_tpl : 0, !cmdh.batch && !gcs_running(), msg)) cmd_failed = 1;
+            return 0;
+        }
+        if (a && cl_is(a, "template")) {               /* report template [T.GCT | default | copy FILE]: what reports are made by */
+            char *f = cl_word(&p);
+            if (!f) { sprintf(msg, "reports are made by %.80s", report_tpl[0] ? report_tpl : "StarStereo's own template"); return 0; }
+            if (lower_eq(f, "copy")) {                 /* StarStereo's own, written out: a start for yours */
+                FILE *o;
+                if (!(f = cl_word(&p))) { cmd_no("report template copy FILE: StarStereo's own template, written out (a start for yours)"); return 0; }
+                if (!(o = file_open(f, "wb"))) { sprintf(msg, "can't write %.80s", f); cmd_failed = 1; return 0; }
+                {   const char *q; for (q = REPORT_GCT; *q; q++) { if (*q == '\n') fputc('\r', o); fputc(*q, o); } }
+                fclose(o);
+                sprintf(msg, "StarStereo's own report template is in %.80s", f);
+                return 0;
+            }
+            if (lower_eq(f, "default")) { report_tpl[0] = 0; strcpy(msg, "reports are made by StarStereo's own template"); return 0; }
+            if (!report_tpl_check(f, msg)) { cmd_failed = 1; return 0; }
+            strncpy(report_tpl, f, sizeof report_tpl - 1); report_tpl[sizeof report_tpl - 1] = 0;
+            sprintf(msg, "reports are made by %.80s from now on", f);
             return 0;
         }
         cmd_report(text); cmdh.text("Statistics", text); return 0;   /* (Analysis > Statistics' name for it) */

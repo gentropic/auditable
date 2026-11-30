@@ -1454,6 +1454,30 @@ static void do_runscript(void)
     sprintf(line, "\"%.280s\"", p);
     con_run(line);
 }
+/* File > Report template: reports made by a template of yours (.GCT), or StarStereo's own -- a setting (STAR93.INI) */
+static void do_reptpl(void)
+{
+    OPENFILENAME of;
+    char p[260], q[400], msg[200];
+    int k;
+    sprintf(q, "Reports are made by %.200s.\n\nUse a template of your own (Yes), or StarStereo's own (No)?",
+            report_tpl[0] ? report_tpl : "StarStereo's own template");
+    k = MessageBox(frame, q, "Report template", MB_YESNOCANCEL | MB_ICONQUESTION);
+    if (k == IDCANCEL) return;
+    if (k == IDNO) { report_tpl[0] = 0; con_echo("report template default"); set_status("Reports are made by StarStereo's own template"); return; }
+    strcpy(p, report_tpl);
+    memset(&of, 0, sizeof of);
+    of.lStructSize = sizeof of; of.hwndOwner = frame;
+    of.lpstrFilter = "Report templates (*.gct)\0*.gct\0All files (*.*)\0*.*\0";
+    of.lpstrFile = p; of.nMaxFile = sizeof p;
+    of.lpstrTitle = "A report template";
+    of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
+    if (!file_dialog(&of, 0)) return;
+    if (!report_tpl_check(p, msg)) { MessageBox(frame, msg, "Report template", MB_OK | MB_ICONEXCLAMATION); return; }
+    strcpy(report_tpl, p);
+    sprintf(q, "report template \"%.200s\"", p); con_echo(q);
+    sprintf(q, "Reports are made by %.200s", p); set_status(q);
+}
 /* the net as a figure file: the dialog's file type picks the format (the engine writes it: core/export.c) */
 static void do_export(void)
 {
@@ -1701,6 +1725,7 @@ static void command_(int id)
     case IDM_EXPORT: fig_current(); do_export(); break;
     case IDM_SAVEREP: do_saverep(); break;
     case IDM_RUNSCRIPT: do_runscript(); break;
+    case IDM_REPTPL: do_reptpl(); break;
     case IDM_PRINT: fig_current(); do_print(); break;
     case IDM_EXIT: PostMessage(frame, WM_CLOSE, 0, 0); break;
     case IDM_COPY: {                                     /* what has the keyboard: a text's selection, the table, else the net */
@@ -1913,6 +1938,7 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         }
         ini_set_int("Projection", proj); ini_set_int("SmoothLines", smooth_lines);
         ini_set_int("Toolbar", show_bar); ini_set_int("StatusBar", show_status);
+        ini_set_str("ReportTemplate", report_tpl);
         DestroyWindow(w);
         return 0;
     }
@@ -2000,6 +2026,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     proj = ini_int("Projection", ST_EQUAL_AREA) ? ST_EQUAL_ANGLE : ST_EQUAL_AREA;
     smooth_lines = ini_int("SmoothLines", -1);
     show_bar = ini_int("Toolbar", 1) != 0; show_status = ini_int("StatusBar", 1) != 0;
+    ini_str("ReportTemplate", report_tpl, sizeof report_tpl);   /* (the template reports are made by: "" StarStereo's own) */
     {   int x = ini_int("X", -32000), y = ini_int("Y", -32000), wd = ini_int("Width", DPX(820)), ht = ini_int("Height", DPX(600));
         if (wd < 200 || ht < 150) { wd = DPX(820); ht = DPX(600); }
         frame = CreateWindow("StarStereoFrame", PRODUCT, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,

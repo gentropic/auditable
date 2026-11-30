@@ -214,6 +214,7 @@
 #define IDM_UNC       1192
 #define IDM_SAVEREP   1193
 #define IDM_RUNSCRIPT 1204
+#define IDM_REPTPL    1205
 #define IDM_LAYERS    1194
 #define IDM_RACCOUNT  1195
 #define IDM_RSHOW     1196

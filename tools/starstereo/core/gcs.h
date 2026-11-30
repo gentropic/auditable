@@ -57,6 +57,11 @@ int  gcs_is_script(const char *text, char *err);
    defaults filled in -- someone is there, and none was given. 0 done; -1 the script said quit; 1 an error (err holds
    it: where, the line, a point under the place -- three lines, \n between); 2 the form cancelled (nothing ran) */
 int  gcs_run(const char *text, const char *path, const char *const *params, int nparams, int form, char *err, int errsz);
+/* a report template (.GCT): Markdown text lines, {braces} filled in, and GCS statements on lines starting with a dot
+   (\. or .. at a text line's start: a dot itself); its first line `.gcs 1`. The document, Markdown, into *doc
+   (malloc'd; RTF is made from it, MDRTF.H). Returns as gcs_run */
+int  gcs_template(const char *text, const char *path, const char *const *params, int nparams, int form, char **doc, char *err, int errsz);
+int  gcs_running(void);                   /* a script or template is running now */
 /* the console's `? expr`: its value as print shows it, in out; 0 an error (out says what) */
 int  gcs_query(const char *expr, char *out, int size);
 /* help for a function or keyword (one source: the console's `help NAME` and Appendix B): 0 if there's none */
