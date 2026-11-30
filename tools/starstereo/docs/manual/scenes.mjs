@@ -24,6 +24,13 @@ export const SCENES = [
     ['_kin', String(ID.KIN)], ['_k', 'k:135/60{ENTER}'], ['_w', '0'], ['star93-session-slope', '0'],
     ['_rep', `p:${ID.REPORT}`], ['star93-session-report', '0'] ],
     grey: { 'star93-session-sets': 'hues', 'star93-session-slope': 'hues' } },
+  // chapter 6: choosing rows -- a lasso round the north-west set, the selection made a layer; an expression on the scanline
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['star93-choose-lasso', 'm:105/120;215/105;250/190;205/260;120/250;95/180;105/120'],
+    ['star93-choose-layer', '1114'] ], grey: { 'star93-choose-lasso': 'hues', 'star93-choose-layer': 'hues' } },
+  { edition: 'win', file: 'SCAN.CSV', steps: [
+    ['_e', 'p:1113'], ['_t', 'k:set = 2 and distance < 15'], ['star93-choose-exprdlg', '0'],
+    ['_ok', 'k:{ENTER}'], ['star93-choose-exprtable', String(ID.TABLE)] ] },
   // chapter 5: the net -- the four contourings of the road cut, the Wulff net, great circles on the fold, three layers
   { edition: 'win', file: 'JOINTS.CSV', steps: [
     ['star93-net-kamb', String(ID.KAMB)], ['star93-net-modified', '1044'], ['star93-net-kernel', '1045'], ['star93-net-filled', '1047'],

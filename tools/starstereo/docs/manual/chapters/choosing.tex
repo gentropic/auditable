@@ -1,5 +1,94 @@
-% Choosing Rows -- STUB: being written
+% Choosing Rows: the selection -- on the net (click, lasso, cone, band), by an expression over the columns, and what is
+% done with it (a new layer, a column set, rows deleted, copied). Shots: star93-choose-*.
 \chapter{Choosing Rows}
 \label{ch:choosing}
 
-\noindent\emph{This chapter is being written.}
+\textbf{Often the question is about some of the data.} The joints of one set; the readings deeper than twelve metres; the
+poles inside a cluster you can see on the net but not name. StarStereo lets you \emph{select} rows---by pointing at the
+net, or by a condition on the columns---and then work with just them: make them a layer of their own, write a value
+into a column for all of them at once, copy them, or delete them.
+
+The selection belongs to the active dataset. Selected rows are ringed on the net and shaded in the table, and the
+status bar counts them: \typed{76 of 195 selected}. Selecting is a way of looking at the data, not a change to it, so it
+isn't on the \cmd{Undo} list; what you then \emph{do} with the selection is.
+
+\section{On the net}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Click a point] to select that row alone; click on empty net to clear the selection.
+  \item[Draw round points] with the left button held down: a lasso. Everything inside it is selected when you let go.
+  \item[\key{Shift}] while you click or draw adds to the selection; \key{Ctrl} takes from it.
+\end{description}
+
+\screen{star93-choose-lasso}{0.85\linewidth}{A lasso drawn round the north-west set of the road cut: 76 of the 195
+poles selected, each ringed.}
+
+The net's right-click menu chooses by direction, from the point you clicked:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Cone round here] the rows whose direction---a plane's pole, or the line---lies within 5, 10, 15, 20 or 30
+    degrees of the point, either way along it (a pole near the rim counts on both sides of the net).
+  \item[Band along the plane whose pole is here] the rows lying within 10 or 20 degrees of the plane whose pole you
+    clicked: the poles on a girdle, the lines in a plane.
+\end{description}
+
+Hold \key{Shift} as you choose either to add to the selection.
+
+\section{By expression}
+
+\cmd{Select by expression} on the \cmd{Edit} menu chooses rows by what is in their columns.
+
+\screen{star93-choose-exprdlg}{0.6\linewidth}{\typed{set = 2 and distance < 15}: the joints of the second set in the
+scanline's first fifteen metres.}
+
+An expression compares the columns with values, and joins the comparisons with \typed{and}, \typed{or} and \typed{not},
+in brackets where you need them:
+
+\begin{Verbatim}[fontsize=\small, xleftmargin=1.6em]
+dip > 60 and set = 2
+type = line or label = "f3"
+not (dipdir >= 90 and dipdir < 180)
+[depth m] <= 12.5 and date >= 2007-03-01
+\end{Verbatim}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[The columns] \typed{type} (\typed{plane} or \typed{line}), \typed{dipdir} (or \typed{dd}, \typed{trend},
+    \typed{azimuth}), \typed{dip} (or \typed{plunge}), \typed{label}, and the dataset's own columns by their names. A
+    name with a space in it goes in square brackets: \typed{[depth m]}.
+  \item[The comparisons] \typed{=}, \typed{!=} (or \typed{<>}), \typed{<}, \typed{<=}, \typed{>}, \typed{>=}.
+  \item[The values] are read as the column holds them: an angle, a number, a date, a word. Text goes in double quotes,
+    and compares without regard to capitals: \typed{label = "F3"} finds \typed{f3}. An empty cell is matched by
+    \typed{= ""}, and by nothing else.
+\end{description}
+
+The dialog replaces the selection, adds to it or takes from it. A mistake is shown in the dialog, saying where.
+
+\screen{star93-choose-exprtable}{0.85\linewidth}{The expression's rows shaded in the table: five joints of set 2 in
+the first fifteen metres.}
+
+\section{Select all, none, invert}
+
+\cmd{Select all} (\key{Ctrl}+\key{A}), \cmd{Select none} and \cmd{Invert the selection} are on the \cmd{Edit} menu and
+the net's right-click menu. Invert turns \emph{these} into \emph{all but these}: select a set, invert, and you have the
+rest. In the table, \key{Shift}+\key{Space} selects or deselects the current row.
+
+\section{What to do with a selection}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[The selection to a new layer] copies the selected rows, with all their columns, into a new dataset, named after
+    the old one with \typed{(selected)}, drawn on top. The original is untouched. This is how a set becomes a dataset
+    of its own---for its statistics, its contours, an analysis of it alone.
+  \item[Set a column for the selection] writes one value into a column for every selected row: the label, or one of
+    the dataset's own columns. Mark a set by hand (\typed{set} = 3), a station's readings, a zone. A value the column
+    won't take---a word in a number column---sets nothing.
+  \item[Delete the selected rows] removes them, as one step: \cmd{Undo} brings them all back.
+  \item[Copy] (\key{Ctrl}+\key{C} in the table) puts only the selected rows on the clipboard, when there are some.
+\end{description}
+
+\screen{star93-choose-layer}{0.85\linewidth}{The lassoed set made a layer of its own: 76 planes, their own statistics
+(the eigenvalue S1 at 0.96, a tight cluster: Chapter~\ref{ch:statistics}) above the whole road cut's.}
+
+\section{In the console}
+
+\typed{select all}, \typed{select none}, \typed{select invert} and \typed{select} followed by an expression,
+\typed{select dip > 60}, do as the menu does; the console's other commands are in Appendix~\ref{ap:commands}.
