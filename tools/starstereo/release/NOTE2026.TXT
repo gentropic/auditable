@@ -29,7 +29,8 @@
 
   Some things in it are plainly of 2026, not of the 1990s: Unicode file
   names, the dark title bar and other Windows 11 touches, the /PIPE mode and
-  the MCP adapter that lets an AI assistant drive it.
+  the MCP adapter that lets an AI assistant drive it, and the disks that
+  start a PC with FreeDOS (FREEDOS.TXT).
 
   Win32s, MS-DOS, Windows and Word are Microsoft's; Win32s is not on these
   disks. Other programs named in the guide belong to their makers. Nothing

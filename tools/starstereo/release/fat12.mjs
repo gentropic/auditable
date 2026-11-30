@@ -45,7 +45,9 @@ function name83(n) {
   return Buffer.from(b.padEnd(8) + e.padEnd(3), 'latin1');
 }
 
-export function makeFloppy(format, files, { label = 'STARSTEREO', date = new Date(Date.UTC(2007, 0, 1)) } = {}) {
+// boot: a 512-byte boot sector whose code is used (its jump, and 0x3E on) -- a disk that starts a PC; without one, a
+// boot sector that says it doesn't
+export function makeFloppy(format, files, { label = 'STARSTEREO', date = new Date(Date.UTC(2007, 0, 1)), boot = null } = {}) {
   const f = FORMATS[format];
   if (!f) throw new Error(`no such format: ${format}`);
   const img = Buffer.alloc(f.sectors * 512);
@@ -63,6 +65,11 @@ export function makeFloppy(format, files, { label = 'STARSTEREO', date = new Dat
   b.writeUInt16LE(f.heads, 26); b.writeUInt32LE(0, 28); b.writeUInt32LE(0, 32);
   b[36] = 0; b[37] = 0; b[38] = 0x29; b.writeUInt32LE(serial >>> 0, 39); b.write(lab, 43, 'latin1'); b.write('FAT12   ', 54, 'latin1');
   bootCode().copy(b, 62);
+  if (boot) {                                                // a real one (FreeDOS's): its jump and its code, our BPB
+    if (boot.length !== 512 || boot[510] !== 0x55 || boot[511] !== 0xAA) throw new Error('the boot sector: 512 bytes, ending 55 AA');
+    boot.copy(b, 0, 0, 3);
+    boot.copy(b, 0x3E, 0x3E, 0x1FE);
+  }
   b[510] = 0x55; b[511] = 0xAA;
   // the FAT, and the files' clusters
   const fat = new Uint16Array(nclusters + 2);

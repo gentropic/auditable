@@ -18,13 +18,16 @@ if (!fs.existsSync(path.join(dist, 'SHA256SUMS.TXT'))) throw new Error('build/di
 const FILES = [
   ['starstereo.zip', 'Everything, in a folder: the three programs, Setup, the samples and scripts'],
   ['starstereo-manual.pdf', "The User's Guide"],
-  ['starstereo-1440k.img', '3½-inch 1.44 MB disk: everything'],
+  ['starstereo-1440k.img', '3½-inch 1.44 MB disk: everything; it also starts a PC (FreeDOS)'],
   ['starstereo-2880k.img', '3½-inch 2.88 MB disk: everything'],
   ['starstereo-1200k-disk1.img', '5¼-inch 1.2 MB, disk 1 of 2: Windows'],
   ['starstereo-1200k-disk2.img', '5¼-inch 1.2 MB, disk 2 of 2: DOS'],
   ['starstereo-720k-disk1.img', '3½-inch 720 KB, disk 1 of 2: Windows'],
   ['starstereo-720k-disk2.img', '3½-inch 720 KB, disk 2 of 2: DOS'],
-  ['starstereo-360k.img', '5¼-inch 360 KB: StarStereo 1.9, the Field Edition, alone'],
+  ['starstereo-360k.img', '5¼-inch 360 KB: StarStereo 1.9, the Field Edition, alone; it starts a PC (FreeDOS)'],
+  ['freedos-kernel.zip', 'FreeDOS 1.3 kernel, with its source (GPLv2): on the disks that start a PC'],
+  ['freedos-freecom.zip', 'FreeDOS 1.3 FreeCOM (COMMAND.COM), with its source (GPLv2)'],
+  ['freedos-choice.zip', 'FreeDOS 1.3 CHOICE, with its source (GPLv2)'],
 ];
 const SHOTS = ['star93-welcome.png', 'star93-kin-planar.png', 'star19-welcome.png'];
 

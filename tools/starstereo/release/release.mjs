@@ -39,6 +39,42 @@ const scripts = fs.readdirSync(path.join(root, 'docs', 'manual', 'scripts')).fil
   .map((f) => ({ name: f, data: text(path.join('docs', 'manual', 'scripts', f)) }));
 
 const F = (name, data) => ({ name, data });
+
+// FreeDOS, for the disks that start a PC (release/freedos/README.md): the 1.3 packages, fetched once into
+// build/freedos and checked; the kernel, FreeCOM and CHOICE from them; the boot sector SYS wrote
+const FREEDOS = {
+  'kernel.zip': '1efdba830a473891bf4c5c81e1858d86c247a0c2a03f00d69b5f40969c442905',
+  'freecom.zip': '25fef0309e94e87b88b634452b780bd2821fb6d94b0d0e149ad97633ea7d6be7',
+  'choice.zip': '862c65735b82c3d429476afbd9545ed6321cb648d597315e7fa353720c65f693',
+};
+const fdDir = path.join(root, 'build', 'freedos');
+fs.mkdirSync(fdDir, { recursive: true });
+for (const [z, want] of Object.entries(FREEDOS)) {
+  const p = path.join(fdDir, z);
+  if (!fs.existsSync(p)) {
+    const r = await fetch(`https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/${z}`);
+    if (!r.ok) throw new Error(`FreeDOS ${z}: ${r.status}`);
+    fs.writeFileSync(p, Buffer.from(await r.arrayBuffer()));
+  }
+  const got = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+  if (got !== want) throw new Error(`FreeDOS ${z}: not the package expected (${got})`);
+}
+const unzip1 = (zip, member) => {                         // one member of a ZIP (stored or deflated)
+  const b = fs.readFileSync(path.join(fdDir, zip));
+  for (let o = 0; o < b.length - 4; ) {
+    if (b.readUInt32LE(o) !== 0x04034b50) break;
+    const how = b.readUInt16LE(o + 8), csize = b.readUInt32LE(o + 18), nl = b.readUInt16LE(o + 26), xl = b.readUInt16LE(o + 28);
+    const name = b.toString('latin1', o + 30, o + 30 + nl), d = o + 30 + nl + xl;
+    if (name.toUpperCase() === member) return how === 8 ? zlib.inflateRawSync(b.subarray(d, d + csize)) : b.subarray(d, d + csize);
+    o = d + csize;
+  }
+  throw new Error(`${member} not in ${zip}`);
+};
+const BOOT = fs.readFileSync(path.join(here, 'freedos', 'BOOTFD.BIN'));
+const FD = [F('KERNEL.SYS', unzip1('kernel.zip', 'BIN/KERNL86.SYS')), F('COMMAND.COM', unzip1('freecom.zip', 'BIN/COMMAND.COM')),
+  F('FREEDOS.TXT', text('release/freedos/FREEDOS.TXT'))];
+const FDMENU = [F('CHOICE.EXE', unzip1('choice.zip', 'BIN/CHOICE.EXE')), F('AUTOEXEC.BAT', text('release/freedos/AUTOEXEC.144'))];
+const FDFIELD = [F('AUTOEXEC.BAT', text('release/freedos/AUTOEXEC.360'))];
 const WIN = [F('SETUP.EXE', bin('build/win/SETUP.EXE')), F('STAR93.EXE', bin('build/win/STAR93.EXE')), F('STAR93.INI', Buffer.alloc(0))];
 const DOS = [F('STAR30.EXE', bin('build/dos/STAR30.EXE')), F('STAR19.EXE', bin('build/field/STAR19.EXE')),
   F('HELP.MOD', bin('build/field/HELP.MOD')), F('COM.MOD', bin('build/field/COM.MOD')), F('EXPORT.MOD', bin('build/field/EXPORT.MOD')),
@@ -61,7 +97,7 @@ function packing(disks) {
 const dosNames = new Set(DOS.map((f) => f.name));
 
 const SETS = [
-  { id: '1440', label: '3½-inch 1.44 MB', disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
+  { id: '1440', label: '3½-inch 1.44 MB, starts a PC (FreeDOS)', boot: [...FD, ...FDMENU], disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
   { id: '2880', label: '3½-inch 2.88 MB', disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
   { id: '1200', label: '5¼-inch 1.2 MB', disks: [
     { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
@@ -69,7 +105,7 @@ const SETS = [
   { id: '720', label: '3½-inch 720 KB', disks: [
     { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
     { what: 'DOS', files: [...DOS, INSTALL, F('README.TXT', text('release/README.TXT')), ...samples, ...scripts] }] },
-  { id: '360', label: '5¼-inch 360 KB, the Field Edition', field: true, disks: [
+  { id: '360', label: '5¼-inch 360 KB, the Field Edition, starts a PC (FreeDOS)', field: true, boot: [...FD, ...FDFIELD], disks: [
     { what: 'StarStereo 1.9, the Field Edition', files: [F('README.TXT', text('field/README.TXT')), F('NOTE2026.TXT', text('release/NOTE2026.TXT')),
       F('LICENSE.TXT', text('release/LICENSE.TXT')), ...DOS.filter((f) => f.name !== 'STAR30.EXE' && f.name !== 'README19.TXT'), ...samples] }] },
 ];
@@ -79,14 +115,14 @@ for (const set of SETS) {
   set.disks.forEach((d) => { d.dos = dosNames; });
   const list = set.field ? null : packing(set.disks);
   set.disks.forEach((d, i) => {
-    const files = [...d.files, ...(list ? [F('PACKING.LST', list)] : [])];
+    const files = [...(set.boot || []), ...d.files, ...(list ? [F('PACKING.LST', list)] : [])];   // (FreeDOS's first, as SYS puts them)
     const names = files.map((f) => f.name);
     const dup = names.find((n, k) => names.indexOf(n) !== k);
     if (dup) throw new Error(`${set.id} disk ${i + 1}: ${dup} twice`);
     const u = used(set.id, files), cap = capacity(set.id);
     if (u > cap) throw new Error(`${set.id} disk ${i + 1} doesn't fit: ${u} of ${cap} bytes`);
     const label = set.field ? 'STARSTER 19' : set.disks.length > 1 ? `STARSTEREO${i + 1}` : 'STARSTEREO';
-    const img = makeFloppy(set.id, files, { label, date });
+    const img = makeFloppy(set.id, files, { label, date, boot: set.boot ? BOOT : null });
     const name = `starstereo-${set.id}k${set.disks.length > 1 ? `-disk${i + 1}` : ''}.img`;
     fs.writeFileSync(path.join(out, name), img);
     made.push({ name, note: `${set.label}${set.disks.length > 1 ? `, disk ${i + 1} of ${set.disks.length} (${d.what})` : ''}`, free: cap - u });
@@ -116,6 +152,11 @@ function zip(files, folder) {
 const all = SETS[0].disks[0].files;
 fs.writeFileSync(path.join(out, 'starstereo.zip'), zip([...all, F('PACKING.LST', packing(SETS[0].disks))], 'STARSTEREO'));
 made.unshift({ name: 'starstereo.zip', note: 'the same files as the 1.44 MB disk, in a folder' });
+for (const z of Object.keys(FREEDOS)) {                  // FreeDOS's packages, sources inside: the GPL's source, beside the disks
+  const n = `freedos-${z}`;
+  fs.copyFileSync(path.join(fdDir, z), path.join(out, n));
+  made.push({ name: n, note: 'FreeDOS 1.3 package, with its source (GPLv2), for the disks that start a PC' });
+}
 
 // the manual, if it has been built
 const pdf = path.join(root, 'docs', 'manual', 'build', 'starstereo-manual.pdf');

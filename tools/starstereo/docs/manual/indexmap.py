@@ -11,7 +11,7 @@ MAP = {
   'One engine, three programs': ['editions', 'StarStereo 93', 'StarStereo 3.0', 'StarStereo 1.9'],
   'What you need': ['requirements', 'Win32s', 'Windows!versions'],
   'What is new in this release': ['new in this release'],
-  'Installing': ['installing', 'plain disks', T('SETUP.EXE'), T('INSTALL.BAT'), T('PACKING.LST')],
+  'Installing': ['installing', 'plain disks', T('SETUP.EXE'), T('INSTALL.BAT'), T('PACKING.LST'), 'FreeDOS', 'starting a PC from the disk'],
   'What StarStereo remembers, and where': [T('STAR93.INI'), 'portable use', 'settings'],
   'Opening documents with a double click': ['file associations'],
   'Removing StarStereo': ['removing StarStereo'],

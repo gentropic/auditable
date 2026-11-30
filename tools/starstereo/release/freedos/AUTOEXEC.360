@@ -1,0 +1,8 @@
+@ECHO OFF
+REM StarStereo 1.9, the Field Edition, started from its disk. (FreeDOS starts the PC: see FREEDOS.TXT.)
+PROMPT $P$G
+PATH A:\
+STAR19 JOINTS.CSV
+ECHO.
+ECHO   STAR19 and the samples are here: STAR19 FOLD.CSV, STAR19 /? ...
+ECHO.
