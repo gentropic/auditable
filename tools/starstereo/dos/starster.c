@@ -376,6 +376,7 @@ static const char CMDHELP[] =
     "cone3 L M N   points E,N,H E,N,H E,N,H       the calculator\n"
     "clear                                        the constructions off\n"
     "pcx|eps|pdf|dxf|hpgl FILE                    the picture\n"
+    "figures   eps|pdf|dxf|hpgl FILE figure N     the figures, numbered; one\n"
     "undo   redo   screen x|12   table\n"
     "run SCRIPT   help   quit\n"
     "\n"

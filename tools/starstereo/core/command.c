@@ -36,6 +36,34 @@ cmd_host cmdh;
 
 void cmd_say(const char *s) { strncpy(msg, s, cmdh.msgsz - 1); msg[cmdh.msgsz - 1] = 0; }
 
+/* ---- the figures, numbered: 1 the net; then each chart (a rose, a histogram) as made; then the Mohr diagram, if a
+   stress is held. Figure n -> what net_figure draws for it (NET.H's fig_kind, fig_res) and its name; 0: no such ---- */
+int cmd_figure(int n, int *kind, int *ri, char *name)
+{
+    int i, k = 1;
+    if (n == 1) { *kind = 1; *ri = -1; strcpy(name, "the net"); return 1; }
+    for (i = 0; i < nres; i++) if ((results[i].kind == RK_ROSE || results[i].kind == RK_HIST) && results[i].pay)
+        if (++k == n) { *kind = 2; *ri = i; strcpy(name, results[i].name); return 1; }
+    if (fault_have && ++k == n) { *kind = 3; *ri = -1; strcpy(name, "the Mohr diagram"); return 1; }
+    return 0;
+}
+/* eps|pdf|dxf|hpgl FILE figure N: that figure, drawn for the file alone (what is shown is left as it was); 1 if the
+   line was one of these (said or refused), 0 if not (CMDLINE.C's export takes it: the figure shown) */
+static int export_figure(const char *w, char *p)
+{
+    char *q = p, *file = cl_word(&q), *f = cl_word(&q), *a = cl_word(&q), name[48];
+    int fmt, n, k, ri, ok, ok0 = fig_kind, or0 = fig_res;
+    if (!file || !f || !cl_is(f, "figure")) return 0;
+    fmt = cl_is(w, "eps") ? EXP_EPS : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : EXP_HPGL;
+    n = a ? atoi(a) : 0;
+    if (!cmd_figure(n, &k, &ri, name)) { sprintf(msg, "no figure %.6s: \"figures\" numbers them", a ? a : ""); return 1; }
+    fig_kind = k; fig_res = ri;
+    ok = net_export(file, fmt, cl_base(), msg);
+    fig_kind = ok0; fig_res = or0;
+    if (ok) { char t[140]; sprintf(t, "%.40s is in %.80s", name, file); cmd_say(t); }   /* (the export's own says "the net") */
+    return 1;
+}
+
 /* ---- the report: the analysis in words (the batch run prints it; Analysis > Report shows it) ---- */
 void cmd_report(char *out)
 {
@@ -208,6 +236,7 @@ int cmd_run(char *line)
     msg[0] = 0;
     if (!w) return 0;
     if ((r = cmdh.verb(0, w, &p)) != CMD_NOT) return r;   /* (the program's own, first: open list) */
+    if ((cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl")) && export_figure(w, p)) return 0;   /* (... FILE figure N) */
     if ((r = cl_common(w, &p, msg)) != CL_NO) return 0;  /* add del save net poles circles stats contour eps pdf dxf hpgl */
     if ((r = cmdh.verb(1, w, &p)) != CMD_NOT) return r;   /* (after the shared verbs: new table pcx) */
     if (cl_is(w, "of")) {
@@ -268,6 +297,14 @@ int cmd_run(char *line)
     if (cl_is(w, "bingham")) { stat_bingham_overlays(text); cmd_say(text); return 0; }
     if (cl_is(w, "fold")) { cmd_fold(); return 0; }
     if (cl_is(w, "faults")) { stat_faults(text, "\n"); cmdh.text("Faults", text); return 0; }   /* (after fold: f, fo stay fold) */
+    if (cl_is(w, "figures")) {                         /* the figures, numbered (for eps FILE figure N): "fi" after faults */
+        int n, kk, ri;
+        char name[48], *o = text;
+        for (n = 1; cmd_figure(n, &kk, &ri, name); n++)
+            o += sprintf(o, "%2d  %s%s\n", n, name, kk == 1 ? (nlayers > 1 ? " (the layers shown)" : "") : kk == 2 && results[ri].shown ? "  (shown)" : "");
+        cmdh.text("Figures", text);
+        return 0;
+    }
     if (cl_is(w, "stress")) {                          /* stress [refits] | stress optimise: s1 s2 s3 drawn ("st" stays stats) */
         int nb = 500, meth = 0;
         a = cl_word(&p);

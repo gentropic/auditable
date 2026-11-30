@@ -372,6 +372,28 @@ o = run('JOINTS.CSV', `
   check('report on: back in, the slope before the rose (as made)', /Kinematic analysis[\s\S]*Rose diagram/.test(r2) && !/left out/.test(r2), r2.slice(0, 1500));
 }
 
+// the figures, numbered -- the net, then each chart, then the Mohr diagram -- and each exported by its number, drawn
+// for the file alone; a number that isn't one, refused
+o = run('JOINTS.CSV', `
+  rose strike
+  histogram dip
+  figures
+  eps F1.EPS figure 1
+  eps F2.EPS figure 2
+  pdf F3.PDF figure 3
+  eps FX.EPS figure 9
+  eps PLAIN.EPS`);
+{
+  const rd = (f) => fs.existsSync(path.join(work, f)) ? fs.readFileSync(path.join(work, f), 'latin1') : '';
+  const f1 = rd('F1.EPS'), f2 = rd('F2.EPS'), f3 = rd('F3.PDF'), plain = rd('PLAIN.EPS');
+  check('figures: the net, the rose, the histogram, numbered', /^ 1  the net\n 2  Rose: strike\s*(\(shown\))?\n 3  Histogram: dip/m.test(o), o);
+  check('figure 1: the net alone, though a chart is in its place', f1.length > 0 && /lower hemisphere/.test(f1) && !/Rose: strike|Histogram: dip/.test(f1), f1.slice(0, 300));
+  check('figure 2: the rose (not the histogram shown)', /Rose: strike/.test(f2) && !/Histogram: dip/.test(f2), f2.slice(0, 300));
+  check('figure 3 as PDF: the histogram', f3.startsWith('%PDF') && f3.length > 1000, f3.slice(0, 100));
+  check('figure 9: refused, saying how to number them', /no figure 9: "figures" numbers them/.test(o), o);
+  check('eps FILE alone: the figure shown, as before (the histogram, the last chart)', /Histogram: dip/.test(plain), plain.slice(0, 300));
+}
+
 // another file opened: the results were the last one's, and go
 o = run('JOINTS.CSV', `
   kinematic 135/60

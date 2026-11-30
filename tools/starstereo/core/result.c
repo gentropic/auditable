@@ -149,7 +149,7 @@ void report_add(const char *title, const char *text)
     int i, ds = ndocs ? active : -1;
     strncpy(t, title, sizeof t - 1); t[sizeof t - 1] = 0;
     if (!strncmp(t, "Report", 6)) strcpy(t, "Statistics");   /* (STAR93's "Report - StarStereo 93", STARSTER's "Report") */
-    if (res_same_title(t, "Results")) return;            /* (the list of them is not an account) */
+    if (res_same_title(t, "Results") || res_same_title(t, "Figures")) return;   /* (the lists of them are not accounts) */
     for (i = 0; i < nres; i++)                           /* its own result's account (a slope, a rose -- any of them): there */
         if (results[i].ds == ds && res_same_title(results[i].title, t) && results[i].text && !strcmp(results[i].text, text)) return;
     for (i = nres - 1; i >= 0; i--) {

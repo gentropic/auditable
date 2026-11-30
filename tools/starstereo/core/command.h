@@ -27,6 +27,8 @@ extern cmd_host cmdh;
 int  cmd_run(char *line);                        /* one line; -1: quit */
 void cmd_say(const char *s);
 void cmd_report(char *out);
+int  cmd_figure(int n, int *kind, int *ri, char *name);   /* figure n (1 the net, then the charts, then the Mohr diagram):
+                                                            NET.H's fig_kind / fig_res for it, and its name; 0: none */
 
 /* the halves the menus share with the verbs */
 extern kin_spec cmd_kspec;
