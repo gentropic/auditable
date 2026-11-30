@@ -809,11 +809,71 @@ static int pf_place(int x, int y, int ncol, int colw, int gap)
 }
 #endif
 
+#ifndef FIELD_EDITION
+static int pf_bottom = 0;                                /* the side panel's foot (net_figure's): the layers' blocks stop
+                                                            before it, and say how many didn't fit. 0: no limit */
+/* the analysed set's statistics, as the panel gives them: S1..S3, K, (the beta axis), the mean */
+static void stat_lines(canvas *c, int x, int *py)
+{
+    int lh = c->lh, k, y = *py;
+    char s[120], t1[16], t2[16];
+    static const char *nm[3] = { "S1", "S2", "S3" };
+    analyse();
+    for (k = 0; k < 3; k++) {
+        fdec(t1, E.val[k], 30, 4); fatt(t2, &E.vec[k], 0);
+        sprintf(s, "%s  %s   %s", nm[k], t1, t2);
+        c->text(c, x, y, s, C_INK, 0); y += lh;
+    }
+    if (Kinf) strcpy(t1, "inf"); else fdec(t1, K, 16, 2);
+    sprintf(s, "K  %s   %s", t1, shape_name()); c->text(c, x, y, s, C_INK, 0); y += lh;
+    if (E.shape == ST_GIRDLE) { fatt(t1, &E.vec[2], 0); sprintf(s, "beta axis %s", t1); c->text(c, x, y, s, C_AXIS, 0); y += lh; }
+    fatt(t1, &mean, akind == 0); fdec(t2, rbar, 30, 3);
+    sprintf(s, "mean %s   R %s", t1, t2); c->text(c, x, y, s, C_INK, 0); y += lh;
+    *py = y;
+}
+/* two layers or more: a block each -- its colour, its name, its counts and statistics -- for each shown layer that
+   has its statistics in the text, the top one first; what doesn't fit, counted. Then the projection, below */
+static void layer_blocks(canvas *c, int *px, int *py)
+{
+    int lh = c->lh, u = c->u, x = *px, y = *py, i, keep = active, first = 1, left = 0;
+    char s[120];
+    for (i = nlayers - 1; i >= 0; i--) {
+        const layer *L = &layers[i];
+        int tall;
+        if (!L->visible || !L->intext) continue;
+        doc_select(L->ds);
+        tall = 2 * lh + (n > 1 ? 5 * lh : 0);
+        if (pf_bottom && !first && y + 8 * u + tall + lh > pf_bottom) { left++; continue; }   /* (one line kept for the count) */
+        blk(c, &x, &y, first ? 0 : 8 * u);
+        first = 0;
+        c->fill(c, x, y + lh / 2 - 4 * u, x + 8 * u, y + lh / 2 + 4 * u, L->pcol);
+        c->text(c, x + 13 * u, y, ds_name[L->ds], C_INK, 0);
+        if (changed) c->text(c, x + 13 * u + (c->twidth ? c->twidth(c, ds_name[L->ds]) : c->cw * (int)strlen(ds_name[L->ds])), y, "*", C_POLE, 0);
+        y += lh;
+        sprintf(s, "%ld plane%s, %ld line%s%s", nplanes, nplanes == 1 ? "" : "s", nlines, nlines == 1 ? "" : "s", n > 1 && akind ? " (of the lines)" : "");
+        c->text(c, x, y, s, C_DIM, 0); y += lh;
+        if (n > 1) stat_lines(c, x, &y);
+    }
+    doc_select(keep);
+    if (left) { sprintf(s, "%d more layer%s: no room", left, left == 1 ? "" : "s"); c->text(c, x, y + 4 * u, s, C_DIM, 0); y += lh + 4 * u; }
+    blk(c, &x, &y, 8 * u);
+    c->text(c, x, y, proj ? "equal-angle (Wulff)" : "equal-area (Schmidt)", C_DIM, 0); y += lh;
+    c->text(c, x, y, "lower hemisphere", C_DIM, 0); y += lh;
+    *px = x; *py = y;
+}
+#endif
+
 void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
 {
     int lh = c->lh, u = c->u, k;
     char s[120], t1[16], t2[16];
     static const char *nm[3] = { "S1", "S2", "S3" };
+#ifndef FIELD_EDITION
+    if (nlayers >= 2 && fig_kind < 2) {                 /* (two layers or more, on the net: a block each, steady whichever is selected) */
+        layer_blocks(c, &x, &y);
+        goto rest;
+    }
+#endif
     c->text(c, x, y, name, C_INK, 0);
     if (changed) c->text(c, x + (c->twidth ? c->twidth(c, name) : c->cw * (int)strlen(name)), y, "*", C_POLE, 0);
     y += lh;
@@ -845,6 +905,9 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
         fatt(t1, &mean, akind == 0); fdec(t2, rbar, 30, 3);
         sprintf(s, "mean %s   R %s", t1, t2); c->text(c, x, y, s, C_INK, 0); y += lh;
     }
+#ifndef FIELD_EDITION
+rest:
+#endif
     if (contour && n && !MOHR_ON) {                   /* (the contours' and tendency's keys: of the net, not the Mohr diagram) */
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         blk(c, &x, &y, 8 * u);
@@ -956,10 +1019,16 @@ void net_figure(canvas *c, int x, int y, int w, int h, const char *name, const c
     }
 #endif
     nw = w - pw;
+#ifndef FIELD_EDITION
+    pf_bottom = y + h;                                   /* (the side panel: the layers' blocks stop at the foot) */
+#endif
     r = (nw < h ? nw : h) / 2 - 30 * u;
     if (r < 20 * u) r = 20 * u;
     c->cx = x + nw / 2; c->cy = y + h / 2 + 6 * u; c->r = r; c->ry = 0;
     c->north_dy = c->lh + 6 * u;
     net_draw(c);
     net_panel(c, x + nw + 6 * u, y + 16 * u, name, hint);
+#ifndef FIELD_EDITION
+    pf_bottom = 0;
+#endif
 }

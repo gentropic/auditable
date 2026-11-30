@@ -23,6 +23,7 @@ typedef struct {
     int stats;                            /* eigenvectors (and the beta circle) */
     int pcol, gcol;                       /* colour roles: the points, the great circles */
     int group;                            /* the group it's in (GROUPS below), -1 none: the top of the tree */
+    int intext;                           /* its statistics in the net's text (with two layers or more: a block each) */
     int uid;                              /* this session's name for it, kept while layers move and others go (a window
                                              bound to it finds it by this); not saved */
 } layer;

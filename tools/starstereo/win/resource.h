@@ -56,6 +56,7 @@
 #define IDC_C3        211                 /* (right after C2: one radio group) */
 #define IDC_SLIP      364
 #define IDC_PTAX      365
+#define IDC_INTEXT    309
 
 #define IDM_TABLE     1090
 #define IDM_UNDO      1091

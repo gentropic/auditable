@@ -97,6 +97,7 @@ int ssd_save(const char *path, char *msg)
         if (data_hist[0]) fprintf(f, "history=%s\n", data_hist);
         if (data_wcol >= 0 && data_wcol < ncols) fprintf(f, "weights=%s\n", cols[data_wcol].name);
         if (y->group >= 0) fprintf(f, "group=%d\n", y->group + 1);
+        if (!y->intext) fprintf(f, "net text=0\n");     /* (left out of the net's text; written only when it is) */
         fprintf(f, "shown=%d\npoints=%d\ncircles=%s\ncontours=%s\neigenvectors=%d\nslip arrows=%d\npt axes=%d\ncolour=%d\ncircle colour=%s\n",
                 y->visible, y->points, CIRC[y->circles + 1], CONT[y->contour], y->stats, y->faults & 1, (y->faults & 2) != 0,
                 y->pcol >= C_L1 && y->pcol <= C_L8 ? y->pcol - C_L1 + 1 : 1, y->gcol == y->pcol ? "own" : "green");
@@ -165,7 +166,7 @@ int ssd_load(const char *path, char *msg)
         if (!strncmp(line, "[dataset", 8)) {             /* a dataset's layer: what it shows */
             in_set = 1; sect = 1; conv = 0; of = -1; name[0] = source[0] = hist[0] = wname[0] = 0;
             memset(&props, 0, sizeof props);
-            props.visible = 1; props.points = 1; props.circles = -1; props.pcol = C_L1; props.gcol = C_GC; props.faults = 1; props.group = -1;
+            props.visible = 1; props.points = 1; props.circles = -1; props.pcol = C_L1; props.gcol = C_GC; props.faults = 1; props.group = -1; props.intext = 1;
         } else if (!strncmp(line, "[group ", 7)) {        /* a group of the layer list: [group N], N from 1 */
             k = atoi(line + 7) - 1;
             in_set = 0; sect = 2; g = -1;
@@ -213,7 +214,8 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "pt axes"))) props.faults = (props.faults & ~2) | (atoi(v) != 0 ? 2 : 0);
             else if ((v = val(line, "colour"))) { k = atoi(v); if (k >= 1 && k <= 8) props.pcol = C_L1 + k - 1; }
             else if ((v = val(line, "circle colour"))) props.gcol = lower_eq(v, "own") ? -1 : C_GC;
-            else if ((v = val(line, "group"))) props.group = atoi(v) - 1;   /* (checked by doc_tidy, at the end) */
+            else if ((v = val(line, "group"))) props.group = atoi(v) - 1;
+            else if ((v = val(line, "net text"))) props.intext = atoi(v) != 0;   /* (checked by doc_tidy, at the end) */
             if (props.gcol == -1) props.gcol = props.pcol;
         } else if (sect == 2 && g >= 0) {
             if ((v = val(line, "name"))) { strncpy(groups[g].name, v, sizeof groups[g].name - 1); groups[g].name[sizeof groups[g].name - 1] = 0; }

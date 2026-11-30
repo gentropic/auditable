@@ -1239,6 +1239,7 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
         CheckRadioButton(d, IDC_GC0, IDC_GCA, L->circles > 0 ? IDC_GC1 : L->circles < 0 ? IDC_GCA : IDC_GC0);
         CheckRadioButton(d, IDC_C0, IDC_C3, IDC_C0 + L->contour);
         CheckDlgButton(d, IDC_SLIP, (L->faults & 1) != 0); CheckDlgButton(d, IDC_PTAX, (L->faults & 2) != 0);
+        CheckDlgButton(d, IDC_INTEXT, L->intext != 0);
         return TRUE;
     case WM_COMMAND:
         if (LOWORD(wp) == IDOK) {
@@ -1252,6 +1253,7 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             L->contour = IsDlgButtonChecked(d, IDC_C1) == BST_CHECKED ? 1 : IsDlgButtonChecked(d, IDC_C2) == BST_CHECKED ? 2 :
                          IsDlgButtonChecked(d, IDC_C3) == BST_CHECKED ? 3 : 0;
             L->faults = (IsDlgButtonChecked(d, IDC_SLIP) == BST_CHECKED) | (IsDlgButtonChecked(d, IDC_PTAX) == BST_CHECKED ? 2 : 0);
+            L->intext = IsDlgButtonChecked(d, IDC_INTEXT) == BST_CHECKED;
             if (GetWindowLong(d, GWL_STYLE) & WS_CHILD) {   /* (a panel's Apply: this form stays as typed; the others showing the layer filled again) */
                 int uid = L->uid;
                 changed = 1; refresh();
