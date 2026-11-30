@@ -1,0 +1,30 @@
+.gcs 1
+.# SITE.GCT -- a site sheet: the joints, the west wall, the net
+.param site = "Road cut, km 12" label "The site"
+.param by = "the field party" label "Mapped by"
+.param face = plane"220/70" label "The face"
+{head(1, site)}
+Mapped by {by}; written {report.date}, from {md(report.file)}.
+
+.st = stats()
+The {st.n} joints form a {st.shape} (K {fmt(st.k, 2)}).
+.if len(sets()) > 0 then
+They fall in {len(sets())} sets:
+
+.  for each s in sets()
+- **J{s.number}** {s.plane}, kappa {fmt(s.kappa, 1)}, {s.count} planes
+.  next
+.end if
+
+{head(2, "The west wall, " & face)}
+.k = kinematic(face, 30, 20)
+.if k.planar = 0 then
+No plane can slide out of it at a friction angle of 30.
+.else
+{k.planar} of {k.planes} planes ({k.planar_pct}%) can slide
+out of it at a friction angle of 30; {k.wedge} of the
+{k.pairs} pairs make wedges that can.
+.end if
+
+.figure 1
+.account "Kinematic analysis"

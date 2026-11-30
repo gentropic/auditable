@@ -81,6 +81,41 @@ methods used (long lines folded to fit the page).\label{fig:report}}
   \item[The last line] What makes it a record: the same data, the same program, the same numbers.
 \end{description}
 
+\section{A report of your own: templates}
+\index{report!templates}\index{templates (reports)}\index{.GCT@\typed{.GCT}}% (index)
+
+The report is made by a \emph{template}, and the template can be yours. A template is a text file, \typed{.GCT}: its
+lines are the report, in Markdown, as you want it to read; a value in braces is filled in, and a line starting with a
+dot is GCS, the language of scripts (Chapter~\ref{ch:scripts})---a decision, a loop, a name given a value. Its first
+line is \typed{.gcs 1}. A text line that has to start with a dot starts \typed{\textbackslash.} (or \typed{..}).
+
+\script{SITE.GCT}{\typed{SITE.GCT}: a one-page site sheet---the place and who mapped it, the joints and their sets, the
+west wall, the net, and the slope's own account.}
+
+\sample{report-site}{The road cut's site sheet, as \typed{SITE.GCT} wrote it (\typed{report save SITE.TXT template
+SITE.GCT}).}
+
+Whatever a script can use, a template can: the functions that are the commands' twins---\typed{stats()},
+\typed{sets()}, \typed{kinematic()}---the commands themselves, \typed{param} and its form. And a template has its own:
+
+{\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.32\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\typed{report} & the facts at the head of a report: \typed{file}, \typed{who}, \typed{date}, \typed{rows}, \typed{planes}, \typed{lines}, \typed{fingerprint}, \typed{projection}, \typed{contour}, \typed{history}, \typed{layered}, \typed{left\_out} \\
+\typed{results()} & the results the report has, in its order: each one's \typed{title}, \typed{text} (its account), \typed{notes}, \typed{stale}, \typed{script}, \typed{layer}, \typed{figures} \\
+\typed{references()} & the references of the methods in it \\
+\typed{.account "Sets"} & a result's account, as the report gives it: its warnings, its lines, its figures, your notes \\
+\typed{.figure 1} & a figure (in Rich Text, the picture; in text, nothing) \\
+\typed{md(x)}, \typed{head(n, x)}, \typed{code(x)} & text as text (Markdown's marks escaped); a heading, underlined; lines as a block \\
+\bottomrule
+\end{tabularx}}
+
+\par\medskip
+StarStereo's own report is a template too: \typed{report template copy MINE.GCT} writes it out, every line of it, as
+the start of yours. To use one, \typed{report save SITE.RTF template SITE.GCT} for a report; or \cmd{Report Template}
+on the \cmd{File} menu (\typed{report template SITE.GCT}) for every report from then on---until you choose
+StarStereo's own again (\typed{report template default}). A template with parameters asks for them in a form when
+the report is saved from the menus, as a script does.
+
 \section{Text, or Rich Text}
 \index{RTF}\index{Markdown}% (index)
 

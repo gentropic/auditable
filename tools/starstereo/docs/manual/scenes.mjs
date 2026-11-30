@@ -172,6 +172,9 @@ export const TEXTS = [
   { name: 'gcs-slope', file: 'JOINTS.CSV', scriptFile: 'SLOPE.GCS', stdout: true },
   { name: 'gcs-slope2', file: 'JOINTS.CSV', scriptFile: 'SLOPE.GCS', args: ['face=215/75', 'limits=30', 'by=20'], stdout: true },
   { name: 'gcs-faces', file: 'JOINTS.CSV', scriptFile: 'FACES.GCS', stdout: true },
+  // chapter 12: a report of one's own, made by a template (scripts/SITE.GCT, printed in the book as it is)
+  { name: 'report-site', file: 'JOINTS.CSV', date: '2007-03-14 10:20', out: 'SITE.TXT', files: ['SITE.GCT'], script: [
+    'sets auto', 'kinematic 220/70 30 20', 'report save SITE.TXT template SITE.GCT'] },
   { name: 'report-slope', file: 'JOINTS.CSV', date: '2007-03-14 10:20', out: 'REPORT.TXT', script: [
     'gcs 1',
     'kinematic 135/60',

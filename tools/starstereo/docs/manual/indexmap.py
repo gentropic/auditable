@@ -109,6 +109,7 @@ MAP = {
   'Results': ['results'],
   'Notes': ['notes'],
   'Writing the report': ['report', 'report!writing'],
+  'A report of your own: templates': ['report!templates', 'templates (reports)', T('.GCT')],
   'Text, or Rich Text': ['RTF', 'Markdown'],
   'Your own notes as Rich Text': ['RTF!from notes'],
   'Checking a report': ['fingerprint', 'report!checking'],

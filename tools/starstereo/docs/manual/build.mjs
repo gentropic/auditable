@@ -118,6 +118,7 @@ function texts() {
     const dir = fresh('text-' + t.name);
     // (a GCS script from docs/manual/scripts -- the book prints the same file -- and what it printed, when stdout)
     let printed = '';
+    for (const s of t.files || []) fs.copyFileSync(path.join(HERE, 'scripts', s), path.join(dir, s));   // (templates it uses)
     if (t.scriptFile) {
       fs.copyFileSync(path.join(HERE, 'scripts', t.scriptFile), path.join(dir, t.scriptFile));
       const r = spawnSync(exe, [...(t.file ? [t.file] : []), '/RUN', t.scriptFile, ...(t.args || []), '/BATCH'], { cwd: dir, encoding: 'utf8', env: { ...process.env, STARSTEREO_DATE: t.date || '' } });
