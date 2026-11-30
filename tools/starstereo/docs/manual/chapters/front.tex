@@ -4,6 +4,28 @@
 \renewcommand*{\thepage}{\roman{page}}
 \setcounter{page}{1}
 
+% ---- the cover: the photograph to the page's edges, the title in white over the room's dark (cover/hemisphere.py
+% renders it; without a render, the book starts at its title page) ----
+\IfFileExists{cover/hemisphere-cover.jpg}{%
+\begin{titlepage}
+\begin{tikzpicture}[remember picture, overlay]
+  \node[inner sep=0] at (current page.center)       % (the page's height, centred: a narrower page crops its sides)
+    {\includegraphics[height=\paperheight]{cover/hemisphere-cover.jpg}};
+  \node[anchor=north west, inner sep=0, text width=4.6in, align=left, text=white, font=\sffamily]
+    at ($(current page.north west) + (0.6in, -0.5in)$) {%
+    {\fontsize{40}{42}\selectfont\bfseries StarStereo~93\par}
+    \vspace{7pt}{\color{white}\rule{3.9in}{1.6pt}\par}\vspace{6pt}
+    {\fontsize{22}{24}\selectfont User's Guide\par}
+    \vspace{10pt}
+    {\fontsize{10.5}{13}\selectfont Stereographic analysis of structural data\\
+     for Windows, for DOS, and the Field Edition\par}};
+  \node[anchor=south east, inner sep=0, font=\sffamily\bfseries\small, text=ink]
+    at ($(current page.south east) + (-0.55in, 0.5in)$) {Geoscientific Chaos Union};
+\end{tikzpicture}
+\end{titlepage}
+\cleardoublepage
+}{}
+
 % ---- the title page ----
 \begin{titlepage}
 \sffamily\color{ink}
@@ -37,6 +59,15 @@ Second edition, revised for the 2007 release of StarStereo~93. First edition 199
 they had shipped in 1993 and been revised for a release in 2007; the editions, the dates and the history in them
 belong to that story. The software is real: it runs as this guide describes, on the machines it names, and every
 number in it is computed. It is the imagined ancestor of wuffle, a stereonet for the browser (gentropic.org/wuffle).
+
+\medskip
+\textbf{The cover.} A glass bowl, the lower half of a sphere, with the net's great and small circles etched on it,
+stands on a sheet of paper that touches its lowest point; a lamp hangs at the top of the sphere the bowl belongs to.
+A ray from the lamp through the glass meets the paper at that point's stereographic projection, so the shadows on the
+paper are a Wulff net. Inside the bowl, a dab of marker at each pole of the road cut's 195 joints (JOINTS.CSV), in
+the colour of the set StarStereo's \texttt{sets auto} put it in; their shadows fall where the program plots them. It
+is not a photograph: it was rendered (Blender, Cycles) from StarStereo's own answers, and only the paper, the glass's
+smudges and the marker are made up.
 
 \medskip
 Copyright \copyright\ 2026 Geoscientific Chaos Union.

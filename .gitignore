@@ -239,6 +239,15 @@ tools/micro/docs/manual/cover/plates.png
 tools/micro/docs/manual/cover/plates-cover.jpg
 tools/micro/docs/manual/cover/deposit-sketch*.png
 tools/micro/docs/manual/cover/assets/
+# starstereo's cover: the hemisphere — its data, render and the HDRI are build outputs
+tools/starstereo/docs/manual/cover/assets/
+tools/starstereo/docs/manual/cover/cover.json
+tools/starstereo/docs/manual/cover/hemisphere*.png
+tools/starstereo/docs/manual/cover/hemisphere*.exr
+tools/starstereo/docs/manual/cover/hemisphere-cover.jpg
+# starstereo: the print shop's templates (theirs; the README there says what and where from)
+tools/starstereo/docs/manual/print-templates/*
+!tools/starstereo/docs/manual/print-templates/README.md
 # Personal PhD documents (not part of the bands.gpu tool — never commit to the public repo)
 tools/bands/phd-notes*
 tools/bands/PHD-NOTES*

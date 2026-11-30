@@ -1,0 +1,21 @@
+# Print templates (Futura Express, Belo Horizonte)
+
+Futura Express's own templates, fetched from futuraexpress.com.br on 2026-11-30. They're kept here for the print
+editions and are not committed: the files are theirs. To fetch them again, use each product page's "Gabarito para criação".
+
+- `futura/`: Livro Capa Flexível Vertical, A5 (Cod 76). Their soft-cover book comes only in A3/A4/A5/A6.
+  - Cover: back + spine + front laid flat, 5 mm bleed, 10 mm safe area.
+  - Interior: 158 × 220 mm, which is A5 plus 5 mm bleed.
+  - The spine width depends on the page count and paper. Their calculator link (/calculadora-de-lombada) returned 404,
+    so ask them. Our 204 pages on Sulfite 90 g come to roughly 11–12 mm.
+- `futura-box/`: Embalagem E07 (Cod 201), a tuck-end box 180 × 220 × 40 mm closed, 445 × 328 mm flat. Its panels
+  are front, back, two sides, a top and a bottom flap. It is the "big box": the A5 book (~148 × 210 × 12 mm) fits
+  with room for the disks and cards.
+
+Prices seen 2026-11-30, shipping not included:
+
+| | 1 | 3 | 5 |
+|---|---|---|---|
+| A5 book, 204 pp, Sulfite 90 g, Supremo 250 cover 4×0 matte, interior B&W "text" grade | R$ 68,92 | R$ 200,40 | R$ 312,95 |
+| A5 book, the same, B&W "image" grade (the screenshots) | R$ 164,16 | R$ 371,76 | R$ 550,05 |
+| E07 box, Supremo 250 g, matte lamination | R$ 25,70 | R$ 74,70 | R$ 120,80 |

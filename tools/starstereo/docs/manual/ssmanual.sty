@@ -5,8 +5,19 @@
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{ssmanual}[1993/04/01 StarStereo 93 manual style]
 
+% [a5]: the print edition (Futura Express's soft cover is A-sizes only). The same column (117 mm: the widest text a
+% program wrote, 76 characters, fits it) on an A5 page with no outer margin to speak of, so the margin notes come
+% inline, as small asides; a smaller chapter number. Everything else as the 7.5 x 9.25 in book.
+\newif\ifssafive
+\DeclareOption{a5}{\ssafivetrue}
+\ProcessOptions\relax
+\ifssafive
+\RequirePackage[paperwidth=148mm, paperheight=210mm, inner=17mm, outer=14mm, top=15mm, bottom=17mm,
+                headsep=4.5mm, footskip=8mm]{geometry}
+\else
 \RequirePackage[paperwidth=7.5in, paperheight=9.25in, inner=0.95in, outer=1.95in, top=0.85in, bottom=0.9in,
                 marginparwidth=1.25in, marginparsep=0.22in, headsep=0.3in]{geometry}
+\fi
 \RequirePackage{fontspec}
 \setmainfont{TeX Gyre Termes}
 \setsansfont{TeX Gyre Heros}
@@ -34,7 +45,7 @@
 \renewcommand*{\chapterformat}{}
 \newif\iffront                                           % the front matter: roman pages, unnumbered chapters
 \renewcommand*{\chapterlinesformat}[3]{%
-  \iffront\else{\color{rule}\fontsize{60}{60}\selectfont\sffamily\bfseries\thechapter}\par\vspace{2pt}\fi%
+  \iffront\else{\color{rule}\ifssafive\fontsize{46}{46}\else\fontsize{60}{60}\fi\selectfont\sffamily\bfseries\thechapter}\par\vspace{2pt}\fi%
   {\color{ink}\rule{\linewidth}{2.2pt}}\par\vspace{8pt}#3\par}
 \RedeclareSectionCommand[beforeskip=0pt, afterskip=26pt]{chapter}
 \RedeclareSectionCommand[beforeskip=-20pt plus -4pt, afterskip=6pt]{section}
@@ -57,8 +68,14 @@
   line width=.45pt, fill=tint, font=\sffamily\scriptsize\bfseries](k){\strut #1};}
 \newcommand\cmd[1]{\textsf{\small\bfseries #1}}          % a menu or a command, as it reads on the screen
 \newcommand\typed[1]{\texttt{#1}}                       % what you type
+\ifssafive                                     % (in A5: an aside in the text, indented, between hairlines)
+\newcommand\margin[2]{\par\vspace{2pt}\noindent\hspace*{1.4em}\begin{minipage}{\linewidth-2.8em}\raggedright\sffamily\footnotesize
+  {\color{rule}\rule{\linewidth}{0.4pt}}\\[1pt]{\bfseries\MakeUppercase{#1}}\enskip #2\\[-1pt]{\color{rule}\rule{\linewidth}{0.4pt}}%
+  \end{minipage}\par\vspace{2pt}}
+\else
 \newcommand\margin[2]{\marginnote{\raggedright\sffamily\footnotesize
   {\bfseries\MakeUppercase{#1}}\\[1pt]{\color{rule}\rule{\marginparwidth}{0.4pt}}\\[2pt]#2}}
+\fi
 \newenvironment{procedure}[1]
   {\par\vspace{4pt}\noindent{\sffamily\bfseries\small #1}\par\vspace{-2pt}%
    \begin{enumerate}[label=\sffamily\bfseries\small\arabic*, leftmargin=1.4em, itemsep=2pt, topsep=2pt]}

@@ -13,6 +13,12 @@
 //          data -> figures/texts/<name>.txt, folded to the page
 // print -- each shot's greyscale copy (grey.py) -> figures/print/<name>.png
 // pdf   -- latexmk (LuaLaTeX) -> build/starstereo-manual.pdf. A shot not taken prints as a labelled box.
+// pdf-a5 -- the A5 print edition, the same chapters (ssmanual's [a5]) -> build/starstereo-manual-a5.pdf
+// cover -- opt-in (`node build.mjs cover`, never in "everything": it needs Blender and ~20 min): cover/data.mjs asks
+//          StarStereo for the road cut's planes and sets -> cover.json; Blender renders cover/hemisphere.py ->
+//          cover/hemisphere-cover.jpg, which the book's first page takes (without it, the book starts at its title
+//          page). Blender is $BLENDER, else Blender Foundation's default Windows install, else on PATH.
+//          --res= (2250: 300 dpi) --samples= (512)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +34,7 @@ const argv = process.argv.slice(2);
 const oi = argv.indexOf('--only');
 const ONLY = oi >= 0 ? argv[oi + 1].split(',') : null;
 const PHASES = argv.filter((a, i) => !a.startsWith('--') && !(oi >= 0 && i === oi + 1));
-const want = (ph) => !PHASES.length || PHASES.includes(ph);
+const want = (ph) => !PHASES.length || PHASES.includes(ph);   // (cover: only when named)
 const wanted = (name) => !name.startsWith('_') && (!ONLY || ONLY.includes(name));
 const run = (cmd, args, opts = {}) => { const r = spawnSync(cmd, args, { stdio: 'inherit', ...opts }); if (r.status) throw new Error(`${cmd} failed (${r.status})`); };
 
@@ -166,15 +172,35 @@ function print() {
   console.log('print: greyscale copies in figures/print');
 }
 
-function pdf() {
+function pdf(tex = 'starstereo-manual.tex') {
   fs.mkdirSync(WORK, { recursive: true });
   const ist = path.join(HERE, 'ssindex.ist').replace(/\\/g, '/');   // (the index's style: makeindex as latexmk runs it)
   run('latexmk', ['-lualatex', '-interaction=nonstopmode', '-halt-on-error', `-outdir=${WORK}`,
-    '-e', `$makeindex=q{makeindex -s "${ist}" %O -o %D %S}`, 'starstereo-manual.tex'], { cwd: HERE });
-  console.log(`pdf: ${path.join(WORK, 'starstereo-manual.pdf')}`);
+    '-e', `$makeindex=q{makeindex -s "${ist}" %O -o %D %S}`, tex], { cwd: HERE });
+  console.log(`pdf: ${path.join(WORK, tex.replace(/\.tex$/, '.pdf'))}`);
 }
 
+async function cover() {
+  const dir = path.join(HERE, 'cover');
+  const hdri = path.join(dir, 'assets', 'studio_small_09_2k.hdr');                  // Poly Haven, CC0
+  if (!fs.existsSync(hdri)) {
+    fs.mkdirSync(path.dirname(hdri), { recursive: true });
+    const res = await fetch('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/studio_small_09_2k.hdr');
+    if (res.ok) fs.writeFileSync(hdri, Buffer.from(await res.arrayBuffer()));
+    else console.log(`cover: no HDRI (${res.status}): a plain dim room instead`);
+  }
+  run('node', [path.join(dir, 'data.mjs')]);
+  const pf = 'C:/Program Files/Blender Foundation';
+  const blender = process.env.BLENDER || (fs.existsSync(pf) && fs.readdirSync(pf).map((v) => path.join(pf, v, 'blender.exe'))
+    .find((p) => fs.existsSync(p))) || 'blender';
+  const opt = (k, d) => (argv.find((a) => a.startsWith(`--${k}=`)) || `=${d}`).split('=')[1];
+  run(blender, ['-b', '-P', path.join(dir, 'hemisphere.py'), '--', '--res', opt('res', 2250), '--samples', opt('samples', 512)]);
+  console.log('cover: cover/hemisphere-cover.jpg');
+}
+
+if (PHASES.includes('cover')) await cover();
 if (want('shots') && fs.existsSync(path.join(SS, 'build'))) shots();
 if (want('texts')) texts();
 if (want('print') && fs.existsSync(SHOTS)) print();
 if (want('pdf')) pdf();
+if (want('pdf-a5')) pdf('starstereo-manual-a5.tex');
