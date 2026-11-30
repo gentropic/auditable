@@ -2,7 +2,7 @@
 // The engine on an 8086: test/harness.c built as a 16-bit real-mode DOS program (Open Watcom wcl, large model,
 // -0 = 8086 instructions only), run in DOSBox (js-dos's emulators, ~/opt/jsdos), its output compared with the
 // native build's -- CORDIC tables, directions, projections, eigenvectors, K, the mean, Kamb and 1% counts.
-// They must be identical: StarStereo 1.9 (the 16-bit stub) computes what STARSTER and STAR93 compute.
+// They must be identical: StarStereo 1.9 (the 16-bit stub) computes what STAR30 and STAR93 compute.
 //   node tools/starstereo/test/engine16.mjs
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

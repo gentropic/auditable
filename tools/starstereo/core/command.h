@@ -1,4 +1,4 @@
-/* COMMAND.H -- the command language past STAR19's (COMMAND.C): STARSTER's verbs, STAR93's console's. A program fills
+/* COMMAND.H -- the command language past STAR19's (COMMAND.C): STAR30's verbs, STAR93's console's. A program fills
    CMDH before the first line and reads the answer in its msg. */
 #ifndef COMMAND_H
 #define COMMAND_H
@@ -16,7 +16,7 @@ typedef struct {
     void (*text)(const char *title, const char *text);   /* an account shown (and kept: report_add) */
     void (*columns)(void);                       /* the table gained a column (or lost one) */
     void (*replaced)(void);                      /* a new layer made from the data in view (a core log's planes, the data
-                                                    turned): STARSTER keeps only it, STAR93 the whole document */
+                                                    turned): STAR30 keeps only it, STAR93 the whole document */
     int  (*verb)(int stage, const char *w, char **p);   /* its own verbs: 0 before the shared ones, 1 after them, 2 last;
                                                     CMD_NOT if w isn't one */
     const char *product, *engine, *who;          /* the report's heading lines; who: "product, engine" */

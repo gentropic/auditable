@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// STARSTER's command language, through scripts: `STARSTER data /RUN script /BATCH`, on a native build (as
+// STAR30's command language, through scripts: `STAR30 data /RUN script /BATCH`, on a native build (as
 // identity.mjs makes it), checking what each script prints and writes.
 //   node tools/starstereo/test/cmdtest.mjs
 import { execFileSync } from 'node:child_process';
@@ -14,7 +14,7 @@ fs.rmSync(work, { recursive: true, force: true });
 fs.mkdirSync(work, { recursive: true });
 const dirs = ['core', 'dos'].map((d) => path.join(root, d));
 const sources = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.c') && f !== 'more.c').map((f) => path.join(d, f)));
-const exe = path.join(work, process.platform === 'win32' ? 'starster.exe' : 'starster');
+const exe = path.join(work, process.platform === 'win32' ? 'star30.exe' : 'star30');
 execFileSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', exe, ...sources], { stdio: 'inherit' });
 writeData(work);
 
@@ -299,8 +299,8 @@ o = run('JOINTS.CSV', `
   const t1 = fs.readFileSync(path.join(work, 'R1.TXT'), 'latin1'), r1 = fs.readFileSync(path.join(work, 'R1.RTF'), 'latin1'), t2 = fs.readFileSync(path.join(work, 'R2.TXT'), 'latin1');
   const fp = (t1.match(/fingerprint ([0-9A-F]{8})/) || [])[1];
   check('report save, nothing computed: refused', /nothing computed yet/.test(o) && !fs.existsSync(path.join(work, 'EMPTY.TXT')), o);
-  check('report: the header -- the file, the program, the data and its fingerprint, the conventions', /^Report\r\n======\r\nJOINTS\.CSV\r\ncomputed by StarStereo 93, Professional DOS Engine/.test(t1) && /195 rows \(195 planes, 0 lines\), fingerprint [0-9A-F]{8}/.test(t1) && /equal-area \(Schmidt\) net, lower hemisphere/.test(t1), t1.slice(0, 600));
-  check('report: the three accounts, each under its heading, none marked stale', /Statistics\r\n----------\r\n(StarStereo 93\r\nProfessional DOS Engine [\d.]+\r\n\r\n)?JOINTS\.CSV/.test(t1) && /Kinematic analysis\r\n-+\r\nKinematic analysis of 195 planes/.test(t1) && /Rose diagram\r\n-+\r\nRose of the strike/.test(t1) && !/computed on other data/.test(t1), t1);
+  check('report: the header -- the file, the program, the data and its fingerprint, the conventions', /^Report\r\n======\r\nJOINTS\.CSV\r\ncomputed by StarStereo 3\.0 for DOS/.test(t1) && /195 rows \(195 planes, 0 lines\), fingerprint [0-9A-F]{8}/.test(t1) && /equal-area \(Schmidt\) net, lower hemisphere/.test(t1), t1.slice(0, 600));
+  check('report: the three accounts, each under its heading, none marked stale', /Statistics\r\n----------\r\n(StarStereo 3\.0\r\nfor DOS\r\n\r\n)?JOINTS\.CSV/.test(t1) && /Kinematic analysis\r\n-+\r\nKinematic analysis of 195 planes/.test(t1) && /Rose diagram\r\n-+\r\nRose of the strike/.test(t1) && !/computed on other data/.test(t1), t1);
   check('report: the references for those methods only', /Markland, J\.T\. 1972/.test(t1) && /Woodcock, N\.H\. 1977/.test(t1) && /Zar, J\.H\. 1999/.test(t1) && !/Michael, A\.J\./.test(t1) && !/Box, G\.E\.P\./.test(t1), (t1.match(/References[\s\S]*/) || [''])[0]);
   check('report: after a row was added, the three accounts marked as computed on other data', (t2.match(/\[computed on other data: 195 rows, fingerprint ([0-9A-F]{8}) -- not the data as it is now/g) || []).length === 3 && t2.includes(`fingerprint ${fp} -- not the data`) && /196 rows/.test(t2), t2.slice(0, 1600));
   const opens = (r1.match(/(?<!\\)\{/g) || []).length, closes = (r1.match(/(?<!\\)\}/g) || []).length;

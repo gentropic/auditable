@@ -1,5 +1,5 @@
 /*
- * FIXMATH.C -- integer arithmetic for STARSTER (see FIXMATH.H).
+ * FIXMATH.C -- integer arithmetic for STAR30 (see FIXMATH.H).
  *
  * CORDIC works in DEGREES: the table below is atan(2^-i) in degrees, so no
  * angle is ever converted to radians on the way in. The angle register runs in
@@ -68,7 +68,7 @@ static s32 divsh_raw(s32 a, s32 b, int sh) { return (s32)(((long long)a * ((long
 static s32 accdiv_raw(u32 lo, s32 hi, s32 n) { return (s32)((((long long)hi * 4294967296LL) + lo) / n); }
 #else
 /* the native test build: the same results, by the compiler's 64 bits -- and a tripwire. The 386's SHRD/SHLD take
-   their count mod 32, so a shift of 32 or more is a different number in STARSTER and STAR93 than here (Lisle's
+   their count mod 32, so a shift of 32 or more is a different number in STAR30 and STAR93 than here (Lisle's
    intensity once shifted by 44: right natively, -2663 in Windows). The tests run this build; let them stop */
 s32 mulsh(s32 a, s32 b, int sh) { if (sh < 0 || sh > 31) abort(); return (s32)(((long long)a * b) >> sh); }
 static s32 divsh_raw(s32 a, s32 b, int sh) { if (sh < 0 || sh > 31) abort(); return (s32)(((long long)a * ((long long)1 << sh)) / b); }

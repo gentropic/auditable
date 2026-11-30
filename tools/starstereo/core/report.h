@@ -1,6 +1,6 @@
 /*
  * REPORT.H -- the report: everything computed, written down so a reader can redo it (the GCU thread: auditable results).
- * Every account the program shows passes through report_add (STARSTER's show_text, STAR93's tools_text): the latest of
+ * Every account the program shows passes through report_add (STAR30's show_text, STAR93's tools_text): the latest of
  * each kind is kept, in the order they first came, each stamped with the data it was computed on -- a fingerprint
  * (CRC-32 of the dataset's rows: kind, attitude) and the count. report_write puts them in a file, plain text or RTF
  * (Word for Windows 2.0 reads it), after a header -- the program, its version, the date, the data file and its

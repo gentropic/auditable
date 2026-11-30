@@ -27,7 +27,7 @@ static const char *const HELP[] = {      /* (78 columns: the 80-column screen wi
     "                      a first line gcs 1 asks for whole commands)",
     "  dir  help  quit     any beginning of a command will do; Up repeats",
     "",
-    "  On a 386, STARSTER.EXE is the full DOS program; under Windows, STAR93.EXE.",
+    "  On a 386, STAR30.EXE is the full DOS program; under Windows, STAR93.EXE.",
     0 };
 
 static void line(const mod_svc __far *svc, const char __far *s) { S_PUTS(svc, s); S_PUTS(svc, "\n"); }

@@ -478,8 +478,8 @@ void ui_progress(gfx *g, const char *title, int done, int total)
 void ui_splash(gfx *g, const gfx *base)
 {
     static const char *const text =
-        "StarStereo 93\n"
-        "Professional DOS Engine  Version 3.0\n"
+        "StarStereo 3.0\n"
+        "for DOS\n"
         "\n"
         "Copyright (c) 1989-1993\n"
         "Geoscientific Chaos Union\n"
@@ -493,7 +493,7 @@ void ui_splash(gfx *g, const gfx *base)
     ui_box(g, x, y, w, 12 * h, 0);
     g_fill(g, x + 6, y + 6, x + w - 7, y + 2 * h + 4, C_BAR);
     text_at(g, x + 24, y + h - 4, text, 0, 1, C_KEY);
-    text_at(g, x + 24, y + 2 * h + 8, text + strlen("StarStereo 93\n"), 0, 8, C_INK);
+    text_at(g, x + 24, y + 2 * h + 8, text + strlen("StarStereo 3.0\n"), 0, 8, C_INK);
     vga_show(g);
     if (!t0) return;                                   /* no BIOS clock here (a native build) */
     while (vga_ticks() - t0 < 45 && vga_ticks() >= t0) if (vga_keyready()) { vga_key(); break; }   /* 2.5 s, or a key */

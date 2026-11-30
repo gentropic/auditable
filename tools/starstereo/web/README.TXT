@@ -1,12 +1,11 @@
 ===============================================================================
-  StarStereo 93                                  STARSTER.EXE  Version 3.0
-  The Professional DOS Engine
+  StarStereo 3.0 for DOS                         STAR30.EXE  Version 3.0
 ===============================================================================
 
-  Thank you for choosing StarStereo. This disk holds the Professional DOS
-  Engine (STARSTER.EXE) that ships with StarStereo 93 for Windows: StarStereo
-  for big field seasons, for the plotter room, and for the machine in the
-  core shed that never got Windows.
+  Thank you for choosing StarStereo. This disk holds StarStereo 3.0 for DOS
+  (STAR30.EXE), which ships with StarStereo 93 for Windows: StarStereo for
+  big field seasons, for the plotter room, and for the machine in the core
+  shed that never got Windows.
 
   To read this file a screen at a time:  MORE README.TXT
 
@@ -39,7 +38,7 @@
 
   GETTING STARTED
 
-    C:\> STARSTER FIELD94.DAT
+    C:\> STAR30 FIELD94.DAT
 
   F10 opens the menus (or Alt and a menu's red letter); every command is in
   them, with its key beside it. F1 lists the keys. The ones to know:
@@ -54,7 +53,7 @@
     F8   save the picture      F9  the preview, or the plot
     Ctrl-S  save the data      Alt-X  exit
 
-  StarStereo remembers the screen, the net and the contours in STARSTER.CFG.
+  StarStereo remembers the screen, the net and the contours in STAR30.CFG.
 
   YOUR DATA
 
@@ -73,7 +72,7 @@
 
   COMMAND LINE
 
-    STARSTER [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT]
+    STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT]
              [/PCX out.pcx] [/BATCH] [/NOLOGO]
 
     /X        start in the 320x240 preview
@@ -85,7 +84,7 @@
     /BATCH    print the report and stop
     /NOLOGO   no title box at the start
 
-    STARSTER FIELD94.DAT /KAMB /PCX FIELD94.PCX > FIELD94.TXT
+    STAR30 FIELD94.DAT /KAMB /PCX FIELD94.PCX > FIELD94.TXT
 
   THE SAMPLE
 

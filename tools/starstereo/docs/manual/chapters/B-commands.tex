@@ -1,17 +1,17 @@
 % Appendix B -- Keys and Commands: the command language (written so far; STAR93's console, stage 5). Still to write:
-% the keys of both DOS editions and of Windows, as tables. Shots: starster-cmdline
+% the keys of both DOS editions and of Windows, as tables. Shots: star30-cmdline
 \chapter{Keys and Commands}
 
 \section{The command language}
 
 Every edition can be told what to do in words, in one language: GCS~1, the GCU Command System. StarStereo~1.9, the
-Field Edition, has nothing else: its command line is always at the bottom of the screen, as AutoCAD's is. In the
-Professional DOS Engine, STARSTER.EXE, you call it up when you want it---press \key{:} on the net, or choose
+Field Edition, has nothing else: its command line is always at the bottom of the screen, as AutoCAD's is. In
+StarStereo~3.0 for DOS (STAR30.EXE) you call it up when you want it---press \key{:} on the net, or choose
 \cmd{Command Line} from the \cmd{View} menu---and type on the status line. StarStereo~93 for Windows has a
 \emph{console}: a panel of the workspace (\cmd{The Console} on the \cmd{Window} menu, or \key{:}), where each command
 and its answer stay one under the other, a record of the session.
 
-\screen{starster-cmdline}{0.9\linewidth}{STARSTER's command line, on the status line.}
+\screen{star30-cmdline}{0.9\linewidth}{StarStereo~3.0's command line, on the status line.}
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
   \item[Any beginning will do] \typed{s} is \typed{save}, \typed{c} is \typed{circles}, \typed{n} is \typed{net}.
@@ -20,13 +20,13 @@ and its answer stay one under the other, a record of the session.
   \item[Again] \key{Enter} on an empty line repeats the last command. \key{$\uparrow$} and \key{$\downarrow$} bring
     back the last sixteen, to be changed and run again.
   \item[The same words everywhere] A command the two editions share means the same in both, so a script written for
-    the Field Edition runs in STARSTER unchanged.
+    the Field Edition runs in StarStereo~3.0 unchanged.
   \item[Quotes] \typed{"Road Cut 3.csv"} is one word, kept exactly as typed---spaces, capitals and all. Commands
     themselves may be typed in any case.
   \item[Remarks] \typed{\#} begins a remark, to the end of the line: \typed{add 045/30 \# the hanging wall}.
 \end{description}
 
-\margin{The menus teach it}{In STARSTER, the status line under an open menu shows the highlighted item as a
+\margin{The menus teach it}{In StarStereo~3.0, the status line under an open menu shows the highlighted item as a
 command: \typed{command: sets auto | em N | kmeans N}. In Windows, what a menu or a form does is said in the
 console as the command that does the same: \typed{net wulff}, \typed{kinematic 135/60 30 20 planar}.}
 
@@ -35,7 +35,7 @@ console as the command that does the same: \typed{net wulff}, \typed{kinematic 1
 The console is one page of text. What is above the prompt is the record, and stays as it is: typing there goes to the
 end of the line, and \key{Backspace} stops at the prompt. \key{Enter} runs the line; lines pasted in run one after
 another. \key{$\uparrow$} and \key{$\downarrow$} bring back the last fifty. An account a command gives---a report, the
-sets, a slope---is written into the record, as STARSTER prints it, and the result is under its layer as well. The
+sets, a slope---is written into the record, as StarStereo~3.0 prints it, and the result is under its layer as well. The
 record keeps its last twenty thousand characters, or so; \typed{diary FILE} writes it to a file, and \typed{cls}
 wipes it.
 
@@ -50,7 +50,7 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \toprule
 \typed{open FILE} & reads a file of measurements \\
 \typed{add 045/30 120/60 l 200/40 30->090} & types measurements in \\
-\typed{list} & lists the rows (STARSTER: the table) \\
+\typed{list} & lists the rows (StarStereo~3.0: the table) \\
 \typed{del N} & deletes row \(N\) \\
 \typed{save [FILE]} & saves the data \\
 \typed{net schmidt|wulff} & equal-area or equal-angle \\
@@ -61,7 +61,7 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \typed{help}, \typed{quit} & \\
 \bottomrule
 \end{tabularx}}
-\par\medskip\noindent{\sffamily\bfseries\small In STARSTER, and in the console}\par\nopagebreak
+\par\medskip\noindent{\sffamily\bfseries\small In StarStereo~3.0, and in the console}\par\nopagebreak
 {\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
 \typed{new}, \typed{table} & a new dataset; the table or the net \\
@@ -89,7 +89,7 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \typed{undo}, \typed{redo} & \\
 \bottomrule
 \end{tabularx}}
-\par\medskip\noindent{\sffamily\bfseries\small In STARSTER and the console: faults, slopes, charts, the report}\par\nopagebreak
+\par\medskip\noindent{\sffamily\bfseries\small In StarStereo~3.0 and the console: faults, slopes, charts, the report}\par\nopagebreak
 {\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
 \typed{contour dihedra} & the right dihedra of a fault dataset (Chapter~10) \\
@@ -136,7 +136,7 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 A script is a text file of commands, one a line, with remarks after \typed{\#}. Run one with \typed{run} from the
 command line, or name it when you start the program:
 
-\begin{center}\small\typed{STARSTER ROADCUT.CSV /RUN NIGHT.SCR /BATCH}\end{center}
+\begin{center}\small\typed{STAR30 ROADCUT.CSV /RUN NIGHT.SCR /BATCH}\end{center}
 
 With \typed{/BATCH} there is no screen at all: what would have been shown---a report, the account of the sets, a
 list---is printed instead, and can be sent to a file with \typed{> RESULT.TXT}. A computer left running overnight can

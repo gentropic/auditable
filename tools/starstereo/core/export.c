@@ -12,7 +12,7 @@
  * mm, the plotter's 0.025 mm): no floating point here either. Contours are cut
  * at the rim by the engine (these canvases have no clip).
  *
- * One source, two builds. Linked into STARSTER and STAR93 (net_export, below,
+ * One source, two builds. Linked into STAR30 and STAR93 (net_export, below,
  * writing through stdio); and compiled with EXPORT_MODULE as one of
  * StarStereo 1.9's modules (field/modapi.h), where there is no C library: so
  * the numbers are formatted here (fmt, not sprintf) and the file is reached
@@ -320,7 +320,7 @@ static void w_poly(vx *v, const int *xy, int k, int col)
 #endif
 
 #ifndef EXPORT_MODULE
-/* ---- STARSTER and STAR93: a canvas over the writer, and the file through stdio ---- */
+/* ---- STAR30 and STAR93: a canvas over the writer, and the file through stdio ---- */
 static void x_line(canvas *c, int x0, int y0, int x1, int y1, int col) { w_line((vx *)c->ctx, x0, y0, x1, y1, col); }
 static void x_dline(canvas *c, int x0, int y0, int x1, int y1, int col, int on, int off) { w_dline((vx *)c->ctx, x0, y0, x1, y1, col, on, off); }
 static void x_circle(canvas *c, int x, int y, int r, int col) { w_circle((vx *)c->ctx, x, y, r, col); }

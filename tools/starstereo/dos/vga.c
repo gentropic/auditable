@@ -254,7 +254,7 @@ int vga_keyready(void) { return kbhit(); }
 int vga_shift(void) { return (*(volatile unsigned char *)0x417L & 3) != 0; }
 long vga_ticks(void) { return *(volatile unsigned long *)0x46CL; }
 
-#else  /* the native build: no screen; STARSTER runs batch */
+#else  /* the native build: no screen; STAR30 runs batch */
 
 int vga_mode(int m) { (void)m; return 0; }
 void vga_palette(const unsigned char *pal, int n) { (void)pal; (void)n; }

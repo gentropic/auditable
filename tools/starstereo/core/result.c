@@ -137,7 +137,7 @@ int res_report_order(int *out)
         for (j = 0; j < nt; j++) if (!t[j].isgroup)
             for (i = 0; i < nres; i++) if (!seen[i] && results[i].ds == layers[t[j].index].ds) { seen[i] = 1; if (results[i].text && !results[i].omit) out[k++] = i; }
     }
-    for (i = 0; i < nres; i++) if (!seen[i] && results[i].text && !results[i].omit) out[k++] = i;   /* (no dataset: STARSTER's, or a layer gone) */
+    for (i = 0; i < nres; i++) if (!seen[i] && results[i].text && !results[i].omit) out[k++] = i;   /* (no dataset: STAR30's, or a layer gone) */
     return k;
 }
 int res_accounts(void) { int i, k = 0; for (i = 0; i < nres; i++) if (results[i].text) k++; return k; }
@@ -148,7 +148,7 @@ void report_add(const char *title, const char *text)
     char t[40];
     int i, ds = ndocs ? active : -1;
     strncpy(t, title, sizeof t - 1); t[sizeof t - 1] = 0;
-    if (!strncmp(t, "Report", 6)) strcpy(t, "Statistics");   /* (STAR93's "Report - StarStereo 93", STARSTER's "Report") */
+    if (!strncmp(t, "Report", 6)) strcpy(t, "Statistics");   /* (STAR93's "Report - StarStereo 93", STAR30's "Report") */
     if (res_same_title(t, "Results") || res_same_title(t, "Figures")) return;   /* (the lists of them are not accounts) */
     for (i = 0; i < nres; i++)                           /* its own result's account (a slope, a rose -- any of them): there */
         if (results[i].ds == ds && res_same_title(results[i].title, t) && results[i].text && !strcmp(results[i].text, text)) return;

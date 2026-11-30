@@ -13,7 +13,7 @@
  *   stats on|off   screen cga|herc|ega|mcga|vga|text   eps|pdf|dxf|hpgl FILE   print
  *   run SCRIPT   dir   help   quit
  *
- * The same engine as STARSTER.EXE and STAR93.EXE, compiled for 16-bit real
+ * The same engine as STAR30.EXE and STAR93.EXE, compiled for 16-bit real
  * mode: the same numbers to the last bit (test/engine16.mjs).
  */
 #include <stdio.h>

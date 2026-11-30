@@ -59,14 +59,14 @@ void res_detached(int ds);                               /* the document dissolv
 void res_free_pay(int i);
 int  res_latest(int kind);                               /* the newest of a kind (-1: none) */
 int  res_shown(int kind, int from);                      /* the first shown of a kind at or after from (-1: none) */
-extern int res_charts_many;              /* 0: one chart shown at a time, in the net's place (STARSTER); 1: each its own (STAR93's tabs) */
+extern int res_charts_many;              /* 0: one chart shown at a time, in the net's place (STAR30); 1: each its own (STAR93's tabs) */
 void res_show_only(int i);                               /* i shown, the others of its kind hidden (a chart: every chart) */
 int  res_chart(void);                                    /* the chart in the net's place: a shown rose or histogram (-1) */
 void res_hide_charts(void);                              /* the net back (the Mohr diagram shown, or the chart turned off) */
 int  res_accounts(void);                                 /* how many results have an account (for the report) */
 int  res_report_order(int *out);                         /* the results the report has (an account, not left out), in the
                                                             tree's order -- each layer's in turn, then any of no dataset;
-                                                            with no layers (STARSTER) as they were made. out: MAXRES */
+                                                            with no layers (STAR30) as they were made. out: MAXRES */
 int  res_stale(int i);                                   /* its dataset no longer the data it was computed on */
 unsigned long res_fingerprint(int ds);                   /* a dataset's (DOC.H: the active one's for -1) */
 int  res_same_title(const char *a, const char *b);

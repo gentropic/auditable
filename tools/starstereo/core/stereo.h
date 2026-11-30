@@ -1,5 +1,5 @@
 /*
- * STEREO.H -- the STARSTER engine: orientations, projections, the
+ * STEREO.H -- the STAR30 engine: orientations, projections, the
  * orientation tensor and its eigenvectors, density counts. Pure: no I/O, no
  * video, no floating point. Compiles for DOS (Watcom) and natively for tests.
  *

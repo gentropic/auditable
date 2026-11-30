@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// STARSTER's build: Open Watcom v2 → 32-bit DOS (the DOS/32A extender bound in), and two gates that fail it:
+// STAR30's build: Open Watcom v2 → 32-bit DOS (the DOS/32A extender bound in), and two gates that fail it:
 //   no x87 — every object we compile is disassembled and must hold no floating-point instruction
 //   no float runtime — the link map must name none of the C library's floating-point support
 // So "Math coprocessor NOT required" is checked on every build, not claimed.
 //
-//   node tools/starstereo/build.mjs              STARSTER.EXE (+ HARNESS.EXE, the engine's test driver)
+//   node tools/starstereo/build.mjs              STAR30.EXE (+ HARNESS.EXE, the engine's test driver)
 //   WATCOM=<dir>  where Open Watcom lives (default ~/opt/watcom)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -101,8 +101,8 @@ const core = ['core/fixmath.c', 'core/stereo.c'].map(compile);
 const harness = link('HARNESS.EXE', [...core, compile('test/harness.c')]);
 const built = [harness];
 {
-  const app = ['core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/result.c', 'core/cmdline.c', 'core/command.c', 'dos/gfx.c', 'dos/font8x8.c', 'dos/vga.c', 'dos/view.c', 'dos/ui.c', 'dos/browse.c', 'dos/table.c', 'dos/starster.c'].map(compile);
-  built.push(link('STARSTER.EXE', [...core, ...app]));
+  const app = ['core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/result.c', 'core/cmdline.c', 'core/command.c', 'dos/gfx.c', 'dos/font8x8.c', 'dos/vga.c', 'dos/view.c', 'dos/ui.c', 'dos/browse.c', 'dos/table.c', 'dos/star30.c'].map(compile);
+  built.push(link('STAR30.EXE', [...core, ...app]));
 }
 // MORE.COM: DOSBox's shell has no pager. A 16-bit .COM (tiny model) -- a pager needs no extender
 {

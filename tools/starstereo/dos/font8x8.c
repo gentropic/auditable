@@ -1,5 +1,5 @@
 /*
- * FONT8X8.C -- the 8x8 font STARSTER draws its text with (ASCII 32-126), embedded so a
+ * FONT8X8.C -- the 8x8 font STAR30 draws its text with (ASCII 32-126), embedded so a
  * picture is the same on any machine. LSB = the leftmost pixel.
  *
  * font8x8_basic by Daniel Hepper, public domain (github.com/dhepper/font8x8),

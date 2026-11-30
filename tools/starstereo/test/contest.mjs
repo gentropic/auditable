@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// STAR93's console and STARSTER speak one language (core/command.c, core/cmdline.c): the same script, run through
-// both -- STARSTER on a native build (`/RUN script /BATCH`, as cmdtest.mjs does), STAR93.EXE itself (`/RUN script`,
+// STAR93's console and STAR30 speak one language (core/command.c, core/cmdline.c): the same script, run through
+// both -- STAR30 on a native build (`/RUN script /BATCH`, as cmdtest.mjs does), STAR93.EXE itself (`/RUN script`,
 // the console's record written by `diary`) -- must give the same answers, line for line. The script keeps to
-// commands that answer in a line (an account goes to a tab in STAR93, to the screen in STARSTER).
+// commands that answer in a line (an account goes to a tab in STAR93, to the screen in STAR30).
 //   node tools/starstereo/test/contest.mjs        (Windows: it runs build/win/STAR93.EXE)
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,7 +16,7 @@ fs.rmSync(work, { recursive: true, force: true });
 fs.mkdirSync(path.join(work, 'appdata'), { recursive: true });
 const dirs = ['core', 'dos'].map((d) => path.join(root, d));
 const sources = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.c') && f !== 'more.c').map((f) => path.join(d, f)));
-const exe = path.join(work, 'starster.exe');
+const exe = path.join(work, 'star30.exe');
 execFileSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', exe, ...sources], { stdio: 'inherit' });
 writeData(work);
 const star93 = path.join(root, 'build', 'win', 'STAR93.EXE');
@@ -66,7 +66,7 @@ const lines = SCRIPT.trim().split('\n').map((l) => l.trim());
 fs.writeFileSync(path.join(work, 'T.SCR'), lines.join('\r\n') + '\r\n');
 fs.writeFileSync(path.join(work, 'U.SCR'), [...lines, 'diary OUT.TXT'].join('\r\n') + '\r\n');
 
-// STARSTER: each line's answer printed (nothing for a line that has none)
+// STAR30: each line's answer printed (nothing for a line that has none)
 const dos = execFileSync(exe, ['JOINTS.CSV', '/RUN', 'T.SCR', '/BATCH'], { cwd: work, encoding: 'latin1' })
   .replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
 
@@ -90,5 +90,5 @@ for (let i = 0; i < n; i++) {
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${dos[i] ?? '(none)'}${ok ? '' : `\n        STAR93: ${win[i] ?? '(none)'}`}`);
 }
 if (dos.length < 20) { console.log(`FAIL  only ${dos.length} answers: the script isn't saying much`); fails++; }
-console.log(fails ? `contest: ${fails} difference(s) in ${n} answers` : `contest: all ${n} answers the same in STARSTER and STAR93`);
+console.log(fails ? `contest: ${fails} difference(s) in ${n} answers` : `contest: all ${n} answers the same in STAR30 and STAR93`);
 process.exit(fails ? 1 : 0);

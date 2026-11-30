@@ -1,5 +1,5 @@
 /*
- * STEREO.C -- the STARSTER engine (see STEREO.H). Integer arithmetic only.
+ * STEREO.C -- the STAR30 engine (see STEREO.H). Integer arithmetic only.
  */
 #include "stereo.h"
 

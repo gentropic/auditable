@@ -188,7 +188,7 @@ void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int
    convention, as wuffle's @gcu/stereonet draws it): a MAP arrow along the slip's horizontal part, 7 degrees long --
    outward for a normal component, inward for a reverse one, along the rim one way or the other for strike-slip.
    Where it would leave the lower hemisphere it ENDS at the point instead. And the P and T axes ---- */
-int show_faults = 1;                     /* with no layers (STARSTER): what net_faults shows */
+int show_faults = 1;                     /* with no layers (STAR30): what net_faults shows */
 int show_tend = 0;                       /* the stress's tendency contoured beneath: 0 off, 1 slip, 2 dilation */
 /* a point k degrees along the arrow and w to its right (Q16.16), about the line tr0/pl0 (cpl: cos of the plunge, at
    least 0.15); hr, ht: the arrow's radial (outward) and clockwise parts (Q2.30) */
@@ -247,7 +247,7 @@ void net_faults(canvas *c, int flags, int col)
    layer's planes inside them in the layer's colour, and -- with magnitudes given -- Byerlee's friction line, 0.6,
    moved by the pore pressure: what lies above it would slip ---- */
 int show_mohr = 0;
-/* what net_figure draws: 0 as the settings say (STARSTER: a shown chart or the Mohr diagram in the net's place),
+/* what net_figure draws: 0 as the settings say (STAR30: a shown chart or the Mohr diagram in the net's place),
    1 the net only (STAR93's Net tab), 2 the chart fig_res, 3 the Mohr diagram (STAR93's chart tabs) */
 int fig_kind = 0, fig_res = -1;
 #ifndef FIELD_EDITION

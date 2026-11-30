@@ -1,9 +1,9 @@
 /*
  * HARNESS.C -- the engine, natively, for the cross-check against bearing
- * (test/starster.test.mjs). Not part of STARSTER.EXE.
+ * (test/identity.mjs and the other tests). Not part of STAR30.EXE.
  *
  *   harness cordic              CORDIC against itself over the circle (raw Q values)
- *   harness data P|L G < pairs  everything STARSTER computes for a dataset, as JSON
+ *   harness data P|L G < pairs  everything STAR30 computes for a dataset, as JSON
  *
  * Everything printed is the raw fixed-point integer; the test divides.
  */

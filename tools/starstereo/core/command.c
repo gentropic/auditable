@@ -1,9 +1,9 @@
 /*
- * COMMAND.C -- the command language's richer half: the verbs STARSTER (1993) spoke past STAR19's (CMDLINE.C), moved
+ * COMMAND.C -- the command language's richer half: the verbs STAR30 (1993) spoke past STAR19's (CMDLINE.C), moved
  * here when STAR93 took a console (2007 -- the workspace's), so both programs read a line the same way and the
  * same tests hold them to it. A program lends its few differences through CMDH (COMMAND.H): where an account is
  * shown, what the data replaced means to its table, its own verbs (asked at three places, so that "any beginning
- * of a verb" means what it always meant: STARSTER's tie-breaks are the language's).
+ * of a verb" means what it always meant: STAR30's tie-breaks are the language's).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -547,7 +547,7 @@ int cmd_run(char *line)
         return 0;
     }
     if (cl_is(w, "clear")) { ov_clear(); cmd_have_fold = 0; cmd_say("the constructions wiped"); return 0; }
-    if ((r = cmdh.verb(2, w, &p)) != CMD_NOT) return r;   /* (the program's own: STARSTER's screen run help quit) */
+    if ((r = cmdh.verb(2, w, &p)) != CMD_NOT) return r;   /* (the program's own: STAR30's screen run help quit) */
     sprintf(msg, "%.20s? -- help lists the commands", w);
     return 0;
 }

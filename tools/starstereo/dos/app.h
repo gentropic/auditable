@@ -1,6 +1,6 @@
 /*
  * APP.H -- StarStereo 93's shared state: the data, what is shown, the screen's
- * layout, the commands the menus and keys send. (STARSTER.EXE is its 8.3 name.)
+ * layout, the commands the menus and keys send. (STAR30.EXE is its 8.3 name.)
  */
 #ifndef APP_H
 #define APP_H
@@ -11,8 +11,8 @@
 #include "gfx.h"
 #include "vga.h"
 
-#define PRODUCT   "StarStereo 93"
-#define ENGINE    "Professional DOS Engine 3.0"
+#define PRODUCT   "StarStereo 3.0"
+#define ENGINE    "for DOS"
 
 /* ---- what is shown ---- */
 extern int vmode, view_table;   /* (what the net shows: net.h) */

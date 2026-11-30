@@ -7,7 +7,7 @@ and verified, in the same stretch of work.
 | # | chapter | covers | state |
 |---|---|---|---|
 | — | Title, notices, contents, About this guide | the family, conventions of the book (keys, menus, typed text) | **written** (chapters/front.tex; roman pages) |
-| 1 | Welcome to StarStereo | 1.9 Field Edition, 93 Professional DOS Engine, 93 for Windows; what is new in 93 | not written |
+| 1 | Welcome to StarStereo | 1.9 Field Edition, 93 DOS edition, 93 for Windows; what is new in 93 | not written |
 | 2 | Installing | the floppies, SETUP, Win32s, DOS needs, STAR93.INI | not written (phase 7) |
 | 3 | A First Session | FIELD94.DAT: open, the net, contours, the report — a tutorial | not written |
 | 4 | Your Data | formats, column mapping, the table, typed columns, entry (dip direction / right-hand rule), undo | not written |
@@ -20,7 +20,7 @@ and verified, in the same stretch of work.
 | 11 | Rock, Roses and Reports | kinematic slope analysis drawn whole, roses and histograms, uncertainty by Monte Carlo, the report | **written** (shots: 13) |
 | 12 | Figures and Printing | EPS, PDF, DXF, HP-GL, the printers, the Epson | not written |
 | 13 | The Field Edition | STAR19: the command line, scripts, /BATCH, CGA to VGA, the serial port | not written |
-| 14 | The Professional DOS Engine | STARSTER's keys and menus, what differs from Windows | not written |
+| 14 | The DOS edition | STAR30's keys and menus, what differs from Windows | not written |
 | A | File Formats | .SSD, CSV, Dips/Stereonet/OpenStereo, GeoEAS | not written |
 | B | Keys and Commands | the command language (both DOS editions, scripts, /RUN /BATCH); the keys of each edition | **commands written**; key tables to write |
 | C | Methods and References | the mathematics, with the papers (Fisher 1953, Bingham, Vollmer 1990, Woodcock 1977, Terzaghi 1965, Priest 1993, Schwarz 1978 for BIC ...) | not written |

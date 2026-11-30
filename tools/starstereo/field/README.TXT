@@ -132,7 +132,7 @@
 
   STARSTEREO 1.9 AND STARSTEREO 93
 
-    On a 386, STARSTER.EXE is the full DOS program, and under Windows,
+    On a 386, STAR30.EXE is the full DOS program, and under Windows,
     STAR93.EXE. StarStereo 1.9 lives inside STAR93.EXE as its DOS part: run
     STAR93 on a PC without Windows and this is what answers. Its numbers are
     the same as theirs, to the last digit.

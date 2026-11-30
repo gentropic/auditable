@@ -73,7 +73,7 @@ void con_print(const char *s);           /* lines into its record, above the pro
 void con_echo(const char *cmd);          /* a menu's action, said as its command */
 void con_run(const char *path);          /* STAR93 /RUN SCRIPT: run in the console, as if typed */
 void app_sync(int to_layer);             /* the language's display globals <-> the current layer's settings (STAR93
-                                            keeps them per layer; STARSTER's verbs set the globals) */
+                                            keeps them per layer; STAR30's verbs set the globals) */
 
 /* the charts as tabs (chart.c): a rose, a histogram, the Mohr diagram */
 int  chart_register(void);

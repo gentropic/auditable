@@ -440,7 +440,7 @@ int stat_faults(char *out, const char *nl)
         return 0;
     }
     fdec(a, K.off_mean, 16, 1); fdec(b, K.off_max, 16, 1);
-    /* (every line within 78 columns: STARSTER's text screen, STAR93's text window) */
+    /* (every line within 78 columns: STAR30's text screen, STAR93's text window) */
     out += sprintf(out, "%ld fault%s (planes with their slip lines), %ld with a sense of movement%s", K.faults, K.faults == 1 ? "" : "s", K.sensed, nl);
     if (K.sensed < K.faults) out += sprintf(out, "(the other %ld are left out below)%s", K.faults - K.sensed, nl);
     out += sprintf(out, "Slip lines off their planes: %s degrees on average, %s at most.%s", a, b, nl);

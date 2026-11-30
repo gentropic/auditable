@@ -19,7 +19,7 @@ fs.mkdirSync(work, { recursive: true });
 // the program's sources: wherever they live now (src/ before the split; core/ + dos/ after)
 const dirs = ['src', 'core', 'dos'].map((d) => path.join(root, d)).filter((d) => fs.existsSync(d));
 const sources = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.c') && f !== 'more.c').map((f) => path.join(d, f)));
-const exe = path.join(work, process.platform === 'win32' ? 'starster.exe' : 'starster');
+const exe = path.join(work, process.platform === 'win32' ? 'star30.exe' : 'star30');
 execFileSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', exe, ...sources], { stdio: 'inherit' });
 
 // the data: Tocher's 200 planes; a few planes and lines mixed (great circles drawn, auto); lines only

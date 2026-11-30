@@ -1,5 +1,5 @@
 /*
- * CONSOLE.C -- the command line, as a panel of the workspace: GCS 1, the GCU Command System -- STARSTER's language
+ * CONSOLE.C -- the command line, as a panel of the workspace: GCS 1, the GCU Command System -- STAR30's language
  * (COMMAND.H, CMDLINE.H -- the
  * same parser, the same verbs, the same answers), typed at a prompt in a transcript, as MATLAB 4's command window
  * had it. One edit control: what is above the prompt is the record and can't be changed (typing there goes to the
@@ -153,7 +153,7 @@ static const char HELP[] =
     "figures   eps|pdf|dxf|hpgl FILE figure N     the figures, numbered; one\n"
     "undo   redo   table   run SCRIPT   diary FILE   cls   help   quit\n"
     "\n"
-    "GCS 1, the GCU Command System -- STARSTER's language: any beginning of\n"
+    "GCS 1, the GCU Command System -- STAR30's language: any beginning of\n"
     "a command will do (s is save, se select); a script whose first line is\n"
     "gcs 1 spells them out. Up and Down bring back the last lines; pasted\n"
     "lines run in turn.\n"
@@ -201,10 +201,10 @@ static int host_verb(int stage, const char *w, char **pp)
     if (stage == 1) {
         if (cl_is(w, "new")) { SendMessage(frame, WM_COMMAND, IDM_NEW, 0); return 0; }
         if (cl_is(w, "table")) { table_open(); return 0; }
-        if (cl_is(w, "pcx")) { cmd_say("pcx is STARSTER's: here eps, pdf, dxf or hpgl -- or File > Save picture"); return 0; }
+        if (cl_is(w, "pcx")) { cmd_say("pcx is STAR30's: here eps, pdf, dxf or hpgl -- or File > Save picture"); return 0; }
         return CMD_NOT;
     }
-    if (cl_is(w, "screen")) { cmd_say("screen is STARSTER's (its video modes): a window is any size"); return 0; }
+    if (cl_is(w, "screen")) { cmd_say("screen is STAR30's (its video modes): a window is any size"); return 0; }
     if (cl_is(w, "run")) { if (!(a = cl_word(&p))) { cmd_say("run SCRIPT"); return 0; } return run_script(a); }
     if (cl_is(w, "cls")) { SetWindowText(ed, ""); live = 0; inpos = 0; return 0; }
     if (cl_is(w, "diary")) {                             /* the record to a file (MATLAB's word for it) */

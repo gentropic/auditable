@@ -162,7 +162,7 @@ export class Machine {
       if (this.ci) await this.stop();
       const files = await this.drives();
       const cycles = this.cpu === 'max' ? 'max' : 'fixed ' + this.cpu;
-      const conf = `[sdl]\nautolock=false\n[cpu]\ncore=normal\ncputype=386\ncycles=${cycles}\n[autoexec]\n@echo off\nmount c ./C > NUL\nmount d ./D > NUL\nmount e ./E > NUL\nc:\necho.\necho StarStereo 93 - Professional DOS Engine 3.0 on ${this.name}  (${cpuName(this.cpu)})\necho C: this PC   D: a folder of yours   E: the workspace (every PC)\necho.\nSTARSTER FIELD94.DAT /KAMB\necho.\necho MORE README.TXT reads the manual; STARSTER starts StarStereo again.\n`;
+      const conf = `[sdl]\nautolock=false\n[cpu]\ncore=normal\ncputype=386\ncycles=${cycles}\n[autoexec]\n@echo off\nmount c ./C > NUL\nmount d ./D > NUL\nmount e ./E > NUL\nc:\necho.\necho StarStereo 3.0 for DOS on ${this.name}  (${cpuName(this.cpu)})\necho C: this PC   D: a folder of yours   E: the workspace (every PC)\necho.\nSTARSTER FIELD94.DAT /KAMB\necho.\necho MORE README.TXT reads the manual; STAR30 starts StarStereo again.\n`;
       // what is on the drives as booted IS what we know: only changes after this are news
       for (const k of 'CDE') this.known[k] = new Map();
       for (const f of files) {
@@ -230,9 +230,9 @@ export class Machine {
   async open(dosPath) {
     if (!this.ci) { await this.boot(); await sleep(4000); }
     let prog = '';
-    try { prog = String(await this.ci.getRunningProgram()); } catch { /* older emulators: assume StarStereo */ prog = 'STARSTER'; }
+    try { prog = String(await this.ci.getRunningProgram()); } catch { /* older emulators: assume StarStereo */ prog = 'STAR30'; }
     this.focus();
-    if (/STARSTER/i.test(prog)) {
+    if (/STAR30/i.test(prog)) {
       await this.press(256); await this.press(256);      // Esc, Esc: out of a menu, a box, the table
       await this.press(291);                              // F2: File > Open
       await sleep(this.cpu === 'max' ? 300 : 900);
@@ -240,7 +240,7 @@ export class Machine {
       await this.type(dosPath);
       await this.press(257);                              // Enter (if the data had changed, StarStereo asks now)
     } else {
-      await this.type('STARSTER ' + dosPath); await this.press(257);
+      await this.type('STAR30 ' + dosPath); await this.press(257);
     }
   }
 

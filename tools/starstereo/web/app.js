@@ -16,7 +16,7 @@ import { Machine, CPUS, cpuName, keyCode } from './machine.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX_PCS = 4;
-const ROM_FILES = ['STARSTER.EXE', 'MORE.COM', 'README.TXT'];   // StarStereo's own: always the published ones, never kept
+const ROM_FILES = ['STAR30.EXE', 'MORE.COM', 'README.TXT'];   // StarStereo's own: always the published ones, never kept
 const SEED_C = ['FIELD94.DAT'];                                  // a new machine's disk starts with these
 const WORK_README = ['WORKSPAC.TXT', 'THE WORKSPACE - DRIVE E:\r\n\r\nE: is the same disk on every StarStereo machine on this page.\r\nA file saved here on one PC is on all of them a moment later,\r\nand it is kept in this browser between visits.\r\n'];
 const TEXT = /\.(dat|csv|txt|cfg|bat|ini|log|lst|prn|asc|me|doc|sav)$/i;
@@ -540,7 +540,7 @@ addEventListener('blur', () => { hostDown = false; hideHint(); for (const m of m
 const activePc = () => focusedMachine() || machines.get(+(focused?.startsWith('pc:') ? focused.slice(3) : NaN)) || [...machines.values()].find((m) => layout.panes().includes('pc:' + m.id)) || [...machines.values()][0] || null;
 const ABOUT = `StarStereo 93 — stereographic projection for structural geology.
 
-It comes in two editions. This is the DOS edition, the Professional DOS Engine 3.0: for speed, on any PC with a VGA card — equal-area and equal-angle nets, great circles, Kamb and 1% contours, eigenvectors and the beta axis, all in integer arithmetic, no maths coprocessor needed. Its sibling is StarStereo 93 for Windows: a 32-bit program for Windows 3.1, by way of Win32s.
+It comes in two editions. This is the DOS edition, the DOS edition 3.0: for speed, on any PC with a VGA card — equal-area and equal-angle nets, great circles, Kamb and 1% contours, eigenvectors and the beta axis, all in integer arithmetic, no maths coprocessor needed. Its sibling is StarStereo 93 for Windows: a 32-bit program for Windows 3.1, by way of Win32s.
 
 Before it, StarStereo 1.x and 2.x, for DOS. After it, a long way after, wuffle.
 

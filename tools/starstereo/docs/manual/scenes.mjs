@@ -1,7 +1,7 @@
 // How each screenshot in the book is taken: by running the real program on the manual's data (data.mjs).
 //   win: STAR93.EXE on this Windows, driven by test/wincap.ps1 -- each step `name:p:ID` posts a menu command
 //        (and photographs the dialog it opens), `name:k:KEYS` posts keys; a name starting with _ is not kept
-//   dos: STARSTER.EXE in js-dos (shot-dos.mjs) -- keys are js-dos codes (F10 299, Left 263, Enter 257, Esc 256,
+//   dos: STAR30.EXE in js-dos (shot-dos.mjs) -- keys are js-dos codes (F10 299, Left 263, Enter 257, Esc 256,
 //        letters 65..90, 340 a key that does nothing), a screenshot after each; `keep` names the ones wanted
 // grey: how the print copy is made (grey.py) -- 'ink' sets every coloured mark near-black over the light net;
 //       'hues' gives each colour its own grey, for pictures whose colours tell things apart
@@ -51,8 +51,8 @@ export const SCENES = [
     grey: { 'star93-tend-net': 'hues', 'star93-mohr': 'hues' } },
   { edition: 'win', file: 'TWOPHASE.CSV', steps: [
     ['_phases', `p:${ID.PHASES}`], ['star93-phases', '0'], ['_net', String(ID.NET)], ['star93-phases-net', '0'] ] },
-  { edition: 'dos', cmd: 'STARSTER FAULTS.CSV', keys: ['wait:4000', ...ANALYSIS, 73 /* I: Stress inversion */, 'wait:8000', 340],
-    keep: { 5: 'starster-stress-report' } },
+  { edition: 'dos', cmd: 'STAR30 FAULTS.CSV', keys: ['wait:4000', ...ANALYSIS, 73 /* I: Stress inversion */, 'wait:8000', 340],
+    keep: { 5: 'star30-stress-report' } },
   { edition: 'win', file: 'JOINTS.CSV', steps: [               // chapter 11: the slope (face 135/60, phi 30, lateral 20)
     ['star93-kin-form', String(ID.KIN)], ['_k', 'k:135/60{ENTER}'], ['star93-kin-planar', '0'],
     ['star93-kin-report', String(ID.ACCOUNT)] ],
@@ -71,20 +71,20 @@ export const SCENES = [
     ['star93-unc-form', String(ID.UNC)], ['_u', 'k:{TAB}{TAB}{TAB}{RIGHT}{ENTER}'], ['_w', '0'], ['star93-unc-net', '0'],
     ['star93-unc-report', String(ID.ACCOUNT)] ],
     grey: { 'star93-unc-net': 'hues' } },
-  { edition: 'dos', cmd: 'STARSTER JOINTS.CSV', keys: ['wait:4000', 299, 262, 262 /* View */, 76 /* L: Command line */,
+  { edition: 'dos', cmd: 'STAR30 JOINTS.CSV', keys: ['wait:4000', 299, 262, 262 /* View */, 76 /* L: Command line */,
     ...'KINEMATIC 135/60 WEDGE'.split('').map((c) => c === ' ' ? 32 : c.charCodeAt(0)), 257, 'wait:8000'],
-    keep: { 27: 'starster-kin-report' } },
-  { edition: 'dos', cmd: 'STARSTER CORELOG.CSV', keys: ['wait:4000', ...ANALYSIS, 67 /* C: Oriented core */, 66 /* Bottom */, 80 /* Planes */],
-    keep: { 6: 'starster-core-prompt' } },
-  { edition: 'dos', cmd: 'STARSTER JOINTS.CSV', keys: ['wait:4000', ...ANALYSIS, 83 /* S: Find sets */, 65 /* Auto */, 'wait:15000', 340],
-    keep: { 6: 'starster-sets-report' } },
-  { edition: 'dos', cmd: 'STARSTER JOINTS.CSV', keys: ['wait:4000', 299, 262, 262 /* View */, 76 /* L: Command line */,
+    keep: { 27: 'star30-kin-report' } },
+  { edition: 'dos', cmd: 'STAR30 CORELOG.CSV', keys: ['wait:4000', ...ANALYSIS, 67 /* C: Oriented core */, 66 /* Bottom */, 80 /* Planes */],
+    keep: { 6: 'star30-core-prompt' } },
+  { edition: 'dos', cmd: 'STAR30 JOINTS.CSV', keys: ['wait:4000', ...ANALYSIS, 83 /* S: Find sets */, 65 /* Auto */, 'wait:15000', 340],
+    keep: { 6: 'star30-sets-report' } },
+  { edition: 'dos', cmd: 'STAR30 JOINTS.CSV', keys: ['wait:4000', 299, 262, 262 /* View */, 76 /* L: Command line */,
     ...'SETS AUTO'.split('').map((c) => c === ' ' ? 32 : c.charCodeAt(0))],
-    keep: { 13: 'starster-cmdline' } },
+    keep: { 13: 'star30-cmdline' } },
 ];
 
 // The texts: files a program writes, set in the book as they come (a report, a script's answers). Made by running the
-// native STARSTER (the same engine, built with clang as the tests build it) on the manual's data, with the date fixed
+// native STAR30 (the same engine, built with clang as the tests build it) on the manual's data, with the date fixed
 // (STARSTEREO_DATE) so the sample doesn't change by the day. Long lines are folded at FOLD columns, as a page must.
 export const FOLD = 76;
 export const TEXTS = [

@@ -1,4 +1,4 @@
-/* CMDLINE.H -- the command language both DOS editions speak: STAR19's command line, and STARSTER's (the `:` key,
+/* CMDLINE.H -- the command language both DOS editions speak: STAR19's command line, and STAR30's (the `:` key,
    scripts, /RUN). See CMDLINE.C.
 
    The rules, which GCS -- the GCU Command System -- keeps (its commands are these):

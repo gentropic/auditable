@@ -1,5 +1,5 @@
 % Chapter 11 -- Rock, Roses and Reports (phase 6), written whole; the workspace's forms and tabs (stage 5). Shots:
-% star93-kin-form, star93-kin-report, star93-kin-planar, star93-kin-wedge, star93-kin-topple, starster-kin-report,
+% star93-kin-form, star93-kin-report, star93-kin-planar, star93-kin-wedge, star93-kin-topple, star30-kin-report,
 % star93-rose-form, star93-rose-report, star93-rose, star93-hist, star93-unc-form, star93-unc-report, star93-unc-net
 \chapter{Rock, Roses and Reports}
 
@@ -92,12 +92,12 @@ file the layers are:
 
 \subsection{In DOS}
 
-STARSTER.EXE asks the same three questions from \cmd{Kinematic} on its \cmd{Analysis} menu. On the command line:
+StarStereo~3.0 asks the same three questions from \cmd{Kinematic} on its \cmd{Analysis} menu. On the command line:
 \typed{kinematic 135/60} (friction 30, limits 20), \typed{kinematic 135/60 35 25 wedge}, \typed{kinematic 135/60
 nolimits}; then \typed{kinematic planar}, \typed{wedge}, \typed{toppling} or \typed{off} changes what is drawn
 without analysing again.
 
-\screen{starster-kin-report}{0.9\linewidth}{STARSTER's account of the same slope.}
+\screen{star30-kin-report}{0.9\linewidth}{StarStereo~3.0's account of the same slope.}
 
 \section{Rose diagrams}
 
@@ -147,7 +147,7 @@ Each chart is a tab of its own, as the net is; several can be open, one behind a
 tab to the edge of a panel to split it there). Closing a chart's tab puts the chart away: it stays under its layer,
 unticked, and its tick brings it back.
 
-STARSTER has one screen, so its chart takes the net's place until its item on the \cmd{View} menu is chosen again.
+StarStereo~3.0 has one screen, so its chart takes the net's place until its item on the \cmd{View} menu is chosen again.
 On its command line: \typed{rose}, \typed{rose dipdir 15 smooth 20}, \typed{histogram dip}, and \typed{rose off}.
 
 \section{Uncertainty}
@@ -181,7 +181,7 @@ directions do not suffer from this: their cones are what they seem.\end{note}
 \screen{star93-unc-net}{0.9\linewidth}{On the net, each reading's own cloud (grey dots: twelve of its possible
 places) and the draws' Fisher means, a tight cloud in purple.}
 
-In STARSTER: \typed{uncertainty 2 3}, \typed{uncertainty 2 3 500 all}, and \typed{uncertainty off}.
+In StarStereo~3.0: \typed{uncertainty 2 3}, \typed{uncertainty 2 3 500 all}, and \typed{uncertainty off}.
 
 \section{The report}
 
@@ -237,7 +237,7 @@ the report ends by saying how many were left out, so that a reader knows the rep
 \subsection{What is in it}
 
 Figure~\ref{fig:report} is a whole report, from the road cut: a slope analysed against a face of 135/60, a rose of the strikes,
-and a note on the slope. It was written by STARSTER, from a script; StarStereo for Windows writes the same, with its
+and a note on the slope. It was written by StarStereo~3.0, from a script; StarStereo for Windows writes the same, with its
 own name at the top.
 
 \sample{report-slope}{A report, as written: the slope's account with its note, the rose's, and the references for the
@@ -281,7 +281,7 @@ data, however alike the files look.\end{note}
 
 \subsection{In DOS}
 
-STARSTER keeps its results as Windows does, without the layers' panel. On the command line: \typed{results} lists them,
+StarStereo~3.0 keeps its results as Windows does, without the layers' panel. On the command line: \typed{results} lists them,
 numbered, with which are left out; \typed{result 2 notes the east wall, measured 3 June} puts notes on one;
 \typed{result 2 report off} leaves one out (\typed{on} puts it back); and \typed{report save REPORT.TXT}, or
 \typed{REPORT.RTF} for Rich Text, writes the report---or \cmd{Save Report} on its \cmd{File} menu. In a script, the last

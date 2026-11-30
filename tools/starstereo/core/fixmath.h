@@ -1,5 +1,5 @@
 /*
- * FIXMATH.H -- integer arithmetic for STARSTER. No floating point anywhere:
+ * FIXMATH.H -- integer arithmetic for STAR30. No floating point anywhere:
  * the program runs on a 386SX with no coprocessor, and every machine gives
  * the same bits.
  *

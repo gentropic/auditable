@@ -1,4 +1,4 @@
-// PCX (8 bits, RLE, 256-colour palette — what STARSTER writes) → PNG, so a picture can be looked at and
+// PCX (8 bits, RLE, 256-colour palette — what STAR30 writes) → PNG, so a picture can be looked at and
 // compared. node tools/starstereo/test/pcx2png.mjs IN.PCX OUT.PNG
 import fs from 'node:fs';
 import zlib from 'node:zlib';

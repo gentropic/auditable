@@ -1414,7 +1414,7 @@ static void do_print(void)
 static void do_report(void)
 {
     char out[1600];
-    stat_report(out, "\r\n");                       /* (the core's, as STARSTER's) */
+    stat_report(out, "\r\n");                       /* (the core's, as STAR30's) */
     tools_text("Report - " PRODUCT, out);
 }
 /* ---------------------------------------------------------------- choosing rows (core/select.c) */
@@ -1693,7 +1693,7 @@ static void command_(int id)
         MessageBox(frame,
             EDITION "\r\n\r\nStereographic projection for structural geology.\r\n"
             "One 32-bit program for Windows 3.1 (with Win32s) and every Windows after it.\r\n"
-            "Its sibling, the Professional DOS Engine (STARSTER.EXE), is on the same disk.\r\n\r\n"
+            "Its sibling for DOS, StarStereo 3.0 (STAR30.EXE), is on the same disk.\r\n\r\n"
             "Every number here is an integer: no maths coprocessor needed.\r\n\r\n"
             "(c) 1989-1993 Geoscientific Chaos Union.\r\n\r\n"
             "A design fiction, written in 2026: wuffle's imagined ancestor (gentropic.org/wuffle). MIT licence.",
@@ -1865,7 +1865,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             else while (*cmd && *cmd != ' ' && k < sizeof file - 1) file[k++] = *cmd++;
             file[k] = 0;
             if ((file[0] == '/' || file[0] == '-') && (file[1] == 'M' || file[1] == 'm') && !file[2]) { measure = 1; continue; }   /* /M: the timings on the status line (the slow-machine check) */
-            if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "RUN")) { want_run = 1; continue; }   /* /RUN SCRIPT: STARSTER's switch, the script in the console */
+            if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "RUN")) { want_run = 1; continue; }   /* /RUN SCRIPT: STAR30's switch, the script in the console */
             if (want_run == 1) { strcpy(script, file); want_run = 2; continue; }
             load(file, first);
             first = 0;
@@ -1878,7 +1878,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 #ifdef STAR_TRACE
         if (stop_at == 6 && mg.message == WM_PAINT) { static int np = 0; if (++np > 20) STAGE(6, "twenty paints"); }
 #endif
-        if (mg.message == WM_CHAR && mg.wParam == ':') {    /* ':' -- STARSTER's key for its command line: the console (not while typing in a field) */
+        if (mg.message == WM_CHAR && mg.wParam == ':') {    /* ':' -- STAR30's key for its command line: the console (not while typing in a field) */
             char cls[16];
             HWND f = GetFocus();
             if (!f || !GetClassName(f, cls, sizeof cls) || lstrcmpi(cls, "Edit")) { con_open(); continue; }

@@ -3,13 +3,13 @@
 //
 //   node tools/starstereo/docs/manual/build.mjs              everything (shots · print · pdf)
 //   node tools/starstereo/docs/manual/build.mjs pdf          only the book
-//   node tools/starstereo/docs/manual/build.mjs shots --only star93-sets-report,starster-sets-report
+//   node tools/starstereo/docs/manual/build.mjs shots --only star93-sets-report,star30-sets-report
 //
-// shots -- every scene in scenes.mjs: STAR93.EXE run on this Windows (test/wincap.ps1), STARSTER.EXE in js-dos
+// shots -- every scene in scenes.mjs: STAR93.EXE run on this Windows (test/wincap.ps1), STAR30.EXE in js-dos
 //          (shot-dos.mjs, from $SHOT_DOS or ~/opt/jsdos), each on fresh copies of the manual's data (data.mjs)
 //          and, for STAR93, a fresh STAR93.INI -> figures/shots/<name>.png. Build the programs first
 //          (node tools/starstereo/build.mjs).
-// texts -- each of scenes.mjs's TEXTS: the native STARSTER (clang, as the tests build it) runs its script on fresh
+// texts -- each of scenes.mjs's TEXTS: the native STAR30 (clang, as the tests build it) runs its script on fresh
 //          data -> figures/texts/<name>.txt, folded to the page
 // print -- each shot's greyscale copy (grey.py) -> figures/print/<name>.png
 // pdf   -- latexmk (LuaLaTeX) -> build/starstereo-manual.pdf. A shot not taken prints as a labelled box.
@@ -56,7 +56,7 @@ function shots() {
       for (const n of names) if (wanted(n)) fs.copyFileSync(path.join(out, n + '.png'), path.join(SHOTS, n + '.png'));
     } else {
       if (!fs.existsSync(shotDos)) { console.log(`shots: no shot-dos.mjs at ${shotDos} -- scene ${i} skipped`); return; }
-      fs.copyFileSync(path.join(SS, 'build', 'dos', 'STARSTER.EXE'), path.join(dir, 'STARSTER.EXE'));
+      fs.copyFileSync(path.join(SS, 'build', 'dos', 'STAR30.EXE'), path.join(dir, 'STAR30.EXE'));
       fs.mkdirSync(out, { recursive: true });
       run(process.execPath, [shotDos, dir, sc.cmd, path.join(out, 's'), ...sc.keys.map(String)], { env: { ...process.env, MACHINE: 'vgaonly' } });
       for (const [k, n] of Object.entries(sc.keep)) if (wanted(n)) fs.copyFileSync(path.join(out, `s-${k}.png`), path.join(SHOTS, n + '.png'));
@@ -72,7 +72,7 @@ function texts() {
   fs.mkdirSync(TEXTDIR, { recursive: true }); fs.mkdirSync(nat, { recursive: true });
   const dirs = ['core', 'dos'].map((d) => path.join(SS, d));
   const srcs = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.c') && f !== 'more.c').map((f) => path.join(d, f)));
-  const exe = path.join(nat, process.platform === 'win32' ? 'starster.exe' : 'starster');
+  const exe = path.join(nat, process.platform === 'win32' ? 'star30.exe' : 'star30');
   const cc = spawnSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', exe, ...srcs], { stdio: 'inherit' });
   if (cc.status) { console.log('texts: no clang (or it failed) -- the texts print as labelled boxes'); return; }
   const fold = (line) => { const o = []; let l = line; while (l.length > FOLD) { let k = l.lastIndexOf(' ', FOLD); if (k < FOLD / 2) k = FOLD; o.push(l.slice(0, k)); l = '    ' + l.slice(k).trimStart(); } o.push(l); return o; };

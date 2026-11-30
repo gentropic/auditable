@@ -4,7 +4,7 @@
  *   Mode X   320x240, 256 colours, square pixels, two pages flipped -- the preview
  *   mode 12h 640x480, 16 colours -- the print-quality plot
  * (Not mode 13h: its pixels are not square, and the net would be an ellipse.)
- * Built natively, there is no screen: vga_mode() says so, and STARSTER runs
+ * Built natively, there is no screen: vga_mode() says so, and STAR30 runs
  * batch only.
  */
 #ifndef VGA_H

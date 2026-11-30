@@ -37,7 +37,7 @@ int ssd_save(const char *path, char *msg);
 int ssd_load(const char *path, char *msg);   /* in place of the document there was; 0 (and why): nothing changed */
 
 /* the workspace's arrangement (STAR93: WORK.C) -- the program says it as text and is given it back after the results are
-   in; none (STARSTER): no [workspace] written, one read is ignored */
+   in; none (STAR30): no [workspace] written, one read is ignored */
 extern const char *(*ssd_layout_out)(void);
 extern void (*ssd_layout_in)(const char *text);
 

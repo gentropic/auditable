@@ -1,8 +1,8 @@
 /*
- * STARSTER.C -- StarStereo 93, the Professional DOS Engine (STARSTER.EXE is
+ * STAR30.C -- StarStereo 93, the DOS edition (STAR30.EXE is
  * its 8.3 name).
  *
- *   STARSTER [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/BATCH] [/NOLOGO]
+ *   STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/BATCH] [/NOLOGO]
  *
  * Planes and lines from text -- wuffle's CSVs, plain pairs -- on an equal-area
  * (Schmidt) or equal-angle (Wulff) net, lower hemisphere: the orientation
@@ -32,9 +32,9 @@
 #include "result.h"
 #include "command.h"
 
-#define CFG "STARSTER.CFG"
+#define CFG "STAR30.CFG"
 
-/* ---- STARSTER.CFG: what was shown last time ---- */
+/* ---- STAR30.CFG: what was shown last time ---- */
 static char lastdir[80] = "";
 static void cfg_read(void)
 {
@@ -62,7 +62,7 @@ static void cfg_write(void)
     const char *p = strrchr(fname, '\\');
     if (!f) return;
     if (p) { memcpy(d, fname, (size_t)(p - fname + 1)); d[p - fname + 1] = 0; } else strcpy(d, lastdir);
-    fprintf(f, "; StarStereo 93 - what was on the screen last time\nscreen=%s\nnet=%s\ncontours=%s\npoints=%d\ncircles=%s\nstats=%d\nfaults=%d\ndir=%s\n",
+    fprintf(f, "; StarStereo 3.0 - what was on the screen last time\nscreen=%s\nnet=%s\ncontours=%s\npoints=%d\ncircles=%s\nstats=%d\nfaults=%d\ndir=%s\n",
         vmode == VM_X ? "x" : "12", proj ? "wulff" : "schmidt", contour == 1 ? "kamb" : contour == 2 ? "pct" : contour == 3 ? "dihedra" : "off", show_data,
         show_gc == 0 || show_gc == 1 ? (show_gc ? "1" : "0") : "auto", show_stats, show_faults, d);
     fclose(f);
@@ -160,9 +160,9 @@ static const char *const HELP[] = {      /* lines: a C89 string literal may be 5
     "from wuffle (by column name).",
     0 };
 static const char *const ABOUT =
-    "StarStereo 93\n"
-    "Professional DOS Engine 3.0\n"
-    "STARSTER.EXE\n"
+    "StarStereo 3.0\n"
+    "for DOS\n"
+    "STAR30.EXE\n"
     "\n"
     "(c) 1989-1993 Geoscientific\n"
     "Chaos Union. This copy is\n"
@@ -213,7 +213,7 @@ static void export_pcx(void)
 {
     char p[80], *dot;
     const char *b = strrchr(fname, '\\');
-    strcpy(p, fname[0] ? fname : "STARSTER.PCX");
+    strcpy(p, fname[0] ? fname : "STAR30.PCX");
     if ((dot = strrchr(p, '.')) != 0 && (!b || dot > p + (b - fname))) strcpy(dot, ".PCX"); else strcat(p, ".PCX");
     if (!browse(&scr, &base, "Export the picture (PCX)", p, 1)) return;
     write_pcx(p);
@@ -355,7 +355,7 @@ static void rotate_command(void)
 }
 
 /* ---- the command line: `:` on the net (or View > Command line), scripts (run FILE, /RUN), batch runs. The words
-   and the verbs both DOS editions share are core/cmdline.c's; the rest are STARSTER's, and say with arguments what
+   and the verbs both DOS editions share are core/cmdline.c's; the rest are STAR30's, and say with arguments what
    the boxes ask. Tried in this order: any beginning of a verb will do, the first that fits wins ---- */
 static const char CMDHELP[] =
     "open FILE   new   list   save [FILE]         the data\n"
@@ -384,7 +384,7 @@ static const char CMDHELP[] =
     "Down bring back the last ones; Enter alone repeats the last.\n"
     "# begins a remark; \"quoted names\" keep spaces and case.\n"
     "Scripts: these, a line each. A first line gcs 1 asks for\n"
-    "whole commands (no abbreviations). STARSTER file /RUN script\n"
+    "whole commands (no abbreviations). STAR30 file /RUN script\n"
     "/BATCH runs one with no screen at all.";
 
 static int command(char *line);
@@ -477,7 +477,7 @@ static void kin_menu(void)
     cmd_kin(&s, k == 'w' ? KM_WEDGE : k == 't' ? KM_TOPPLE : KM_PLANAR);
 }
 
-/* STARSTER's own verbs (COMMAND.H): open and list first, new table pcx after the shared ones, screen run help quit
+/* STAR30's own verbs (COMMAND.H): open and list first, new table pcx after the shared ones, screen run help quit
    last -- each where it always stood, so the abbreviations hold */
 static int host_verb(int stage, const char *w, char **pp)
 {
@@ -517,13 +517,13 @@ static int host_verb(int stage, const char *w, char **pp)
     return CMD_NOT;
 }
 static void host_text(const char *title, const char *text) { show_text(title, text); }
-static void host_replaced(void) { doc_detach(); table_reset(); cur_on = 0; }   /* (a new layer from the data in view: STARSTER shows the one) */
+static void host_replaced(void) { doc_detach(); table_reset(); cur_on = 0; }   /* (a new layer from the data in view: STAR30 shows the one) */
 static void host_columns(void) { table_reset(); }
 static void host_init(void)                      /* (COMMAND.H: lent once at the start; the batch flag at each line) */
 {
     cmdh.msg = msg; cmdh.msgsz = sizeof msg;
     cmdh.text = host_text; cmdh.columns = host_columns; cmdh.replaced = host_replaced; cmdh.verb = host_verb;
-    cmdh.product = PRODUCT; cmdh.engine = ENGINE; cmdh.who = PRODUCT ", " ENGINE;
+    cmdh.product = PRODUCT; cmdh.engine = ENGINE; cmdh.who = PRODUCT " " ENGINE;
     cmdh.batch = in_batch;
 }
 static int command(char *line) { cmdh.batch = in_batch; return cmd_run(line); }
@@ -677,7 +677,7 @@ static int run(int cmd)
         char f[80] = "REPORT.TXT", *dot;
         if (!ui_input(&scr, &base, "Save the report", "Everything computed, into (.TXT, or .RTF for Word):", f, sizeof f - 1)) { light = 1; break; }
         dot = strrchr(f, '.');
-        report_write(f, dot && lower_eq(dot, ".rtf"), PRODUCT ", " ENGINE, msg);
+        report_write(f, dot && lower_eq(dot, ".rtf"), PRODUCT " " ENGINE, msg);
         light = 1;
         break;
     }
@@ -696,7 +696,7 @@ int main(int argc, char **argv)
     char text[2400];
     host_init();
     scr.px = base.px = 0;
-    for (i = 1; i < argc; i++)                           /* a batch run reads no STARSTER.CFG: its picture is the same every time */
+    for (i = 1; i < argc; i++)                           /* a batch run reads no STAR30.CFG: its picture is the same every time */
         if (lower_eq(argv[i], "/batch") || lower_eq(argv[i], "-batch") || lower_eq(argv[i], "/pcx") || lower_eq(argv[i], "-pcx")
             || lower_eq(argv[i], "/eps") || lower_eq(argv[i], "/pdf") || lower_eq(argv[i], "/dxf") || lower_eq(argv[i], "/hpgl")) batch = 1;
     if (!batch) cfg_read();
@@ -723,10 +723,10 @@ int main(int argc, char **argv)
             else if (lower_eq(a, "?") || lower_eq(a, "h")) {
                 printf("%s  %s\nSTARSTER [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL out] [/RUN script] [/BATCH] [/NOLOGO]\n", PRODUCT, ENGINE);
                 return 0;
-            } else { printf("STARSTER: unknown switch %s (STARSTER /? for help)\n", argv[i]); return 1; }
+            } else { printf("STAR30: unknown switch %s (STAR30 /? for help)\n", argv[i]); return 1; }
         } else file = a;
     }
-    if (file && !data_load(file, want, msg)) { printf("STARSTER: %s\n", msg); return 1; }
+    if (file && !data_load(file, want, msg)) { printf("STAR30: %s\n", msg); return 1; }
     if (!file) data_new();
     auto_circles();
     if (batch) {                                         /* the report, and the picture if asked */
@@ -734,18 +734,18 @@ int main(int argc, char **argv)
         if (script) run_script(script);                 /* (a script says what to print: report, list ...) */
         else { cmd_report(text); fputs(text, stdout); }
         if (pcx) {
-            if (!write_pcx(pcx)) { printf("STARSTER: %s\n", msg); return 1; }
+            if (!write_pcx(pcx)) { printf("STAR30: %s\n", msg); return 1; }
             printf("%s\n", msg);
         }
         if (xfile) {                                     /* the figure for a journal, a CAD drawing or a plotter */
             const char *b = file ? strrchr(file, '\\') : 0;
             b = b ? b + 1 : (file ? file : "untitled");
-            if (!net_export(xfile, xfmt, b, msg)) { printf("STARSTER: %s\n", msg); return 1; }
+            if (!net_export(xfile, xfmt, b, msg)) { printf("STAR30: %s\n", msg); return 1; }
             printf("%s\n", msg);
         }
         return 0;
     }
-    if (!screen(vmode)) { vga_mode(VM_TEXT); printf("STARSTER: no VGA, or no memory\n"); return 1; }
+    if (!screen(vmode)) { vga_mode(VM_TEXT); printf("STAR30: no VGA, or no memory\n"); return 1; }
     msg[0] = 0;
     if (!file) { view_table = 0; strcpy(msg, "F2 opens a file, Tab a new table  -  F1 the keys  -  F10 the menus"); }
     render_base(&base, 1);

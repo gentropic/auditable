@@ -8,14 +8,14 @@ screenshots are taken from the programs themselves, so they can't go stale.
 ## Build
 
 ```
-node tools/starstereo/build.mjs                        # the programs first: STAR93.EXE, STARSTER.EXE
+node tools/starstereo/build.mjs                        # the programs first: STAR93.EXE, STAR30.EXE
 node tools/starstereo/docs/manual/build.mjs            # shots · print · pdf -> build/starstereo-manual.pdf
 node tools/starstereo/docs/manual/build.mjs pdf        # the book only (a shot not taken prints as a labelled box)
 node tools/starstereo/docs/manual/build.mjs shots print --only star93-sets-report
 ```
 
 Needs: Windows for the STAR93 shots (`test/wincap.ps1` runs the real program and photographs its window); js-dos
-for the STARSTER shots (`shot-dos.mjs`, found at `$SHOT_DOS` or `~/opt/jsdos/shot-dos.mjs`, outside the repo);
+for the STAR30 shots (`shot-dos.mjs`, found at `$SHOT_DOS` or `~/opt/jsdos/shot-dos.mjs`, outside the repo);
 Python with Pillow for the greyscale copies; LuaLaTeX and latexmk (MiKTeX or TeX Live) with the TeX Gyre fonts.
 
 ## Layout

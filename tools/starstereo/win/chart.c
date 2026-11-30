@@ -1,6 +1,6 @@
 /*
  * CHART.C -- the charts as tabs: a rose, a histogram, the Mohr diagram each a figure of its own beside the net
- * (STARSTER, a screen at a time, still puts one in the net's place). A chart's tab is named by its result's uid
+ * (STAR30, a screen at a time, still puts one in the net's place). A chart's tab is named by its result's uid
  * (TAB_CHART0 + uid; the Mohr diagram's is TAB_CHART0 itself). "Shown" is the tab open: the tabs follow the results
  * at each refresh (chart_sync), and closing one un-shows it. Each keeps its picture in a bitmap, as the net does.
  */
