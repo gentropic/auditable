@@ -143,11 +143,14 @@ int win_form(const char *title, gcs_field *f, int n)
             if (ingroup) {
                 while (j < n && !strcmp(f[j].group, grp)) j++;
                 gy = y;
-                item(BS_GROUPBOX, 8, gy, W - 16, 12 + (j - i) * STEP + 2, -1, C_BUTTON, grp);
+                {   char g2[160]; const char *q = grp; int k = 0;   /* (a group box has no SS_NOPREFIX: its & doubled) */
+                    while (*q && k < (int)sizeof g2 - 2) { if (*q == '&') g2[k++] = '&'; g2[k++] = *q++; }
+                    g2[k] = 0;
+                    item(BS_GROUPBOX, 8, gy, W - 16, 12 + (j - i) * STEP + 2, -1, C_BUTTON, g2); }
                 y += 12;
             }
         }
-        item(SS_LEFT, LX, y + 2, LW, 10, -1, C_STATIC, f[i].label);
+        item(SS_LEFT | SS_NOPREFIX, LX, y + 2, LW, 10, -1, C_STATIC, f[i].label);   /* (a script's & is an &) */
         switch (f[i].kind) {
         case GF_BOOL: item(BS_AUTOCHECKBOX | WS_TABSTOP | BS_NOTIFY, CX, y + 1, CW, 12, ID_F(i), C_BUTTON, ""); break;
         case GF_CHOOSE: item(CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, CX, y, CW, 100, ID_F(i), C_COMBO, ""); break;
@@ -161,9 +164,9 @@ int win_form(const char *title, gcs_field *f, int n)
         if (ingroup && (i + 1 == n || strcmp(f[i + 1].group, grp))) y += 6;   /* (after a group's box) */
     }
     y += 4;
-    item(SS_LEFT, 8, y, W - 16, 18, ID_HINT, C_STATIC, "");
+    item(SS_LEFT | SS_NOPREFIX, 8, y, W - 16, 18, ID_HINT, C_STATIC, "");
     y += 22;
-    item(BS_DEFPUSHBUTTON | WS_TABSTOP, W - 112, y, 50, 14, IDOK, C_BUTTON, "Run");
+    item(BS_DEFPUSHBUTTON | WS_TABSTOP, W - 112, y, 50, 14, IDOK, C_BUTTON, "&Run");
     item(BS_PUSHBUTTON | WS_TABSTOP, W - 58, y, 50, 14, IDCANCEL, C_BUTTON, "Cancel");
     y += 20;
     *cdit = (WORD)ncontrols;
