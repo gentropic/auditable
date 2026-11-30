@@ -1689,6 +1689,7 @@ static void command_(int id)
     case IDM_ADD: pick_file(0); break;
     case IDM_LPROPS: layer_props(); break;
     case IDM_LPROPWIN: lprops_open(doc_layer_of(active)); break;   /* (a layer's right click: a window bound to it) */
+    case IDM_ASSOC: assoc_set(assoc_state() != 1, msg); set_status(msg); break;   /* (registered: undone; else made this copy's) */   /* (a layer's right click: a window bound to it) */
     case IDM_LVIS: if (cur()) cur()->visible = !cur()->visible; break;
     case IDM_LUP: case IDM_LDOWN:                        /* the selected group or layer, past its neighbour in the tree */
         if (cur_group >= 0) doc_step(1, cur_group, id == IDM_LUP); else doc_step(0, doc_layer_of(active), id == IDM_LUP);
@@ -1776,6 +1777,10 @@ static void command_(int id)
 static void check(UINT id, int on) { CheckMenuItem(menu, id, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED)); }
 static void menu_state(void)
 {
+    {   int st = assoc_state();                          /* (.SSD files by a double click: this copy's, another's, or none) */
+        ModifyMenu(menu, IDM_ASSOC, MF_BYCOMMAND | MF_STRING | (st == 1 ? MF_CHECKED : 0) | (assoc_supported() ? 0 : MF_GRAYED), IDM_ASSOC,
+                   !assoc_supported() ? "Open .SSD &files with StarStereo (Windows 2000 on)" :
+                   st == 2 ? "Open .SSD &files with this copy (another has them)" : "Open .SSD &files with StarStereo"); }
     check(IDM_POINTS, cur() && cur()->points); check(IDM_CIRCLES, cur() && circles_on(cur())); check(IDM_STATS, cur() && cur()->stats);
     check(IDM_LVIS, cur() && cur()->visible);
     check(IDM_TOOLBAR, show_bar); check(IDM_STATUSBAR, show_status);

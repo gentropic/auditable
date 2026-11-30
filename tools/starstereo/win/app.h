@@ -107,6 +107,9 @@ enum { T_GEOM, T_BLIND, T_ROT, T_WEIGHTS, T_TEND, T_SETS, T_SPLIT, T_COMPARE, T_
 #define TAB_LPROP0 70                           /* a layer's properties window: + its slot (LPROPS.C) */
 #define NLPROP 8
 int  lprops_register(void);
+int  assoc_supported(void);              /* ASSOC.C: .SSD files by a double click (Windows 2000 on, per user) */
+int  assoc_state(void);                  /* 0 not; 1 this copy's; 2 another copy's */
+int  assoc_set(int on, char *msg);
 void lprops_open(int li);                /* layer li's properties in a window bound to it */
 void lprops_changed(int uid, HWND except); /* layer uid's settings changed: its windows filled again (not except) */
 void lprops_sync(void);                  /* a window whose layer is gone, closed */
