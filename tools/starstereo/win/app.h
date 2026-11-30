@@ -39,7 +39,9 @@ enum { TAB_TREE = 1, TAB_NET, TAB_TABLE, TAB_CONSOLE, TAB_PROPS, TAB_TEXT0 = 100
 #define TAB_CHART0 0x10000L                     /* a chart's tab: + its result's uid; the Mohr diagram's: itself (chart.c) */
 #define WM_APP_REFRESH (WM_USER + 40)           /* (posted to the frame: refresh, when it's safe) */
 int  work_figure(void);
-int  work_small(void);                          /* a short workspace (640 x 480): the properties a tab beside the layers */                         /* the figure tab last brought forward: TAB_NET, or a chart's */
+int  work_small(void);
+void work_float_tab(int tab, int on);           /* a tab floated (1) over the workspace, or docked again (0) */
+void work_float_toggle(void);                   /* Window > Float or dock this panel: the one with the keyboard */                          /* a short workspace (640 x 480): the properties a tab beside the layers */                         /* the figure tab last brought forward: TAB_NET, or a chart's */
 extern HWND workwin;
 int  work_register(void);
 HWND work_create(HWND parent);

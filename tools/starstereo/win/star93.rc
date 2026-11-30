@@ -127,6 +127,8 @@ BEGIN
         MENUITEM "The &console\t:",                 IDM_CONSOLE
         MENUITEM "The &properties",                 IDM_PROPS
         MENUITEM SEPARATOR
+        MENUITEM "&Float or dock this panel",       IDM_FLOATTOG
+        MENUITEM SEPARATOR
         MENUITEM "&Reset the layout",               IDM_CASCADE
     END
     POPUP "&Help"

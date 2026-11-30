@@ -1682,6 +1682,7 @@ static void command_(int id)
     case IDM_LAYERS: make_panels(); work_show(TAB_TREE); break;
     case IDM_CONSOLE: con_open(); break;
     case IDM_PROPS: props_open(); break;
+    case IDM_FLOATTOG: work_float_toggle(); break;
     case IDM_KEYS:
         MessageBox(frame,
             "F1\tthese keys\r\nF2\topen a file\r\nF3\tSchmidt / Wulff\r\nF4\tpoints\r\nF5\tgreat circles\r\n"

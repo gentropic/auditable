@@ -91,15 +91,32 @@ void work_layout(void)
     work_layout_();
     if (measure) { t_layout = (long)(GetTickCount() - t0); app_timing(); }
 }
+static void float_order(void);
+static void float_rect(int k, RECT *r);
+static void float_inner(const RECT *fr, RECT *in);
+static HWND frame_of(int id);
+typedef struct { int id; HWND w; } fframe;
+static fframe ff[RL_MAXF];
+static int nff = 0;
+static int ford[RL_MAXF], nford = 0;                     /* the floats, bottom to top (by z) */
 static void work_layout_(void)
 {
     RECT rc;
     HDWP dw;
-    int i, k, fid, st;
+    int i, k, o, fid, st;
     if (!workwin) return;
     GetClientRect(workwin, &rc);
     rl_layout(&ws, 0, 0, rc.right, rc.bottom, GAP, rects, &nrect);
-    dw = BeginDeferWindowPos(npn);
+    float_order();
+    for (i = 0; i < nff; ) {                             /* (a float gone: its frame too) */
+        for (k = 0; k < ws.nfl && ws.fl[k].id != ff[i].id; k++) ;
+        if (k == ws.nfl) { DestroyWindow(ff[i].w); ff[i] = ff[--nff]; } else i++;
+    }
+    for (k = 0; k < ws.nfl; k++) if (!frame_of(ws.fl[k].id) && nff < RL_MAXF) {   /* (a new float: its frame) */
+        HWND f = CreateWindow("StarStereoFloat", NULL, WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0, workwin, NULL, hinst, NULL);
+        if (f) { ff[nff].id = ws.fl[k].id; ff[nff].w = f; nff++; }
+    }
+    dw = BeginDeferWindowPos(npn + nff);
     for (i = 0; i < npn; i++) {
         int shown = 0;
         st = rl_find_tab(&ws, pn[i].tab, &fid);
@@ -109,10 +126,23 @@ static void work_layout_(void)
                 if (dw) dw = DeferWindowPos(dw, pn[i].w, HWND_TOP, (int)rects[k].x, (int)rects[k].y + TAB_H, (int)rects[k].w, (int)rects[k].h - TAB_H, SWP_SHOWWINDOW | SWP_NOACTIVATE);
                 shown = 1;
             }
-        }
+        } else if (st >= 0 && fid >= 0 && ws.node[st].active == pn[i].tab && !ws.fl[fid].minimized) shown = 2;   /* (placed with its float, below) */
         if (!shown && dw) dw = DeferWindowPos(dw, pn[i].w, 0, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
+    for (o = 0; o < nford; o++) {                        /* the floats over the rest, the topmost last: its frame, then its panel */
+        RECT fr, in;
+        HWND f;
+        panel *p;
+        k = ford[o];
+        float_rect(k, &fr);
+        if ((f = frame_of(ws.fl[k].id)) != 0 && dw) dw = DeferWindowPos(dw, f, HWND_TOP, fr.left, fr.top, fr.right - fr.left, fr.bottom - fr.top, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+        if (!ws.fl[k].minimized && (p = find_panel(ws.node[ws.fl[k].stack].active)) != 0) {
+            float_inner(&fr, &in);
+            if (dw) dw = DeferWindowPos(dw, p->w, HWND_TOP, in.left, in.top, in.right - in.left, in.bottom - in.top, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+        }
+    }
     if (dw) EndDeferWindowPos(dw);
+    for (i = 0; i < nff; i++) InvalidateRect(ff[i].w, NULL, FALSE);
     InvalidateRect(workwin, NULL, TRUE);
 }
 
@@ -124,7 +154,9 @@ static long last_fig = TAB_NET;
 int work_figure(void) { return find_panel(last_fig) && rl_find_tab(&ws, last_fig, 0) >= 0 ? (int)last_fig : TAB_NET; }
 
 /* ---- where a panel goes when it is shown and isn't in the layout ---- */
-static int stack_of(int tab) { int fid, st = rl_find_tab(&ws, tab, &fid); return st >= 0 ? ws.node[st].id : -1; }
+/* the docked stack holding a tab (its id), or -1 -- a floating tab's stack is not a place to put another beside: it isn't
+   in the tree (a split around it would graft the float into the tree) */
+static int stack_of(int tab) { int fid, st = rl_find_tab(&ws, tab, &fid); return st >= 0 && fid < 0 ? ws.node[st].id : -1; }
 void work_show(int tab)
 {
     rl_target t;
@@ -138,7 +170,9 @@ void work_show(int tab)
             t.id = stack_of(TAB_TREE);
             if (work_small()) t.to = RL_TO_STACK; else { t.to = RL_TO_SPLIT; t.side = RL_BOTTOM; }
         }
-        else if (tab == TAB_CONSOLE && stack_of(TAB_NET) >= 0) { t.to = RL_TO_SPLIT; t.id = stack_of(TAB_NET); t.side = RL_BOTTOM; }   /* (the console: under the net) */
+        else if (tab == TAB_CONSOLE && (stack_of(TAB_NET) >= 0 || stack_of(TAB_TABLE) >= 0)) {   /* (the console: under the net -- the table, the net floating) */
+            t.to = RL_TO_SPLIT; t.id = stack_of(TAB_NET) >= 0 ? stack_of(TAB_NET) : stack_of(TAB_TABLE); t.side = RL_BOTTOM;
+        }
         else if (tab >= TAB_CHART0 && stack_of(TAB_NET) >= 0) { t.to = RL_TO_STACK; t.id = stack_of(TAB_NET); }   /* (a chart: a figure, beside the net) */
         else if (tab >= TAB_TEXT0) {                     /* an account: beside the others, or to the right of the net */
             int i;
@@ -167,6 +201,7 @@ void work_show(int tab)
         }
     }
     rl_activate(&ws, tab);
+    {   int fid; if (rl_find_tab(&ws, tab, &fid) >= 0 && fid >= 0) rl_raise(&ws, ws.fl[fid].id); }   /* (floating: its float on top) */
     if (tab == TAB_NET || tab >= TAB_CHART0) last_fig = tab;
     work_layout();
     {   panel *p = find_panel(tab); if (p && p->w) SetFocus(p->w); }
@@ -187,51 +222,69 @@ void work_reset(void)                                    /* the arrangement a ne
 }
 
 /* ---- the strips and the splitters, drawn ---- */
-static void strip(HDC dc, const rl_rect *r)
+/* a stack's tabs along a strip from x0 (top y) to xmax: each one's rectangle, and its close box (empty: none) */
+static int tab_rects(HDC dc, const rl_node *n, int x0, int y, int xmax, RECT *r, RECT *xb)
 {
-    const rl_node *n = &ws.node[r->node];
-    RECT s;
-    int k, x = (int)r->x + DPX(2);
-    HFONT old;
-    s.left = (int)r->x; s.top = (int)r->y; s.right = (int)(r->x + r->w); s.bottom = (int)r->y + TAB_H;
-    fill_sys(dc, &s, COLOR_BTNFACE);
-    old = (HFONT)SelectObject(dc, tabfont);
-    SetBkMode(dc, TRANSPARENT);
-    for (k = 0; k < n->ntab && nth < (int)(sizeof th / sizeof th[0]); k++) {
+    int k, x = x0 + DPX(2);
+    HFONT old = (HFONT)SelectObject(dc, tabfont);
+    for (k = 0; k < n->ntab; k++) {
         panel *p = find_panel(n->tab[k]);
         const char *t = p ? p->title : "?";
         SIZE z;
-        RECT b;
         int act = n->active == n->tab[k], wd;
         GetTextExtentPoint(dc, t, (int)strlen(t), &z);
         wd = z.cx + DPX(16) + (p && p->closable ? DPX(14) : 0);
-        b.left = x; b.right = x + wd; b.top = s.top + (act ? DPX(2) : DPX(4)); b.bottom = s.bottom;
-        if (b.right > s.right) b.right = s.right;
-        fill_sys(dc, &b, act ? COLOR_WINDOW : COLOR_BTNFACE);
+        r[k].left = x; r[k].right = x + wd; r[k].top = y + (act ? DPX(2) : DPX(4)); r[k].bottom = y + TAB_H;
+        if (r[k].right > xmax) r[k].right = xmax;
+        SetRectEmpty(&xb[k]);
+        if (p && p->closable) {                          /* (the close box: a small x, its hit a little bigger) */
+            xb[k].right = r[k].right - DPX(5); xb[k].left = xb[k].right - DPX(8);
+            xb[k].top = r[k].top + (r[k].bottom - r[k].top) / 2 - DPX(4); xb[k].bottom = xb[k].top + DPX(8);
+            InflateRect(&xb[k], DPX(2), DPX(2));
+        }
+        x = r[k].right + DPX(1);
+    }
+    SelectObject(dc, old);
+    return n->ntab;
+}
+/* a strip drawn at (x, y), w wide; record: its tabs kept for the mouse (a docked stack's: th) */
+static void draw_strip(HDC dc, const rl_node *n, int x, int y, int w, int record)
+{
+    RECT s, r[RL_MAXT], xb[RL_MAXT];
+    int k, nt;
+    HFONT old;
+    s.left = x; s.top = y; s.right = x + w; s.bottom = y + TAB_H;
+    fill_sys(dc, &s, COLOR_BTNFACE);
+    nt = tab_rects(dc, n, x, y, s.right, r, xb);
+    old = (HFONT)SelectObject(dc, tabfont);
+    SetBkMode(dc, TRANSPARENT);
+    for (k = 0; k < nt; k++) {
+        panel *p = find_panel(n->tab[k]);
+        const char *t = p ? p->title : "?";
+        SIZE z;
+        int act = n->active == n->tab[k];
+        GetTextExtentPoint(dc, t, (int)strlen(t), &z);
+        fill_sys(dc, &r[k], act ? COLOR_WINDOW : COLOR_BTNFACE);
         {   HPEN hp = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_BTNSHADOW)), op = (HPEN)SelectObject(dc, hp);
-            MoveToEx(dc, b.left, b.bottom, 0); LineTo(dc, b.left, b.top); LineTo(dc, b.right - 1, b.top); LineTo(dc, b.right - 1, b.bottom);
+            MoveToEx(dc, r[k].left, r[k].bottom, 0); LineTo(dc, r[k].left, r[k].top); LineTo(dc, r[k].right - 1, r[k].top); LineTo(dc, r[k].right - 1, r[k].bottom);
             SelectObject(dc, op); DeleteObject(hp); }
         SetTextColor(dc, GetSysColor(act ? COLOR_WINDOWTEXT : COLOR_BTNTEXT));
-        TextOut(dc, b.left + DPX(8), b.top + (b.bottom - b.top - z.cy) / 2, t, (int)strlen(t));
-        th[nth].tab = n->tab[k]; th[nth].r = b;
-        SetRectEmpty(&th[nth].x);
-        if (p && p->closable) {                          /* the close box: a small x */
-            RECT c;
+        TextOut(dc, r[k].left + DPX(8), r[k].top + (r[k].bottom - r[k].top - z.cy) / 2, t, (int)strlen(t));
+        if (!IsRectEmpty(&xb[k])) {
+            RECT c = xb[k];
             HPEN hp = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_BTNTEXT)), op = (HPEN)SelectObject(dc, hp);
-            c.right = b.right - DPX(5); c.left = c.right - DPX(8); c.top = b.top + (b.bottom - b.top) / 2 - DPX(4); c.bottom = c.top + DPX(8);
+            InflateRect(&c, -DPX(2), -DPX(2));
             MoveToEx(dc, c.left, c.top, 0); LineTo(dc, c.right, c.bottom); MoveToEx(dc, c.left, c.bottom - 1, 0); LineTo(dc, c.right, c.top - 1);
             SelectObject(dc, op); DeleteObject(hp);
-            InflateRect(&c, DPX(2), DPX(2));
-            th[nth].x = c;
         }
-        nth++;
-        x = b.right + DPX(1);
+        if (record && nth < (int)(sizeof th / sizeof th[0])) { th[nth].tab = n->tab[k]; th[nth].r = r[k]; th[nth].x = xb[k]; nth++; }
     }
     SelectObject(dc, old);
     {   HPEN hp = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_BTNSHADOW)), op = (HPEN)SelectObject(dc, hp);   /* the strip's foot */
         MoveToEx(dc, s.left, s.bottom - 1, 0); LineTo(dc, s.right, s.bottom - 1);
         SelectObject(dc, op); DeleteObject(hp); }
 }
+static void strip(HDC dc, const rl_rect *r) { draw_strip(dc, &ws.node[r->node], (int)r->x, (int)r->y, (int)r->w, 1); }
 
 /* ---- the splitters: the gap after child k of a split ---- */
 typedef struct { int split, k, row; long a0, len; RECT bar; } gaphit;
@@ -269,6 +322,157 @@ static void drag_bar(HWND w, int at)                     /* the bar, inverted (t
     ReleaseDC(w, dc);
 }
 
+/* ---- floats (stage 6): a stack over the others, inside the workspace -- its frame (a border, a caption holding the
+   stack's tabs, minimise and maximise) and its active panel above it, both children of the workspace as every panel
+   is (never reparented: rails's rule, Win32s's comfort). The caption's empty part moves it, the border sizes it, a
+   double click there docks it back; a click anywhere in it brings it to the top ---- */
+#define FB DPX(4)                                        /* a float's border */
+enum { FH_NONE, FH_TAB, FH_CLOSE, FH_MIN, FH_MAX, FH_MOVE, FH_SIZE };
+static void float_order(void)
+{
+    int i, j;
+    nford = 0;
+    for (i = 0; i < ws.nfl; i++) {
+        for (j = nford; j > 0 && ws.fl[ford[j - 1]].z > ws.fl[i].z; j--) ford[j] = ford[j - 1];
+        ford[j] = i; nford++;
+    }
+}
+static void float_rect(int k, RECT *r)                   /* (kept reachable: its caption inside the workspace) */
+{
+    RECT rc;
+    const rl_float *f = &ws.fl[k];
+    long x = f->x, y = f->y, w = f->w, h = f->minimized ? TAB_H + 2 * FB : f->h;
+    GetClientRect(workwin, &rc);
+    if (w < DPX(140)) w = DPX(140);
+    if (h < TAB_H + 2 * FB) h = TAB_H + 2 * FB;
+    if (x > rc.right - DPX(60)) x = rc.right - DPX(60);
+    if (x + w < DPX(60)) x = DPX(60) - w;
+    if (y > rc.bottom - TAB_H - FB) y = rc.bottom - TAB_H - FB;
+    if (y < 0) y = 0;
+    r->left = (int)x; r->top = (int)y; r->right = (int)(x + w); r->bottom = (int)(y + h);
+}
+static void float_inner(const RECT *fr, RECT *in) { in->left = fr->left + FB; in->top = fr->top + FB + TAB_H; in->right = fr->right - FB; in->bottom = fr->bottom - FB; }
+static void float_buttons(const RECT *fr, RECT *mn, RECT *mx)
+{
+    int sz = TAB_H - DPX(8);
+    mx->right = fr->right - FB - DPX(3); mx->left = mx->right - sz; mx->top = fr->top + FB + DPX(4); mx->bottom = mx->top + sz;
+    *mn = *mx; OffsetRect(mn, -(sz + DPX(3)), 0);
+}
+static HWND frame_of(int id) { int i; for (i = 0; i < nff; i++) if (ff[i].id == id) return ff[i].w; return 0; }
+static int float_of_frame(HWND w)
+{
+    int i, k;
+    for (i = 0; i < nff; i++) if (ff[i].w == w) for (k = 0; k < ws.nfl; k++) if (ws.fl[k].id == ff[i].id) return k;
+    return -1;
+}
+/* what is at (x, y), workspace pixels, among the floats (topmost first): FH_, the float (*fk), a tab (*tab), the edges
+   for a resize (*edges: 1 left 2 right 4 top 8 bottom) */
+static int float_hit(int x, int y, int *fk, int *tab, int *edges)
+{
+    int o;
+    POINT pt;
+    pt.x = x; pt.y = y;
+    float_order();
+    for (o = nford - 1; o >= 0; o--) {
+        int k = ford[o], nt, j;
+        RECT fr, mn, mx, rr[RL_MAXT], xb[RL_MAXT];
+        float_rect(k, &fr);
+        if (!PtInRect(&fr, pt)) continue;
+        *fk = k; *edges = 0; *tab = 0;
+        float_buttons(&fr, &mn, &mx);
+        if (PtInRect(&mx, pt)) return FH_MAX;
+        if (PtInRect(&mn, pt)) return FH_MIN;
+        if (y >= fr.top + FB && y < fr.top + FB + TAB_H && x >= fr.left + FB && x < fr.right - FB) {
+            HDC dc = GetDC(workwin);
+            nt = tab_rects(dc, &ws.node[ws.fl[k].stack], fr.left + FB, fr.top + FB, mn.left - DPX(2), rr, xb);
+            ReleaseDC(workwin, dc);
+            for (j = 0; j < nt; j++) if (PtInRect(&rr[j], pt)) {
+                *tab = ws.node[ws.fl[k].stack].tab[j];
+                return !IsRectEmpty(&xb[j]) && PtInRect(&xb[j], pt) ? FH_CLOSE : FH_TAB;
+            }
+            return FH_MOVE;
+        }
+        if (!ws.fl[k].minimized) {
+            if (x < fr.left + FB) *edges |= 1;
+            if (x >= fr.right - FB) *edges |= 2;
+            if (y < fr.top + FB) *edges |= 4;
+            if (y >= fr.bottom - FB) *edges |= 8;
+            if (*edges) return FH_SIZE;
+        }
+        return FH_MOVE;
+    }
+    return FH_NONE;
+}
+static void float_paint(HWND w)
+{
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(w, &ps);
+    int k = float_of_frame(w);
+    if (k >= 0) {
+        RECT fr, mn, mx;
+        int top = nford && ford[nford - 1] == k;
+        HPEN lt, dk, ink, op;
+        float_rect(k, &fr);
+        SetViewportOrgEx(dc, -fr.left, -fr.top, NULL);   /* (drawn in the workspace's pixels) */
+        fill_sys(dc, &fr, COLOR_BTNFACE);
+        lt = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_BTNHIGHLIGHT)); dk = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_BTNSHADOW));
+        ink = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_WINDOWFRAME));
+        op = (HPEN)SelectObject(dc, ink);                /* the border: a frame line, raised inside it (3.1's sizing frame) */
+        MoveToEx(dc, fr.left, fr.top, 0); LineTo(dc, fr.right - 1, fr.top); LineTo(dc, fr.right - 1, fr.bottom - 1); LineTo(dc, fr.left, fr.bottom - 1); LineTo(dc, fr.left, fr.top);
+        SelectObject(dc, lt); MoveToEx(dc, fr.left + 1, fr.bottom - 2, 0); LineTo(dc, fr.left + 1, fr.top + 1); LineTo(dc, fr.right - 2, fr.top + 1);
+        SelectObject(dc, dk); LineTo(dc, fr.right - 2, fr.bottom - 2); LineTo(dc, fr.left + 1, fr.bottom - 2);
+        if (top) {                                       /* (the one on top: its caption's line in the active caption's colour) */
+            RECT c; c.left = fr.left + 2; c.right = fr.right - 2; c.top = fr.top + 2; c.bottom = fr.top + FB;
+            fill_sys(dc, &c, COLOR_ACTIVECAPTION);
+        }
+        float_buttons(&fr, &mn, &mx);
+        draw_strip(dc, &ws.node[ws.fl[k].stack], fr.left + FB, fr.top + FB, mn.left - DPX(2) - (fr.left + FB), 0);
+        {   RECT c = mn;                                 /* minimise: a bar; maximise: a box (restore: two) */
+            SelectObject(dc, ink);
+            fill_sys(dc, &mn, COLOR_BTNFACE); fill_sys(dc, &mx, COLOR_BTNFACE);
+            MoveToEx(dc, mn.left, mn.top, 0); LineTo(dc, mn.right, mn.top); LineTo(dc, mn.right, mn.bottom); LineTo(dc, mn.left, mn.bottom); LineTo(dc, mn.left, mn.top);
+            MoveToEx(dc, mx.left, mx.top, 0); LineTo(dc, mx.right, mx.top); LineTo(dc, mx.right, mx.bottom); LineTo(dc, mx.left, mx.bottom); LineTo(dc, mx.left, mx.top);
+            InflateRect(&c, -DPX(3), -DPX(3));
+            MoveToEx(dc, c.left, c.bottom, 0); LineTo(dc, c.right + 1, c.bottom);
+            c = mx; InflateRect(&c, -DPX(3), -DPX(3));
+            MoveToEx(dc, c.left, c.top, 0); LineTo(dc, c.right, c.top); LineTo(dc, c.right, c.bottom); LineTo(dc, c.left, c.bottom); LineTo(dc, c.left, c.top);
+            MoveToEx(dc, c.left, c.top + 1, 0); LineTo(dc, c.right, c.top + 1);
+        }
+        SelectObject(dc, op); DeleteObject(lt); DeleteObject(dk); DeleteObject(ink);
+    }
+    EndPaint(w, &ps);
+}
+static LRESULT CALLBACK FloatProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    switch (m) {
+    case WM_PAINT: float_paint(w); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_SETCURSOR: {
+        POINT pt;
+        int k, tab, e;
+        GetCursorPos(&pt); ScreenToClient(workwin, &pt);
+        if (float_hit(pt.x, pt.y, &k, &tab, &e) == FH_SIZE) {
+            LPCSTR c = (e == 1 || e == 2) ? IDC_SIZEWE : (e == 4 || e == 8) ? IDC_SIZENS : (e == 5 || e == 10) ? IDC_SIZENWSE : IDC_SIZENESW;
+            SetCursor(LoadCursor(NULL, c));
+            return TRUE;
+        }
+        break;
+    }
+    case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_MOUSEMOVE: case WM_RBUTTONUP: case WM_LBUTTONDBLCLK: {
+        POINT pt;                                        /* (the workspace's to handle: the tabs, the moves, as a docked strip's) */
+        pt.x = (short)LOWORD(lp); pt.y = (short)HIWORD(lp);
+        MapWindowPoints(w, workwin, &pt, 1);
+        return SendMessage(workwin, m, wp, MAKELPARAM(pt.x, pt.y));
+    }
+    }
+    return DefWindowProc(w, m, wp, lp);
+}
+
+/* a float moved or sized: an outline, inverted, until the button comes up (3.1's way) */
+static int fdrag = 0, fdrag_k = -1, fdrag_edges = 0;
+static POINT fdrag_pt;
+static RECT fdrag_r0, fdrag_r;
+
 /* ---- a tab dragged to another place ---- */
 typedef struct { rl_target t; RECT show; int none; } dock;
 static int press_tab = 0, tabdrag = 0;
@@ -279,10 +483,40 @@ static dock cur_dock;
 static void dock_at(int tab, int x, int y, dock *d)
 {
     RECT rc;
-    int i, k, from = rl_find_tab(&ws, tab, 0), edge = DPX(12);
+    int i, k, o, from = rl_find_tab(&ws, tab, 0), edge = DPX(12);
+    POINT pt;
     memset(d, 0, sizeof *d);
     d->t.at = -1; d->none = 1;
     GetClientRect(workwin, &rc);
+    pt.x = x; pt.y = y;
+    if (GetKeyState(VK_CONTROL) < 0) {                   /* Ctrl held: a float of its own, where it's let go */
+        long w = DPX(380), h = DPX(300);
+        d->t.to = RL_TO_NEWFLOAT; d->t.w = w; d->t.h = h; d->t.x = x - w / 2; d->t.y = y - TAB_H / 2;
+        if (d->t.y < 0) d->t.y = 0;
+        d->show.left = (int)d->t.x; d->show.top = (int)d->t.y; d->show.right = (int)(d->t.x + w); d->show.bottom = (int)(d->t.y + h);
+        d->none = 0;
+        return;
+    }
+    float_order();
+    for (o = nford - 1; o >= 0; o--) {                   /* a float, the topmost first: into its stack */
+        RECT fr, rr[RL_MAXT], xb[RL_MAXT], mn, mx;
+        int fk = ford[o], st = ws.fl[fk].stack, nt;
+        const rl_node *n = &ws.node[st];
+        float_rect(fk, &fr);
+        if (!PtInRect(&fr, pt)) continue;
+        d->show = fr;
+        if (st == from && n->ntab == 1) return;          /* (its own float, holding only it) */
+        d->t.to = RL_TO_STACK; d->t.id = n->id; d->t.at = -1;
+        if (y < fr.top + FB + TAB_H) {                   /* (its caption: between its tabs) */
+            HDC dc = GetDC(workwin);
+            float_buttons(&fr, &mn, &mx);
+            nt = tab_rects(dc, n, fr.left + FB, fr.top + FB, mn.left - DPX(2), rr, xb);
+            ReleaseDC(workwin, dc);
+            for (k = 0; k < nt; k++) if (x < (rr[k].left + rr[k].right) / 2) { d->t.at = k; break; }
+        }
+        d->none = 0;
+        return;
+    }
     for (i = 0; i < nrect; i++) {                        /* a strip first: the edges' zones overlap the top strips */
         const rl_rect *r = &rects[i];
         const rl_node *n = &ws.node[r->node];
@@ -355,7 +589,9 @@ static void dock_end(int apply)
 {
     dock_frame(&cur_dock);
     if (apply && !cur_dock.none && rl_move(&ws, press_tab, &cur_dock.t)) {
+        int fid;
         rl_activate(&ws, press_tab);
+        if (rl_find_tab(&ws, press_tab, &fid) >= 0 && fid >= 0) rl_raise(&ws, ws.fl[fid].id);   /* (into a float: it on top) */
         work_layout();
         {   panel *p = find_panel(press_tab); if (p) SetFocus(p->w); }
     }
@@ -370,10 +606,15 @@ static void tab_menu(HWND w, int tab, int x, int y)
     HMENU m = CreatePopupMenu();
     POINT pt;
     panel *p = find_panel(tab);
-    AppendMenu(m, MF_STRING, 1, "Move to the &right");
-    AppendMenu(m, MF_STRING, 2, "Move &below");
-    AppendMenu(m, MF_STRING, 3, "Move to the &left");
-    AppendMenu(m, MF_STRING, 4, "Move &above");
+    int fid = -1;
+    rl_find_tab(&ws, tab, &fid);
+    if (fid < 0) {
+        AppendMenu(m, MF_STRING, 1, "Move to the &right");
+        AppendMenu(m, MF_STRING, 2, "Move &below");
+        AppendMenu(m, MF_STRING, 3, "Move to the &left");
+        AppendMenu(m, MF_STRING, 4, "Move &above");
+        AppendMenu(m, MF_STRING, 5, "&Float");
+    } else AppendMenu(m, MF_STRING, 6, "&Dock");
     if (p && p->closable) { AppendMenu(m, MF_SEPARATOR, 0, 0); AppendMenu(m, MF_STRING, 9, "&Close"); }
     pt.x = x; pt.y = y; ClientToScreen(w, &pt);
     menu_tab = tab;
@@ -390,7 +631,34 @@ static void tab_command(int r)
         t.to = RL_TO_SPLIT; t.id = ws.node[st].id; t.side = side[r]; t.at = -1;
         if (ws.node[st].ntab > 1) rl_move(&ws, tab, &t);
         work_layout();
-    } else if (r == 9) work_close(tab);
+    } else if (r == 5 || r == 6) work_float_tab(tab, r == 5);
+    else if (r == 9) work_close(tab);
+}
+/* a tab floated (in the middle of the workspace) or docked again (where rails puts a new one: the first stack) */
+void work_float_tab(int tab, int on)
+{
+    if (on) {
+        RECT rc;
+        long w = DPX(380), h = DPX(300);
+        GetClientRect(workwin, &rc);
+        rl_float_tab(&ws, tab, (rc.right - w) / 2, (rc.bottom - h) / 2, w, h);
+    } else {
+        rl_target t;
+        memset(&t, 0, sizeof t); t.to = RL_TO_DEFAULT; t.at = -1;
+        rl_move(&ws, tab, &t);
+    }
+    rl_activate(&ws, tab);
+    work_layout();
+}
+/* Window > Float or dock this panel: the one with the keyboard (else the figure last brought forward) */
+void work_float_toggle(void)
+{
+    HWND f = GetFocus();
+    int i, tab = 0, fid = -1;
+    for (i = 0; i < npn; i++) if (f && (pn[i].w == f || IsChild(pn[i].w, f))) { tab = pn[i].tab; break; }
+    if (!tab) tab = work_figure();
+    if (rl_find_tab(&ws, tab, &fid) < 0) return;
+    work_float_tab(tab, fid < 0);
 }
 
 static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
@@ -420,10 +688,47 @@ static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (LOWORD(lp) == HTCLIENT && gap_at(pt.x, pt.y, &g)) { SetCursor(LoadCursor(NULL, g.row ? IDC_SIZEWE : IDC_SIZENS)); return TRUE; }
         break;
     }
+    case WM_PARENTNOTIFY:                                /* a click in a float's panel: that float on top */
+        if (LOWORD(wp) == WM_LBUTTONDOWN && nford > 1) {
+            int k, tab, e, x = (short)LOWORD(lp), y = (short)HIWORD(lp);
+            if (float_hit(x, y, &k, &tab, &e) != FH_NONE && ford[nford - 1] != k) { rl_raise(&ws, ws.fl[k].id); work_layout(); }
+        }
+        break;
+    case WM_LBUTTONDBLCLK: {                             /* a float's caption, double-clicked: docked again, its tabs and all */
+        int k, tab, e, x = (short)LOWORD(lp), y = (short)HIWORD(lp);
+        if (float_hit(x, y, &k, &tab, &e) == FH_MOVE) {
+            int list[RL_MAXT], n = ws.node[ws.fl[k].stack].ntab, j;
+            memcpy(list, ws.node[ws.fl[k].stack].tab, (size_t)n * sizeof list[0]);
+            for (j = 0; j < n; j++) { rl_target t; memset(&t, 0, sizeof t); t.to = RL_TO_DEFAULT; t.at = -1; rl_move(&ws, list[j], &t); }
+            work_layout();
+        }
+        return 0;
+    }
     case WM_LBUTTONDOWN: {
         int x = (short)LOWORD(lp), y = (short)HIWORD(lp), i;
         POINT pt;
         pt.x = x; pt.y = y;
+        {   int k, tab, e, h = float_hit(x, y, &k, &tab, &e);
+            if (h != FH_NONE) {
+                int id = ws.fl[k].id;
+                if (ford[nford - 1] != k) { rl_raise(&ws, id); work_layout(); }
+                if (h == FH_CLOSE) work_close(tab);
+                else if (h == FH_TAB) {
+                    rl_activate(&ws, tab); work_layout(); { panel *p = find_panel(tab); if (p) SetFocus(p->w); }
+                    if (tab == TAB_NET || tab >= TAB_CHART0) last_fig = tab;
+                    press_tab = tab; press_pt = pt; tabdrag = 0; SetCapture(w);
+                } else if (h == FH_MIN) { rl_toggle_min(&ws, id); work_layout(); }
+                else if (h == FH_MAX) { RECT rc; GetClientRect(w, &rc); rl_toggle_max(&ws, id, rc.right, rc.bottom); work_layout(); }
+                else {                                   /* the caption: moved; the border: sized */
+                    for (k = 0; k < ws.nfl && ws.fl[k].id != id; k++) ;
+                    fdrag = 1; fdrag_k = k; fdrag_edges = h == FH_SIZE ? e : 0; fdrag_pt = pt;
+                    float_rect(k, &fdrag_r0); fdrag_r = fdrag_r0;
+                    SetCapture(w);
+                    {   dock d; d.none = 0; d.show = fdrag_r; dock_frame(&d); }
+                }
+                return 0;
+            }
+        }
         for (i = 0; i < nth; i++) if (PtInRect(&th[i].r, pt)) {
             if (!IsRectEmpty(&th[i].x) && PtInRect(&th[i].x, pt)) work_close(th[i].tab);
             else {
@@ -441,6 +746,20 @@ static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         return 0;
     }
     case WM_MOUSEMOVE:
+        if (fdrag) {                                     /* a float moved or sized: the outline follows */
+            int dx = (short)LOWORD(lp) - fdrag_pt.x, dy = (short)HIWORD(lp) - fdrag_pt.y, mw = DPX(140), mh = TAB_H + 2 * FB + DPX(40);
+            RECT r = fdrag_r0;
+            dock d;
+            if (!fdrag_edges) OffsetRect(&r, dx, dy);
+            else {
+                if (fdrag_edges & 1) r.left = r.right - mw < r.left + dx ? r.right - mw : r.left + dx;
+                if (fdrag_edges & 2) r.right = r.left + mw > r.right + dx ? r.left + mw : r.right + dx;
+                if (fdrag_edges & 4) r.top = r.bottom - mh < r.top + dy ? r.bottom - mh : r.top + dy;
+                if (fdrag_edges & 8) r.bottom = r.top + mh > r.bottom + dy ? r.top + mh : r.bottom + dy;
+            }
+            if (!EqualRect(&r, &fdrag_r)) { d.none = 0; d.show = fdrag_r; dock_frame(&d); fdrag_r = r; d.show = fdrag_r; dock_frame(&d); }
+            return 0;
+        }
         if (press_tab) {                                 /* a tab held: dragged, once it has moved a little */
             int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
             dock d;
@@ -464,6 +783,18 @@ static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_LBUTTONUP:
+        if (fdrag) {                                     /* where the outline was let go: the float's bounds (no longer maximised) */
+            dock d;
+            d.none = 0; d.show = fdrag_r; dock_frame(&d);
+            fdrag = 0; ReleaseCapture();
+            if (fdrag_k >= 0 && fdrag_k < ws.nfl && !EqualRect(&fdrag_r, &fdrag_r0)) {
+                ws.fl[fdrag_k].maximized = 0;
+                rl_float_bounds(&ws, ws.fl[fdrag_k].id, fdrag_r.left, fdrag_r.top, fdrag_r.right - fdrag_r.left,
+                                ws.fl[fdrag_k].minimized ? ws.fl[fdrag_k].h : fdrag_r.bottom - fdrag_r.top);
+                work_layout();
+            }
+            return 0;
+        }
         if (press_tab) { if (tabdrag) dock_end(1); else { press_tab = 0; ReleaseCapture(); } return 0; }
         if (dragging) {
             int i = rl_find_node(&ws, drag.split);
@@ -484,6 +815,8 @@ static LRESULT CALLBACK WorkProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         int x = (short)LOWORD(lp), y = (short)HIWORD(lp), i;
         POINT pt;
         pt.x = x; pt.y = y;
+        {   int k, tab, e;                               /* (a floating tab's menu, as a docked one's) */
+            if (float_hit(x, y, &k, &tab, &e) != FH_NONE) { if (tab) tab_menu(w, tab, x, y); return 0; } }
         for (i = 0; i < nth; i++) if (PtInRect(&th[i].r, pt)) { tab_menu(w, th[i].tab, x, y); return 0; }
         return 0;
     }
@@ -498,6 +831,9 @@ int work_register(void)
     wc.style = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = WorkProc; wc.hInstance = hinst;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.lpszClassName = "StarStereoWork";
+    if (!RegisterClass(&wc)) return 0;
+    wc.style = CS_DBLCLKS;                               /* (a float's frame: a double click on its caption docks it) */
+    wc.lpfnWndProc = FloatProc; wc.lpszClassName = "StarStereoFloat";
     return RegisterClass(&wc) != 0;
 }
 HWND work_create(HWND parent)
