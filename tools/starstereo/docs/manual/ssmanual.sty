@@ -75,7 +75,7 @@
   \IfFileExists{figures/print/#1.png}{\fcolorbox{ink}{white}{\includegraphics[width=#2]{#1}}}%
     {\IfFileExists{../figures/print/#1.png}{\fcolorbox{ink}{white}{\includegraphics[width=#2]{#1}}}%
       {\fcolorbox{rule}{tint}{\parbox[c][0.4\linewidth][c]{#2}{\centering\sffamily\footnotesize [ #1 ]}}}}%
-  \caption{#3}\end{figure}}
+  \caption{#3}\label{fig:#1}\end{figure}}   % (labelled by its shot: Figure~\ref{fig:star93-report})
 % ---- a text a program wrote (figures/texts, made by build.mjs's texts phase): set as it came, between rules, in a
 %      small typewriter, across pages if it must; a caption under it, numbered with the figures ----
 \RequirePackage{fancyvrb}
@@ -83,7 +83,7 @@
   \IfFileExists{figures/texts/#1.txt}{\VerbatimInput[fontsize=\fontsize{7.2}{8.6}\selectfont, frame=lines, framerule=0.4pt,
     rulecolor=\color{rule}, framesep=6pt, xleftmargin=0pt]{figures/texts/#1.txt}}%
     {\fcolorbox{rule}{tint}{\parbox[c][0.2\linewidth][c]{\linewidth-12pt}{\centering\sffamily\footnotesize [ #1 ]}}}%
-  \nopagebreak\captionof{figure}{#2}\medskip}
+  \nopagebreak\captionof{figure}{#2}\label{fig:#1}\medskip}
 \renewcommand*{\figureformat}{Figure~\thechapter-\arabic{figure}}
 \renewcommand*{\thefigure}{\thechapter-\arabic{figure}}   % (a reference as the caption reads: Figure 11-14)
 \renewcommand*{\thetable}{\thechapter-\arabic{table}}

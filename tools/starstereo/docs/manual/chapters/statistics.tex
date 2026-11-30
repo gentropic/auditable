@@ -12,7 +12,7 @@ jointed, which joints belong together, whether two groups differ, and how far ap
 \section{The report}
 
 \cmd{Report} on the \cmd{Analysis} menu puts everything StarStereo knows about the active layer in one window, in a
-type where the columns line up. Figure~9-1 is the road cut of the next sections, all 195 joints at once; read down
+type where the columns line up. Figure~\ref{fig:star93-report} is the road cut of the next sections, all 195 joints at once; read down
 it a block at a time.
 
 \margin{The same every time}{The bootstrap draws its resamples from a fixed starting point: run it again, on any
@@ -45,7 +45,7 @@ read at 5\% and 1\%, and the report says which failed, and so what is wrong: \em
 \emph{not round about the mean}.
 
 The road cut fails both, at 1\%---rightly: it is three sets, not one. Run the report on each set's own layer
-(Section~9.4) and sets 2 and 3 pass; set~1 just fails the colatitudes (\(M_e\) 1.15, where 1.094 is 5\%). A set
+(Section~\ref{sec:sets}) and sets 2 and 3 pass; set~1 just fails the colatitudes (\(M_e\) 1.15, where 1.094 is 5\%). A set
 sorted out of a mixture has had its edges trimmed by the sorting, and is seldom quite Fisher's: the test is right to
 say so.
 
@@ -77,6 +77,7 @@ and thin along the girdle.}
 the poles' \(S_3\).}
 
 \section{Weights}
+\label{sec:weights}
 
 A scanline or a borehole meets a joint set square to it at every joint, and one nearly parallel to it hardly at
 all. Terzaghi (1965) gives each joint the weight \(1/|\cos\delta|\), \(\delta\) the angle between its pole and
@@ -95,6 +96,7 @@ measurements and the Kamb contours keep their meaning. Sets are found, and the f
 unweighted.
 
 \section{Finding sets}
+\label{sec:sets}
 
 Joints come in families. A road cut may show three of them: one steep and striking north, one steep and striking
 east, one nearly flat. On the net each is a cluster of poles, and before anything else can be said about a family,
