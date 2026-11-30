@@ -141,6 +141,11 @@ export const SCENES = [
   { edition: 'dos', cmd: 'STAR30 JOINTS.CSV', keys: ['wait:4000', 299, 262, 262 /* View */, 76 /* L: Command line */,
     ...'SETS AUTO'.split('').map((c) => c === ' ' ? 32 : c.charCodeAt(0))],
     keep: { 13: 'star30-cmdline' } },
+  // chapter 14: the DOS edition -- its keys (F1), a menu (F10, along to Plot), the net's cursor, the table; the preview
+  { edition: 'dos', cmd: 'STAR30 JOINTS.CSV /KAMB /NOLOGO', keys: ['wait:4000', 290 /* F1 */, 256, 299 /* F10 */, 262, 262, 262 /* Plot */,
+    256, 256, 264 /* the cursor */, 264, 262, 258 /* Tab: the table */],
+    keep: { 1: 'star30-keys', 6: 'star30-menu', 11: 'star30-cursor', 12: 'star30-table' } },
+  { edition: 'dos', cmd: 'STAR30 JOINTS.CSV /KAMB /NOLOGO /X', keys: ['wait:4000'], keep: { 0: 'star30-preview' } },
 ];
 
 // The texts: files a program writes, set in the book as they come (a report, a script's answers). Made by running the

@@ -698,6 +698,12 @@ int data_load_map(const char *path, int want, const int *map, char *m)
     char t[120];
     int ok;
     if (!f) { sprintf(m, "can't open %s", path); return 0; }
+    if (fgets(t, sizeof t, f) && strstr(t, "StarStereo") && (strstr(t, "document") || !strncmp(t, "[StarStereo]", 12))) {
+        fclose(f);                                       /* (a .SSD: STAR93 opens it; read as data, it would be nonsense) */
+        sprintf(m, "%.60s is a StarStereo 93 document: open it in Windows (or save its data as CSV there)", path);
+        return 0;
+    }
+    rewind(f);
     ok = data_read(f, want, map, 0, t);
     fclose(f);
     if (!ok) { strcpy(m, t); return 0; }
@@ -708,9 +714,6 @@ int data_load_map(const char *path, int want, const int *map, char *m)
 int data_load(const char *path, int want, char *m) { return data_load_map(path, want, 0, m); }
 
 #ifndef FIELD_EDITION                                    /* (the 16-bit field edition has no mapping dialog) */
-/* a file's column names, as the mapping dialog offers them: its header's fields (GeoEAS: its variable names); 0 if
-   it has no header */
-#ifndef FIELD_EDITION
 /* which of a file's columns hold numbers, judged on the first row of data under its header (comments skipped):
    isnum[k] 1 or 0; the row's fields, or 0 -- the column-mapping dialog's first guess (the first two numeric columns:
    a station name in the first column is no direction) */
@@ -730,7 +733,8 @@ int data_first_numbers(const char *path, int *isnum, int max)
     fclose(f);
     return nf < max ? nf : max;
 }
-#endif
+/* a file's column names, as the mapping dialog offers them: its header's fields (GeoEAS: its variable names); 0 if
+   it has no header */
 int data_header(const char *path, char names[][CNAME], int max)
 {
     FILE *f = file_open(path, "r");

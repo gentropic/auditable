@@ -1,5 +1,147 @@
-% The DOS Edition -- STUB: being written
+% The DOS Edition: STAR30 -- what it needs, starting it (the switches), its screen, the keys, the menus, the net's
+% cursor, the table, the command line and scripts, batch runs, STAR30.CFG, what differs from Windows.
+% Shots: star30-keys, star30-menu, star30-cursor, star30-table, star30-preview (+ star30-welcome in ch. 1).
 \chapter{The DOS Edition}
 \label{ch:dos}
 
-\noindent\emph{This chapter is being written.}
+\textbf{StarStereo~3.0 for DOS is the same program on a plainer machine.} \typed{STAR30.EXE} computes every number
+the Windows edition computes, with the same code, to the last digit: the statistics, the contours, the analyses, the
+report. What it lacks is the workspace---one dataset at a time, one screen, the keyboard---and what it has is speed on
+a 386, a full-screen net, and a command line made for running unattended.
+
+\section{What it needs}
+
+A 386SX or better, 4\,MB of memory, VGA, and MS-DOS~3.3 or later. No mathematics coprocessor: every number is an
+integer, as in all of StarStereo. The DOS/32A extender is built into \typed{STAR30.EXE}, so there is nothing else to
+install: copy it to a directory and run it. A mouse isn't used.
+
+\section{Starting it}
+
+\begin{Verbatim}[fontsize=\small, xleftmargin=1.6em]
+STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/NOLOGO]
+STAR30 file [/RUN script] [/BATCH] [/PCX out.pcx] [/EPS|/PDF|/DXF|/HPGL|/WMF out]
+STAR30 /RTF in.txt [out.rtf]
+\end{Verbatim}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\typed{file}] the data to open: a CSV, a plain list, a GeoEAS file (Chapter~\ref{ch:data}).
+  \item[\typed{/12}, \typed{/X}] the screen: VGA's 640 by 480 in sixteen colours (the plot), or 320 by 240 in 256 (a
+    quick preview, for a slow card or a plasma screen).
+  \item[\typed{/P}, \typed{/L}] read the file's rows as planes, or as lines, when it doesn't say.
+  \item[\typed{/WULFF}, \typed{/KAMB}, \typed{/PCT}] the equal-angle net; Kamb or 1\% contours.
+  \item[\typed{/NOLOGO}] start without the title screen.
+  \item[\typed{/RUN script}] run a script of commands (Appendix~\ref{ap:commands}) after opening the file.
+  \item[\typed{/BATCH}] no screen at all: what would be shown is written out---the statistics, or what the script asks
+    for---and the program ends. With \typed{/PCX}, \typed{/EPS}, \typed{/PDF}, \typed{/DXF}, \typed{/HPGL} or \typed{/WMF}
+    and a file name, the figure is written too.
+  \item[\typed{/RTF}] turn a saved report, or any notes in the same plain form, into Rich Text, and end.
+\end{description}
+
+\typed{STAR30 /?} lists them. A batch run reads no \typed{STAR30.CFG} (below), so its pictures are the same every time.
+
+\section{The screen}
+
+The net fills the screen; the text beside it is the net's text of Chapter~\ref{ch:net}. The menu bar is along the top,
+and the status line along the bottom says what the keys do now, the red words being the keys.
+
+\screen{star30-preview}{0.62\linewidth}{\typed{/X}, the 320 by 240 preview: the net in 256 colours on a dark ground, the
+text shortened to fit. \textbf{F9} switches between it and the 640 by 480 plot.}
+
+\section{The keys}
+
+\key{F1} shows them, on the screen as on the keyboard template (Appendix~\ref{ap:commands} has every key of every
+edition).
+
+\screen{star30-keys}{0.62\linewidth}{\textbf{F1}: the keys, over the net. The arrows scroll the list, \textbf{Esc} closes it.}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\key{F2}] open a file. \key{Ctrl}+\key{S} saves; \key{Alt}+\key{X} leaves.
+  \item[\key{F3}] Schmidt or Wulff. \key{F4} the points, \key{F5} the great circles, \key{F7} the statistics: on or off.
+  \item[\key{F6}] the contours: Kamb, then 1\%, then none. Modified Kamb, kernel density and the filled bands are on
+    the \cmd{Plot} menu.
+  \item[\key{F8}] the picture as a PCX file, for Paintbrush or a word processor.
+  \item[\key{F9}] the plot or the preview.
+  \item[\key{F10}] the menus; or \key{Alt} and the menu's red letter.
+  \item[\key{Tab}] the table, or back to the net.
+  \item[\key{:}] the command line.
+\end{description}
+
+\section{The menus}
+
+\cmd{File}, \cmd{Edit}, \cmd{View}, \cmd{Plot}, \cmd{Analysis} and \cmd{Help}, holding what the Windows edition's
+menus hold, nearly item for item. In a menu the arrows move, \key{Enter} picks, \key{Esc} goes back, and an item's red
+letter picks it at once.
+
+\screen{star30-menu}{0.62\linewidth}{The \cmd{Plot} menu: the net and the contours as submenus, then the cones of
+Chapter~\ref{ch:statistics}.}
+
+Where a Windows tool asks in a form, StarStereo~3.0 asks in a line or two at the bottom of the screen: a question with
+its answers' first letters in red (\typed{Terzaghi|Column|None}), or a box to type in.
+
+\section{The net's cursor}
+
+The arrows bring up a cursor on the net: a cross, its attitude on the status line as a plane and its pole. The arrows
+move it a step, with \key{Shift} ten.
+
+\screen{star30-cursor}{0.62\linewidth}{The cursor near the centre of the net: the status line reads it as the plane
+315/01, the pole 135/89.}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[\key{Space}] changes how the arrows move it: across the net, or by its attitude---left and right turning the
+    dip direction a degree at a time, up and down the dip.
+  \item[\key{Enter}] adds a row at the cursor: a reading put in by pointing, the way a net and a pin once took them.
+  \item[\key{C}] selects the rows within 10 degrees of the cursor (Chapter~\ref{ch:choosing}).
+  \item[\key{Esc}] hides the cursor.
+\end{description}
+
+\section{The table}
+
+\key{Tab} shows the table in place of the net, the statistics beside it.
+
+\screen{star30-table}{0.62\linewidth}{The table: the arrows move, \textbf{Enter} edits the cell, \textbf{Ins} adds a row,
+\textbf{Del} deletes one, and \textbf{Space} on the type makes the row a plane or a line.}
+
+Editing is as in Chapter~\ref{ch:data}: an attitude typed in any of the conventions' forms, typed columns, \key{Ctrl}+\key{Z}
+and \key{Ctrl}+\key{Y}.
+
+\section{The command line}
+
+\key{:} opens the command line on the status line: type a command, \key{Enter} runs it. The commands are the console's,
+the same in all three editions (Appendix~\ref{ap:commands}); \typed{help} lists them. A command's answer that is
+longer than a line opens in a window over the net, which the arrows scroll.
+
+\section{Running unattended}
+
+\typed{/BATCH} turns StarStereo~3.0 into a tool for a batch file. A night's work:
+
+\begin{Verbatim}[fontsize=\footnotesize, xleftmargin=0pt]
+FOR %%F IN (*.CSV) DO STAR30 %%F /RUN NIGHT.SCR /BATCH >>NIGHT.LOG
+\end{Verbatim}
+
+\noindent with \typed{NIGHT.SCR} saying what to compute and show---\typed{sets auto}, \typed{report}---and in the
+morning every station's account in \typed{NIGHT.LOG}, one after another. For a figure of each, named after its
+station, a small batch file takes the name: \typed{STAR30 \%1.CSV /BATCH /PDF \%1.PDF} in \typed{FIG.BAT}, run as
+\typed{FIG ST1}, \typed{FIG ST2} and so on. A batch run
+writes the same numbers and the same pictures every time it is run on the same data; StarStereo's own tests are such
+runs.
+
+\section{STAR30.CFG}
+
+StarStereo~3.0 remembers, in \typed{STAR30.CFG} in the current directory, how the net was shown when it was left: the
+screen, the projection, the contours, what was on, and the last directory a file was opened from. Delete the file to
+start as new.
+
+\section{What is different from Windows}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[One dataset] StarStereo~3.0 works on one dataset at a time. A command that makes a new layer in Windows---a
+    rotation, a selection into a layer---puts the new data in place of the old on the screen. \key{Ctrl}+\key{S}
+    saves the data shown, as a field log.
+  \item[No documents] a Windows document (\typed{.SSD}) holds several layers, and StarStereo~3.0 says so rather than
+    misread it: save the layer you want as CSV in Windows, and open that.
+  \item[No workspace] the accounts, the statistics and the tools' questions open over the net, one at a time.
+  \item[Pictures] the screen is saved as PCX; the figure files (EPS, PDF, DXF, HP-GL, WMF) are written by the command
+    line or a batch run's switches, not a menu.
+  \item[Printing] none: write a figure file and print it from another program, or use the Field Edition's printing
+    (Chapter~\ref{ch:field}).
+\end{description}

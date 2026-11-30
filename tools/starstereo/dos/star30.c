@@ -672,7 +672,7 @@ static int run(int cmd)
     case CMD_SETS: sets_command(); break;
     case CMD_G0: case CMD_G1: case CMD_G2: case CMD_G3: case CMD_G4: case CMD_G5: case CMD_G6: case CMD_G7: case CMD_G8: case CMD_G9:
         geo_command(cmd - CMD_G0); break;
-    case CMD_REPORT: cmd_report(text); show_text("Report", text); light = 1; break;
+    case CMD_REPORT: cmd_report(text); show_text("Statistics", text); light = 1; break;
     case CMD_FAULTS: stat_faults(text, "\n"); show_text("Faults", text); light = 1; break;
     case CMD_STRESS: if (stat_stress(text, "\n", 500, 1, 0)) show_text("Stress", text); else say(text); light = 1; break;
     case CMD_TEND: if (stat_tendency(text, "\n")) show_text("Tendency", text); else say(text); light = 1; break;

@@ -191,8 +191,11 @@ void render_base(gfx *g, int live)
         render_plot(g, live);
     }
     ui_menubar(g, -1);
-    ui_status(g, view_table ? "Enter Edit  Ins Add  Del Delete  Tab Net  F2 Open  F10 Menu"
-                            : "F1 Help  F2 Open  F10 Menu  Tab Table  Arrows Cursor  Alt-X Exit");
+    if (g->w >= 640)
+        ui_status(g, view_table ? "Enter Edit  Ins Add  Del Delete  Tab Net  F2 Open  F10 Menu"
+                                : "F1 Help  F2 Open  F10 Menu  Tab Table  Arrows Cursor  Alt-X Exit");
+    else                                                 /* (the 320x240 preview: 40 columns) */
+        ui_status(g, view_table ? "Enter Edit  Ins Add  Del Del  Tab Net" : "F1 Help  F2 Open  F10 Menu  Tab Table");
 }
 
 /* ---- the cursor: projected (the arrows move a point over the net) or attitude (they turn the

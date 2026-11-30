@@ -38,7 +38,7 @@ static const mi m_geo[] = {
     { "~Cone through three", "", CMD_G8, 0, 0 }, { "Three po~ints: plane", "", CMD_G9, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_anal[] = { { "Statistics ~of", "", 0, m_of, 0 }, { "-", 0, 0, 0, 0 }, { "Oriented ~core...", "", CMD_CORE, 0, 0 },
     { "~Blind zone of a hole...", "", CMD_BLIND, 0, 0 }, { "~Fold (pi diagram)", "", CMD_FOLD, 0, 0 }, { "~Geometry", "", 0, m_geo, 0 },
-    { "Ro~tate the data...", "", CMD_ROTATE, 0, 0 }, { "~Weights...", "", CMD_WEIGHTS, 0, 0 }, { "Find ~sets...", "", CMD_SETS, 0, 0 }, { "F~aults", "", CMD_FAULTS, 0, 0 }, { "Stress ~inversion", "", CMD_STRESS, 0, 0 }, { "Te~ndency (slip, dilation)", "", CMD_TEND, 0, 0 }, { "~Phases (several stresses)", "", CMD_PHASES, 0, 0 }, { "~Kinematic (a slope)...", "", CMD_KIN, 0, 0 }, { "~Uncertainty...", "", CMD_UNC, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Report...", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
+    { "Ro~tate the data...", "", CMD_ROTATE, 0, 0 }, { "~Weights...", "", CMD_WEIGHTS, 0, 0 }, { "Find s~ets...", "", CMD_SETS, 0, 0 }, { "F~aults", "", CMD_FAULTS, 0, 0 }, { "Stress ~inversion", "", CMD_STRESS, 0, 0 }, { "Te~ndency (slip, dilation)", "", CMD_TEND, 0, 0 }, { "~Phases (several stresses)", "", CMD_PHASES, 0, 0 }, { "~Kinematic (a slope)...", "", CMD_KIN, 0, 0 }, { "~Uncertainty...", "", CMD_UNC, 0, 0 }, { "-", 0, 0, 0, 0 }, { "~Statistics", "", CMD_REPORT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const mi m_help[] = { { "~Keys...", "F1", CMD_KEYS, 0, 0 }, { "~About StarStereo...", "", CMD_ABOUT, 0, 0 }, { 0, 0, 0, 0, 0 } };
 static const char *const tops[] = { "~File", "~Edit", "~View", "~Plot", "~Analysis", "~Help" };
 static const mi *const menus[] = { m_file, m_edit, m_view, m_plot, m_anal, m_help };
@@ -310,6 +310,7 @@ void ui_status(gfx *g, const char *s)
         if (*s == ' ') { x += 8; s++; continue; }
         for (i = 0; s[i] && s[i] != ' ' && i < 39; i++) w[i] = s[i];
         w[i] = 0; s += i;
+        if (x + 8 * i > g->w) break;                    /* (a word that won't fit whole: left off, never cut) */
         red = 0;
         for (k = 0; keys[k]; k++) if (!strcmp(w, keys[k])) red = 1;
         x = g_text(g, x, y, w, red ? C_POLE : C_INK, TALL(g));

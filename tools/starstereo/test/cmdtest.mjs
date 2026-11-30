@@ -90,6 +90,9 @@ check('rotate untilt, axis, north: new rows each time', (o.match(/rows into a ne
 check('rotate with no way given: explained', /rotate axis LINE ANGLE \| untilt/.test(o), o);
 check('weights terzaghi, then none', /Terzaghi weights/.test(o) && /unweighted/.test(o), o);
 check('blind zone: a count', /blind zone .* planes plot in it/.test(o), o);
+fs.writeFileSync(path.join(work, 'SITE.SSD'), '; StarStereo 93 document\r\n[StarStereo]\r\nversion=1\r\n\r\n[data 1]\r\ntype,dip_dir_or_trend,dip_or_plunge,label\r\nplane,45,30,a\r\n');
+o = run('JOINTS.CSV', 'open SITE.SSD\nlist');
+check('a .SSD given to the DOS edition: refused, saying what it is (the data shown kept)', /SITE\.SSD is a StarStereo 93 document/.test(o) && /195 planes|195 rows|\b195\b/.test(o), o);
 o = run('JOINTS.CSV', 'rotate untilt 090/30\nrotate north 12\nreport\nreport save HIST.TXT');
 { const h = fs.existsSync(path.join(work, 'HIST.TXT')) ? fs.readFileSync(path.join(work, 'HIST.TXT'), 'latin1') : '(none)';
   check("a rotated layer's history in the report: every step", /[Mm]ade from its source: untilted by 090\/30; declination \+12/.test(h), h + o); }
