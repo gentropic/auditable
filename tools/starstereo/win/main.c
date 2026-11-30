@@ -1144,6 +1144,7 @@ static void result_menu(HWND w, LPARAM lp, int ri)
 static void result_command(int id)
 {
     int ri = menu_res;
+    if (ri < 0 && id == IDM_RACCOUNT) ri = res_made;     /* (no row asked about -- a script, a key: the account of the latest made) */
     if (ri < 0 || ri >= nres) return;
     if (id == IDM_RSHOW || id == IDM_RREMOVE) {
         char t[40];
@@ -1680,6 +1681,7 @@ static void command_(int id)
     case IDM_RACCOUNT: case IDM_RSHOW: case IDM_RNOTES: case IDM_RREMOVE: case IDM_RREPORT: result_command(id); break;
     case IDM_LAYERS: make_panels(); work_show(TAB_TREE); break;
     case IDM_CONSOLE: con_open(); break;
+    case IDM_PROPS: props_open(); break;
     case IDM_KEYS:
         MessageBox(frame,
             "F1\tthese keys\r\nF2\topen a file\r\nF3\tSchmidt / Wulff\r\nF4\tpoints\r\nF5\tgreat circles\r\n"

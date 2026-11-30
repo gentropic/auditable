@@ -1,6 +1,6 @@
-% Chapter 11 -- Rock, Roses and Reports (phase 6), written whole. Shots: star93-kin-dialog, star93-kin-report,
-% star93-kin-planar, star93-kin-wedge, star93-kin-topple, starster-kin-report, star93-rose-dialog, star93-rose-report,
-% star93-rose, star93-hist, star93-unc-dialog, star93-unc-report, star93-unc-net
+% Chapter 11 -- Rock, Roses and Reports (phase 6), written whole; the workspace's forms and tabs (stage 5). Shots:
+% star93-kin-form, star93-kin-report, star93-kin-planar, star93-kin-wedge, star93-kin-topple, starster-kin-report,
+% star93-rose-form, star93-rose-report, star93-rose, star93-hist, star93-unc-form, star93-unc-report, star93-unc-net
 \chapter{Rock, Roses and Reports}
 
 \textbf{The joints are measured; now the question is the one the mine or the road asks: will this slope stand?} This
@@ -31,18 +31,29 @@ joints, StarStereo tests every joint, and every line where two joints meet, agai
 \margin{Direct toppling}{Blocks that topple on a base plane (Hudson \& Harrison 1997) are not analysed in this
 release.}
 
-\screen{star93-kin-dialog}{0.55\linewidth}{\cmd{Kinematic Analysis}, on the \cmd{Analysis} menu.}
+\screen{star93-kin-form}{0.9\linewidth}{\cmd{Kinematic Analysis}, on the \cmd{Analysis} menu: a new slope's form in
+the \cmd{Properties} panel, under the layers.}
+
+\margin{The console}{Each form's Compute and Apply is said in the console (Window menu) as the command that does
+the same: \typed{kinematic 135/60 30 20 planar}. Appendix~B has them all.}
 
 \begin{procedure}{To analyse a slope}
-  \item Open the joints, and choose \cmd{Kinematic Analysis} from the \cmd{Analysis} menu.
+  \item Open the joints, and choose \cmd{Kinematic Analysis} from the \cmd{Analysis} menu. Its form opens in the
+    \cmd{Properties} panel, the typing in its first box.
   \item Type the slope face, as dip direction and dip: \typed{135/60}.
   \item Leave the friction angle at 30 degrees and the lateral limits at 20, or change them.
   \item Choose which mode to draw on the net---\cmd{Planar}, \cmd{Wedge}, \cmd{Toppling} or \cmd{None}---and
-    \cmd{OK}.
+    \cmd{Compute}.
 \end{procedure}
 
-\screen{star93-kin-report}{0.9\linewidth}{The road cut against a face of 135/60: eight joints could slide on their
-own, two could topple, and a tenth of all the lines where two joints meet could carry a wedge.}
+The slope is now a result under the joints' layer, named for its face: \cmd{Slope 135/60}. The form stays, its
+button now \cmd{Apply}: change the face or the friction angle and Apply, and the same result is worked out again---no
+second one beside it. Its tick in the layers draws it on the net or not. Its account, in words, is a double click on
+its row (or \cmd{Show the Account} on the menu its row's right button brings up), in a tab of its own.
+
+\screen{star93-kin-report}{0.9\linewidth}{The account of the slope: the road cut against a face of 135/60---eight
+joints could slide on their own, two could topple, and a tenth of all the lines where two joints meet could carry a
+wedge.}
 
 The account counts each mode: the joints, out of all of them, for planar sliding and toppling; the intersections, out
 of all of them, for wedges. Each joint's own modes go into a column called \typed{kinematic}---\typed{planar},
@@ -91,9 +102,10 @@ without analysing again.
 \section{Rose diagrams}
 
 A rose shows how directions are spread round the compass, without the net's dips: the strikes of joints in a
-map, the trends of lineations in a traverse. \cmd{Rose Diagram} on the \cmd{View} menu puts one in the net's place.
+map, the trends of lineations in a traverse. \cmd{Rose Diagram} on the \cmd{View} menu opens its form in the
+\cmd{Properties} panel; \cmd{Compute} draws it in a tab of its own, beside the net.
 
-\screen{star93-rose-dialog}{0.55\linewidth}{The rose's settings. A strike is the same either way along it, so a rose
+\screen{star93-rose-form}{0.9\linewidth}{The rose's settings. A strike is the same either way along it, so a rose
 of strikes is drawn both ways; a dip direction or a trend, one way.}
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
@@ -131,8 +143,12 @@ faults' slips (Chapter~10), in bins of so many degrees, and gives their mean.
 
 \screen{star93-hist}{0.9\linewidth}{The road cut's dips: steep joints, and a few gentle ones.}
 
-Either chart stays in the net's place until its item on the \cmd{View} menu is chosen again. In STARSTER:
-\typed{rose}, \typed{rose dipdir 15 smooth 20}, \typed{histogram dip}, and \typed{rose off}.
+Each chart is a tab of its own, as the net is; several can be open, one behind another or side by side (drag a
+tab to the edge of a panel to split it there). Closing a chart's tab puts the chart away: it stays under its layer,
+unticked, and its tick brings it back.
+
+STARSTER has one screen, so its chart takes the net's place until its item on the \cmd{View} menu is chosen again.
+On its command line: \typed{rose}, \typed{rose dipdir 15 smooth 20}, \typed{histogram dip}, and \typed{rose off}.
 
 \section{Uncertainty}
 
@@ -141,11 +157,11 @@ does that do to the answers? StarStereo finds out the honest way: it moves every
 works everything out again---and again, three hundred times. How far the answers move is how far the readings'
 error lets them move (Allmendinger et al.\ 2017).
 
-\screen{star93-unc-dialog}{0.55\linewidth}{\cmd{Uncertainty}, on the \cmd{Analysis} menu. The errors are one standard
+\screen{star93-unc-form}{0.9\linewidth}{\cmd{Uncertainty}, on the \cmd{Analysis} menu. The errors are one standard
 deviation.}
 
 Each reading's error is its own when the data has columns for it---\typed{azimuth error} and \typed{dip error}, or
-the like---and the dialog's otherwise. The random moves are drawn from a fixed start: the same data give the same
+the like---and the form's otherwise. The random moves are drawn from a fixed start: the same data give the same
 answer every time.
 
 \screen{star93-unc-report}{0.9\linewidth}{The road cut with a compass good to 2 degrees and dips to 3: the mean moves
@@ -169,19 +185,24 @@ In STARSTER: \typed{uncertainty 2 3}, \typed{uncertainty 2 3 500 all}, and \type
 
 \section{The report}
 
-Everything StarStereo has shown---the statistics, the sets, the faults, the stress, the slope, the rose, the
-uncertainty---is kept, the latest of each, and \cmd{Save the Report} on the \cmd{File} menu writes it down: as text,
-or as Rich Text Format for Word for Windows.
+Everything StarStereo has worked out---the statistics, the sets, the faults, the stress, each slope, each rose, the
+uncertainty---is a result under the layer it was done on, kept with the document, and \cmd{Save the Report} on the
+\cmd{File} menu writes them down: as text, or as Rich Text Format for Word for Windows.
 
 The report opens with what a reader needs to do it all again: the program and its version, the date, the data file,
-the conventions, and the data's \emph{fingerprint}---a 32-bit check of every row's attitude. Each account follows
-under its own heading, and after them the papers each method comes from, for the methods used and no others.
+the conventions, and the data's \emph{fingerprint}---a 32-bit check of every row's attitude. The accounts follow in
+the order of the layers, each layer's under its name, each under its own heading, with your notes on it below
+(typed in the \cmd{Properties} panel, under its settings); and after them the papers each method comes from, for the
+methods used and no others.
 
 \margin{Auditable}{The same data, the same program, the same numbers: even the random draws start from the same
 place. A reader with the data file can check its fingerprint and redo every figure in the report.}
 
 If the data have changed since an account was computed---a row added, a reading corrected---the report says so above
 it, with the fingerprint it was computed on, rather than pass it off as the answer for the data now.
+
+\margin{Leaving one out}{\cmd{In the Report} on a result's menu leaves it out---its row is struck through---and the
+report says, at its end, how many were left out.}
 
 In STARSTER: \typed{report save REPORT.TXT}, or \typed{REPORT.RTF} for Rich Text; or \cmd{Save Report} on its
 \cmd{File} menu.
