@@ -1,5 +1,162 @@
-% The Net -- STUB: being written
+% The Net: how a direction gets onto it (drawn), the two projections, poles and great circles, contours (the four ways,
+% side by side; levels; filled), the net's text, layers. Shots: star93-net-*.
 \chapter{The Net}
 \label{ch:net}
 
-\noindent\emph{This chapter is being written.}
+\textbf{The net is a map of directions.} Every plane and line in your data has a place on it, and planes or lines
+that are nearly parallel have nearby places. That is all a stereonet is, and all it needs to be: patterns of
+directions---sets, girdles, the spread round a mean---become patterns of points you can see. This chapter shows how the
+net is made, the ways StarStereo draws on it, and how several datasets share it.
+
+\section{How a direction gets onto the net}
+
+Imagine the direction as a line through the centre of a sphere, pointing down into the lower half. Where it leaves
+the sphere is a point on the lower hemisphere, and the net is that hemisphere flattened onto a plane, seen from
+above. A line plunging steeply leaves near the bottom of the sphere and lands near the centre of the net; a gentle
+one leaves near the rim and lands near the net's rim; its trend is the bearing from the centre to its point.
+
+A plane is drawn by its \emph{pole}, the line square to it, which is one point; or as a \emph{great circle}, where the
+plane itself cuts the hemisphere, an arc across the net.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=1cm, y=1cm, line cap=round, line join=round, >={Stealth[length=5pt]},
+    lab/.style={font=\sffamily\scriptsize, align=center}]
+  % the sphere in section, the net's plane through its middle, a line plunging 30 (60 from the nadir)
+  \fill[tint] (-2.4,0) arc (180:360:2.4) -- cycle;
+  \draw[line width=.7pt, rule] (0,0) circle (2.4);
+  \draw[line width=.9pt] (-3.1,0) -- (3.4,0);
+  \node[lab, anchor=south west] at (2.42,0.02) {the net's rim};
+  \node[lab, anchor=south east] at (-2.45,0.05) {the net's plane};
+  \fill (0,0) circle (1.4pt); \node[lab, anchor=north east] at (-0.03,-0.03) {O};
+  \fill (0,2.4) circle (1.4pt); \node[lab, anchor=south] at (0,2.45) {the zenith};
+  \fill (0,-2.4) circle (1.4pt); \node[lab, anchor=north] at (0,-2.45) {the nadir};
+  % the line, plunging 30: P = 2.4 (cos 30, -sin 30)
+  \draw[->, line width=1.3pt] (0,0) -- (2.078,-1.2);
+  \fill (2.078,-1.2) circle (1.6pt); \node[lab, anchor=north west] at (2.1,-1.2) {P, where the line\\leaves the sphere};
+  \draw[line width=.5pt] (0.8,0) arc (0:-30:0.8); \node[lab] at (1.05,-0.25) {30};
+  % equal angle: from the zenith through P to the net's plane, r = R tan 30 = 1.386
+  \draw[dashed, line width=.6pt] (0,2.4) -- (1.386,0);
+  \fill[white, draw=ink, line width=.7pt] (1.386,0) circle (2.2pt);
+  \node[lab, anchor=east] at (1.05,0.32) {equal angle};
+  % equal area: the chord from the nadir to P, scaled to the rim: r = R sqrt2 sin(30) = 1.697
+  \draw[dotted, line width=.8pt] (0,-2.4) -- (2.078,-1.2);
+  \fill[ink] (1.697,0) circle (2.2pt);
+  \node[lab, anchor=north] at (1.75,-0.1) {equal\\area};
+\end{tikzpicture}
+\caption{A line plunging \(30^\circ\) and the net, in a section through its trend. It leaves the lower hemisphere at P.
+The \emph{equal-angle} (Wulff) net puts it where a line from the zenith through P meets the net's plane: at \(\tan 30^\circ\)
+of the radius. The \emph{equal-area} (Schmidt) net puts it at the length of the chord from the nadir to P, scaled to the
+rim: at \(\sqrt2 \sin 30^\circ\) of the radius. A vertical line goes to the centre in both, a horizontal one to the rim.}
+\label{fig:projection}
+\end{figure}
+
+\section{Equal area or equal angle}
+
+StarStereo draws either net; choose on the \cmd{Plot} menu or with the toolbar's two net buttons.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Equal-area (Schmidt)] Equal areas of the hemisphere stay equal on the net, so a cluster of poles looks as
+    dense in the middle of the net as at its rim. Use it for anything you count or contour: this is StarStereo's
+    default, and the only fair net for statistics.
+  \item[Equal-angle (Wulff)] Angles between lines are kept on the net, and every circle on the sphere is a circle on
+    the net. It is the classic net for geometry by hand; its areas grow towards the rim, so it is no net to contour on.
+\end{description}
+
+\screen{star93-net-wulff}{0.85\linewidth}{The road cut on the equal-angle net. Compare Figure~\ref{fig:star93-session-open}:
+the same three sets, pushed outwards and spread where they are near the rim.}
+
+Everything else---the statistics, the analyses---is worked out on the sphere, not on the net, so it doesn't change with
+the projection: only the picture does.
+
+\section{Poles and great circles}
+
+The toolbar's first two buttons after the nets, \key{F4} and \key{F5}, show the poles and the great circles. Lines are
+drawn as small open circles, planes' poles as dots. A dataset's great circles are \emph{on}, \emph{off} or
+\emph{automatic}: automatic, the default, StarStereo draws them for 60 planes or fewer and leaves them out above,
+where they would hide everything else.
+
+\screen{star93-net-circles}{0.85\linewidth}{\typed{FOLD.CSV}: 80 bedding planes round a fold, as great circles. They
+meet near one point, the fold's axis (marked 3: the third eigenvector, 089/29), and their poles lie on a girdle round it.}
+
+\section{Contours}
+\label{sec:contours}
+
+Contours show where the poles crowd. StarStereo counts them on a fine grid over the net and draws the lines where the
+count reaches each of four levels. There are four ways to count, on the \cmd{Plot} menu (Figure~\ref{fig:contours}).
+
+\begin{figure}[h]
+\centering
+\newcommand\cpanel[2]{\begin{minipage}[t]{0.485\linewidth}\centering
+  \fcolorbox{ink}{white}{\includegraphics[width=0.96\linewidth, trim=205 30 15 100, clip]{#1}}\\[2pt]
+  {\sffamily\scriptsize #2}\end{minipage}}
+\cpanel{star93-net-kamb}{(a) Kamb: 2, 4, 6, 8 sigma}\hfill
+\cpanel{star93-net-modified}{(b) modified Kamb (Vollmer): 2, 4, 6, 8 sigma}\\[8pt]
+\cpanel{star93-net-kernel}{(c) kernel density, \(\kappa\) 68: 1, 2, 4, 8 \(\times\) uniform}\hfill
+\cpanel{star93-net-filled}{(d) the kernel density, filled}
+\caption{The road cut contoured four ways. (a) Kamb counts the poles in a cone round each point; its lines are ragged
+where a pole enters or leaves a cone. (b) Modified Kamb weighs them smoothly by distance instead: the same levels,
+smooth lines. (c) The kernel density's smoothing chosen by the data themselves. (d) The bands filled.}
+\label{fig:contours}
+\end{figure}
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[Kamb (3 sigma cone)] Counts the poles in a cone round each point of the net, the cone's size chosen so that, if
+    the poles had no preferred direction at all, the count would be expected to be three times its own standard
+    deviation (Kamb 1959). The levels are in multiples of that standard deviation---\emph{sigma}---so they mean the
+    same however many poles there are: a pole count above 2 sigma is unlikely by chance. StarStereo's classic, and
+    StarStereo~1.9's.
+  \item[Modified Kamb] Kamb's idea with a smooth weight in place of the cone's hard edge: each pole counts
+    \(e^{f(|\cos\theta| - 1)}\) at an angle \(\theta\) from the point, \(f = 2(1 + n/9)\) (Vollmer 1995). The same sigma
+    levels; smooth lines, and much steadier on a small dataset. The usual choice today.
+  \item[1\% counting] The percentage of the poles in a circle of 1\% of the hemisphere's area round each point---the old
+    hand method with a counting net (Schmidt 1925). Levels in per cent: 1, 2, 4 and 8.
+  \item[Kernel density] The same smooth weight as modified Kamb, but its width chosen from the data: the one that best
+    predicts each pole from all the others (cross-validation; Diggle \& Fisher 1985). The width appears in the legend as
+    \(\kappa\)---68 for the road cut, about a \(10^\circ\) smoothing. Levels in multiples of a uniform density: 1, 2, 4, 8 times
+    what the poles would give spread evenly. StarStereo never smooths less than \(3^\circ\) (\(\kappa\) 730): few
+    measurements are better than that, and readings recorded to the whole degree tie, which would otherwise ask for a
+    kernel ever narrower.
+\end{description}
+
+Faults have a fifth, the right dihedra (Chapter~\ref{ch:faults}). Contours are a layer's own: each dataset can be
+contoured its own way, or not at all, in its properties (Chapter~\ref{ch:workspace}).
+
+\subsection{Levels and bands}
+
+\cmd{Contour levels} on the \cmd{Plot} menu sets the four levels yourself, in the method's units---sigma, per cent,
+or times uniform---rising. \cmd{Each method's own levels} puts back 2, 4, 6, 8 (or 1, 2, 4, 8). The same panel, and
+\cmd{Filled contours} on the menu, fill the bands between the levels with their colours; the poles are then drawn in
+black so that they show over them. The levels and the filling are kept with the document. In the console:
+\typed{contour levels 1 3 5 7}, \typed{contour levels default}, \typed{contour filled on}.
+
+\section{The net's text}
+
+Beside the net, or below it in a tall window, StarStereo writes what the figure shows: the data and their counts, the
+statistics of the poles (Chapter~\ref{ch:statistics} says what they mean), the projection, and the keys to the contours
+and to whatever analyses are drawn. With two layers or more, each layer has a block of its own, under its colour, the
+top layer first; a layer can be left out of the text in its properties. What doesn't fit is counted rather than cut off.
+
+Point at the net and the status bar gives the orientation under the pointer, as a plane and as a line.
+
+\section{Layers}
+
+A document can hold several datasets, each drawn on the net as a \emph{layer}: the joints of two outcrops, bedding
+and cleavage, a set and the rest. \cmd{Add data} on the \cmd{Layer} menu (\key{F8}) adds a file as a new layer on top;
+so does a file dropped on the window.
+
+\screen{star93-net-layers}{0.85\linewidth}{Two layers on one net: the road cut's joints and the fold's bedding, each
+in its colour, each with its statistics in the net's text.}
+
+The \cmd{Layers} panel lists them, top first, each with its colour and its number of readings. The box beside a layer
+shows or hides it; clicking a layer makes it the \emph{active} one, the one the table shows and the analyses work on.
+\cmd{Move up} and \cmd{Move down} on the \cmd{Layer} menu change the order in which they are drawn; \cmd{Properties}
+sets a layer's colour, its contours, its great circles and the rest (Chapter~\ref{ch:workspace}). \cmd{Remove} takes a
+layer out of the document.
+
+\subsection{Groups}
+
+Layers can be gathered into groups, and groups into groups: the stations of one outcrop, the sets of one survey.
+\cmd{New group with this layer} on the \cmd{Layer} menu starts one; drag a layer onto a group to add it, and \cmd{Out of
+its group} takes it out. A group's box shows or hides everything in it, and a double click opens or closes it in the
+list. Layers in a group stay together in the drawing order, so the list reads the way the net is drawn.

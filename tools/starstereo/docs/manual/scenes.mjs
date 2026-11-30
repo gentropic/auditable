@@ -24,6 +24,13 @@ export const SCENES = [
     ['_kin', String(ID.KIN)], ['_k', 'k:135/60{ENTER}'], ['_w', '0'], ['star93-session-slope', '0'],
     ['_rep', `p:${ID.REPORT}`], ['star93-session-report', '0'] ],
     grey: { 'star93-session-sets': 'hues', 'star93-session-slope': 'hues' } },
+  // chapter 5: the net -- the four contourings of the road cut, the Wulff net, great circles on the fold, three layers
+  { edition: 'win', file: 'JOINTS.CSV', steps: [
+    ['star93-net-kamb', String(ID.KAMB)], ['star93-net-modified', '1044'], ['star93-net-kernel', '1045'], ['star93-net-filled', '1047'],
+    ['_f', '1047'], ['_k', '1045'], ['star93-net-wulff', '1031'] ],
+    grey: { 'star93-net-kamb': 'hues', 'star93-net-modified': 'hues', 'star93-net-kernel': 'hues', 'star93-net-filled': 'hues', 'star93-net-wulff': 'hues' } },
+  { edition: 'win', file: 'FOLD.CSV', steps: [['star93-net-circles', '1021']] },
+  { edition: 'win', file: 'JOINTS.CSV', argline: 'JOINTS.CSV FOLD.CSV', steps: [['star93-net-layers', '0']], grey: { 'star93-net-layers': 'hues' } },
   // chapter 4: your data -- a Brazilian field sheet whose headers StarStereo can't place (the mapping dialog), and a
   // table with columns of its own
   { edition: 'win', file: 'CAMPO.CSV', steps: [['star93-data-map', '0'], ['_ok', 'k:{ENTER}'], ['star93-data-campo', String(ID.TABLE)]] },
