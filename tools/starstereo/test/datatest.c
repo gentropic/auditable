@@ -89,6 +89,22 @@ int main(int argc, char **argv)
     check(!parse_num("1e5", 0, &v) && !parse_num("", 0, &v) && !parse_num("3000000000", 0, &v), "not numbers: 1e5, nothing, too big");
     check(parse_num("12,5", 1, &v) && v == 125, "a decimal comma");
     check(num_decimals("-3.140") == 3 && num_decimals("12") == 0 && num_decimals("1.2.3") == -1, "decimals counted");
+    {   /* thousands separators: the column kept as text and named, the dates beside it still dates */
+        const char *tp = argc > 1 ? argv[1] : "TH.CSV";
+        static char thp[300];
+        data_state keep;
+        char *sl;
+        strcpy(thp, tp); sl = strrchr(thp, '/'); if (!sl) sl = strrchr(thp, '\\'); strcpy(sl ? sl + 1 : thp, "TH.CSV");
+        if ((f = fopen(thp, "w")) != 0) {
+            fputs("dipdir;dip;north;when;east\n120;35;7.123.456,78;28.11.1991;1.234\n130;40;7.200.000;29.11.1991;2,5\n", f);
+            fclose(f);
+        }
+        data_take(&keep);
+        check(data_load(thp, -1, m) == 1 && strstr(m, "north has thousands separators (7.123.456,78): text, not numbers") &&
+              cols[col_named("north")].type == CT_TEXT && cols[col_named("when")].type == CT_DATE && cols[col_named("east")].type == CT_NUM,
+              "thousands separators: the column named, kept as text; a date and plain numbers beside it read as before");
+        data_give(&keep);
+    }
 
     /* columns and rows, added and removed: every row keeps ncols cells */
     check(col_add(1, "set", CT_NUM, 0) && ncols == 6 && !strcmp(cols[1].name, "set") && rows[2].x[1].v == NOVAL, "a column added in the middle: empty in every row");

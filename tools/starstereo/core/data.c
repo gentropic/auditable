@@ -516,12 +516,38 @@ int data_split(char *line, char **f, int max) { return split(line, f, max); }
 static int has_letter(const char *s) { for (; *s; s++) if ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')) return 1; return 0; }
 static int is_any(const char *s, const char *const *names) { for (; *names; names++) if (lower_eq(s, *names)) return 1; return 0; }
 
+/* a number written with its thousands grouped -- 7.123.456,78, 1,234,567, 12.345,6 -- which StarStereo won't guess at:
+   two marks of one kind, or a different one after them, with three digits between (28.11.1991 is a date, not this) */
+static int grouped(const char *s)
+{
+    char mark = 0;
+    int marks = 0, run = 0, first = 1;
+    while (*s == ' ') s++;
+    if (*s == '-' || *s == '+') s++;
+    for (; *s && *s != ' '; s++) {
+        if (*s >= '0' && *s <= '9') { run++; continue; }
+        if (*s != '.' && *s != ',') return 0;
+        if (mark && *s != mark) {                        /* the other mark: the decimals follow -- after a group of three */
+            if (run != 3) return 0;
+            for (s++; *s >= '0' && *s <= '9'; s++) ;
+            while (*s == ' ') s++;
+            return !*s;
+        }
+        if (first ? (run < 1 || run > 3) : run != 3) return 0;
+        mark = *s; marks++; run = 0; first = 0;
+    }
+    return marks >= 2 && run == 3;
+}
+static char grouped_note[80];                            /* (a column of them: said when the file opens) */
+
 /* an extra column read as text, given its type now that all of it is in: numbers if every value is one (in as many
-   decimals as the most precise, up to 4), dates if every value is one, else text */
+   decimals as the most precise, up to 4), dates if every value is one, else text. A column that would be numbers but
+   for thousands separators stays text, and is named, rather than misread */
 static void settle_type(int c)
 {
     long i;
-    int dec = 0, d, any = 0, nums = 1, dates = 1;
+    int dec = 0, d, any = 0, nums = 1, dates = 1, nearly = 1;
+    const char *one = 0;                                 /* (the first value with its thousands grouped) */
     s32 v;
     for (i = 0; i < nrows; i++) {
         const char *t = rows[i].x[c].s;
@@ -529,7 +555,9 @@ static void settle_type(int c)
         any = 1;
         if (nums) { d = num_decimals(t); if (d < 0 || d > 4) nums = 0; else if (d > dec) dec = d; }
         if (dates && !parse_date(t, &v)) dates = 0;
+        if (nearly && num_decimals(t) < 0) { if (grouped(t)) { if (!one) one = t; } else nearly = 0; }
     }
+    if (one && nearly && !grouped_note[0]) sprintf(grouped_note, "%.12s has thousands separators (%.14s): text, not numbers", cols[c].name, one);
     if (!any || (!nums && !dates)) return;
     if (nums) for (i = 0; i < nrows; i++) if (rows[i].x[c].s && !parse_num(rows[i].x[c].s, dec, &v)) { nums = 0; break; }
     if (!nums && !dates) return;
@@ -680,6 +708,7 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
         data_set(nrows, x, y);
         nrows++;
     }
+    grouped_note[0] = 0;
     for (k = 0; k < ncols; k++) settle_type(k);
     skipped = skip; changed = 0;
     akind = 0;
@@ -690,6 +719,7 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
     else
 #endif
     sprintf(m, "%ld plane%s, %ld line%s%s", nplanes, nplanes == 1 ? "" : "s", nlines, nlines == 1 ? "" : "s", skip ? " (rows skipped)" : "");
+    if (grouped_note[0]) { strcat(m, "; "); strcat(m, grouped_note); }
     return 1;
 }
 int data_load_map(const char *path, int want, const int *map, char *m)
