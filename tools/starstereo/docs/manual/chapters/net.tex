@@ -165,10 +165,16 @@ small circle's axis or the two directions themselves, as a new layer called \emp
 \cmd{Plot} menu takes away. A measurement is drawn on the screen only: it is not part of a figure printed or
 saved until it is kept.
 
-\cmd{Rotate on the net} (\key{Ctrl}+\key{R}). Drag a direction to where it should go: the active layer's rows are
-drawn where that turn would take them, and the status bar gives the turn, as an axis and an angle. \cmd{Turn the
-layer so} on the net's menu makes it a new layer, called \emph{turned}, the original kept: it is the
-\typed{rotate axis} of Chapter~\ref{ch:geometry}, and the console shows it so. \key{Esc} lets the turn go.
+\cmd{Rotate on the net} (\key{Ctrl}+\key{R}) turns the view, not the data. Drag the net and the sphere turns under
+the mouse, the point grabbed following it: every layer, its great circles, its contours and whatever is drawn on it
+turn together, while the net's own lines stay where they are. The contours wait until the button comes up and are
+counted again for the view as it then is. The net's text says where the centre of the turned view looks, and the
+\emph{N} at the top is left off, the top being north no longer. Everything read off a turned net is still a direction
+of the world: the status bar, a selection, a measurement. A figure printed or saved is drawn as it is turned.
+\key{Home}, or \cmd{North up again}, puts north back at the top and the centre straight down; \key{Esc} while
+dragging puts back the view the drag began from. The slope's zones of Chapter~\ref{ch:rock}, drawn about the
+vertical, are left off a turned view. Turning the data themselves is the \cmd{Rotate} tool of
+Chapter~\ref{ch:geometry}.
 
 \key{Ctrl}+\key{M} or \key{Ctrl}+\key{R} again goes back to selecting.
 

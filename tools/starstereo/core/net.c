@@ -21,6 +21,7 @@
 #endif
 
 int proj = ST_EQUAL_AREA, show_data = 1, show_gc = -1, contour = 0, show_stats = 1;
+int net_quick = 0;
 
 void net_at(const canvas *c, s32 x, s32 y, int *sx, int *sy)
 {
@@ -53,9 +54,19 @@ static void path(canvas *c, const dvec *v, int k, int col, int dash)
 #endif
     dvec w;
     for (i = 0; i < k; i++) {
-        if (v[i].u > (1L << 22)) { have = 0; continue; }
-        w = v[i];
-        if (w.u > 0) w.u = 0;          /* on the horizon, give or take a rounding: not the antipode */
+#ifndef FIELD_EDITION
+        if (st_turned && !st_hold) {   /* the view turned: above or below ITS horizon */
+            dvec t;
+            st_to_view(&v[i], &t);
+            if (t.u > (1L << 22)) { have = 0; continue; }
+            if (t.u > 0) { t.u = 0; st_from_view(&t, &w); } else w = v[i];
+        } else
+#endif
+        {
+            if (v[i].u > (1L << 22)) { have = 0; continue; }
+            w = v[i];
+            if (w.u > 0) w.u = 0;      /* on the horizon, give or take a rounding: not the antipode */
+        }
 #ifndef FIELD_EDITION
         if (c->lineq && !dash) {       /* a smooth canvas: the points unrounded, in 16ths of a pixel, so a curve is a curve */
             s32 px, py;
@@ -77,6 +88,9 @@ static void graticule(canvas *c)
 {
     dvec pole, ax, pts[73];
     int k, s;
+#ifndef FIELD_EDITION
+    st_hold = 1;                                         /* (the net's own lines: they don't turn with the view) */
+#endif
     /* every 10 degrees, up to and INCLUDING 90: the vertical N-S plane (the meridian of dip 90) and the E-W great
        circle (the parallel of 90) are the net's two diameters, drawn once each */
     for (k = 1; k <= 9; k++) {
@@ -93,7 +107,13 @@ static void graticule(canvas *c)
             path(c, pts, 73, C_GRID, 0);
         }
     }
+#ifndef FIELD_EDITION
+    st_hold = 0;
+#endif
     c->circle(c, c->cx, c->cy, c->r, C_INK);
+#ifndef FIELD_EDITION
+    if (st_turned) return;                               /* (turned, the top isn't north: the net's text says where it is) */
+#endif
     {   int ry = c->ry ? c->ry : c->r;
         c->line(c, c->cx, c->cy - ry, c->cx, c->cy - ry - 6 * c->u, C_INK);
         c->text(c, c->cx - 3 * c->u, c->cy - ry - c->north_dy, "N", C_INK, c->tall);
@@ -726,7 +746,7 @@ static void hist_draw(canvas *c, const rose_result *R)
    settings say */
 void net_draw(canvas *c)
 {
-    if (!nlayers && n && contour && cdirty) data_count(contour, proj, 0, 0);
+    if (!nlayers && n && contour && cdirty && !net_quick) data_count(contour, proj, 0, 0);
 #ifndef FIELD_EDITION
     if (fig_mohr()) { mohr_draw(c); return; }            /* (the Mohr diagram in the net's place) */
     {   int ch = fig_chart();                            /* (a rose, a histogram) */
@@ -743,10 +763,11 @@ void net_draw(canvas *c)
         for (k = 0; k < 4; k++) level(c, tgrid, (s32)((200L * (k + 1)) << 16), lc[k], 0);   /* 0.2 0.4 0.6 0.8 */
         if (c->clip) c->clip(c, 0, 0, 0);
     }
-    kin_draw_zones(c);                                   /* the kinematic analysis' zones, beneath the data */
+    if (!st_turned) kin_draw_zones(c);                   /* the kinematic analysis' zones, beneath the data (drawn about the
+                                                            vertical, the net's centre: not on a turned view) */
 #endif
     if (nlayers) doc_draw_layers(c);
-    else net_data(c, HAVE_COUNTS ? contour : 0, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
+    else net_data(c, HAVE_COUNTS && !net_quick ? contour : 0, show_gc > 0, C_GC, show_data, C_POLE, C_LINE, show_stats);
 #ifndef FIELD_EDITION
     if (!nlayers) net_faults(c, show_faults, C_INK);
     kin_draw_marks(c);
@@ -835,7 +856,7 @@ long ov_blind(s32 azi, s32 plunge, s32 alpha)
     return k;
 }
 
-/* ---- a measurement on the net (STAR93's Measure and Rotate tools): from A to B, drawn over the net, not part of it ---- */
+/* ---- a measurement on the net (STAR93's Measure tool): from A to B, drawn over the net, not part of it ---- */
 measurement meas;
 
 static void arc(canvas *c, const dvec *a, const dvec *b, int col, int dash)   /* the shorter arc of the great circle a -> b */
@@ -876,12 +897,6 @@ int meas_pole(dvec *p)
     st_cross(&meas.a, &meas.b, p); st_unit(p);
     return 1;
 }
-int meas_rotation(dvec *axis, s32 *angle)                /* MS_ROT: the turn taking A to B -- about a x b, by their angle */
-{
-    if (!meas_pole(axis)) return 0;
-    *angle = geo_angle(&meas.a, &meas.b, 0);
-    return 1;
-}
 void meas_draw(canvas *c)
 {
     dvec p, ax, pts[73];
@@ -898,16 +913,6 @@ void meas_draw(canvas *c)
             mark(c, &p, C_HI, 0);
         }
         arc(c, &meas.a, &meas.b, C_HI, 0);
-    } else if (meas.mode == MS_ROT) {                    /* the turn: the arc, and the active dataset's rows where it takes them */
-        long i;
-        s32 ang;
-        arc(c, &meas.a, &meas.b, C_HI, 0);
-        if (meas_rotation(&ax, &ang))
-            for (i = 0; i < nrows; i++) {
-                if (!data_valid(&rows[i])) continue;
-                geo_rotate(&rows[i].d, &ax, ang, &p);
-                mark(c, &p, C_HI, 0);
-            }
     } else if (meas_circle(&ax, &half)) {
         dvec anti = ax;
         st_scircle(&ax, half, pts, 73); path(c, pts, 73, C_HI, 0);
@@ -931,12 +936,6 @@ void meas_describe(char *s)
     if (meas.mode == MS_GC) {
         sprintf(s, "%s to %s: %s degrees", a, b, v);
         if (meas_pole(&p)) { st_lower(&p); fatt(w, &p, 1); fatt(g, &p, 0); sprintf(s + strlen(s), "   the plane through them %s, its pole %s", w, g); }
-    } else if (meas.mode == MS_ROT) {
-        if (meas_rotation(&ax, &half)) {
-            if (ax.u > 0) { ax.e = -ax.e; ax.n = -ax.n; ax.u = -ax.u; half = -half; }   /* (the axis as a line, downward) */
-            fatt(w, &ax, 0); fval(g, half);
-            sprintf(s, "turning %s to %s: about %s by %s degrees", a, b, w, g);
-        } else sprintf(s, "turning %s to %s: no turn", a, b);
     } else if (meas_circle(&ax, &half)) {
         fatt(w, &ax, 0); fval(g, half);
         sprintf(s, "the small circle %s: axis %s, half-angle %s", meas.mode == MS_DIAM ? "on A-B as its diameter" : "about A through B", w, g);
@@ -1050,6 +1049,17 @@ static void stat_lines(canvas *c, int x, int *py)
 }
 /* two layers or more: a block each -- its colour, its name, its counts and statistics -- for each shown layer that
    has its statistics in the text, the top one first; what doesn't fit, counted. Then the projection, below */
+static void turned_line(canvas *c, int x, int *y)      /* the view turned: where its centre looks, in the world */
+{
+    dvec d;
+    char s[40], t[16];
+    if (!st_turned) return;
+    d.e = 0; d.n = 0; d.u = -FRAC_ONE;
+    st_from_view(&d, &d); st_lower(&d);
+    fatt(t, &d, 0);
+    sprintf(s, "turned: the centre %s", t);
+    c->text(c, x, *y, s, C_HI, 0); *y += c->lh;
+}
 static void layer_blocks(canvas *c, int *px, int *py)
 {
     int lh = c->lh, u = c->u, x = *px, y = *py, i, keep = active, first = 1, left = 0;
@@ -1076,6 +1086,7 @@ static void layer_blocks(canvas *c, int *px, int *py)
     blk(c, &x, &y, 8 * u);
     c->text(c, x, y, proj ? "equal-angle (Wulff)" : "equal-area (Schmidt)", C_DIM, 0); y += lh;
     c->text(c, x, y, "lower hemisphere", C_DIM, 0); y += lh;
+    turned_line(c, x, &y);
     *px = x; *py = y;
 }
 #endif
@@ -1101,7 +1112,11 @@ void net_panel(canvas *c, int x, int y, const char *name, const char *hint)
 #endif
     {
     c->text(c, x, y, proj ? "equal-angle (Wulff)" : "equal-area (Schmidt)", C_DIM, 0); y += lh;
-    c->text(c, x, y, "lower hemisphere", C_DIM, 0); y += lh + 8 * u;
+    c->text(c, x, y, "lower hemisphere", C_DIM, 0); y += lh;
+#ifndef FIELD_EDITION
+    turned_line(c, x, &y);
+#endif
+    y += 8 * u;
     }
 #ifdef FIELD_EDITION
     if (n > 1 && show_stats) {

@@ -72,6 +72,7 @@ int  doc_layer_of(int ds);                             /* the layer showing data
 long doc_count(int ds, long *planes, long *lines);     /* a dataset's measurements (planes, lines may be null) */
 /* draw every visible layer onto the net (the graticule drawn by net_draw first); the active dataset restored */
 void doc_draw_layers(canvas *c);
+void doc_counts_stale(void);                           /* every dataset's contour counts out of date (the view turned) */
 
 /* rows held as values and text while datasets change hands (a new layer made from the active one's rows) */
 typedef struct { char kind; s32 a1, a2; char label[LBL]; char **cells; } held_row;

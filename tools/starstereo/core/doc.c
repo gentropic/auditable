@@ -193,6 +193,8 @@ void doc_move(int li, int to)
     layers[to] = L;
 }
 
+void doc_counts_stale(void) { int i; for (i = 0; i < MAXDS; i++) ds[i].cvalid = 0; cdirty = 1; }
+
 void doc_draw_layers(canvas *c)
 {
     int keep = active, i, gc;
@@ -200,9 +202,9 @@ void doc_draw_layers(canvas *c)
         const layer *L = &layers[i];
         if (!L->visible) continue;
         doc_select(L->ds);
-        if (n && L->contour && (cdirty || cnt_method != L->contour || cnt_proj != proj)) data_count(L->contour, proj, 0, 0);
+        if (n && L->contour && !net_quick && (cdirty || cnt_method != L->contour || cnt_proj != proj)) data_count(L->contour, proj, 0, 0);
         gc = L->circles > 0 || (L->circles < 0 && nplanes && nplanes <= 60);
-        net_data(c, L->contour, gc, L->gcol, L->points, L->pcol, L->pcol, L->stats);
+        net_data(c, net_quick ? 0 : L->contour, gc, L->gcol, L->points, L->pcol, L->pcol, L->stats);
         net_faults(c, L->faults, C_INK);
     }
     doc_select(keep);

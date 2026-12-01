@@ -78,10 +78,52 @@ void st_to_plane(const dvec *pole, s32 *dipdir, s32 *dip)
    scaled to a primitive of 1 is x / sqrt(1-z); equal-angle is x / (1-z).
    No trigonometry: a square root and a division. ---- */
 
+#ifndef FIELD_EDITION
+int st_turned = 0, st_hold = 0;
+dvec st_vc[3] = { { ONE, 0, 0 }, { 0, ONE, 0 }, { 0, 0, ONE } };
+#define TURNED (st_turned && !st_hold)
+void st_to_view(const dvec *w, dvec *v)
+{
+    dvec r;
+    r.e = m30(w->e, st_vc[0].e) + m30(w->n, st_vc[1].e) + m30(w->u, st_vc[2].e);
+    r.n = m30(w->e, st_vc[0].n) + m30(w->n, st_vc[1].n) + m30(w->u, st_vc[2].n);
+    r.u = m30(w->e, st_vc[0].u) + m30(w->n, st_vc[1].u) + m30(w->u, st_vc[2].u);
+    *v = r;
+}
+void st_from_view(const dvec *v, dvec *w)
+{
+    dvec r;
+    r.e = st_dot(v, &st_vc[0]); r.n = st_dot(v, &st_vc[1]); r.u = st_dot(v, &st_vc[2]);
+    *w = r;
+}
+void st_view_reset(void)
+{
+    st_turned = 0;
+    st_vc[0].e = ONE; st_vc[0].n = 0; st_vc[0].u = 0;
+    st_vc[1].e = 0; st_vc[1].n = ONE; st_vc[1].u = 0;
+    st_vc[2].e = 0; st_vc[2].n = 0; st_vc[2].u = ONE;
+}
+void st_view_tidy(void)
+{
+    s32 k;
+    st_unit(&st_vc[0]);
+    k = st_dot(&st_vc[1], &st_vc[0]);                    /* North made square to East, then Up = East x North */
+    st_vc[1].e -= m30(k, st_vc[0].e); st_vc[1].n -= m30(k, st_vc[0].n); st_vc[1].u -= m30(k, st_vc[0].u);
+    st_unit(&st_vc[1]);
+    st_cross(&st_vc[0], &st_vc[1], &st_vc[2]);
+    st_unit(&st_vc[2]);
+}
+#else
+#define TURNED 0
+#endif
+
 void st_project(const dvec *d0, int proj, s32 *x, s32 *y)
 {
     dvec d = *d0;
     s32 half, f;
+#ifndef FIELD_EDITION
+    if (TURNED) st_to_view(d0, &d);
+#endif
     st_lower(&d);
     half = ONE / 2 - d.u / 2;                        /* (1 - z) / 2, in [1/2, 1]: 1 - z itself reaches 2.0, */
                                                      /* which Q2.30 can't hold (a vertical line) */
@@ -94,7 +136,11 @@ void st_project(const dvec *d0, int proj, s32 *x, s32 *y)
 /* a point of the net back to a direction (bearing's inverse, and its rim
    extension: a little past the primitive, the upper hemisphere). r^2 is kept
    as r^2/2 until it is known to fit. */
-int st_inverse(s32 x, s32 y, int proj, dvec *d)
+#ifdef FIELD_EDITION
+int st_inverse(s32 x, s32 y, int proj, dvec *d)      /* (no turned view in 1.9: no wrapper) */
+#else
+static int inverse_(s32 x, s32 y, int proj, dvec *d)
+#endif
 {
     s32 h, r2, s;
     if (sabs(x) > (9L << 27) || sabs(y) > (9L << 27)) return 0;   /* |x|, |y| > 1.125: off the net */
@@ -114,6 +160,14 @@ int st_inverse(s32 x, s32 y, int proj, dvec *d)
     d->u = r2 - ONE;
     return 1;
 }
+#ifndef FIELD_EDITION
+int st_inverse(s32 x, s32 y, int proj, dvec *d)
+{
+    if (!inverse_(x, y, proj, d)) return 0;
+    if (TURNED) st_from_view(d, d);                      /* (a point of the turned net: the direction of the world there) */
+    return 1;
+}
+#endif
 
 /* two unit vectors at right angles to a: the horizontal one first (its
    strike), then a x that; for a vertical a, East and North */
@@ -132,6 +186,9 @@ int st_gcircle(const dvec *pole0, dvec *out, int n)
     s32 c, s;
     int k;
     st_unit(&pole);
+#ifndef FIELD_EDITION
+    if (TURNED) st_to_view(&pole, &pole);                /* (the half below the turned view's horizon: made there) */
+#endif
     basis(&pole, &e1, &e2);
     if (e2.u > 0) { e2.e = -e2.e; e2.n = -e2.n; e2.u = -e2.u; }   /* the half below the horizon */
     for (k = 0; k < n; k++) {
@@ -139,6 +196,9 @@ int st_gcircle(const dvec *pole0, dvec *out, int n)
         out[k].e = m30(c, e1.e) + m30(s, e2.e);
         out[k].n = m30(c, e1.n) + m30(s, e2.n);
         out[k].u = m30(c, e1.u) + m30(s, e2.u);
+#ifndef FIELD_EDITION
+        if (TURNED) st_from_view(&out[k], &out[k]);      /* (back to the world: st_project turns it again) */
+#endif
     }
     return n;
 }

@@ -69,6 +69,7 @@ BEGIN
         MENUITEM "Meas&ure on the net\tCtrl+M",     IDM_NMEASURE
         MENUITEM "Rotat&e on the net\tCtrl+R",      IDM_NROTATE
         MENUITEM "&Clear the measurement\tEsc",     IDM_MCLEAR
+        MENUITEM "&North up again\tHome",          IDM_NRESET
         MENUITEM SEPARATOR
         MENUITEM "The &net window",                 IDM_NET
         MENUITEM "The t&able\tF9",                  IDM_TABLE

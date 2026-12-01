@@ -228,7 +228,7 @@
 #define IDM_MENDS     1216
 #define IDM_MAXIS     1217
 #define IDM_MKEEP     1218
-#define IDM_MTURN     1219
+#define IDM_NRESET    1219                /* the view: north up again */
 #define IDM_LAYERS    1194
 #define IDM_RACCOUNT  1195
 #define IDM_RSHOW     1196
