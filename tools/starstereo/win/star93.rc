@@ -68,6 +68,7 @@ BEGIN
         MENUITEM "Se&lect on the net",              IDM_NSELECT
         MENUITEM "Meas&ure on the net\tCtrl+M",     IDM_NMEASURE
         MENUITEM "Rotat&e on the net\tCtrl+R",      IDM_NROTATE
+        MENUITEM "S&nap the measurement to the data\tCtrl+Shift+M", IDM_MSNAP
         MENUITEM "&Clear the measurement\tEsc",     IDM_MCLEAR
         MENUITEM "&North up again\tHome",          IDM_NRESET
         MENUITEM SEPARATOR
@@ -177,6 +178,7 @@ BEGIN
     "^Y",   IDM_REDO
     VK_F9,  IDM_TABLE,   VIRTKEY
     "M",    IDM_NMEASURE, VIRTKEY, CONTROL
+    "M",    IDM_MSNAP,    VIRTKEY, CONTROL, SHIFT
     "R",    IDM_NROTATE,  VIRTKEY, CONTROL
 END
 

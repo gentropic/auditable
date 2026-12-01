@@ -158,6 +158,13 @@ beside the second point. The status bar gives both directions, the angle, and th
 and the console keeps the same line. With \key{Shift} held the drag draws instead the small circle on the two
 directions as its diameter, and with \key{Ctrl} the small circle about the first through the second.
 
+\index{measuring on the net!snapping}% (index)
+Each end of a measurement \emph{snaps} to a datum drawn within a few pixels of the mouse: a pole or a line of any
+layer shown with its points. The angle between two planes is then the angle between their poles exactly, not where
+the hand let go, and the status bar says which ends are on data. \cmd{Snap the measurement to the data}
+(\key{Ctrl}+\key{Shift}+\key{M}, on the \cmd{View} menu and the net's) turns it off for measuring between empty
+places in a crowd of points, and on again.
+
 The last measurement stays on the net until \key{Esc}, or \cmd{Clear the measurement}, takes it away; a click
 without a drag clears it too. The net's menu keeps it, if wanted: the plane through the two directions, its pole, a
 small circle's axis or the two directions themselves, as a new layer called \emph{measured} (the console shows the
@@ -172,7 +179,9 @@ counted again for the view as it then is. The net's text says where the centre o
 \emph{N} at the top is left off, the top being north no longer. Everything read off a turned net is still a direction
 of the world: the status bar, a selection, a measurement. A figure printed or saved is drawn as it is turned.
 \key{Home}, or \cmd{North up again}, puts north back at the top and the centre straight down; \key{Esc} while
-dragging puts back the view the drag began from. The slope's zones of Chapter~\ref{ch:rock}, drawn about the
+dragging puts back the view the drag began from. \cmd{Look down this datum}, on the net's menu, turns the view in
+one step so that the pole or line under the mouse is at the centre (\cmd{Look down here} where there is none): down
+a fold axis, along a lineation, at a set's mean. The slope's zones of Chapter~\ref{ch:rock}, drawn about the
 vertical, are left off a turned view. Turning the data themselves is the \cmd{Rotate} tool of
 Chapter~\ref{ch:geometry}.
 

@@ -229,6 +229,8 @@
 #define IDM_MAXIS     1217
 #define IDM_MKEEP     1218
 #define IDM_NRESET    1219                /* the view: north up again */
+#define IDM_MSNAP     1220                /* a measurement's ends snapped to the data near them (or not) */
+#define IDM_NLOOK     1221                /* the view turned to look down a direction (a datum, if one is there) */
 #define IDM_LAYERS    1194
 #define IDM_RACCOUNT  1195
 #define IDM_RSHOW     1196

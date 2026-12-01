@@ -555,6 +555,78 @@ static void view_reset(void)
     view_changed(0);
     turned_say();
 }
+/* snapping: a measurement's end (or the direction to look down) pulled onto a datum drawn near the mouse -- a pole or a
+   line of any shown layer whose points are on -- so the angle between two planes is theirs, not the hand's. The
+   directions gathered when a drag starts (the layers can't change during it); Ctrl+Shift+M turns it off and on */
+static int snap_on = 1;
+#define SNAP_PX 8
+static dvec *snap_d = 0;
+static long snap_n = 0;
+static void snap_gather(void)
+{
+    int keep = active, i;
+    long k = 0, j;
+    for (i = 0; i < nlayers; i++) if (layers[i].visible && layers[i].points) k += doc_count(layers[i].ds, 0, 0);
+    free(snap_d); snap_d = 0; snap_n = 0;
+    if (!snap_on || !k || !(snap_d = (dvec *)malloc((size_t)k * sizeof *snap_d))) return;
+    for (i = 0; i < nlayers; i++) {
+        if (!layers[i].visible || !layers[i].points) continue;
+        doc_select(layers[i].ds);
+        for (j = 0; j < nrows && snap_n < k; j++) if (data_valid(&rows[j])) snap_d[snap_n++] = rows[j].d;
+    }
+    doc_select(keep);
+}
+static int snap_to(int x, int y, dvec *d)                /* d: the direction under (x, y), or the datum drawn there */
+{
+    long i, best = -1, bd = (long)SNAP_PX * SNAP_PX + 1, e;
+    int px, py;
+    if (!net_dir(&last, x, y, d)) return -1;
+    if (!snap_on) return 0;
+    for (i = 0; i < snap_n; i++) {
+        net_dot(&last, &snap_d[i], &px, &py);
+        e = (long)(px - x) * (px - x) + (long)(py - y) * (py - y);
+        if (e < bd) { bd = e; best = i; }
+    }
+    if (best < 0) return 0;
+    if (st_dot(d, &snap_d[best]) < 0) { d->e = -snap_d[best].e; d->n = -snap_d[best].n; d->u = -snap_d[best].u; }
+    else *d = snap_d[best];                              /* (the datum's end on the mouse's side) */
+    return 1;
+}
+static int snapped_a, snapped_b;
+static void snap_say(char *t)                            /* which ends were snapped, after the measurement's words */
+{
+    if (snapped_a && snapped_b) strcat(t, "  (both ends on data)");
+    else if (snapped_a || snapped_b) strcat(t, snapped_a ? "  (A on a datum)" : "  (B on a datum)");
+}
+static void snap_toggle(void)
+{
+    snap_on = !snap_on;
+    set_status(snap_on ? "the measurement snaps to the data near the mouse (Ctrl+Shift+M: not)"
+                       : "the measurement goes where the mouse is, the data let be (Ctrl+Shift+M: snap again)");
+}
+/* the view turned to look down d: the turn taking where d is now to the centre, as a drag from it to there would */
+static void look_down(const dvec *d)
+{
+    dvec v, down, ax;
+    s32 ang;
+    int i;
+    char t[120], a[16];
+    st_to_view(d, &v);
+    if (v.u > 0) { v.e = -v.e; v.n = -v.n; v.u = -v.u; }  /* (an axis: the end in the lower half of the view) */
+    down.e = 0; down.n = 0; down.u = -FRAC_ONE;
+    if ((ang = geo_angle(&v, &down, 0)) > FIX(1) / 64) {
+        dvec was[3];
+        st_cross(&v, &down, &ax); st_unit(&ax);
+        for (i = 0; i < 3; i++) was[i] = st_vc[i];
+        for (i = 0; i < 3; i++) geo_rotate(&was[i], &ax, ang, &st_vc[i]);
+        st_view_tidy();
+        st_turned = 1;
+    }
+    view_changed(0);
+    v = *d; st_lower(&v); fatt(a, &v, 0);
+    sprintf(t, "looking down %s (Home: north up again)", a);
+    set_status(t);
+}
 static void meas_overlay(HDC dc)                         /* the measurement over the net's picture, on the screen only */
 {
     gdi g;
@@ -608,7 +680,9 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         }
         if (net_tool) {                                  /* measuring: A here, B where the mouse goes */
             dvec d;
-            if (!net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) return 0;
+            snap_gather();
+            if ((snapped_a = snap_to((short)LOWORD(lp), (short)HIWORD(lp), &d)) < 0) return 0;
+            snapped_b = snapped_a;
             SetCapture(w);
             meas.on = 1; meas.mode = meas_mode_of(wp); meas.a = meas.b = d;
             measuring = 1;
@@ -633,8 +707,10 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             ReleaseCapture();
             measuring = 0;
             hover_text[0] = 0;
+            free(snap_d); snap_d = 0; snap_n = 0;
             if (geo_angle(&meas.a, &meas.b, 0) < FIX(1) / 8) { meas_clear(); return 0; }   /* (a click, not a drag: cleared) */
             meas_describe(t);
+            snap_say(t);
             set_status(t);
             if (net_tool == 1) con_print(t);             /* (the console's record keeps what was measured) */
             InvalidateRect(w, NULL, FALSE);
@@ -704,8 +780,10 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             return 0;
         }
         if (measuring) {
-            if (net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) { meas.b = d; meas.mode = meas_mode_of(wp); }
+            int s = snap_to((short)LOWORD(lp), (short)HIWORD(lp), &d);
+            if (s >= 0) { meas.b = d; snapped_b = s; meas.mode = meas_mode_of(wp); }
             meas_describe(hover_text);
+            snap_say(hover_text);
             if (sbar) InvalidateRect(sbar, NULL, FALSE);
             InvalidateRect(w, NULL, FALSE);
             return 0;
@@ -1820,6 +1898,8 @@ static BOOL CALLBACK SetColDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
 }
 static dvec click_dir;                   /* where the net was right-clicked (for a cone or a band) */
 static int click_ok;
+static dvec look_d;                      /* ... and what Look down would look down: a datum there (look_on 1), the spot (0) */
+static int look_on = -1;
 static void net_menu(HWND w, int x, int y)
 {
     HMENU m = CreatePopupMenu(), cone = CreatePopupMenu(), band = CreatePopupMenu();
@@ -1828,6 +1908,9 @@ static void net_menu(HWND w, int x, int y)
     UINT some = k ? 0 : MF_GRAYED;
     if (!m || !cone || !band) return;
     click_ok = net_dir(&last, x, y, &click_dir);
+    snap_gather();
+    look_on = snap_to(x, y, &look_d);
+    free(snap_d); snap_d = 0; snap_n = 0;
     if (meas.on) {                                /* the measurement: kept as data, kept drawn, or let go */
         dvec p;
         if (meas.mode == MS_GC) {
@@ -1843,6 +1926,8 @@ static void net_menu(HWND w, int x, int y)
     AppendMenu(m, MF_STRING | (net_tool == 0 ? MF_CHECKED : 0), IDM_NSELECT, "Se&lect on the net");
     AppendMenu(m, MF_STRING | (net_tool == 1 ? MF_CHECKED : 0), IDM_NMEASURE, "Meas&ure on the net\tCtrl+M");
     AppendMenu(m, MF_STRING | (net_tool == 2 ? MF_CHECKED : 0), IDM_NROTATE, "Rotat&e on the net\tCtrl+R");
+    AppendMenu(m, MF_STRING | (snap_on ? MF_CHECKED : 0), IDM_MSNAP, "S&nap the measurement to the data\tCtrl+Shift+M");
+    AppendMenu(m, MF_STRING | (look_on < 0 ? MF_GRAYED : 0), IDM_NLOOK, look_on > 0 ? "Look do&wn this datum" : "Look do&wn here");
     AppendMenu(m, MF_STRING | (st_turned ? 0 : MF_GRAYED), IDM_NRESET, "North &up again\tHome");
     AppendMenu(m, MF_SEPARATOR, 0, NULL);
     AppendMenu(cone, MF_STRING, IDM_CONE5, "&5 degrees"); AppendMenu(cone, MF_STRING, IDM_CONE10, "&10 degrees");
@@ -1893,6 +1978,8 @@ static void meas_command(int id)
     if (id == IDM_NSELECT || id == IDM_NMEASURE || id == IDM_NROTATE) { net_tool_set(id - IDM_NSELECT); return; }
     if (id == IDM_MCLEAR) { meas_clear(); return; }
     if (id == IDM_NRESET) { view_reset(); return; }
+    if (id == IDM_MSNAP) { snap_toggle(); return; }
+    if (id == IDM_NLOOK) { if (look_on >= 0) look_down(&look_d); return; }
     if (!meas.on) return;
     if (id == IDM_MKEEP) {                        /* a construction: Plot > Clear the constructions takes it */
         int ok;
@@ -2104,7 +2191,7 @@ static void command_(int id)
     case IDM_CONE5: case IDM_CONE10: case IDM_CONE15: case IDM_CONE20: case IDM_CONE30: case IDM_BAND10: case IDM_BAND20:
         select_command(id); break;
     case IDM_NSELECT: case IDM_NMEASURE: case IDM_NROTATE: case IDM_MCLEAR: case IDM_MPLANE: case IDM_MPOLE: case IDM_MENDS:
-    case IDM_MAXIS: case IDM_MKEEP: case IDM_NRESET:
+    case IDM_MAXIS: case IDM_MKEEP: case IDM_NRESET: case IDM_MSNAP: case IDM_NLOOK:
         meas_command(id); break;
     case IDM_UNDO: case IDM_REDO: {
         char what[60], t[80];
@@ -2122,7 +2209,7 @@ static void command_(int id)
         MessageBox(frame,
             "F1\tthese keys\r\nF2\topen a file\r\nF3\tSchmidt / Wulff\r\nF4\tpoints\r\nF5\tgreat circles\r\n"
             "F6\tcontours: off, Kamb, 1%\r\nF7\tstatistics\r\nCtrl+P\tprint the net\r\nCtrl+C\tcopy the net\r\n"
-            "Ctrl+M\tmeasure on the net (again: select)\r\nCtrl+R\tturn the view on the net\r\nHome\tnorth up again\r\nEsc\tthe measurement cleared\r\n"
+            "Ctrl+M\tmeasure on the net (again: select)\r\nCtrl+Shift+M\tsnap the measurement to the data, or not\r\nCtrl+R\tturn the view on the net\r\nHome\tnorth up again\r\nEsc\tthe measurement cleared\r\n"
             "Shift+F5\tcascade the windows\r\nShift+F4\ttile them\r\n\r\nOver the net, the status bar reads the attitude under the mouse.",
             "Keys - " PRODUCT, MB_OK);
         break;
@@ -2154,6 +2241,7 @@ static void menu_state(void)
     check(IDM_TOOLBAR, show_bar); check(IDM_STATUSBAR, show_status);
     check(IDM_NSELECT, net_tool == 0); check(IDM_NMEASURE, net_tool == 1); check(IDM_NROTATE, net_tool == 2);
     EnableMenuItem(menu, IDM_MCLEAR, MF_BYCOMMAND | (meas.on ? MF_ENABLED : MF_GRAYED));
+    check(IDM_MSNAP, snap_on);
     EnableMenuItem(menu, IDM_NRESET, MF_BYCOMMAND | (st_turned ? MF_ENABLED : MF_GRAYED));
     {   HDC sc = GetDC(NULL); check(IDM_SMOOTH, smooth_on(sc)); ReleaseDC(NULL, sc); }
     check(IDM_SCHMIDT, proj == ST_EQUAL_AREA); check(IDM_WULFF, proj == ST_EQUAL_ANGLE);
