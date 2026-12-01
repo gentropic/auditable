@@ -19,3 +19,7 @@ Prices seen 2026-11-30, shipping not included:
 | A5 book, 204 pp, Sulfite 90 g, Supremo 250 cover 4×0 matte, interior B&W "text" grade | R$ 68,92 | R$ 200,40 | R$ 312,95 |
 | A5 book, the same, B&W "image" grade (the screenshots) | R$ 164,16 | R$ 371,76 | R$ 550,05 |
 | E07 box, Supremo 250 g, matte lamination | R$ 25,70 | R$ 74,70 | R$ 120,80 |
+
+The box's artwork: `box/box.py` places every panel on the E07 template's geometry (read from its PDF). It writes
+`build/box/box-art.png` and `.pdf` at the template's size, and `box-proof.png` with the template's lines laid over
+in magenta. It needs `print-templates/futura-box/` (the template) for the proof only.

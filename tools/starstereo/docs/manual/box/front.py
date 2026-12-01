@@ -162,6 +162,6 @@ for k, (a_, b_, c_) in enumerate(cols):
     d.text((x0 + k * cw, yb + round(6 * MM)), a_, font=font(BOLD, 3.5), fill=(255, 255, 255), anchor='lt')
     d.text((x0 + k * cw, yb + round(11.5 * MM)), b_, font=font(REG, 2.6), fill=(200, 208, 228), anchor='lt')
     d.text((x0 + k * cw, yb + round(15.2 * MM)), c_, font=font(REG, 2.6), fill=(200, 208, 228), anchor='lt')
-d.text((x0, H - round(16 * MM)), 'Includes the program on 3½-inch disks and the User’s Guide.', font=font(REG, 2.8), fill=(255, 255, 255), anchor='lt')
+d.text((x0, H - round(16 * MM)), 'Includes the three programs on one 3½-inch disk, and the User’s Guide.', font=font(REG, 2.8), fill=(255, 255, 255), anchor='lt')
 im.save(OUT, dpi=(DPI, DPI))
 print('front:', OUT, im.size)
