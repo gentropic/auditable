@@ -69,10 +69,9 @@ plunge. Pocket calculators of the 1970s worked out their trigonometry by close r
 Table~\ref{tab:trig} is CORDIC's output, every whole degree, rounded to four places. Each entry has been checked
 against the correctly rounded value, and all agree.
 
-\begin{table}[p]\centering\sffamily\footnotesize\setlength{\tabcolsep}{4pt}
-\IfFileExists{figures/texts/trig-table.tex}{\input{figures/texts/trig-table.tex}}{\fcolorbox{rule}{tint}{\parbox{0.8\linewidth}{\centering [ trig-table ]}}}
-\caption{Sines, cosines and tangents, every degree, as StarStereo computes them.}\label{tab:trig}
-\end{table}
+\IfFileExists{figures/texts/trig-table.tex}{\input{figures/texts/trig-table.tex}}{\begin{table}[p]\centering
+  \fcolorbox{rule}{tint}{\parbox{0.8\linewidth}{\centering\sffamily\footnotesize [ trig-table ]}}%
+  \caption{Sines, cosines and tangents, every degree, as StarStereo computes them.}\label{tab:trig}\end{table}}
 
 \section{Direction cosines}
 \index{direction cosines}% (index)

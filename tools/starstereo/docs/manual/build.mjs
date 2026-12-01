@@ -127,16 +127,25 @@ function texts() {
       const L = spawnSync(tx, [], { encoding: 'utf8' }).stdout.split(/\r?\n/);
       const trig = L.slice(L.indexOf('trig') + 1, L.indexOf('half')).filter(Boolean).map((r) => r.split(' ').map(Number));
       const f4 = (v) => (v / 1e4).toFixed(4);
-      const rows = [];
-      for (let k = 0; k < 46; k++) {
-        const [a, sa, ca, ta] = trig[k], b = trig[k + 46];
-        let row = `${a} & ${f4(sa)} & ${f4(ca)} & ${f4(ta)} & `;
-        row += b ? `${b[0]} & ${f4(b[1])} & ${f4(b[2])} & ${b[3] < 0 ? '$\\infty$' : b[3] >= 1e6 ? (b[3] / 1e4).toFixed(1) : f4(b[3])}` : ' & & & ';
-        rows.push(row + ' \\\\' + (k % 5 === 4 ? '[2pt]' : ''));
-      }
-      fs.writeFileSync(path.join(TEXTDIR, 'trig-table.tex'),   // (the whole tabular: a test round its rows breaks the rules)
-        '\\begin{tabular}{@{}rrrr@{\\hspace{14pt}}rrrr@{}}\\toprule\n\\textbf{deg} & \\textbf{sin} & \\textbf{cos} & \\textbf{tan} & '
-        + '\\textbf{deg} & \\textbf{sin} & \\textbf{cos} & \\textbf{tan} \\\\ \\midrule\n' + rows.join('\n') + '\n\\bottomrule\\end{tabular}\n');
+      const tan = (v) => v < 0 ? '$\\infty$' : v >= 1e6 ? (v / 1e4).toFixed(1) : f4(v);
+      // two pages, each two blocks side by side: 0-22 | 23-45, then 46-68 | 69-90 (an A5 page holds 23 rows easily)
+      const page = (from, half) => {
+        const rows = [];
+        for (let k = 0; k < half; k++) {
+          const a = trig[from + k], b = trig[from + half + k];
+          let row = a ? `${a[0]} & ${f4(a[1])} & ${f4(a[2])} & ${tan(a[3])} & ` : ' & & & & ';
+          row += b && b[0] <= (from ? 90 : 45) ? `${b[0]} & ${f4(b[1])} & ${f4(b[2])} & ${tan(b[3])}` : ' & & & ';
+          rows.push(row + ' \\\\' + (k % 5 === 4 ? '[2pt]' : ''));
+        }
+        return '\\begin{tabular}{@{}rrrr@{\\hspace{14pt}}rrrr@{}}\\toprule\n\\textbf{deg} & \\textbf{sin} & \\textbf{cos} & \\textbf{tan} & '
+          + '\\textbf{deg} & \\textbf{sin} & \\textbf{cos} & \\textbf{tan} \\\\ \\midrule\n' + rows.join('\n') + '\n\\bottomrule\\end{tabular}\n';
+      };
+      // (whole floats: a test round a tabular's rows breaks its rules)
+      fs.writeFileSync(path.join(TEXTDIR, 'trig-table.tex'),
+        '\\begin{table}[p]\\centering\\sffamily\\footnotesize\\setlength{\\tabcolsep}{4pt}\n' + page(0, 23)
+        + '\\caption{Sines, cosines and tangents, every degree, as StarStereo computes them: $0$ to $45^\\circ$.}\\label{tab:trig}\\end{table}\n'
+        + '\\begin{table}[p]\\centering\\sffamily\\footnotesize\\setlength{\\tabcolsep}{4pt}\n' + page(46, 23)
+        + '\\caption*{Table~\\ref{tab:trig}, continued: $46$ to $90^\\circ$.}\\end{table}\n');
       console.log('texts: trig-table');
     }
   }
