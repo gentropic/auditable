@@ -70,7 +70,7 @@ static s32 deg_cell(const row *w, int c)
 {
     s32 v = w->x[c].v, p10 = 1;
     int k, dec = cols[c].dec;
-    if (v == NOVAL) return NOVAL;
+    if (!CELL_FINITE(v)) return NOVAL;               /* (empty, or inf: no angle) */
     for (k = 0; k < dec; k++) p10 *= 10;
     return divsh(v, p10, 16);                             /* (the full product: 359.99 in 2 decimals is past 32 bits << 16) */
 }

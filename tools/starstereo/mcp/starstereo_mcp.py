@@ -56,14 +56,14 @@ class Pipe:
     Let other programs drive this window, or STAR93 /LISTEN). The same protocol either way: a line in, what it said
     back, then ok or error."""
 
-    def __init__(self, exe: list[str], cwd: Path, data: str | None):
-        self.exe, self.cwd, self.data = exe, cwd, data
+    def __init__(self, exe: list[str], cwd: Path, data: str | None, strict: bool = False):
+        self.exe, self.cwd, self.data, self.strict = exe, cwd, data, strict
         self.proc: subprocess.Popen | None = None
         self.live = None                                     # (pid, the pipe as a file) while attached to a window
         self.lock = threading.Lock()
 
     def _start(self) -> None:
-        args = [*self.exe, *([self.data] if self.data else []), "/PIPE"]
+        args = [*self.exe, *([self.data] if self.data else []), *(["/STRICT"] if self.strict else []), "/PIPE"]
         self.proc = subprocess.Popen(args, cwd=self.cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, bufsize=0)
 
@@ -267,11 +267,13 @@ def main() -> None:
     ap.add_argument("--dir", default=os.environ.get("STARSTEREO_DIR", "."),
                     help="the folder it works in: file names in commands are relative to it")
     ap.add_argument("--data", help="a data file or .SSD document to open as it starts")
+    ap.add_argument("--strict", action="store_true",
+                    help="scripts strict: an inf or nan made by an operation stops the script there (/STRICT)")
     a = ap.parse_args()
     if not a.exe:
         ap.error("--exe (or STARSTEREO_EXE): where STAR93.EXE is")
     exe = [a.exe] if Path(a.exe).exists() else shlex.split(a.exe, posix=os.name != "nt")
-    pipe = Pipe(exe, Path(a.dir).resolve(), a.data)
+    pipe = Pipe(exe, Path(a.dir).resolve(), a.data, a.strict)
     try:
         serve(pipe).run()                                   # (stdio: the client started us)
     finally:

@@ -103,7 +103,7 @@ for (const [what, text, re] of E) { const o = runText(text); check(`error: ${wha
     + '[-inf, 1, 3, inf, nan] [nan, 1]\n'
     + 'nan inf -inf nan inf inf 0\n'
     + '3 2 1\n'
-    + 'warning: 3 results were not numbers (nan), the first at line 2: 0 / 0\n'
+    + 'warning: 3 results were not numbers (nan), the first at line 2: 0 / 0: no number is the answer\n'
     + 'warning: 2 results were divisions by zero (inf), the first at line 2: division by zero\n'
     + 'warning: 1 result was too large (inf), at line 2: a number past 9.999999999999999e384\n';
   const o = runText(SP);
@@ -112,8 +112,8 @@ for (const [what, text, re] of E) { const o = runText(text); check(`error: ${wha
 check('special values: a nan from data raises no flag (an empty cell isn\'t a fault)',
   runText('gcs 1\nx = num("") + 1\nprint x, flags().invalid\n') === 'nan 0\n', runText('gcs 1\nx = num("") + 1\nprint x, flags().invalid\n'));
 check('special values: strict, then strict off',
-  /line 3, col 5: sqrt of a number outside what it takes: no number is the answer \(strict\)/.test(runText('gcs 1\nstrict\nx = sqrt(-1)\n'))
-  && runText('gcs 1\nstrict\nstrict off\nprint sqrt(-1)\n') === 'nan\nwarning: 1 result was not a number (nan), at line 4: sqrt of a number outside what it takes\n',
+  /line 3, col 5: sqrt: no number is the answer \(strict\)/.test(runText('gcs 1\nstrict\nx = sqrt(-1)\n'))
+  && runText('gcs 1\nstrict\nstrict off\nprint sqrt(-1)\n') === 'nan\nwarning: 1 result was not a number (nan), at line 4: sqrt: no number is the answer\n',
   runText('gcs 1\nstrict\nx = sqrt(-1)\n'));
 check('special values: a loop counts between numbers, not to inf', /a loop counts from one number to another: not inf or nan/.test(runText('gcs 1\nfor i = 1 to inf\nnext\n')), runText('gcs 1\nfor i = 1 to inf\nnext\n'));
 check('special values: an index can\'t be nan', /a whole number is needed here, not nan/.test(runText('gcs 1\nxs = [1]\nprint xs[nan]\n')), runText('gcs 1\nxs = [1]\nprint xs[nan]\n'));

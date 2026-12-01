@@ -22,7 +22,7 @@ install: copy it to a directory and run it. A mouse isn't used.
 \begin{Verbatim}[fontsize=\footnotesize, xleftmargin=0pt]
 STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT]
        [/NOLOGO]
-STAR30 file [/RUN script] [/BATCH] [/PCX out.pcx]
+STAR30 file [/RUN script] [/STRICT] [/BATCH] [/PCX out.pcx]
             [/EPS | /PDF | /DXF | /HPGL | /WMF out]
 STAR30 /RTF in.txt [out.rtf]
 \end{Verbatim}
@@ -35,6 +35,8 @@ STAR30 /RTF in.txt [out.rtf]
   \item[\typed{/WULFF}, \typed{/KAMB}, \typed{/PCT}] the equal-angle net; Kamb or 1\% contours.
   \item[\typed{/NOLOGO}] start without the title screen.
   \item[\typed{/RUN script}] run a script of commands (Appendix~\ref{ap:commands}) after opening the file.
+  \item[\typed{/STRICT}] scripts strict: a division by zero, or an operation with no number for its answer, stops the
+    script at its line instead of giving \typed{inf} or \typed{nan} (Chapter~\ref{ch:scripts}). STAR93 takes it too.
   \item[\typed{/BATCH}] no screen at all: what would be shown is written out---the statistics, or what the script asks
     for---and the program ends. With \typed{/PCX}, \typed{/EPS}, \typed{/PDF}, \typed{/DXF}, \typed{/HPGL} or \typed{/WMF}
     and a file name, the figure is written too.

@@ -108,8 +108,9 @@ fs.writeFileSync(path.join(work, 'H.GCS'), GSCRIPT + '\ndiary "OUT2.TXT"\n');
 const cp = new TextDecoder('windows-1252');
 // (letters compared without their accents: Windows writes what its code page lacks by best fit, L for L-stroke)
 const to1252 = (s) => s.replace(/[Łł]/g, (c) => (c === 'Ł' ? 'L' : 'l')).normalize('NFD').replace(/[̀-ͯ]/g, '');
+// (the run's warnings come after its last line, so after STAR93's diary: left out here, compared in the /PIPE session below)
 const gdos = to1252(execFileSync(exe, ['JOINTS.CSV', '/RUN', 'G.GCS', '/BATCH'], { cwd: work, encoding: 'utf8' }))
-  .replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim());
+  .replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() && !l.startsWith('warning: '));
 const w2 = spawn(star93, ['JOINTS.CSV', '/RUN', 'H.GCS'], { cwd: work, env: { ...process.env, APPDATA: path.join(work, 'appdata2') }, stdio: 'ignore' });
 fs.mkdirSync(path.join(work, 'appdata2'), { recursive: true });
 const out2 = path.join(work, 'OUT2.TXT');
@@ -133,12 +134,13 @@ fails += gf;
 {
   const { spawnSync } = await import('node:child_process');
   fs.writeFileSync(path.join(work, 'P.GCS'), 'gcs 1\nfor each s in sets()\n  print s.number, s.plane, s.count\nnext\nprint "ok"\nprint "error: not one"\nprint ".dot"\n');
-  const input = ['net wulff', '? angle(plane"120/35", plane"300/40")', '? ".dot"', 'frob', 'sets auto', 'run P.GCS', 'select dip > 60',
+  fs.writeFileSync(path.join(work, 'W.GCS'), 'gcs 1\nprint 0 / 0, 1 / 0, 1e384 * 10\n');   // (the run's warnings, as it ends)
+  const input = ['net wulff', '? angle(plane"120/35", plane"300/40")', '? ".dot"', 'frob', 'sets auto', 'run P.GCS', 'run W.GCS', 'select dip > 60',
     'kinematic 135/60', 'add 045/30', 'list', 'quit'].join('\r\n') + '\r\n';
   const p30 = spawnSync(exe, ['JOINTS.CSV', '/PIPE'], { cwd: work, input, encoding: 'utf8' }).stdout.replace(/\r\n/g, '\n');
   fs.mkdirSync(path.join(work, 'appdata3'), { recursive: true });
   const p93 = spawnSync(star93, ['JOINTS.CSV', '/PIPE'], { cwd: work, input, encoding: 'utf8', timeout: 60000, env: { ...process.env, APPDATA: path.join(work, 'appdata3') } }).stdout.replace(/\r\n/g, '\n');
-  const ok = p30 === p93 && (p30.match(/^ok$/gm) || []).length >= 8;
+  const ok = p30 === p93 && (p30.match(/^ok$/gm) || []).length >= 8 && (p30.match(/^warning: /gm) || []).length === 3;
   if (!ok) {
     fails++;
     const a = p30.split('\n'), b = p93.split('\n');

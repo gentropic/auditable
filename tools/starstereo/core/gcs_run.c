@@ -52,9 +52,11 @@ void gx_dec(const gnode *at, int code, const char *what)
     }
     i = code == DEC_DOMAIN ? 0 : code == DEC_DIVZERO ? 1 : 2;
     if (!GR->fl[i]++) {
-        if (at && at->file != GR->top->file) sprintf(GR->flwhere[i], "%.40s line %d: %.60s", at->file, at->line + 1, what);
-        else if (at) sprintf(GR->flwhere[i], "line %d: %.80s", at->line + 1, what);
-        else sprintf(GR->flwhere[i], "%.100s", what);
+        char w[100];
+        sprintf(w, i ? "%.80s" : "%.70s: no number is the answer", what);   /* (invalid: what was asked, and that) */
+        if (at && at->file != GR->top->file) sprintf(GR->flwhere[i], "%.30s line %d: %.70s", at->file, at->line + 1, w);
+        else if (at) sprintf(GR->flwhere[i], "line %d: %.100s", at->line + 1, w);
+        else sprintf(GR->flwhere[i], "%.110s", w);
     }
 }
 /* the warnings, as the run ends without an error: how many of each, and the first */

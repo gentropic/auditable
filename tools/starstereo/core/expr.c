@@ -84,6 +84,10 @@ static int compare(void)
     if (n->empty) { if (n->cmp != C_EQ && n->cmp != C_NE) return fail("an empty value goes with = or != only"); return i; }
     /* the literal in the field's own units */
     if (f == F_A1 || f == F_A2) { int m = st_parse_deg(lit, &n->v); if (!m || lit[m]) return fail("an angle was expected"); n->isnum = 1; }
+    else if (f >= 0 && cols[f].type == CT_NUM && num_word(lit, &n->v)) {   /* inf, -inf: compared as numbers; nan: no */
+        if (n->v == NOVAL) { sprintf(ERR, "nan equals nothing, itself included: %s = \"\" finds the empty cells", cols[f].name); return -1; }
+        n->isnum = 1;
+    }
     else if (f >= 0 && cols[f].type == CT_NUM) { if (!parse_num(lit, cols[f].dec, &n->v)) { sprintf(ERR, "%s is a number column", cols[f].name); return -1; } n->isnum = 1; }
     else if (f >= 0 && cols[f].type == CT_DATE) { if (!parse_date(lit, &n->v)) { sprintf(ERR, "%s is a date column (2007-03-14)", cols[f].name); return -1; } n->isnum = 1; }
     else if (f == F_TYPE) {
@@ -134,9 +138,9 @@ static int eval(const expr_prog *g, int i, const row *w)
         return test(n->cmp, ncmp(t, n->t));
     }
     v = n->field == F_A1 ? w->a1 : n->field == F_A2 ? w->a2 : w->x[n->field].v;
-    if (v == NOVAL) return n->empty ? n->cmp == C_EQ : 0;
+    if (v == NOVAL) return n->empty ? n->cmp == C_EQ : n->cmp == C_NE;   /* empty: NaN, unordered (IEEE: only != holds) */
     if (n->empty) return n->cmp == C_NE;
-    return test(n->cmp, v < n->v ? -1 : v > n->v ? 1 : 0);
+    return test(n->cmp, v < n->v ? -1 : v > n->v ? 1 : 0);         /* (inf and -inf at the range's ends: they order) */
 }
 int expr_compile(const char *s, expr_prog *g, char *err)
 {

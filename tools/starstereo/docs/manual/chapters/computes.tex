@@ -155,6 +155,11 @@ digits and a power of ten, as a calculator's does, the international standard fo
     than needed until the rounding is certain, so they are correctly rounded too.
   \item[A number is its value] $1.50$ is $1.5$, and there is no negative zero: a number keeps no trace of how it was
     written. To print it otherwise, give the places: \typed{fmt(x, 2)}.
+  \item[Infinity and NaN] The standard's special values are there as it defines them: $\pm\infty$ past the largest
+    number or from a division by zero, NaN where no number is the answer, each raising a flag that is counted, not
+    trapped. They are tested against Python's \typed{decimal} with its traps off.
   \item[Into the engine] When a script hands a number to the engine---a dip to add, a cone's angle---it is rounded to the
-    engine's 16.16 or 2.30, as typed in.
+    engine's 16.16 or 2.30, as typed in. A number column of the data keeps three of its 32-bit values aside for the
+    others: the largest is $+\infty$, the next two from the bottom $-\infty$ and NaN---the value an empty cell always
+    had, so NaN \emph{is} an empty cell. An attitude never holds them.
 \end{description}

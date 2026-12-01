@@ -60,7 +60,7 @@ static s32 cell_deg(const row *w, int c, s32 dflt)
     int j;
     if (c < 0 || !w->x) return dflt;
     v = w->x[c].v;
-    if (v == NOVAL || v < 0) return dflt;
+    if (!CELL_FINITE(v) || v < 0) return dflt;
     for (j = 0; j < cols[c].dec; j++) p10 *= 10;
     return divsh(v, p10, 16);
 }

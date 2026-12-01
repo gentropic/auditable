@@ -329,7 +329,7 @@ void data_refresh(void)
             dw = nw;
             for (i = 0; i < nrows; i++) if (data_valid(&rows[i]) && rows[i].kind == akind) {
                 s32 v = rows[i].x[data_wcol].v;
-                dw[k++] = v == NOVAL ? FIX(1) : v <= 0 ? 0 : divsh(v, p10, 16);
+                dw[k++] = !CELL_FINITE(v) ? FIX(1) : v <= 0 ? 0 : divsh(v, p10, 16);   /* (empty, inf: as unweighted) */
             }
         }
     } else { free(dw); dw = 0; }
@@ -397,7 +397,23 @@ int num_decimals(const char *s)
     if (*s || !digits) return -1;
     return dec < 0 ? 0 : dec;
 }
-/* ... counted in `dec` decimals (rounded half up past them); 0 if it isn't a number or doesn't fit */
+/* a number cell's words (GCS 1's special values): inf, infinity, -inf, nan -- any case. nan is NOVAL: empty */
+int num_word(const char *s, s32 *v)
+{
+    int neg = 0, k;
+    char w[12];
+    while (*s == ' ') s++;
+    if (*s == '-' || *s == '+') { neg = *s == '-'; s++; }
+    for (k = 0; k < 11 && ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')); s++) w[k++] = (char)(*s | 0x20);
+    w[k] = 0;
+    while (*s == ' ') s++;
+    if (*s) return 0;
+    if (!strcmp(w, "inf") || !strcmp(w, "infinity")) { *v = neg ? VNINF : VINF; return 1; }
+    if (!strcmp(w, "nan")) { *v = NOVAL; return 1; }
+    return 0;
+}
+/* ... counted in `dec` decimals (rounded half up past them); 0 if it isn't a number or doesn't fit (finite: the
+   range's three ends are NOVAL and the infinities) */
 int parse_num(const char *s, int dec, s32 *v)
 {
     unsigned long a = 0;
@@ -415,7 +431,7 @@ int parse_num(const char *s, int dec, s32 *v)
     if (seen < 0) seen = 0;
     for (; seen < dec; seen++) { if (a > 214748364UL) return 0; a *= 10; }
     a += (unsigned long)round;
-    if (a > 2147483647UL) return 0;
+    if (a > (neg ? 2147483645UL : 2147483646UL)) return 0;
     *v = neg ? -(s32)a : (s32)a;
     return 1;
 }
@@ -445,7 +461,7 @@ int cell_put(row *w, int c, const char *t)
     while (*t == ' ') t++;
     if (!*t) { cell_clear(w, c); return 1; }
     switch (cols[c].type) {
-    case CT_NUM: if (!parse_num(t, cols[c].dec, &v)) return 0; w->x[c].v = v; return 1;
+    case CT_NUM: if (!num_word(t, &v) && !parse_num(t, cols[c].dec, &v)) return 0; w->x[c].v = v; return 1;
     case CT_DATE: if (!parse_date(t, &v)) return 0; w->x[c].v = v; return 1;
     default: {
         char *s = (char *)malloc(strlen(t) + 1);
@@ -464,6 +480,7 @@ void cell_text(char *s, int size, const row *w, int c)
     if (!w->x) return;
     if (cols[c].type == CT_TEXT) { if (w->x[c].s) { strncpy(s, w->x[c].s, size - 1); s[size - 1] = 0; } return; }
     if ((v = w->x[c].v) == NOVAL) return;
+    if (cols[c].type == CT_NUM && !CELL_FINITE(v)) { strncpy(s, v == VINF ? "inf" : "-inf", size - 1); s[size - 1] = 0; return; }
     if (cols[c].type == CT_DATE) sprintf(t, "%04ld-%02ld-%02ld", (long)(v / 10000), (long)(v / 100 % 100), (long)(v % 100));
     else {
         long p = 1, a = v < 0 ? -(long)v : (long)v;
@@ -563,18 +580,18 @@ static void settle_type(int c)
         const char *t = rows[i].x[c].s;
         if (!t) continue;
         any = 1;
-        if (nums) { d = num_decimals(t); if (d < 0 || d > 4) nums = 0; else if (d > dec) dec = d; }
+        if (nums && !num_word(t, &v)) { d = num_decimals(t); if (d < 0 || d > 4) nums = 0; else if (d > dec) dec = d; }
         if (dates && !parse_date(t, &v)) dates = 0;
-        if (nearly && num_decimals(t) < 0) { if (grouped(t)) { if (!one) one = t; } else nearly = 0; }
+        if (nearly && num_decimals(t) < 0 && !num_word(t, &v)) { if (grouped(t)) { if (!one) one = t; } else nearly = 0; }
     }
     if (one && nearly && !grouped_note[0]) sprintf(grouped_note, "%.12s has thousands separators (%.14s): text, not numbers", cols[c].name, one);
     if (!any || (!nums && !dates)) return;
-    if (nums) for (i = 0; i < nrows; i++) if (rows[i].x[c].s && !parse_num(rows[i].x[c].s, dec, &v)) { nums = 0; break; }
+    if (nums) for (i = 0; i < nrows; i++) if (rows[i].x[c].s && !num_word(rows[i].x[c].s, &v) && !parse_num(rows[i].x[c].s, dec, &v)) { nums = 0; break; }
     if (!nums && !dates) return;
     for (i = 0; i < nrows; i++) {
         char *t = rows[i].x[c].s;
         v = NOVAL;
-        if (t) { if (nums) parse_num(t, dec, &v); else parse_date(t, &v); free(t); }
+        if (t) { if (nums) { if (!num_word(t, &v)) parse_num(t, dec, &v); } else parse_date(t, &v); free(t); }
         rows[i].x[c].v = v;
     }
     cols[c].type = (char)(nums ? CT_NUM : CT_DATE);

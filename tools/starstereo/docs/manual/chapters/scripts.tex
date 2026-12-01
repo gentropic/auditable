@@ -124,7 +124,7 @@ two commands at its end, in the console; the net as the last of them left it.}
 
 {\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.3\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
-a number & \typed{12  -0.5  1.25e-3} & decimal: 16 digits, exactly as written \\
+a number & \typed{12  -0.5  1.25e-3  inf  nan} & decimal: 16 digits, exactly as written \\
 a text & \typed{"Lodz"  "say ""hi"""} & UTF-8; \typed{\{braces\}} filled in \\
 true or false & \typed{true  false} & what \typed{if} and \typed{while} take \\
 a plane & \typed{plane"120/35"} & as StarStereo reads one: \typed{plane"N30E 35SE"}, \typed{plane"030/35 rhr"} \\
@@ -132,7 +132,7 @@ a line & \typed{line"35->120"} & plunge and trend; \typed{line"35/120"} too \\
 a list & \typed{[1, 2, 3]  []} & numbered from 0: \typed{xs[0]} is the first \\
 a record & \typed{\{name: "J1", dip: 35\}} & named fields: \typed{r.dip} \\
 a table & \typed{rows()  csv.read(...)} & columns by name, rows as records \\
-nothing & \typed{nothing} & a function with no answer, an empty cell \\
+nothing & \typed{nothing} & a \typed{sub}'s result, a name not given a value yet \\
 \bottomrule
 \end{tabularx}}
 
@@ -142,8 +142,7 @@ nothing & \typed{nothing} & a function with no answer, an empty cell \\
 Numbers are \emph{decimal}, the way measurements are written: \typed{0.1 + 0.2} is \typed{0.3}, exactly, and a sum
 comes out as a calculator shows it. They are worked out by the program itself, never by the machine's coprocessor,
 so every computer gives the same digits---an 8086 with no 8087, a 386 in DOS, Windows~11. They hold 16 significant
-digits; past \(9.999\ldots \times 10^{384}\) a number is an error, not infinity. (How, in
-Appendix~\ref{ap:computes}.)
+digits, up to \(9.999\ldots \times 10^{384}\); past that is infinity (below). (How, in Appendix~\ref{ap:computes}.)
 
 \typed{print} shows ten significant digits, so a third prints as \typed{0.3333333333}; \typed{text(x)} gives
 all of them, and \typed{fmt(x, 2)} exactly two decimals, rounded half to even (\typed{fmt(2.675, 2)} is
@@ -155,6 +154,39 @@ four decimals.
 
 \margin{Checked}{Every \typed{+ - * /}, square root, logarithm and exponential is tested against Python's
 \typed{decimal} module, digit for digit; the angles against a reference of eighty digits.}
+
+\subsection{Infinity, NaN, and a value missing}
+\index{inf@\typed{inf}}\index{nan@\typed{nan}}\index{missing values}\index{NaN}\index{GCS!infinity and NaN}% (index)
+
+A sum that leaves the numbers doesn't stop the script: it gives what the decimal standard says, and goes on.
+\typed{1 / 0} is \typed{inf} and \typed{-1 / 0} is \typed{-inf}; a number past the largest is \typed{inf} too.
+\typed{0 / 0}, \typed{sqrt(-1)} and \typed{inf - inf} have no number for an answer: they give \typed{nan}, ``not a
+number''. Both go on through what follows---\typed{inf + 1} is \typed{inf}, \typed{1 / inf} is \typed{0}, anything
+with a \typed{nan} in it is \typed{nan}---and each one made is counted, to be said when the script ends (below).
+
+\typed{nan} is also how a \emph{missing} number is written. An empty cell in a column of numbers is \typed{nan}, from
+the open data (\typed{rows()}) and from \typed{csv.read} alike, and \typed{num("abc")} is \typed{nan}; a missing text is
+the empty text \typed{""}. Either way the data holds a value, never \typed{nothing}, and \typed{ismissing(x)} is true
+for both. A \typed{nan} that came from the data is no mistake, so it isn't counted.
+
+\typed{nan} is equal to nothing, itself included: \typed{nan = nan} is \typed{false} and \typed{nan <> nan} is
+\typed{true}, and \typed{<} and \typed{>} are false both ways. Ask with \typed{isnan(x)}, \typed{isinf(x)},
+\typed{isfinite(x)}. \typed{sort} puts \typed{-inf} first, then the numbers, then \typed{inf}, then the \typed{nan}s.
+
+\typed{sum}, \typed{mean}, \typed{median}, \typed{sd}, \typed{min} and \typed{max} of a list with a \typed{nan} in it
+are \typed{nan}: a missing number makes the answer unknown, and says so rather than hide it. Their twins
+\typed{nansum}, \typed{nanmean}, \typed{nanmedian}, \typed{nansd}, \typed{nanmin}, \typed{nanmax} leave the
+\typed{nan}s out first, and \typed{count(list)} counts the values that aren't missing:
+
+\begin{Verbatim}[fontsize=\footnotesize, xleftmargin=1.2em]
+xs = [12.5, nan, 30, 41.5]
+print mean(xs), nanmean(xs), count(xs), len(xs)
+nan 28 3 4
+\end{Verbatim}
+
+\typed{csv.write} writes a \typed{nan} as an empty field, so a table read and written again comes back as it was.
+A column of numbers in the table (Chapter~\ref{ch:data}) holds \typed{inf} and \typed{-inf} as well, typed as such,
+and shows a computed \typed{nan} blank, as it shows an empty cell: they are one value.
 
 \subsection{Text}
 
@@ -275,9 +307,9 @@ face=215/75 limits=30 by=20}.}
 \index{GCS!errors}\index{errors in scripts}% (index)
 
 A mistake the reading can find---a word misspelt, a plane that can't be one, a name that is never given a value, a
-block not closed---is found before anything runs. A mistake that only running finds---a division by zero, a field a
-record hasn't got, a file not there, a command refused---stops the script where it happens. Either way the message
-says the script, the line, the column, and points:
+block not closed---is found before anything runs. A mistake that only running finds---a field a record hasn't got,
+an index past the end, a file not there, a command refused---stops the script where it happens. Either way the
+message says the script, the line, the column, and points:
 
 \script{FACES.GCS}{A dip of 95 on line 3.}
 
@@ -285,6 +317,23 @@ says the script, the line, the column, and points:
 
 There is no catching an error inside a script: check first---\typed{file.exists}, \typed{len}, \typed{assert}. At the
 console, an error leaves you at the prompt with everything done so far still there.
+
+\index{warnings (scripts)}\index{strict@\typed{strict}}\index{/STRICT@\typed{/STRICT}}\index{flags@\typed{flags}}% (index)
+\margin{Warnings}{A division by zero gives \typed{inf}, and a warning, not an error.}A division by zero, a
+number too large, an operation with no number for an answer, don't stop the script: they give \typed{inf} or
+\typed{nan} (above). When it ends, the script says how many there were of each, and where the first was (a line each, here broken):
+
+\begin{Verbatim}[fontsize=\footnotesize, xleftmargin=1.2em]
+warning: 3 results were not numbers (nan), the first at
+    line 12: 0 / 0: no number is the answer
+warning: 1 result was a division by zero (inf), at line 9:
+    division by zero
+\end{Verbatim}
+
+\typed{flags()} gives the counts so far, as a record---\typed{\{invalid, divzero, overflow\}}---and
+\typed{flags("clear")} sets them back to 0. A script that would rather stop at the first says \typed{strict} on a line
+of its own, and \typed{strict off} to go back; \typed{/STRICT} on the command line makes every script strict from its
+first line. Strict, each of these is an error at its line, as any other.
 
 \section{What a script can reach}
 \index{GCS!the box}\index{box, a script's}% (index)

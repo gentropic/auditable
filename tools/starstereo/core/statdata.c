@@ -347,7 +347,7 @@ int stat_spacing(const char *setcol, const char *poscol, const dvec *line, st_sp
         for (i = k = 0; i < nrows; i++) {
             if (!data_valid(&rows[i]) || rows[i].kind != 0) continue;
             cell_text(t, sizeof t, &rows[i], cs);
-            if (strcmp(t, vals[j]) || rows[i].x[cp].v == NOVAL) continue;
+            if (strcmp(t, vals[j]) || !CELL_FINITE(rows[i].x[cp].v)) continue;   /* (empty, inf: no position) */
             pos[k] = rows[i].x[cp].v; dirs[k] = rows[i].d; k++;
         }
         o->n = k;

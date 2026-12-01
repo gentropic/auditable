@@ -17,7 +17,7 @@ static s32 weight_of(const row *w, int use)
     if (!use || data_wcol < 0 || data_wcol >= ncols || cols[data_wcol].type != CT_NUM) return FIX(1);
     v = w->x[data_wcol].v;
     for (j = 0; j < cols[data_wcol].dec; j++) p10 *= 10;
-    return v == NOVAL ? FIX(1) : v <= 0 ? 0 : divsh(v, p10, 16);
+    return !CELL_FINITE(v) ? FIX(1) : v <= 0 ? 0 : divsh(v, p10, 16);
 }
 
 /* the angle a row gives the chart (Q16.16 degrees), or -1: none */

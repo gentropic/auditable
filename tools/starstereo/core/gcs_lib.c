@@ -189,7 +189,7 @@ static void ck(const gnode *at, int s, const char *fn)
 {
     char w[80];
     if (s == DEC_OK) return;
-    if (s == DEC_DOMAIN) sprintf(w, "%.40s of a number outside what it takes", fn);
+    if (s == DEC_DOMAIN) sprintf(w, "%.40s", fn);
     else if (s == DEC_DIVZERO) sprintf(w, "%.40s: division by zero", fn);
     else sprintf(w, "%.40s: a number past 9.999999999999999e384", fn);
     gx_dec(at, s, w);                              /* (a flag, the value the standard's: or, strict, an error) */

@@ -19,3 +19,8 @@ false true true false true
 {name: "J1", dip: 35, dd: 120} {name: "J1", dip: 35} J1 3
 true true true false
 false true false true
+inf -inf nan inf nan nan false true
+[-inf, 1, inf, nan] nan 1.5 1 true 2
+warning: 3 results were not numbers (nan), the first at line 32: 0 / 0: no number is the answer
+warning: 2 results were divisions by zero (inf), the first at line 32: division by zero
+warning: 1 result was too large (inf), at line 32: a number past 9.999999999999999e384

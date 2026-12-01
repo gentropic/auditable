@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "data.h"
+#include "expr.h"
 #include "edit.h"
 #include "entry.h"
 #include "select.h"
@@ -616,6 +617,53 @@ int main(int argc, char **argv)
         check(stat_split_by("nonesuch", m) == -1, "split by a column that isn't there: refused");
         doc_select(0);
         check(stat_split_by("station", m) == 2 && nrows == 15, "split by a text column: A and B");
+        doc_clear();
+    }
+
+    /* ---- the special values (GCS 1): a number cell holds inf and -inf; nan (NOVAL) is an empty one ---- */
+    {
+        expr_prog g;
+        char e[120];
+        int cg, ng = 0, nl = 0, nn = 0;
+        f = fopen(in, "w");
+        fputs("type,dip_dir_or_trend,dip_or_plunge,grade,w\n", f);
+        fputs("plane,045,30,1.5,2\n", f);
+        fputs("plane,050,35,inf,\n", f);
+        fputs("plane,055,40,,Inf\n", f);
+        fputs("plane,060,45,-Infinity,1\n", f);
+        fputs("plane,065,50,NaN,1\n", f);
+        fclose(f);
+        check(data_load(in, -1, m) == 1 && nrows == 5 && (cg = col_named("grade")) >= 0 && cols[cg].type == CT_NUM && cols[cg].dec == 1,
+              "special values: a column of numbers with inf, -Infinity and NaN in it reads as numbers (1 decimal)");
+        cg = col_named("grade");
+        check(rows[1].x[cg].v == VINF && rows[3].x[cg].v == VNINF && rows[2].x[cg].v == NOVAL && rows[4].x[cg].v == NOVAL,
+              "... inf and -inf held as such; NaN and the empty cell both empty (NOVAL is NaN)");
+        check(cell_is(1, cg, "inf") && cell_is(3, cg, "-inf") && cell_is(2, cg, "") && cell_is(4, cg, ""), "... shown inf, -inf, and blank");
+        check(data_save(out, m) == 1 && data_load(out, -1, m) == 1 && nrows == 5 && rows[1].x[col_named("grade")].v == VINF
+              && rows[3].x[col_named("grade")].v == VNINF && rows[2].x[col_named("grade")].v == NOVAL, "... saved and read back: the same");
+        cg = col_named("grade");
+        check(cell_put(&rows[0], cg, "-inf") && rows[0].x[cg].v == VNINF && cell_put(&rows[0], cg, "nan") && rows[0].x[cg].v == NOVAL
+              && cell_put(&rows[0], cg, "1.5") && rows[0].x[cg].v == 15, "... typed into a cell: -inf, nan (empty), a number again");
+        check(!cell_put(&rows[0], cg, "214748364.7") && !cell_put(&rows[0], cg, "-214748364.7") && cell_put(&rows[0], cg, "214748363.9") && rows[0].x[cg].v == 2147483639L
+              && cell_put(&rows[0], cg, "1.5"), "... the finite range stops short of the infinities");
+        /* selection, as IEEE: nan unordered (only != holds), the infinities at the ends */
+        ng = nl = nn = 0;
+        if (expr_compile("grade > 1", &g, e)) for (c = 0; c < nrows; c++) ng += expr_test(&g, &rows[c]);
+        if (expr_compile("grade < 1", &g, e)) for (c = 0; c < nrows; c++) nl += expr_test(&g, &rows[c]);
+        if (expr_compile("grade != 1.5", &g, e)) for (c = 0; c < nrows; c++) nn += expr_test(&g, &rows[c]);
+        check(ng == 2 && nl == 1 && nn == 4, "select: grade > 1 finds 1.5 and inf, < 1 finds -inf, != 1.5 finds the rest (the empty ones too)");
+        ng = 0;
+        if (expr_compile("grade = inf", &g, e)) for (c = 0; c < nrows; c++) ng += expr_test(&g, &rows[c]);
+        check(ng == 1 && !expr_compile("grade = nan", &g, e) && strstr(e, "nan equals nothing"), "... grade = inf finds one; grade = nan refused, saying how to find the empty ones");
+        /* the weights: inf as an empty cell (unweighted) */
+        data_wcol = col_named("w"); data_refresh();
+        check(dw && dw[1] == FIX(1) && dw[2] == FIX(1) && dw[0] == FIX(2), "weights: an empty cell and an inf one weigh 1, as unweighted");
+        data_wcol = -1; data_refresh();
+        /* attitudes never hold the infinities */
+        f = fopen(in, "w");
+        fputs("type,dip_dir_or_trend,dip_or_plunge\nplane,inf,30\nplane,045,30\n", f);
+        fclose(f);
+        check(data_load(in, -1, m) != 1 || nrows < 2 || !data_valid(&rows[0]), "an attitude of inf: refused (no measurement)");
         doc_clear();
     }
 

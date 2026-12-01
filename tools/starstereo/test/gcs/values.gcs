@@ -28,3 +28,6 @@ r.dd = 120
 print r, q, r.name, len(r)
 print [1, [2, 3]] = [1, [2, 3]], {a: 1} = {a: 1}, nothing = nothing, 1 = nothing
 print true and false, true or false, not true, (1 < 2) and (2 < 3)
+# the special values: inf and nan made (the warnings at the end of the run), compared, skipped
+print 1 / 0, -1 / 0, 0 / 0, 1e384 * 10, sqrt(-1), inf - inf, nan = nan, nan <> nan
+print sort([nan, inf, -inf, 1]), mean([1, nan, 2]), nanmean([1, nan, 2]), count([1, nan, ""]), ismissing(""), flags().divzero

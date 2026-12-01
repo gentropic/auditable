@@ -163,6 +163,7 @@ static gval rows_table(void)
             if (!w->x) { o[5 + c] = cols[c].type == CT_NUM ? nanv() : NOTEXT; continue; }
             if (cols[c].type == CT_TEXT) o[5 + c] = w->x[c].s ? gv_text(w->x[c].s, -1) : NOTEXT;
             else if (w->x[c].v == NOVAL) o[5 + c] = cols[c].type == CT_NUM ? nanv() : NOTEXT;   /* (empty: nan; a date: "") */
+            else if (cols[c].type == CT_NUM && !CELL_FINITE(w->x[c].v)) { dec d; dec_inf(&d, w->x[c].v == VNINF); o[5 + c] = gv_num(&d); }
             else if (cols[c].type == CT_DATE) { char s[16]; long v = (long)w->x[c].v; sprintf(s, "%04ld-%02ld-%02ld", v / 10000, v / 100 % 100, v % 100); o[5 + c] = texts(s); }
             else { dec d, p; int j; dec_int(&d, (long)w->x[c].v); dec_int(&p, 1); for (j = 0; j < cols[c].dec; j++) { dec ten; dec_int(&ten, 10); dec_mul(&p, &ten, &p); } dec_div(&d, &p, &d); o[5 + c] = gv_num(&d); }
         }

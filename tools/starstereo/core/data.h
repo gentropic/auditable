@@ -11,7 +11,10 @@
 
 #define G         40                     /* the counting grid, as wuffle's */
 #define LBL       16                     /* a label's length */
-#define NOVAL     (-0x7FFFFFFFL)         /* an attitude not filled in yet */
+#define NOVAL     (-0x7FFFFFFFL)         /* an attitude not filled in yet; a number cell empty -- its NaN (GCS 1) */
+#define VINF      (0x7FFFFFFFL)          /* a number cell: +inf (the s32 range's ends, so cells order as numbers) */
+#define VNINF     (-0x7FFFFFFEL)         /* a number cell: -inf (finite cells: -0x7FFFFFFD .. 0x7FFFFFFE) */
+#define CELL_FINITE(v) ((v) != NOVAL && (v) != VINF && (v) != VNINF)
 
 /* ---- a dataset's own columns, beside the attitude: a station, a set, a date, a depth, notes. Typed: a number is
    an integer counted in its column's decimals (a northing of 7 500 000.25 fits: no floating point, as everywhere
@@ -78,6 +81,7 @@ void cell_clear(row *w, int c);                                  /* empty (a tex
 int  cell_put(row *w, int c, const char *text);                  /* from what was typed or read: 0 if it doesn't fit the type */
 void cell_text(char *s, int size, const row *w, int c);          /* for showing and saving ("" when empty) */
 int  parse_date(const char *s, s32 *ymd);                        /* 2026-11-28, 28/11/2026, 28.11.1991 -> 20261128 */
+int  num_word(const char *s, s32 *v);                             /* a number cell's words: inf, -inf, nan (NOVAL); 0 if not one */
 int  parse_num(const char *s, int dec, s32 *v);                  /* "12.5" in `dec` decimals -> 1250 (dec 2); 0: not one */
 int  num_decimals(const char *s);                                /* how many decimals a typed number has (-1: not a number) */
 
