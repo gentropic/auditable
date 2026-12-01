@@ -25,6 +25,14 @@ int main(void)
         if (d < 90) { long long q = ((long long)s[d] << 30) / c[d]; long long v = q * 10000; tn = (long)((v + (1LL << 29)) >> 30); }
         printf("%d %ld %ld %ld\n", d, r4(s[d]), r4(c[d]), tn);
     }
+    printf("half\n");                                    /* x 0..180: half its sine and cosine, x 10^5 (180 - x: sin
+                                                            the same, cos the other sign -- as the table prints them) */
+    for (d = 0; d <= 180; d++) {
+        int k = d <= 90 ? d : 180 - d;
+        long long hs = (long long)s[k] * 100000, hc = (long long)c[k] * 100000;
+        long vs = (long)((hs + (1LL << 30)) >> 31), vc = (long)((hc + (1LL << 30)) >> 31);   /* (/2 and round: >> 31) */
+        printf("%d %ld %ld\n", d, vs, d <= 90 ? vc : -vc);
+    }
     printf("T\n");
     for (t = 0; t <= 90; t++) {
         for (p = 0; p <= 90; p++) {

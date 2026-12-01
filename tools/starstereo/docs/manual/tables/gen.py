@@ -8,8 +8,9 @@ import sys
 SRC, OUT = sys.argv[1], sys.argv[2]
 SIZE = float(sys.argv[3]) if len(sys.argv) > 3 else 5.5
 L = open(SRC).read().split('\n')
-i, j = L.index('trig'), L.index('T')
-trig = {int(r.split()[0]): list(map(int, r.split()[1:])) for r in L[i + 1:j] if r.strip()}
+i, h, j = L.index('trig'), L.index('half'), L.index('T')
+trig = {int(r.split()[0]): list(map(int, r.split()[1:])) for r in L[i + 1:h] if r.strip()}
+half = {int(r.split()[0]): list(map(int, r.split()[1:])) for r in L[h + 1:j] if r.strip()}   # x: [1/2 sin, 1/2 cos] x 10^5
 T = [list(map(int, r.split())) for r in L[j + 1:j + 92]]
 def f4(v): return f'{v / 1e4:.4f}'                       # 0.7071
 def d4(v): return '10000' if v >= 10000 else f'{v:04d}'  # the table's own: digits, the point understood
@@ -85,6 +86,98 @@ $\sin a \sin b = \tfrac12[\cos(a - b) - \cos(a + b)]$: two look-ups, one additio
 which is the table's \typed{{{d4(mv)}}}. The same two look-ups serve any product of sines and cosines: the angle between
 two lines ($\cos\theta = l_1 l_2 + m_1 m_2 + n_1 n_2$) is three of them and a sum.
 ''')
+
+# ---- the half-values: a table, and the angle between two lines by look-ups alone ----
+def f5(v): return f'{v / 1e5:+.5f}'.replace('+', '')
+def H(x):
+    """1/2 cos x from the table (x any whole angle): cos is even and turns every 360"""
+    x = abs(x) % 360
+    if x > 180: x = 360 - x
+    return half[x][1]
+o.append(r'''
+\section{Half-sines and half-cosines}
+With Table~\ref{tab:half} the halving is done in advance: $\sin a \cos b$ is $\tfrac12\sin(a+b) + \tfrac12\sin(a-b)$,
+two look-ups and an addition. It runs to $180^\circ$, so a sum of two angles is always in it. For a negative angle,
+$\tfrac12\sin(-x) = -\tfrac12\sin x$ and $\tfrac12\cos(-x) = \tfrac12\cos x$; past $180^\circ$, use $360^\circ - x$, the
+sine with its sign changed. Five places, so that two halves added keep the four of the other tables.
+''')
+o.append(r'\begin{table}[p]\centering\sffamily\scriptsize\setlength{\tabcolsep}{2.6pt}')
+o.append(r'\begin{tabular}{@{}rrr@{\hspace{9pt}}rrr@{\hspace{9pt}}rrr@{}}\toprule')
+o.append(' & '.join([r'$x$ & $\frac12\sin x$ & $\frac12\cos x$'] * 3) + r' \\ \midrule')
+for k in range(61):
+    cells = []
+    for x in (k, k + 61, k + 122):
+        cells.append(f'{x} & {f5(half[x][0])} & {f5(half[x][1])}' if x <= 180 else ' & & ')
+    o.append(' & '.join(cells) + r' \\' + (r'[1.4pt]' if k % 5 == 4 else ''))
+o.append(r'\bottomrule\end{tabular}')
+o.append(r'\caption{Half the sine and half the cosine, $0$ to $180^\circ$, for prosthaphaeresis.}\label{tab:half}\end{table}')
+
+# the angle between two lines: the poles of the road cut's first joint (123/64) and its first of set 2 (220/58)
+(t1, p1), (t2, p2) = (303, 26), (40, 32)
+s_, d_, D = p1 + p2, p1 - p2, t1 - t2
+terms = [d_ + D, d_ - D, s_ + D, s_ - D]
+Hs = [H(x) for x in terms]
+cos_t = (sum(Hs) / 2 + H(d_) - H(s_)) / 1e5
+import math
+exact = math.degrees(math.acos(math.cos(math.radians(p1)) * math.cos(math.radians(p2)) * math.cos(math.radians(D))
+                               + math.sin(math.radians(p1)) * math.sin(math.radians(p2))))
+theta = math.degrees(math.acos(cos_t))
+o.append(r'''
+\section{The angle between two lines, by look-ups alone}
+For lines $t_1/p_1$ and $t_2/p_2$ the angle $\theta$ between them has
+\[ \cos\theta = \cos p_1 \cos p_2 \cos(t_1 - t_2) + \sin p_1 \sin p_2. \]
+Prosthaphaeresis, twice, takes every product out of it. With $s = p_1 + p_2$, $d = p_1 - p_2$ and $\Delta = t_1 - t_2$,
+\[ \cos\theta = \tfrac12\bigl[ H(d + \Delta) + H(d - \Delta) + H(s + \Delta) + H(s - \Delta) \bigr] + H(d) - H(s), \]
+where $H(x) = \tfrac12\cos x$, from Table~\ref{tab:half}: six look-ups, a sum, a halving; then Table~\ref{tab:trig}
+backwards for $\theta$. For planes, take their poles; for the angle between two planes, the same.
+''' + rf'''
+\par\medskip\noindent\textbf{{An example.}} The road cut's first joint, 123/64, and the first of its second set,
+220/58: their poles are $t_1/p_1 = 303/26$ and $t_2/p_2 = 040/32$, so $s = {s_}^\circ$, $d = {d_}^\circ$,
+$\Delta = {D}^\circ$, and
+\par\smallskip
+{{\sffamily\small\noindent\begin{{tabular}}{{@{{}}lr@{{}}}}
+$H({terms[0]}^\circ)$ & ${f5(Hs[0])}$ \\ $H({terms[1]}^\circ)$ & ${f5(Hs[1])}$ \\
+$H({terms[2]}^\circ)$ & ${f5(Hs[2])}$ \\ $H({terms[3]}^\circ)$ & ${f5(Hs[3])}$ \\ \midrule
+the sum, halved & ${f5(sum(Hs) / 2)}$ \\ $+\,H({d_}^\circ)$ & ${f5(H(d_))}$ \\ $-\,H({s_}^\circ)$ & ${f5(-H(s_))}$ \\ \midrule
+$\cos\theta$ & ${cos_t:.4f}$ \\
+\end{{tabular}}}}
+\par\smallskip\noindent
+so $\theta = {theta:.1f}^\circ$ (to more places than the tables give, ${exact:.2f}^\circ$). The angle between the two
+joints is the angle between their poles: about ${round(theta)}^\circ$.
+''')
+
+# ---- the worksheets: to photocopy, or to copy into a field book ----
+def box_rows(rows, cols=('Line 1', 'Line 2')):
+    out = [r'{\sffamily\small\renewcommand{\arraystretch}{2.05}\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X|'
+           + '|'.join(['p{0.2\\linewidth}'] * len(cols)) + r'|@{}}\cline{2-' + str(len(cols) + 1) + '}']
+    out.append(r'\multicolumn{1}{@{}l|}{} & ' + ' & '.join(rf'\multicolumn{{1}}{{c|}}{{\textbf{{{c}}}}}' for c in cols)
+               + r' \\ \hline')
+    for r in rows:
+        if r.startswith('#'):
+            out.append(r'\multicolumn{' + str(len(cols) + 1) + r'}{@{}l}{\footnotesize\bfseries ' + r[1:] + r'} \\ \hline')
+        else: out.append(r + ' & ' * len(cols) + r' \\ \hline')
+    out.append(r'\end{tabularx}}')
+    return '\n'.join(out)
+o.append(r'\clearpage\section*{Worksheet A: a line\rq s direction cosines}\markright{Worksheet A}')
+o.append(r'{\footnotesize\sffamily (Copy this page, or rule it in a field book. $H$: Table~\ref{tab:half}; signs: the quadrant table above.)}\par\medskip')
+o.append(box_rows([
+    '#The line (a plane: its pole)',
+    'trend $t$', 'plunge $p$', '$r$, the angle from N or S', 'signs of $l$, $m$',
+    r'#$m = \tfrac12\sin(r+p) + \tfrac12\sin(r-p)$',
+    r'$\tfrac12\sin(r+p)$', r'$\tfrac12\sin(r-p)$', r'$m$ (with its sign)',
+    r'#$l = \tfrac12\sin(90^\circ-r+p) + \tfrac12\sin(90^\circ-r-p)$',
+    r'$\tfrac12\sin(90^\circ-r+p)$', r'$\tfrac12\sin(90^\circ-r-p)$', r'$l$ (with its sign)',
+    r'#$n = \sin p$', r'$n$']))
+o.append(r'\clearpage\section*{Worksheet B: the angle between two lines}\markright{Worksheet B}')
+o.append(r'{\footnotesize\sffamily (Copy this page. $H(x) = \tfrac12\cos x$, Table~\ref{tab:half}: an angle past $180^\circ$ as $360^\circ$ less it; a negative one as positive.)}\par\medskip')
+o.append(box_rows([
+    '#The two lines (planes: their poles)',
+    r'line 1: $t_1/p_1$', r'line 2: $t_2/p_2$',
+    r'$s = p_1 + p_2$', r'$d = p_1 - p_2$', r'$\Delta = t_1 - t_2$',
+    '#Six look-ups',
+    r'$H(d+\Delta)$', r'$H(d-\Delta)$', r'$H(s+\Delta)$', r'$H(s-\Delta)$', r'their sum, halved', r'$+ H(d)$', r'$- H(s)$',
+    '#The angle',
+    r'$\cos\theta$, the total', r'$\theta$ (Table~\ref{tab:trig}, backwards)'], cols=('Value',)))
 
 # ---- F-2: T, in blocks of plunges; two halves of the trends a page ----
 blocks = [(0, 18), (19, 36), (37, 54), (55, 72), (73, 90)]
