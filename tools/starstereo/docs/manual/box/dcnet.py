@@ -1,7 +1,8 @@
 # DCNET.PY -- the direction-cosine net, for the box: the lower hemisphere in ORTHOGRAPHIC projection over a square
 # grid, so that a line's direction cosines are its coordinates. A line of trend t and plunge p lies cos p from the
 # centre toward t: its x is cos p sin t = m (east), its y is cos p cos t = l (north); n = sin p from the scale beside.
-# Backwards too: plot (m, l) -- a set's summed direction cosines, say -- and read its trend and plunge. One A5 page,
+# Backwards too: plot (m, l) -- a set's summed direction cosines, say -- and read its trend and plunge. Nothing on
+# the net but the net (an example in the words below it). One A5 page,
 # vector, written directly like rotnets.py.
 #   python dcnet.py OUT.PDF
 import sys, math, zlib
@@ -69,18 +70,6 @@ for k in range(-9, 10):
 text(X(1) - 3 * PT, Y(0) + 2.2, 6.5, 'm', 'F2', rgb=(0.20, 0.36, 0.62))
 text(X(0) - 4.2, Y(1) - 4.6 * PT, 6.5, 'l', 'F2', rgb=(0.20, 0.36, 0.62))
 
-# ---- the example: the road cut's first joint, 123/64 -> its pole 303/26 ----
-tt, pp = 303, 26
-m_ = math.cos(math.radians(pp)) * math.sin(math.radians(tt)); l_ = math.cos(math.radians(pp)) * math.cos(math.radians(tt))
-px_, py_ = X(m_), Y(l_)
-s.append('0.9 w 0.80 0.14 0.12 RG')
-line(px_ - 2.6, py_, px_ + 2.6, py_); line(px_, py_ - 2.6, px_, py_ + 2.6)
-s.append('0.4 w 0.80 0.14 0.12 RG [1.5 1.2] 0 d')
-line(px_, py_, px_, Y(0)); line(px_, py_, X(0), py_)
-s.append('[] 0 d')
-s.append(f'1 g {px_ + 2:.2f} {py_ + 2:.2f} 92 9 re f')
-text(px_ + 3.5, py_ + 4, 6.2, f'pole 303/26: l = {l_:.2f}, m = {m_:.2f}', 'F2', rgb=(0.80, 0.14, 0.12))
-
 # ---- n = sin p: a scale under the net, plunge above it, n below ----
 y0, x0, w = 34 * PT, 22 * PT, PW - 44 * PT
 s.append('0.6 w 0 G'); line(x0, y0, x0 + w, y0)
@@ -104,8 +93,9 @@ text(PW - 12 * PT, top - 5 * PT, 7.2, 'l: north;  m: east', 'F1', 0.3, 'r')
 text(PW - 12 * PT, top - 8.8 * PT, 7.2, 'n: the scale below', 'F1', 0.3, 'r')
 lines = ['Plot the line: its trend round the rim, its plunge on its circle (a plane: its pole). Read l and m off the',
          'blue grid -- negative south and west of the centre -- and n under its plunge on the scale. Backwards: add',
-         'up a set\222s l, m and n, divide each by the length of the sum, plot (m, l), and read the mean\222s trend and plunge.']
-for i, l in enumerate(lines): text(12 * PT, 23 * PT - i * 3.7 * PT, 6.6, l, 'F1', 0.12)
+         'up a set\222s l, m and n, divide each by the length of the sum, plot (m, l), and read the mean\222s trend and plunge.',
+         'For example, the pole 303/26 lies at l = 0.49, m = \2260.75 and n = 0.44.']
+for i, l in enumerate(lines): text(12 * PT, 24.5 * PT - i * 3.7 * PT, 6.6, l, 'F1', 0.12)
 text(12 * PT, 9 * PT, 6.2, 'Geoscientific Chaos Union  \267  SS93-1-DC', 'F1', 0.45)
 
 # ---- the PDF ----
