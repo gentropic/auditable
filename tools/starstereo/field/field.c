@@ -292,7 +292,7 @@ int main(int argc, char **argv)
     data_new();
     for (i = 1; i < argc; i++) {
         char *a = argv[i];
-        if (a[0] == '/') {
+        if (a[0] == '/' || (a[0] == '-' && a[1])) {          /* a switch, either way: /BATCH or -BATCH */
             a++;
             for (k = 0; a[k]; k++) if (a[k] >= 'A' && a[k] <= 'Z') a[k] = (char)(a[k] + 32);
             if (!strcmp(a, "batch")) batch = 1;

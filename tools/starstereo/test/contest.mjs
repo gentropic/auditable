@@ -140,6 +140,11 @@ fails += gf;
   const p30 = spawnSync(exe, ['JOINTS.CSV', '/PIPE'], { cwd: work, input, encoding: 'utf8' }).stdout.replace(/\r\n/g, '\n');
   fs.mkdirSync(path.join(work, 'appdata3'), { recursive: true });
   const p93 = spawnSync(star93, ['JOINTS.CSV', '/PIPE'], { cwd: work, input, encoding: 'utf8', timeout: 60000, env: { ...process.env, APPDATA: path.join(work, 'appdata3') } }).stdout.replace(/\r\n/g, '\n');
+  // the same session with the switch written -PIPE (what a Unix-style shell on Windows needs: it makes /PIPE a path)
+  const d30 = spawnSync(exe, ['JOINTS.CSV', '-PIPE'], { cwd: work, input, encoding: 'utf8' }).stdout.replace(/\r\n/g, '\n');
+  const d93 = spawnSync(star93, ['JOINTS.CSV', '-PIPE'], { cwd: work, input, encoding: 'utf8', timeout: 60000, env: { ...process.env, APPDATA: path.join(work, 'appdata3') } }).stdout.replace(/\r\n/g, '\n');
+  if (d30 !== p30 || d93 !== p93) { fails++; console.log(`FAIL  -PIPE: not the session /PIPE gives (STAR30 ${d30 === p30 ? 'same' : 'differs'}, STAR93 ${d93 === p93 ? 'same' : 'differs'})`); }
+  else console.log('ok    -PIPE: the same session as /PIPE, from both');
   const ok = p30 === p93 && (p30.match(/^ok$/gm) || []).length >= 8 && (p30.match(/^warning: /gm) || []).length === 3;
   if (!ok) {
     fails++;
