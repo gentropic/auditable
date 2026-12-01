@@ -4,7 +4,7 @@
 # lines, from the engine's counts (density.c -> grid.txt), and each joint's pole a dot in its set's colour (cover.json,
 # from the engine too).
 #   python front.py GRID.TXT POLES.JSON OUT.PNG [DPI] [DOS-SHOT.PNG] [WINDOWS-SHOT.PNG]
-import sys, math, json
+import sys, os, math, json
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -56,7 +56,8 @@ def net(D):
     img = tints[lev]
     edge = np.zeros(v.shape, bool)                          # the contour lines: where the level changes
     edge[:-1, :] |= lev[:-1, :] != lev[1:, :]; edge[:, :-1] |= lev[:, :-1] != lev[:, 1:]
-    lw = max(1, round(0.18 * MM * 3))
+    sc = max(0.4, D / (96 * MM))                            # (a smaller net: thinner lines, as drawn smaller)
+    lw = max(1, round(0.18 * MM * 3 * sc))
     for _ in range(lw - 1):
         e2 = edge.copy(); e2[1:, :] |= edge[:-1, :]; e2[:, 1:] |= edge[:, :-1]; edge = e2
     img[edge] = [60, 60, 66]
@@ -65,7 +66,7 @@ def net(D):
     im = Image.fromarray(rgba, 'RGBA')
     d = ImageDraw.Draw(im)
     r, c0 = S / 2, S / 2
-    gl = max(1, round(0.1 * MM * 3))
+    gl = max(1, round(0.1 * MM * 3 * sc))
     for k in range(1, 18):                                # the graticule: great circles through N-S every 10 deg
         a = math.radians(k * 10 - 90); pts = []
         for t in np.linspace(-89.9, 89.9, 181):
@@ -81,7 +82,7 @@ def net(D):
             rr = math.sqrt(2) * math.sin(math.acos(max(-1, min(1, -uu))) / 2); hz = math.hypot(e, nn) or 1
             pts.append((c0 + r * rr * e / hz, c0 - r * rr * nn / hz))
         d.line(pts, fill=(160, 160, 168, 255), width=gl)
-    pr = 0.85 * MM * 3                                    # the poles: a dot each, its set's colour, a white ring
+    pr = 0.85 * MM * 3 * max(0.4, D / (96 * MM))          # the poles: a dot each (scaled with the net), its set colour, a white ring
     for p in sorted(planes, key=lambda q: q['set'] != 0):
         t, pl = math.radians((p['dd'] + 180) % 360), math.radians(90 - p['dip'])
         rr = math.sqrt(2) * math.sin((math.pi / 2 - pl) / 2)
@@ -90,6 +91,10 @@ def net(D):
         d.ellipse([x - pr, y - pr, x + pr, y + pr], fill=SET[p['set']] + (255,))
     d.ellipse([lw, lw, S - lw, S - lw], outline=INK + (255,), width=round(0.45 * MM * 3))   # the primitive
     return im.resize((D, D), Image.LANCZOS)
+
+if os.environ.get('FRONT_NET_ONLY'):                       # (just the figure, FRONT_NET_ONLY mm across: the box's sides)
+    net(round(float(os.environ['FRONT_NET_ONLY']) * MM)).save(OUT, dpi=(DPI, DPI))
+    sys.exit(0)
 
 im = Image.new('RGB', (W, H), (255, 255, 255))
 d = ImageDraw.Draw(im)

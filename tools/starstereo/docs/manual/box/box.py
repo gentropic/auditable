@@ -131,22 +131,40 @@ d.text((px(bx), px(yy + 28.5)), 'StarStereo was written in 2026, as if it had sh
        font=font(REG, 1.9), fill=PALE, anchor='lt')
 
 # ---- the sides: the name running down them, the edition line in the band ----
-def side(panel, flip=False):
+def side(panel):
+    """a side: the maker, a small net (the front's figure), the name running down, the set colours; the editions in
+    the band"""
     x, y, w, h = panel
-    tile = Image.new('RGBA', (px(h - BAND - 6), px(w)), (0, 0, 0, 0))
+    cx = x + w / 2
+    dd = ImageDraw.Draw(sheet)
+    dd.text((px(cx), px(y + 9)), 'GEOSCIENTIFIC', font=font(BOLD, 2.1), fill=GREY, anchor='mt')
+    dd.text((px(cx), px(y + 12)), 'CHAOS UNION', font=font(BOLD, 2.1), fill=GREY, anchor='mt')
+    D = 27.0
+    netim = Image.open(SIDENET).convert('RGBA').resize((px(D), px(D)), Image.LANCZOS)
+    sheet.paste(netim, (px(cx - D / 2), px(y + 18)), netim)
+    dd = ImageDraw.Draw(sheet)
+    dd.line([(px(cx), px(y + 17.6)), (px(cx), px(y + 16.2))], fill=INK, width=max(1, px(0.3)))
+    top = y + 18 + D + 8                                    # the name, running down from here
+    L = yb - 8 - top
+    tile = Image.new('RGBA', (px(L), px(w)), (0, 0, 0, 0))
     td = ImageDraw.Draw(tile)
     f = font(BOLD, 15)
-    td.text((px(10), px(w / 2)), 'StarStereo', font=f, fill=INK, anchor='lm')
+    td.text((0, px(w / 2) - px(3)), 'StarStereo', font=f, fill=INK, anchor='lm')
     tw = td.textlength('StarStereo', font=f)
-    td.text((px(10) + tw + px(2.6), px(w / 2)), '93', font=f, fill=SET[1], anchor='lm')
-    td.text((px(10), px(w / 2) + px(11)), 'Stereographic analysis of structural data', font=font(REG, 3.2), fill=GREY, anchor='lm')
+    td.text((tw + px(2.6), px(w / 2) - px(3)), '93', font=f, fill=SET[1], anchor='lm')
+    td.text((0, px(w / 2) + px(9)), 'Stereographic analysis of structural data', font=font(REG, 3.2), fill=GREY, anchor='lm')
     rot = tile.rotate(-90, expand=True)                    # (reads top to bottom, as a box stands on the shelf)
-    sheet.paste(rot, (px(x), px(y)), rot)
+    sheet.paste(rot, (px(x), px(top)), rot)
     dd = ImageDraw.Draw(sheet)
+    for k, s_ in enumerate((1, 2, 3)):                      # the set colours, under the name
+        dd.rectangle([px(cx - 13 + k * 9), px(yb - 6.5), px(cx - 13 + k * 9 + 8), px(yb - 5.3)], fill=SET[s_])
     fs = font(BOLD, 2.6)
     for i, t in enumerate(('Windows', 'MS-DOS', 'Field Edition')):
-        dd.text((px(x + w / 2), px(yb + 9 + i * 6.5)), t, font=fs, fill=(255, 255, 255), anchor='mt')
-    dd.text((px(x + w / 2), px(yb + 30)), '3\u00bd-inch disk', font=font(REG, 2.2), fill=PALE, anchor='mt')
+        dd.text((px(cx), px(yb + 9 + i * 6.5)), t, font=fs, fill=(255, 255, 255), anchor='mt')
+    dd.text((px(cx), px(yb + 30)), '3½-inch disk', font=font(REG, 2.2), fill=PALE, anchor='mt')
+SIDENET = os.path.join(OUTDIR, 'side-net.png')
+subprocess.run([sys.executable, os.path.join(HERE, 'front.py'), GRID, POLES, SIDENET, str(DPI)], check=True,
+               env={**os.environ, 'FRONT_NET_ONLY': '27'})
 side(SIDE1); side(SIDE2)
 
 # ---- the top flap: the name, read from the front ----
