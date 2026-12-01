@@ -1,0 +1,10 @@
+% SAMPLE.TEX -- the tables appendix alone, in the A5 edition's style, to see how it looks (not yet in the guide).
+%   python tables/gen.py ../../build/tables/tables.txt tables/body.tex 5.5 ; then LuaLaTeX this, from docs/manual
+\documentclass[fontsize=10.5pt, twoside, open=any, headings=normal, numbers=noendperiod, parskip=false]{scrbook}
+\usepackage[a5]{ssmanual}
+\usepackage{amsmath}
+\begin{document}
+\appendix
+\setcounter{chapter}{5}
+\input{tables/body}
+\end{document}

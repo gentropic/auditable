@@ -272,3 +272,5 @@ test/cpython-suite/results/
 
 # micro-bench results + generated models (test/micro-bench.mjs)
 /bench/
+# starstereo: the tables appendix's set body (tables/gen.py makes it)
+tools/starstereo/docs/manual/tables/body.tex
