@@ -25,6 +25,7 @@
 #include "export.h"
 #include "resource.h"
 #include "app.h"
+#include "gcs.h"                                     /* (gcs_strict: /STRICT) */
 #include "smooth.h"
 #include "settings.h"
 #include "ssd.h"
@@ -2131,6 +2132,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             if ((file[0] == '/' || file[0] == '-') && (file[1] == 'M' || file[1] == 'm') && !file[2]) { measure = 1; continue; }   /* /M: the timings on the status line (the slow-machine check) */
             if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "RUN")) { want_run = 1; continue; }   /* /RUN SCRIPT: STAR30's switch, the script in the console */
             if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "PIPE")) continue;
+            if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "STRICT")) { gcs_strict = 1; continue; }   /* (scripts strict: GCS.H) */
             if ((file[0] == '/' || file[0] == '-') && !lstrcmpi(file + 1, "LISTEN")) { want_listen = 1; continue; }   /* (LIVE.C: driven from the start) */
             if (want_run == 1) { sprintf(script, "\"%.200s\"", file); want_run = 2; continue; }
             if (want_run == 2 && strchr(file, '=') && strlen(script) + strlen(file) + 2 < sizeof script) { strcat(script, " "); strcat(script, file); continue; }   /* (the script's parameters: name=value) */

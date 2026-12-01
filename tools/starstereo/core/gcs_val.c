@@ -459,7 +459,7 @@ int gv_equal(const gval *a, const gval *b)
     if (a->t != b->t) return 0;
     switch (a->t) {
     case T_NOTHING: return 1;
-    case T_NUM: return !dec_cmp(&a->u.n, &b->u.n);
+    case T_NUM: return !dec_unordered(&a->u.n, &b->u.n) && !dec_cmp(&a->u.n, &b->u.n);   /* (nan = nan: false, as IEEE) */
     case T_BOOL: return a->u.b == b->u.b;
     case T_TEXT: return tx_equal(a, b);
     case T_PLANE: case T_LINE: {

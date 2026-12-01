@@ -114,6 +114,9 @@ static gval axisrec(s32 val, const dvec *v)
     gr_set(r, "axis", linev(v));
     return gv_rec(r);
 }
+static gval nanv(void) { dec d; dec_nan(&d); return gv_num(&d); }   /* a missing number */
+static gval infv(void) { dec d; dec_inf(&d, 0); return gv_num(&d); }
+#define NOTEXT gv_text("", 0)                     /* a missing text */
 static gval texts(const char *s) { return gv_text(s, -1); }
 
 static const char *const TWINS[] = { "stats", "fisher", "kent", "bingham", "sets", "kinematic", "rose", "stress", "layers", "rows", "figures",
@@ -155,11 +158,11 @@ static gval rows_table(void)
         o[0] = texts(w->kind ? "line" : "plane");
         o[1] = gv_num(&a); o[2] = gv_num(&b);
         o[3] = gv_att(w->kind, &a, &b);
-        o[4] = w->label[0] ? gv_text(w->label, -1) : G_NOTHING;
+        o[4] = w->label[0] ? gv_text(w->label, -1) : NOTEXT;
         for (c = 0; c < ncols; c++) {
-            if (!w->x) { o[5 + c] = G_NOTHING; continue; }
-            if (cols[c].type == CT_TEXT) o[5 + c] = w->x[c].s ? gv_text(w->x[c].s, -1) : G_NOTHING;
-            else if (w->x[c].v == NOVAL) o[5 + c] = G_NOTHING;
+            if (!w->x) { o[5 + c] = cols[c].type == CT_NUM ? nanv() : NOTEXT; continue; }
+            if (cols[c].type == CT_TEXT) o[5 + c] = w->x[c].s ? gv_text(w->x[c].s, -1) : NOTEXT;
+            else if (w->x[c].v == NOVAL) o[5 + c] = cols[c].type == CT_NUM ? nanv() : NOTEXT;   /* (empty: nan; a date: "") */
             else if (cols[c].type == CT_DATE) { char s[16]; long v = (long)w->x[c].v; sprintf(s, "%04ld-%02ld-%02ld", v / 10000, v / 100 % 100, v % 100); o[5 + c] = texts(s); }
             else { dec d, p; int j; dec_int(&d, (long)w->x[c].v); dec_int(&p, 1); for (j = 0; j < cols[c].dec; j++) { dec ten; dec_int(&ten, 10); dec_mul(&p, &ten, &p); } dec_div(&d, &p, &d); o[5 + c] = gv_num(&d); }
         }
@@ -181,14 +184,14 @@ static gval result_rec(int i)
     gr_set(g, "title", gv_text(r->title, -1));
     gr_set(g, "name", gv_text(r->name, -1));
     gr_set(g, "text", gv_text(r->text ? r->text : "", -1));
-    gr_set(g, "notes", r->notes && r->notes[0] ? gv_text(r->notes, -1) : G_NOTHING);
+    gr_set(g, "notes", r->notes && r->notes[0] ? gv_text(r->notes, -1) : NOTEXT);
     gr_set(g, "stale", gv_bool(res_stale(i)));
     gr_set(g, "rows", gv_int(r->rows));
     sprintf(t, "%08lX", r->fp); gr_set(g, "fingerprint", gv_text(t, -1));
-    gr_set(g, "script", r->script[0] ? gv_text(r->script, -1) : G_NOTHING);
+    gr_set(g, "script", r->script[0] ? gv_text(r->script, -1) : NOTEXT);
     gr_set(g, "ds", gv_int(r->ds));
     gr_set(g, "layer", gv_text(r->ds >= 0 && r->ds < ndocs ? ds_name[r->ds] : "(no dataset)", -1));
-    gr_set(g, "history", r->ds >= 0 && r->ds < ndocs && doc_history(r->ds)[0] ? gv_text(doc_history(r->ds), -1) : G_NOTHING);
+    gr_set(g, "history", r->ds >= 0 && r->ds < ndocs && doc_history(r->ds)[0] ? gv_text(doc_history(r->ds), -1) : NOTEXT);
     for (k = 0; k < nf; k++) gl_push(figs, gv_int(fl[k]));
     gr_set(g, "figures", gv_list(figs));
     return gv_rec(g);
@@ -207,12 +210,12 @@ static int report_twin(const gnode *at, const char *name, gval *a, int na, gval 
         for (i = 0; i < nres; i++) if (results[i].text && results[i].omit) left++;
         gr_set(g, "file", gv_text(report_file(), -1));
         gr_set(g, "who", gv_text(report_who, -1));
-        gr_set(g, "date", report_date(t) ? gv_text(t, -1) : G_NOTHING);
+        gr_set(g, "date", report_date(t) ? gv_text(t, -1) : NOTEXT);
         gr_set(g, "rows", gv_int(nrows)); gr_set(g, "planes", gv_int(nplanes)); gr_set(g, "lines", gv_int(nlines));
         sprintf(t, "%08lX", report_fingerprint()); gr_set(g, "fingerprint", gv_text(t, -1));
         gr_set(g, "projection", gv_text(proj == ST_EQUAL_ANGLE ? "equal-angle (Wulff)" : "equal-area (Schmidt)", -1));
-        gr_set(g, "contour", report_contour(t) ? gv_text(t, -1) : G_NOTHING);
-        gr_set(g, "history", data_hist[0] ? gv_text(data_hist, -1) : G_NOTHING);
+        gr_set(g, "contour", report_contour(t) ? gv_text(t, -1) : NOTEXT);
+        gr_set(g, "history", data_hist[0] ? gv_text(data_hist, -1) : NOTEXT);
         gr_set(g, "layered", gv_bool(nlayers > 1));
         gr_set(g, "left_out", gv_int(left));
         *out = gv_rec(g);
@@ -314,12 +317,12 @@ int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
         stat_shape(&E, &s);
         gr_set(r, "n", gv_int(n));
         gr_set(r, "s1", axisrec(E.val[0], &E.vec[0])); gr_set(r, "s2", axisrec(E.val[1], &E.vec[1])); gr_set(r, "s3", axisrec(E.val[2], &E.vec[2]));
-        gr_set(r, "k", Kinf ? G_NOTHING : fixv(K, 16));
+        gr_set(r, "k", Kinf ? infv() : fixv(K, 16));   /* (S2 = S3: K is inf) */
         gr_set(r, "shape", texts(E.shape == ST_CLUSTER ? "cluster" : E.shape == ST_GIRDLE ? "girdle" : "uniform"));
         st_mean(dv, n, &m, &rb);
         gr_set(r, "mean", dirv(&m));
         gr_set(r, "r", fixv(rb, 30));
-        gr_set(r, "c", s.c < 0 ? G_NOTHING : fixv(s.c, 16));
+        gr_set(r, "c", s.c < 0 ? nanv() : fixv(s.c, 16));
         gr_set(r, "p", fixv(s.p, 16)); gr_set(r, "g", fixv(s.g, 16)); gr_set(r, "b", fixv(s.b, 16)); gr_set(r, "i", fixv(s.i, 16));
         *out = gv_rec(r); return 1;
     }
@@ -398,7 +401,7 @@ int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
             static const char *const nm[3] = { "planar_pct", "topple_pct", "wedge_pct" };
             num[0] = k.planar; num[1] = k.topple; num[2] = k.wedge1; den[0] = den[1] = k.planes; den[2] = k.pairs;
             for (j = 0; j < 3; j++) {
-                if (!den[j]) { gr_set(r, nm[j], G_NOTHING); continue; }
+                if (!den[j]) { gr_set(r, nm[j], nanv()); continue; }   /* (none to count: no percentage) */
                 dec_int(&c, num[j] * 100L); dec_int(&t, den[j]); dec_div(&c, &t, &h); dec_round(&h, 1, &h);
                 gr_set(r, nm[j], gv_num(&h));
             } }

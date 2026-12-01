@@ -11,7 +11,7 @@ s = "Łódź"
 print s, len(s), upper(s), lower("AÇAÍ"), s[0], s[1 to 2], left(s, 2), right(s, 1)
 print trim("  J1 "), mid("station 4", 8, 1), find("fault 3", "3"), find("x", "y"), replace("a-b-c", "-", "/")
 print split("a;b;c", ";"), split("  two   words "), join([1, 2.5, "x"], ", ")
-print num("35.5"), num(" 7 "), num("x") = nothing, text(true), "say ""hi"""
+print num("35.5"), num(" 7 "), isnan(num("x")), text(true), "say ""hi"""
 print "braces: {1 + 1} and \{literal}", "{s} has {len(s)} letters"
 print "Lodz" = "LODZ", "é" = "é", "é" < "f", "Z" < "a", "a" < "B"
 print sort(["b", "A", "é", "a", "e", "z"])

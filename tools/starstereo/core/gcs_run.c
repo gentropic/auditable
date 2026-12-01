@@ -36,12 +36,53 @@ void gx_error(const gnode *at, const char *fmt, ...)
     GR->code = 1;
     longjmp(GR->jb, 1);
 }
-static void dec_fail(const gnode *at, int s)
+/* ---- the special values' flags (GCS 1): an operation on numbers that leaves them gives the standard's inf or nan
+   and carries on, the flag counted with its first line, and a warning when the run ends -- or, strict, an error at
+   the line, as before ---- */
+int gcs_strict = 0;
+void gx_dec(const gnode *at, int code, const char *what)
 {
-    if (s == DEC_DIVZERO) gx_error(at, "division by zero");
-    if (s == DEC_OVERFLOW) gx_error(at, "a number past 9.999999999999999e384: too large");
-    if (s == DEC_BIG) gx_error(at, "too large to say which whole number it is");
-    gx_error(at, "no such number (outside what the function takes)");
+    int i;
+    if (code == DEC_OK) return;
+    if (code == DEC_BIG) gx_error(at, "too large to say which whole number it is");
+    if (GR->strict) {
+        if (code == DEC_DIVZERO) gx_error(at, "division by zero (strict)");
+        if (code == DEC_OVERFLOW) gx_error(at, "a number past 9.999999999999999e384: too large (strict)");
+        gx_error(at, "%s: no number is the answer (strict)", what);
+    }
+    i = code == DEC_DOMAIN ? 0 : code == DEC_DIVZERO ? 1 : 2;
+    if (!GR->fl[i]++) {
+        if (at && at->file != GR->top->file) sprintf(GR->flwhere[i], "%.40s line %d: %.60s", at->file, at->line + 1, what);
+        else if (at) sprintf(GR->flwhere[i], "line %d: %.80s", at->line + 1, what);
+        else sprintf(GR->flwhere[i], "%.100s", what);
+    }
+}
+/* the warnings, as the run ends without an error: how many of each, and the first */
+static void flag_warnings(void)
+{
+    static const char *const W[3] = { "not a number (nan)", "a division by zero (inf)", "too large (inf)" };
+    static const char *const WS[3] = { "were not numbers (nan)", "were divisions by zero (inf)", "were too large (inf)" };
+    char m[260];
+    int i;
+    for (i = 0; i < 3; i++) {
+        if (!GR->fl[i]) continue;
+        if (GR->fl[i] == 1) sprintf(m, "warning: 1 result was %s, at %s", W[i], GR->flwhere[i]);
+        else sprintf(m, "warning: %ld results %s, the first at %s", GR->fl[i], WS[i], GR->flwhere[i]);
+        if (gcsh.print) gcsh.print(m);
+    }
+}
+static const char *opwhat(int op, int code)
+{
+    if (code == DEC_DIVZERO) return "division by zero";
+    if (code == DEC_OVERFLOW) return "a number past 9.999999999999999e384";
+    switch (op) {
+    case O_DIV: return "0 / 0";
+    case O_MOD: return "a number mod 0, or inf mod a number";
+    case O_IDIV: return "0 div 0, or inf div a number";
+    case O_POW: return "a power with no answer (0 ^ 0, a negative number to a power that isn't whole)";
+    case O_MUL: return "0 * inf";
+    default: return "inf - inf";
+    }
 }
 void gx_need(const gnode *at, const gval *v, int t, const char *what)
 {
@@ -93,9 +134,9 @@ static void numop(const gnode *at, int op, const dec *a, const dec *b, dec *r)
     case O_DIV: s = dec_div(a, b, r); break;
     case O_MOD: s = dec_mod(a, b, r); break;
     case O_IDIV: s = dec_idiv(a, b, r); break;
-    case O_POW: s = dec_pow(a, b, r); if (s == DEC_DOMAIN) gx_error(at, "a negative number to a power that isn't whole"); break;
+    case O_POW: s = dec_pow(a, b, r); break;
     }
-    if (s != DEC_OK) dec_fail(at, s);
+    if (s != DEC_OK) gx_dec(at, s, opwhat(op, s));
 }
 static const char *opname(int op)
 {
@@ -132,7 +173,10 @@ static int compare(const gnode *at, int op, const gval *a, const gval *b)
         eq = gv_equal(a, b);
         return op == O_EQ ? eq : !eq;
     }
-    if (a->t == T_NUM && b->t == T_NUM) c = dec_cmp(&a->u.n, &b->u.n);
+    if (a->t == T_NUM && b->t == T_NUM) {
+        if (dec_unordered(&a->u.n, &b->u.n)) return 0;   /* a nan: no order (every comparison but <> false) */
+        c = dec_cmp(&a->u.n, &b->u.n);
+    }
     else if (a->t == T_TEXT && b->t == T_TEXT) c = tx_order(a, b);
     else { gx_error(at, "%s orders numbers or texts, not %s and %s", opname(op), gv_type(a), gv_type(b)); c = 0; }
     switch (op) { case O_LT: return c < 0; case O_LE: return c <= 0; case O_GT: return c > 0; default: return c >= 0; }
@@ -629,6 +673,7 @@ static void forto(const gnode *s)
     if (s->c) { gx_eval(s->c, &st); gx_need(s->c, &st, T_NUM, "a number for the step"); step = st.u.n; }
     else dec_int(&step, 1);
     if (dec_is_zero(&step)) gx_error(s->c, "a step of 0 goes nowhere");
+    if (!dec_isfinite(&a.u.n) || !dec_isfinite(&b.u.n) || !dec_isfinite(&step)) gx_error(s, "a loop counts from one number to another: not inf or nan");
     up = dec_sign(&step) > 0;
     i = a.u.n;
     GR->loops++;
@@ -640,7 +685,7 @@ static void forto(const gnode *s)
         if (GR->cont) GR->cont = 0;
         if (GR->brk) { GR->brk = 0; break; }
         if (GR->ret) break;
-        if ((r = dec_add(&i, &step, &i)) != DEC_OK) dec_fail(s, r);
+        if ((r = dec_add(&i, &step, &i)) != DEC_OK) gx_dec(s, r, "the loop's count");
     }
     GR->loops--;
 }
@@ -766,6 +811,7 @@ static void exec(const gnode *s)
         case S_USE: use(s); break;
         case S_STOP: GR->code = 2; longjmp(GR->jb, 1);
         case S_SEED: { long n; gx_eval(s->a, &v); gx_whole(s->a, &v, &n); lib_seed((unsigned long)n); break; }
+        case S_STRICT: GR->strict = s->op; break;
         case S_CMD: run_command(s); break;
         case S_EMIT: {                             /* a template's text line, filled in: into the document */
             gx_eval(s->a, &v);
@@ -868,15 +914,18 @@ static int run_one(const char *text, const char *path, const char *const *params
     strcpy(GR->dirbuf, dir); GR->dir = GR->dirbuf;
     GR->params = params; GR->nparams = nparams;
     GR->retv = G_NOTHING;
+    GR->strict = gcs_strict;
     strncpy(res_script, base, sizeof res_script - 1); res_script[sizeof res_script - 1] = 0;   /* (its accounts stamped with it) */
     ss_box_begin();
     if (setjmp(GR->jb)) {
         r = GR->code == 1 ? 1 : GR->code == 3 ? -1 : 0;
+        if (r != 1) flag_warnings();               /* (stop and quit end a run as well: its warnings said) */
         run_end();
         return r;
     }
     if (form && gcsh.form && !ask_form()) { run_end(); return 2; }   /* (cancelled: nothing ran) */
     exec(g->body);
+    flag_warnings();
     run_end();
     return 0;
 }

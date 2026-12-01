@@ -854,6 +854,7 @@ int main(int argc, char **argv)
             else if (lower_eq(a, "batch")) batch = 1;
             else if (lower_eq(a, "pipe")) batch = in_pipe = 1;   /* commands on stdin, replies on stdout (PIPE.TXT in the manual) */
             else if (lower_eq(a, "nologo")) nologo = 1;
+            else if (lower_eq(a, "strict")) gcs_strict = 1;   /* scripts strict from their first line (an inf or nan made: an error) */
             else if (lower_eq(a, "pcx") && i + 1 < argc) pcx = argv[++i];
             else if (lower_eq(a, "run") && i + 1 < argc) script = argv[++i];
             else if ((lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "dxf") || lower_eq(a, "hpgl") || lower_eq(a, "wmf")) && i + 1 < argc) {
@@ -867,7 +868,7 @@ int main(int argc, char **argv)
                 return ok ? 0 : 1;
             }
             else if (lower_eq(a, "?") || lower_eq(a, "h")) {
-                printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL | /WMF out] [/RUN script] [/BATCH | /PIPE] [/NOLOGO]\n", PRODUCT, ENGINE);
+                printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL | /WMF out] [/RUN script] [/STRICT] [/BATCH | /PIPE] [/NOLOGO]\n", PRODUCT, ENGINE);
                 return 0;
             } else { printf("STAR30: unknown switch %s (STAR30 /? for help)\n", argv[i]); return 1; }
         } else if (strchr(a, '=') && script && ngparams < GCS_MAXPARAM) gparams[ngparams++] = a;   /* (a script's parameter) */

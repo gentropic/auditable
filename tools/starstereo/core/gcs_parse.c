@@ -175,7 +175,7 @@ static const char *name(const char *what)
 }
 static const char *const KEYWORDS[] = { "if", "then", "elseif", "else", "end", "for", "each", "in", "to", "step", "next", "while",
     "break", "continue", "with", "layer", "sub", "function", "return", "param", "print", "assert", "use", "as", "stop", "and",
-    "or", "not", "mod", "div", "true", "false", "nothing", "seed", 0 };
+    "or", "not", "mod", "div", "true", "false", "nothing", "seed", "inf", "nan", "strict", 0 };
 static int is_keyword(const char *s, int k)
 {
     int i, j;
@@ -299,6 +299,8 @@ static gnode *primary(void)
         if (kw("true")) return lit(gv_bool(1), s);
         if (kw("false")) return lit(gv_bool(0), s);
         if (kw("nothing")) return lit(G_NOTHING, s);
+        if (kw("inf")) { dec d; dec_inf(&d, 0); return lit(gv_num(&d), s); }   /* (-inf: minus inf) */
+        if (kw("nan")) { dec d; dec_nan(&d); return lit(gv_num(&d), s); }
         if (is_keyword(P, k)) perr("\"%.*s\" is a keyword: a value expected here", k, P);
         nm = name("a name");
         if (*P == '.' && word_len(P + 1)) {        /* a.b( -- a qualified call: csv.read(), st.name() */
@@ -707,6 +709,12 @@ static gnode *statement(void)
     }
     if (kw("stop")) return mk(S_STOP, s);
     if (kw("seed")) { n = mk(S_SEED, s); n->a = expr(); return n; }
+    if (kw("strict")) {                            /* strict | strict off: an inf or nan made from numbers an error */
+        n = mk(S_STRICT, s); n->op = 1;
+        sp();
+        if (!at_eol() && *P != ':') { if (kw("off")) n->op = 0; else perr("strict, or strict off"); }
+        return n;
+    }
     if (kw("gcs")) {                                /* (the version line; once more is harmless) */
         sp();
         if (!(P[0] == '1' && (P[1] == 0 || P[1] == ' ' || P[1] == '#'))) perr("this program speaks GCS 1");

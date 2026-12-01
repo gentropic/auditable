@@ -47,7 +47,7 @@ const ghelp gcs_helps[] = {
     { "lines", "lines(text)", "its lines, as a list (at any line end: CR LF, LF or CR)", "for each l in lines(file.read(\"notes.txt\"))" },
     { "newline", "newline", "a line's end, as text (CR LF): \"a\" & newline & \"b\" is two lines", "file.write(\"x.txt\", \"one\" & newline & \"two\")" },
     { "fmt", "fmt(x, n)", "x with exactly n decimals, as text", "fmt(2.5, 2)  -> \"2.50\"" },
-    { "num", "num(text)", "the number written in it (nothing if it isn't one)", "num(\"35.5\")  -> 35.5" },
+    { "num", "num(text)", "the number written in it (nan if it isn't one: a missing number)", "num(\"35.5\")  -> 35.5" },
     { "text", "text(x)", "x as text, exactly (a number: the shortest form that reads back)", "text(0.1 + 0.2)  -> \"0.3\"" },
     { "append", "append(list, x)", "a new list, x at the end. As a statement, append xs, x changes xs itself", "append xs, 5" },
     { "insert", "insert(list, i, x)", "a new list, x before item i (insert xs, i, x: xs itself)", "insert([1, 3], 1, 2)  -> [1, 2, 3]" },
@@ -55,7 +55,18 @@ const ghelp gcs_helps[] = {
     { "sort", "sort(list[, field])", "in order, stable: numbers, or texts in the written-down order (Appendix B); records by a field", "sort(sets(), \"kappa\")" },
     { "reverse", "reverse(list)", "last first", "reverse([1, 2])  -> [2, 1]" },
     { "unique", "unique(list)", "each item once, in the order first met", "unique([1, 1, 2])  -> [1, 2]" },
-    { "count", "count(list, x)", "how many items are x", "count(t.set, 2)" },
+    { "count", "count(list) | count(list, x)", "how many items have a value (not nan or \"\"); how many are x", "count(t.depth)" },
+    { "isnan", "isnan(x)", "true if x is nan: not a number, or a number missing", "isnan(0 / 0)  -> true" },
+    { "isinf", "isinf(x)", "true if x is inf or -inf", "isinf(1 / 0)  -> true" },
+    { "isfinite", "isfinite(x)", "true if x is a number, not inf or nan", "isfinite(35)  -> true" },
+    { "ismissing", "ismissing(x)", "true if x has no value: nan, or the empty text \"\"", "ismissing(r.depth)" },
+    { "nanmin", "nanmin(list)", "the least, its nans left out (nanmax: the greatest)", "nanmin([3, nan, 1])  -> 1" },
+    { "nanmax", "nanmax(list)", "the greatest, its nans left out", "nanmax([3, nan, 1])  -> 3" },
+    { "nansum", "nansum(list)", "the sum, its nans left out (0 if none is left)", "nansum([1, nan, 2])  -> 3" },
+    { "nanmean", "nanmean(list)", "the mean, its nans left out", "nanmean([1, nan, 2])  -> 1.5" },
+    { "nanmedian", "nanmedian(list)", "the median, its nans left out", "nanmedian([5, nan, 1, 3])  -> 3" },
+    { "nansd", "nansd(list)", "the standard deviation (n - 1), its nans left out", "nansd([2, nan, 4, 4, 4, 5, 5, 7, 9])" },
+    { "flags", "flags() | flags(\"clear\")", "how many results so far were nan, divisions by zero, too large: {invalid, divzero, overflow}", "flags().invalid" },
     { "plane", "plane(dd, dip)", "a plane from two numbers (plane\"120/35\" writes one)", "plane(120, 35)" },
     { "line", "line(plunge, trend)", "a line from two numbers (line\"35->120\" writes one)", "line(35, 120)" },
     { "angle", "angle(a, b)", "the angle between two planes, two lines, or a line and a plane (0 to 90)", "angle(plane\"120/35\", plane\"300/40\")" },
@@ -176,11 +187,15 @@ static const dec *num_of(const gnode *at, const gval *v, const char *fn)
 }
 static void ck(const gnode *at, int s, const char *fn)
 {
+    char w[80];
     if (s == DEC_OK) return;
-    if (s == DEC_DOMAIN) gx_error(at, "%s: no answer for this (outside what it takes)", fn);
-    if (s == DEC_DIVZERO) gx_error(at, "%s: division by zero", fn);
-    gx_error(at, "%s: a number past 9.999999999999999e384", fn);
+    if (s == DEC_DOMAIN) sprintf(w, "%.40s of a number outside what it takes", fn);
+    else if (s == DEC_DIVZERO) sprintf(w, "%.40s: division by zero", fn);
+    else sprintf(w, "%.40s: a number past 9.999999999999999e384", fn);
+    gx_dec(at, s, w);                              /* (a flag, the value the standard's: or, strict, an error) */
 }
+static int is_nan_v(const gval *v) { return v->t == T_NUM && dec_isnan(&v->u.n); }
+static int missing_v(const gval *v) { return is_nan_v(v) || (v->t == T_TEXT && !gv_len(v)); }
 static gval num(const dec *d) { return gv_num(d); }
 static gval mkint(long n) { return gv_int(n); }
 static gval mktext(const char *s, long n) { return gv_text(s, n); }
@@ -417,7 +432,7 @@ static gval csv_read(const gnode *at, gval *a, int n)
                 /* a number if the whole cell is one -- with ; between cells, a decimal comma too (35,5) */
                 strncpy(num_, f.s, sizeof num_ - 1); num_[sizeof num_ - 1] = 0;
                 if (sepc == ';') { char *cm = strchr(num_, ','); if (cm && !strchr(cm + 1, ',') && !strchr(num_, '.')) *cm = '.'; }
-                if (!quoted && f.n < 80 && dec_parse(num_, &u, &d) == DEC_OK && u == f.n) row[k++] = gv_num(&d);
+                if (!quoted && f.n < 80 && dec_parse(num_, &u, &d) != DEC_BIG && u == f.n) row[k++] = gv_num(&d);   /* (1e999: inf) */
                 else row[k++] = gv_text(f.s, f.n);
             }
             if (*p == sepc) { p++; continue; }
@@ -442,6 +457,17 @@ static gval csv_read(const gnode *at, gval *a, int n)
         nr++;
     }
     free(t);
+    /* an empty cell is a missing value: nan in a column of numbers, "" in one with text (a column of nothing but
+       empty cells: numbers) -- never nothing (GCS 1, special values) */
+    for (c = 0; c < nc; c++) {
+        long rr;
+        int text = 0;
+        for (rr = 0; rr < nr && !text; rr++) if (cells[rr * nc + c].t == T_TEXT) text = 1;
+        for (rr = 0; rr < nr; rr++) if (cells[rr * nc + c].t == T_NOTHING) {
+            if (text) cells[rr * nc + c] = gv_text("", 0);
+            else { dec d; dec_nan(&d); cells[rr * nc + c] = gv_num(&d); }
+        }
+    }
     tb = gt_new(nc, 0);
     for (c = 0; c < nc; c++) tb->names[c] = names[c];
     free(tb->c);
@@ -456,6 +482,7 @@ static void csv_cell(sbuf *b, const gval *v, int excel)
     int q = 0;
     char sep = excel ? ';' : ',';
     if (v->t == T_NOTHING) return;
+    if (v->t == T_NUM && dec_isnan(&v->u.n)) return;    /* (a missing number: an empty field) */
     t.s = 0; t.n = t.cap = 0; sb_add(&t, "", 0);
     gv_show(&t, v, 1, 0);
     if (excel && v->t == T_NUM) for (i = 0; i < t.n; i++) if (t.s[i] == '.') t.s[i] = ',';
@@ -513,6 +540,7 @@ static gval csv_write(const gnode *at, gval *a, const gnamed *nm)
 static const char *const NAMES[] = { "abs", "sqrt", "exp", "ln", "log10", "round", "floor", "ceil", "min", "max", "sum", "mean",
     "median", "sd", "sin", "cos", "tan", "asin", "acos", "atan2", "random", "len", "upper", "lower", "trim", "left", "right",
     "mid", "find", "replace", "split", "join", "fmt", "num", "text", "append", "insert", "remove", "sort", "reverse", "unique",
+    "isnan", "isinf", "isfinite", "ismissing", "nanmin", "nanmax", "nansum", "nanmean", "nanmedian", "nansd", "flags",
     "count", "plane", "line", "angle", "pole", "plane_of", "meet", "plane_through", "rake", "apparent", "rotate", "dd", "dip",
     "trend", "plunge", "strike", "quadrant", "csv.read", "csv.write", "file.read", "file.write", "file.exists", "lines", "newline", 0 };
 int lib_has(const char *name)
@@ -581,12 +609,44 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         dec_div(&t, &k, &r);
         *out = num(&r); return 1;
     }
+    if (is(name, "nanmin") || is(name, "nanmax") || is(name, "nansum") || is(name, "nanmean") || is(name, "nanmedian") || is(name, "nansd")) {
+        const gval *items;
+        long cnt, k;
+        glist *f;
+        gval fl;
+        int ok;
+        if (n == 1 && a[0].t == T_LIST) { glist *l = (glist *)a[0].u.o; items = l->v; cnt = l->n; }
+        else { if (n < 1) nargs(at, name, n, 1, 24); items = a; cnt = n; }
+        f = gl_new(cnt + 1);
+        for (k = 0; k < cnt; k++) if (!is_nan_v(&items[k])) { gv_ref(&items[k]); gl_push(f, items[k]); }
+        fl = gv_list(f);
+        if (!f->n) { gv_drop(&fl); if (is(name, "nansum")) dec_int(&r, 0); else dec_nan(&r); *out = num(&r); return 1; }   /* (none left) */
+        if (f->n < 2 && is(name, "nansd")) { gv_drop(&fl); dec_nan(&r); *out = num(&r); return 1; }
+        ok = lib_call(at, name + 3, &fl, 1, 0, out);
+        gv_drop(&fl);
+        return ok;
+    }
+    if (is(name, "isnan") || is(name, "isinf") || is(name, "isfinite")) {
+        nargs(at, name, n, 1, 1);
+        if (a[0].t != T_NUM) { char t[60]; sprintf(t, "%s takes a number", name); gx_need(at, &a[0], T_NUM, t); }
+        *out = gv_bool(is(name, "isnan") ? dec_isnan(&a[0].u.n) : is(name, "isinf") ? dec_isinf(&a[0].u.n) : dec_isfinite(&a[0].u.n));
+        return 1;
+    }
+    if (is(name, "ismissing")) { nargs(at, name, n, 1, 1); *out = gv_bool(missing_v(&a[0])); return 1; }   /* nan, or "" */
+    if (is(name, "flags")) {                       /* {invalid, divzero, overflow}: the counts so far; flags(clear) */
+        grec *g = gr_new(3);
+        if (n == 1 && a[0].t == T_TEXT && name_eq(gv_s(&a[0]), "clear")) { GR->fl[0] = GR->fl[1] = GR->fl[2] = 0; }
+        else nargs(at, name, n, 0, 0);
+        gr_set(g, "invalid", mkint(GR->fl[0])); gr_set(g, "divzero", mkint(GR->fl[1])); gr_set(g, "overflow", mkint(GR->fl[2]));
+        *out = gv_rec(g); return 1;
+    }
     if (is(name, "min") || is(name, "max")) {
         const gval *best = 0, *items;
         long cnt, k;
         int mx = is(name, "max");
         if (n == 1 && a[0].t == T_LIST) { glist *l = (glist *)a[0].u.o; items = l->v; cnt = l->n; if (!cnt) gx_error(at, "%s of an empty list", name); }
         else { if (n < 2) nargs(at, name, n, 2, 24); items = a; cnt = n; }
+        for (k = 0; k < cnt; k++) if (is_nan_v(&items[k])) { *out = items[k]; return 1; }   /* (a nan: nan) */
         for (k = 0; k < cnt; k++) if (!best || (mx ? cmp_items(at, &items[k], best) > 0 : cmp_items(at, &items[k], best) < 0)) best = &items[k];
         *out = *best; gv_ref(out); return 1;
     }
@@ -605,6 +665,7 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         l = list_of(at, &a[0], name);
         if (!l->n) gx_error(at, "the median of an empty list");
         for (i = 0; i < l->n; i++) num_of(at, &l->v[i], name);
+        for (i = 0; i < l->n; i++) if (dec_isnan(&l->v[i].u.n)) { dec_nan(&r); *out = num(&r); return 1; }
         s = sorted(at, &a[0], 0); l = (glist *)s.u.o;
         if (l->n & 1) r = l->v[l->n / 2].u.n;
         else { dec two = D(2); ck(at, dec_add(&l->v[l->n / 2 - 1].u.n, &l->v[l->n / 2].u.n, &r), name); ck(at, dec_div(&r, &two, &r), name); }
@@ -703,8 +764,8 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         if (a[0].t == T_NUM) { *out = a[0]; gv_ref(out); return 1; }
         s = text_of(at, &a[0], name);
         while (*s == ' ') s++;
-        if (dec_parse(s, &u, &r) == DEC_OK && u) { k = u; while (s[k] == ' ') k++; if (!s[k]) { *out = num(&r); return 1; } }
-        *out = G_NOTHING; return 1;
+        if (dec_parse(s, &u, &r) != DEC_BIG && u) { k = u; while (s[k] == ' ') k++; if (!s[k]) { *out = num(&r); return 1; } }
+        dec_nan(&r); *out = num(&r); return 1;      /* (not a number: nan, a missing one) */
     }
     if (is(name, "text")) { sbuf b; nargs(at, name, n, 1, 1); b.s = 0; b.n = b.cap = 0; sb_add(&b, "", 0); gv_show(&b, &a[0], 1, 0); *out = mktext(b.s, b.n); sb_free(&b); return 1; }
     /* lists (a new one each time) */
@@ -735,14 +796,15 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         glist *l, *r2; long k, j;
         nargs(at, name, n, 1, 1); l = list_of(at, &a[0], name); r2 = gl_new(l->n);
         for (k = 0; k < l->n; k++) {
-            for (j = 0; j < r2->n; j++) if (r2->v[j].t == l->v[k].t && gv_equal(&r2->v[j], &l->v[k])) break;
+            for (j = 0; j < r2->n; j++) if (r2->v[j].t == l->v[k].t && (gv_equal(&r2->v[j], &l->v[k]) || (is_nan_v(&r2->v[j]) && is_nan_v(&l->v[k])))) break;
             if (j == r2->n) { gv_ref(&l->v[k]); gl_push(r2, l->v[k]); }
         }
         *out = gv_list(r2); return 1;
     }
     if (is(name, "count")) {
         glist *l; long k, c = 0;
-        nargs(at, name, n, 2, 2); l = list_of(at, &a[0], name);
+        nargs(at, name, n, 1, 2); l = list_of(at, &a[0], name);
+        if (n == 1) { for (k = 0; k < l->n; k++) if (!missing_v(&l->v[k])) c++; *out = mkint(c); return 1; }   /* (with a value) */
         for (k = 0; k < l->n; k++) if (l->v[k].t == a[1].t && gv_equal(&l->v[k], &a[1])) c++;
         *out = mkint(c); return 1;
     }

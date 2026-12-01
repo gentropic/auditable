@@ -59,13 +59,13 @@ const E = [
   ['break outside a loop', 'gcs 1\nbreak\n', /break is for leaving a loop: there's none here/],
   ['a statement after a statement needs :', 'gcs 1\nx = 1 y = 2\n', /the statement ends here: another on the same line goes after a :/],
   ['gcs 2 refused', 'gcs 2\nprint 1\n', /speaks GCS 1, not "2"/],
-  ['division by zero, while running', 'gcs 1\nprint "before"\nx = 1 / 0\n', /before\nT\.GCS line 3, col 7: division by zero/],
+  ['division by zero, strict: an error at its line', 'gcs 1\nstrict\nprint "before"\nx = 1 / 0\n', /before\nT\.GCS line 4, col 7: division by zero \(strict\)/],
   ['+ is for numbers', 'gcs 1\nprint "a" + 1\n', /\+ adds numbers: texts are joined with &/],
   ['if takes true or false', 'gcs 1\nn = 3\nif n then print n\n', /true or false is needed here, not a number \(if n <> 0 then \.\.\.\)/],
   ['an index must be whole', 'gcs 1\nxs = [1, 2]\nprint xs[0.5]\n', /a whole number is needed here, not 0\.5/],
   ['past the end of a list', 'gcs 1\nxs = [1, 2]\nprint xs[2]\n', /2 is past the end of a list of 2 \(its items are 0 to 1\)/],
   ['a field that is not there', 'gcs 1\nr = {a: 1}\nprint r.b\n', /this record has no field "b" \(it has a\)/],
-  ['nothing used', 'gcs 1\nx = num("q") + 1\n', /\+ needs numbers \(or lists of them\), not nothing and a number/],
+  ['nothing used', 'gcs 1\nx = nothing + 1\n', /\+ needs numbers \(or lists of them\), not nothing and a number/],
   ['comparing unlike things', 'gcs 1\nprint 1 = "1"\n', /= compares like with like: a number and a text/],
   ['assert', 'gcs 1\nn = 3\nassert n > 5, "n is {n}: too few"\n', /line 3, col 1: n is 3: too few/],
   ['recursion without end', 'gcs 1\nfunction f(x)\n  return f(x)\nend function\nprint f(1)\n', /calls 200 deep: a sub or function calling itself without end\?/],
@@ -80,6 +80,55 @@ const E = [
   ['group and label: the script runs as it would', 'gcs 1\ngroup "The slope"\nparam phi = 30 label "Friction angle" range 0 to 90\ngroup = 2\nprint phi + group\n', /^32\n$/],
 ];
 for (const [what, text, re] of E) { const o = runText(text); check(`error: ${what}`, re.test(o), o); }
+
+// ---- the special values (GCS 1): inf and nan, the flags and their warnings, strict, missing data ----
+{
+  const SP = 'gcs 1\n'
+    + 'print 1 / 0, -1 / 0, 0 / 0, sqrt(-1), inf - inf, 1e384 * 10\n'
+    + 'print isnan(nan), isinf(-inf), isfinite(35), ismissing(nan), ismissing(""), ismissing(0), ismissing("x")\n'
+    + 'print nan = nan, nan <> nan, nan < 1, nan > 1, inf > 1e384, -inf < -1e384\n'
+    + 'print min([3, nan, 1]), nanmin([3, nan, 1]), max([3, nan, 1]), nanmax([3, nan, 1])\n'
+    + 'print sum([1, nan, 2]), nansum([1, nan, 2]), nansum([nan]), mean([1, nan, 2]), nanmean([1, nan, 2])\n'
+    + 'print median([5, nan, 1, 3]), nanmedian([5, nan, 1, 3]), count([1, nan, 2, nan]), count(["a", "", "b"]), count([1, nan], nan)\n'
+    + 'print sort([3, nan, -inf, inf, 1]), unique([nan, 1, nan, 1])\n'
+    + 'print num("x"), num("inf"), num("-Infinity"), text(nan), fmt(inf, 2), inf + 1, 1 / inf\n'
+    + 'f = flags()\n'
+    + 'print f.invalid, f.divzero, f.overflow\n';
+  const want = 'inf -inf nan nan nan inf\n'
+    + 'true true true true true false false\n'
+    + 'false true false false true true\n'
+    + 'nan 1 nan 3\n'
+    + 'nan 3 0 nan 1.5\n'
+    + 'nan 3 2 2 0\n'
+    + '[-inf, 1, 3, inf, nan] [nan, 1]\n'
+    + 'nan inf -inf nan inf inf 0\n'
+    + '3 2 1\n'
+    + 'warning: 3 results were not numbers (nan), the first at line 2: 0 / 0\n'
+    + 'warning: 2 results were divisions by zero (inf), the first at line 2: division by zero\n'
+    + 'warning: 1 result was too large (inf), at line 2: a number past 9.999999999999999e384\n';
+  const o = runText(SP);
+  check('special values: inf and nan made, compared, counted, skipped; the flags, and the warnings at the end', o === want, o);
+}
+check('special values: a nan from data raises no flag (an empty cell isn\'t a fault)',
+  runText('gcs 1\nx = num("") + 1\nprint x, flags().invalid\n') === 'nan 0\n', runText('gcs 1\nx = num("") + 1\nprint x, flags().invalid\n'));
+check('special values: strict, then strict off',
+  /line 3, col 5: sqrt of a number outside what it takes: no number is the answer \(strict\)/.test(runText('gcs 1\nstrict\nx = sqrt(-1)\n'))
+  && runText('gcs 1\nstrict\nstrict off\nprint sqrt(-1)\n') === 'nan\nwarning: 1 result was not a number (nan), at line 4: sqrt of a number outside what it takes\n',
+  runText('gcs 1\nstrict\nx = sqrt(-1)\n'));
+check('special values: a loop counts between numbers, not to inf', /a loop counts from one number to another: not inf or nan/.test(runText('gcs 1\nfor i = 1 to inf\nnext\n')), runText('gcs 1\nfor i = 1 to inf\nnext\n'));
+check('special values: an index can\'t be nan', /a whole number is needed here, not nan/.test(runText('gcs 1\nxs = [1]\nprint xs[nan]\n')), runText('gcs 1\nxs = [1]\nprint xs[nan]\n'));
+{ // /STRICT on the run line: the whole run strict
+  fs.writeFileSync(path.join(work, 'ST.GCS'), 'gcs 1\nprint 1 / 0\n');
+  const o1 = star(['/RUN', 'ST.GCS', '/BATCH']), o2 = star(['/RUN', 'ST.GCS', '/STRICT', '/BATCH']);
+  check('special values: /STRICT on the run line makes the run strict', /^inf\nwarning: 1 result/.test(o1) && /line 2, col 9: division by zero \(strict\)/.test(o2), o1 + '|' + o2);
+}
+{ // csv: an empty cell is nan in a column of numbers, "" in one with text; nan written back as an empty field
+  fs.writeFileSync(path.join(work, 'E.CSV'), 'depth,name,blank\n1.5,a,\n,b,\n3,,\n');
+  fs.writeFileSync(path.join(work, 'E.GCS'), 'gcs 1\nt = csv.read("E.CSV")\nprint t.depth, t.name, t.blank, nanmean(t.depth), count(t.name)\ncsv.write("F.CSV", t)\nprint file.read("F.CSV")\n');
+  const o = star(['/RUN', 'E.GCS', '/BATCH']);
+  check('special values: csv.read: empty cells nan (numbers) or "" (text); csv.write: nan an empty field',
+    o.startsWith('[1.5, nan, 3] ["a", "b", ""] [nan, nan, nan] 2.25 2\n') && /depth,name,blank\r?\n1\.5,a,\r?\n,b,\r?\n3,,/.test(o), o);
+}
 
 // ---- parameters ----
 fs.writeFileSync(path.join(work, 'P.GCS'), 'gcs 1\nparam minimum = 20\nparam face = plane"135/60"\nparam name = "x"\nparam on = true\nprint minimum + 1, face, name, on\n');
