@@ -98,7 +98,7 @@ const PDF_GREY = { '0.000 0.627 0.627': 0.82, '0.000 0.470 0.784': 0.64, '0.901 
 function texts() {
   const TEXTDIR = path.join(HERE, 'figures', 'texts'), nat = path.join(WORK, 'native');
   const which = TEXTS.filter((t) => !ONLY || ONLY.includes(t.name));
-  if (!which.length && ONLY && !ONLY.includes('gcs-functions')) return;
+  if (!which.length && ONLY && !ONLY.includes('gcs-functions') && !ONLY.includes('trig-table')) return;
   fs.mkdirSync(TEXTDIR, { recursive: true }); fs.mkdirSync(nat, { recursive: true });
   const dirs = ['core', 'dos'].map((d) => path.join(SS, d));
   const srcs = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.c') && f !== 'more.c').map((f) => path.join(d, f)));
@@ -117,6 +117,28 @@ function texts() {
     const rows = items.filter((it) => it.length === 3).map(([sig, what, ex]) => `\\typed{${tex(sig)}} & ${tex(what)}\\newline {\\footnotesize\\typed{${tex(ex)}}} \\\\`);
     fs.writeFileSync(path.join(TEXTDIR, 'gcs-functions.tex'), rows.join('\n') + '\n');
     console.log(`texts: gcs-functions (${rows.length})`);
+  }
+  // the trig table (Appendix: How StarStereo Computes): CORDIC's own output, every degree, from tables/tables.c
+  if (!ONLY || ONLY.includes('trig-table')) {
+    const tx = path.join(nat, process.platform === 'win32' ? 'tables.exe' : 'tables');
+    const tc = spawnSync('clang', ['-std=c89', '-O2', '-w', '-I' + path.join(SS, 'core'), '-o', tx, path.join(HERE, 'tables', 'tables.c'),
+      path.join(SS, 'core', 'fixmath.c')], { stdio: 'inherit' });
+    if (!tc.status) {
+      const L = spawnSync(tx, [], { encoding: 'utf8' }).stdout.split(/\r?\n/);
+      const trig = L.slice(L.indexOf('trig') + 1, L.indexOf('half')).filter(Boolean).map((r) => r.split(' ').map(Number));
+      const f4 = (v) => (v / 1e4).toFixed(4);
+      const rows = [];
+      for (let k = 0; k < 46; k++) {
+        const [a, sa, ca, ta] = trig[k], b = trig[k + 46];
+        let row = `${a} & ${f4(sa)} & ${f4(ca)} & ${f4(ta)} & `;
+        row += b ? `${b[0]} & ${f4(b[1])} & ${f4(b[2])} & ${b[3] < 0 ? '$\\infty$' : b[3] >= 1e6 ? (b[3] / 1e4).toFixed(1) : f4(b[3])}` : ' & & & ';
+        rows.push(row + ' \\\\' + (k % 5 === 4 ? '[2pt]' : ''));
+      }
+      fs.writeFileSync(path.join(TEXTDIR, 'trig-table.tex'),   // (the whole tabular: a test round its rows breaks the rules)
+        '\\begin{tabular}{@{}rrrr@{\\hspace{14pt}}rrrr@{}}\\toprule\n\\textbf{deg} & \\textbf{sin} & \\textbf{cos} & \\textbf{tan} & '
+        + '\\textbf{deg} & \\textbf{sin} & \\textbf{cos} & \\textbf{tan} \\\\ \\midrule\n' + rows.join('\n') + '\n\\bottomrule\\end{tabular}\n');
+      console.log('texts: trig-table');
+    }
   }
   // (a folded line continues under its own text, as Markdown has it: under a "- " item's words, a paragraph's margin)
   const fold = (line) => { const o = [], ind = ' '.repeat(/^(\s*(- )?)/.exec(line)[1].length); let l = line; while (l.length > FOLD) { let k = l.lastIndexOf(' ', FOLD); if (k <= ind.length + FOLD / 2) k = FOLD; o.push(l.slice(0, k)); l = ind + l.slice(k).trimStart(); } o.push(l); return o; };

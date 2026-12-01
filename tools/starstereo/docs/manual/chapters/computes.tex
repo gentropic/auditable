@@ -1,0 +1,161 @@
+% How StarStereo Computes (appendix): the arithmetic under every number -- fixed point, CORDIC, square roots,
+% logarithms, the tensor's eigenvalues, the counts -- and GCS's decimal numbers. Every routine named is in core/
+% (fixmath.c, stereo.c, dec.c); the trig table is CORDIC's own output (build.mjs texts: tables/tables.c).
+\chapter{How StarStereo Computes}
+\label{ap:computes}
+\index{integer arithmetic}\index{fixed point}\index{CORDIC}% (index)
+
+StarStereo uses no floating point: not the 8087 or any coprocessor, and not a floating-point library either. Every
+number it computes is worked out with integers, by methods older than the computers that run them. This appendix
+shows how, for the curious, and so that anyone who doubts a number can follow it down to the last bit.
+
+\section{Numbers with a fixed point}
+A number in StarStereo is a 32-bit integer with an agreed binary point. Two agreements cover almost everything:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[Angles: 16.16] Degrees, the binary point sixteen bits up: one degree is $2^{16} = 65\,536$, and the smallest
+    step is $2^{-16}$ of a degree, about $0.000015^\circ$. A dip of $45.5^\circ$ is held as $2\,981\,888$.
+  \item[Fractions: 2.30] Sines, cosines, direction cosines and the orientation tensor's entries, the point thirty bits
+    up: $1.0$ is $2^{30}$, and a value is kept to about $10^{-9}$.
+\end{description}
+
+Adding two such numbers is adding two integers. Multiplying them makes a product twice as long, which is kept whole
+and then shifted back: on a 386 that is two instructions (\typed{IMUL}, then a shift), on an 8086 a few more. A sum of
+many products---the tensor of a thousand poles---is carried in a 64-bit accumulator made of two 32-bit words, as it
+would have been on paper.
+
+The reason is not nostalgia. A coprocessor was an expensive option in 1993, and a field computer seldom had one. Two
+machines' floating-point units can also differ in their last bits; integers do not. StarStereo's three editions do the
+same integer operations in the same order, on any processor, so they agree to the last digit, and the tests compare
+them byte for byte.
+
+\section{Sines and cosines: CORDIC}
+\index{CORDIC}% (index)
+CORDIC (Volder 1959, built for the navigation computer of an aeroplane that had no room for a multiplier) turns a
+vector by an angle using only shifts and additions. The trick is to turn it in steps whose tangents are powers of two:
+$45^\circ$, then $26.565^\circ$ ($\arctan\frac12$), then $14.036^\circ$ ($\arctan\frac14$), and so on. A turn by
+$\arctan 2^{-i}$ is
+\[ x' = x - y\,2^{-i}, \qquad y' = y + x\,2^{-i}, \]
+and multiplying by $2^{-i}$ is a shift of $i$ bits. Each step turns one way or the other, whichever brings the angle
+still to go nearer zero. Every step also stretches the vector a little, by $\sqrt{1 + 2^{-2i}}$, but by the same
+amount whichever way it turns; so the vector is started that much short, at $K = 0.607\,253$, and comes out the right
+length.
+
+StarStereo keeps its table of step angles in degrees, so an angle is never converted to radians. Sixteen steps leave
+at most $0.0018^\circ$ to go, and one last small correction---$\sin z \approx z$ when $z$ is that small---takes the
+result to the last bit. Table~\ref{tab:cordic} shows the first steps for $30^\circ$.
+
+\begin{table}[h]\centering\sffamily\small
+\begin{tabular}{@{}rrrrr@{}}\toprule
+\textbf{Step} & \textbf{Turn} & $x$ & $y$ & \textbf{Still to go} \\ \midrule
+start & & $0.607\,253$ & $0$ & $+30^\circ$ \\
+0 & $+45^\circ$ & $0.607\,253$ & $0.607\,253$ & $-15.000^\circ$ \\
+1 & $-26.565^\circ$ & $0.910\,879$ & $0.303\,626$ & $+11.565^\circ$ \\
+2 & $+14.036^\circ$ & $0.834\,973$ & $0.531\,346$ & $-2.471^\circ$ \\
+3 & $-7.125^\circ$ & $0.901\,391$ & $0.426\,975$ & $+4.654^\circ$ \\
+4 & $+3.576^\circ$ & $0.874\,705$ & $0.483\,312$ & $+1.077^\circ$ \\
+\multicolumn{5}{c}{\ldots} \\
+15 & $-0.002^\circ$ & $0.866\,018$ & $0.500\,013$ & $-0.001^\circ$ \\
+\midrule
+\multicolumn{2}{@{}l}{the last correction} & $0.866\,025$ & $0.500\,000$ & \\ \bottomrule
+\end{tabular}
+\caption{CORDIC turning $(K, 0)$ by $30^\circ$: $x$ ends as $\cos 30^\circ$, $y$ as $\sin 30^\circ$.}\label{tab:cordic}
+\end{table}
+
+Run the other way---turning a vector down to the axis and adding up the turns---the same steps give an angle from a
+tangent (\emph{vectoring}), and from it the arc cosine: that is how StarStereo turns a vector back into a trend and
+plunge. Pocket calculators of the 1970s worked out their trigonometry by close relatives of the same steps.
+
+Table~\ref{tab:trig} is CORDIC's output, every whole degree, rounded to four places. Each entry has been checked
+against the correctly rounded value, and all agree.
+
+\begin{table}[p]\centering\sffamily\footnotesize\setlength{\tabcolsep}{4pt}
+\IfFileExists{figures/texts/trig-table.tex}{\input{figures/texts/trig-table.tex}}{\fcolorbox{rule}{tint}{\parbox{0.8\linewidth}{\centering [ trig-table ]}}}
+\caption{Sines, cosines and tangents, every degree, as StarStereo computes them.}\label{tab:trig}
+\end{table}
+
+\section{Direction cosines}
+\index{direction cosines}% (index)
+A line of trend $t$ and plunge $p$ is held as its direction cosines, east, north and up:
+\[ e = \cos p \sin t, \qquad n = \cos p \cos t, \qquad u = -\sin p. \]
+StarStereo finds them with two CORDIC turns, one for $t$ and one for $p$, and two multiplications.
+
+CORDIC can do better than that, and it is worth knowing why it need not. It turns \emph{any} vector, not only one
+of length $K$. Start it at $(\cos p, 0)$ instead and turn by $t$: what comes out is $(\cos p \cos t,\ \cos p \sin t)$,
+the two direction cosines with the multiplication folded into the turn. Hardware with no multiplier works that way.
+On a 386 a multiplication is one instruction, and direction cosines are made once for each
+measurement when a file is read, so StarStereo keeps the plain way. The time goes into counting for the contours
+(below), not here.
+
+\section{Four ways round multiplication}
+Multiplying long numbers by hand is slow, and for four centuries people have found ways to avoid it:
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[Prosthaphaeresis (the 1580s)] Astronomers turned a product into a sum with
+    $\sin a \cos b = \frac12[\sin(a+b) + \sin(a-b)]$: two look-ups in a sine table, an addition, a halving. With
+    it, $\cos 26^\circ \sin 57^\circ = \frac12[\sin 83^\circ + \sin 31^\circ] = \frac12[0.9925 + 0.5150] = 0.7538$.
+  \item[Logarithms (1614)] Napier's tables made a product a sum outright, and soon replaced prosthaphaeresis.
+  \item[Quarter-squares] $ab = \frac14[(a+b)^2 - (a-b)^2]$: two look-ups in a table of squares. Used in printed
+    tables, and on small computers with no multiply instruction, wherever the table could be kept small.
+  \item[CORDIC (1959)] Turning a vector by shifts and additions, as above: a multiplication of a vector by sines and
+    cosines, made of no multiplications at all.
+\end{description}
+
+Could StarStereo use them? For the Field Edition on an 8086, where a multiplication costs as much as forty
+additions, it was considered. A table of squares accurate enough for Kamb's count would fill many times the
+Field Edition's 64\,KB; a smaller one would serve only for a quick first test, and StarStereo already has one (below).
+
+\section{Square roots, logarithms, powers}
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[Square roots] An integer square root is found a binary digit at a time, as the old school method does it two
+    decimal digits at a time. For fractions, Newton's method from above, $y \leftarrow \frac12(y + x/y)$, which falls
+    to the root and stops when it stops falling.
+  \item[Logarithms] Woodcock's $K$ needs $\log_2$. A number is shifted into $[1, 2)$, which gives the whole part; then
+    each squaring gives the next binary digit: if the square passes $2$, the digit is $1$ and the square is halved.
+  \item[Powers] $2^x$ is the product of $2^{2^{-i}}$ over the binary digits of $x$, from a table of sixteen: the sets'
+    likelihoods (Chapter~\ref{ch:statistics}) need nothing more.
+\end{description}
+
+\section{The orientation tensor's axes}
+\index{eigenvalues}% (index)
+The orientation tensor is a sum of products of direction cosines, a symmetric $3 \times 3$ matrix. Its eigenvalues
+come not by iteration but in closed form (Smith 1961). Let $q$ be a third of its trace, $B$ the tensor less $q$ on the
+diagonal, and
+\[ p = \sqrt{\tfrac16 \operatorname{tr} B^2}, \qquad r = \frac{\det B}{2p^3}, \qquad \phi = \tfrac13 \arccos r. \]
+Then the eigenvalues are $q + 2p\cos\phi$ and $q + 2p\cos(\phi + 120^\circ)$, and the third is what the three must
+add up to. Two CORDIC turns and an arc cosine give all three. The axis of the eigenvalue farthest from the others is
+found first; the other two lie in the plane at right angles to it, and one more turn, by half an arc tangent, finds
+them there. The matrix is scaled up before all this and the results scaled back, so the 2.30 numbers keep every bit
+they can.
+
+\section{Counting}
+\index{Kamb contours}% (index)
+A Kamb count asks, for each node of a fine grid over the net, how many directions lie within a cone round it. A
+direction is inside when its dot product with the node, sign ignored (the data are axial), is at least the cone's
+cosine, $n/(n + 9)$ for $n$ directions. A count is a whole number, so no rounding can change it, whatever the order
+of the work.
+
+The work is large---every node against every direction---and StarStereo saves it in two ways. In the Field Edition, on
+an 8086, three quick 16-bit multiplications settle most directions, far inside or far outside the cone, and only those
+near its edge are tested exactly. For large datasets, StarStereo 93 and 3.0 sort the directions into the cells of a
+cube's faces first, so that a node looks only at the cells near it; the counts are the same counts.
+
+\section{GCS's numbers}
+\index{GCS!numbers}% (index)
+Scripts (Chapter~\ref{ch:scripts}) count in \emph{decimal}, not in binary: a number has sixteen significant decimal
+digits and a power of ten, as a calculator's does, the international standard for decimal arithmetic (IEEE~754-2008,
+\emph{decimal64}). It is done in software, with integers, like everything else.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[Why decimal] Binary cannot hold $0.1$ exactly, so a binary sum of ten tenths is not quite one. In decimal it
+    is exactly one: a script's arithmetic comes out as a calculator's does, and as you would write it.
+  \item[Rounding] Every result is the exact one rounded to sixteen digits, ties to the even digit:
+    $+ - \times \div$, square roots, \typed{exp}, \typed{ln} and \typed{log10}. They are tested digit for digit
+    against Python's \typed{decimal} module, which does the same.
+  \item[Trigonometry in degrees] Its sines, cosines and arcs take and give degrees. They are worked to more digits
+    than needed until the rounding is certain, so they are correctly rounded too.
+  \item[A number is its value] $1.50$ is $1.5$, and there is no negative zero: a number keeps no trace of how it was
+    written. To print it otherwise, give the places: \typed{fmt(x, 2)}.
+  \item[Into the engine] When a script hands a number to the engine---a dip to add, a cone's angle---it is rounded to the
+    engine's 16.16 or 2.30, as typed in.
+\end{description}

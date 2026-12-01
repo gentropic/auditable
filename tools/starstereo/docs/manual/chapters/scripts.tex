@@ -142,7 +142,8 @@ nothing & \typed{nothing} & a function with no answer, an empty cell \\
 Numbers are \emph{decimal}, the way measurements are written: \typed{0.1 + 0.2} is \typed{0.3}, exactly, and a sum
 comes out as a calculator shows it. They are worked out by the program itself, never by the machine's coprocessor,
 so every computer gives the same digits---an 8086 with no 8087, a 386 in DOS, Windows~11. They hold 16 significant
-digits; past \(9.999\ldots \times 10^{384}\) a number is an error, not infinity.
+digits; past \(9.999\ldots \times 10^{384}\) a number is an error, not infinity. (How, in
+Appendix~\ref{ap:computes}.)
 
 \typed{print} shows ten significant digits, so a third prints as \typed{0.3333333333}; \typed{text(x)} gives
 all of them, and \typed{fmt(x, 2)} exactly two decimals, rounded half to even (\typed{fmt(2.675, 2)} is

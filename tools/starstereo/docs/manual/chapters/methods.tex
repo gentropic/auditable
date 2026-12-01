@@ -15,7 +15,7 @@ vectors in units of \(2^{-30}\). Sines and cosines come from CORDIC rotations, s
 from integer recurrences. No floating-point unit is needed, and none is used, which is why StarStereo~1.9 runs on an
 8086 without a coprocessor---and why the three editions give the same answer to the last digit: the same integer
 operations, in the same order, on any processor. StarStereo's tests compare the three editions' output byte for
-byte.
+byte. Appendix~\ref{ap:computes} shows how each of these is done.
 
 The precision is far beyond any compass's: an angle is held to about a hundred-thousandth of a degree, and a
 statistic is reported to the digits the data can bear.
@@ -201,7 +201,12 @@ Schmidt, W. 1925. Gefügestatistik. \emph{Tschermaks Mineralogische und Petrogra
 
 Schwarz, G. 1978. Estimating the dimension of a model. \emph{Annals of Statistics} 6, 461--464.
 
+Smith, O.K. 1961. Eigenvalues of a symmetric $3 \times 3$ matrix. \emph{Communications of the ACM} 4, 168.
+
 Terzaghi, R.D. 1965. Sources of error in joint surveys. \emph{Géotechnique} 15, 287--304.
+
+Volder, J.E. 1959. The CORDIC trigonometric computing technique. \emph{IRE Transactions on Electronic Computers}
+EC-8, 330--334.
 
 Vollmer, F.W. 1990. An application of eigenvalue methods to structural domain analysis. \emph{Geological Society of
 America Bulletin} 102, 786--791.
