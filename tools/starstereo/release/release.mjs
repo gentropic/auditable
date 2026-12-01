@@ -213,9 +213,11 @@ for (const z of Object.keys(FREEDOS)) {                  // FreeDOS's packages, 
   made.push({ name: n, note: 'FreeDOS 1.3 package, with its source (GPLv2), for the disks that start a PC' });
 }
 
-// the manual, if it has been built
-const pdf = path.join(root, 'docs', 'manual', 'build', 'starstereo-manual.pdf');
-if (fs.existsSync(pdf)) { fs.copyFileSync(pdf, path.join(out, 'starstereo-manual.pdf')); made.push({ name: 'starstereo-manual.pdf', note: "the User's Guide" }); }
+// the manuals, if they have been built: the guide to read on a screen, and the A5 print edition
+for (const [n, note] of [['starstereo-manual.pdf', "the User's Guide"], ['starstereo-manual-a5.pdf', "the User's Guide, the A5 print edition"]]) {
+  const pdf = path.join(root, 'docs', 'manual', 'build', n);
+  if (fs.existsSync(pdf)) { fs.copyFileSync(pdf, path.join(out, n)); made.push({ name: n, note }); }
+}
 
 const sums = made.map((m) => `${crypto.createHash('sha256').update(fs.readFileSync(path.join(out, m.name))).digest('hex')}  ${m.name}`);
 fs.writeFileSync(path.join(out, 'SHA256SUMS.TXT'), sums.join('\n') + '\n');

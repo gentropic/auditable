@@ -18,6 +18,7 @@ if (!fs.existsSync(path.join(dist, 'SHA256SUMS.TXT'))) throw new Error('build/di
 const FILES = [
   ['starstereo.zip', 'Everything, in a folder: the three programs, Setup, the samples and scripts, and the MCP adapter'],
   ['starstereo-manual.pdf', "The User's Guide"],
+  ['starstereo-manual-a5.pdf', "The User's Guide, the A5 print edition: the same book, laid out to print and bind"],
   ['starstereo-1440k.img', '3½-inch 1.44 MB disk: everything'],
   ['starstereo-1440k-boot.img', 'The same disk, which also starts a PC (FreeDOS): a menu of 3.0 and 1.9'],
   ['starstereo-2880k.img', '3½-inch 2.88 MB disk: everything'],
@@ -60,6 +61,7 @@ const page = fs.readFileSync(path.join(here, 'site.html'), 'utf8')
   .replace('{{rows}}', rows.join('\n')).replace('{{hashes}}', hashes.join('\n'))
   .replace('{{zipKB}}', String(Math.round(fs.statSync(path.join(dist, 'starstereo.zip')).size / 1024)))
   .replace('{{pdfMB}}', (fs.statSync(path.join(dist, 'starstereo-manual.pdf')).size / 1048576).toFixed(1))
+  .replace('{{a5MB}}', (fs.statSync(path.join(dist, 'starstereo-manual-a5.pdf')).size / 1048576).toFixed(1))
   .replace('{{date}}', `built ${when}`)
   .replace(/\{\{size:([^}]+)\}\}/g, (m, n) => {           // a picture's own width and height (a PNG's IHDR)
     const b = fs.readFileSync(path.join(out, 'img', n));
