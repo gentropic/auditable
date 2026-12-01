@@ -65,6 +65,11 @@ BEGIN
         MENUITEM "&Rose diagram...",                IDM_ROSE
         MENUITEM "&Histogram...",                   IDM_HIST
         MENUITEM SEPARATOR
+        MENUITEM "Se&lect on the net",              IDM_NSELECT
+        MENUITEM "Meas&ure on the net\tCtrl+M",     IDM_NMEASURE
+        MENUITEM "Rotat&e on the net\tCtrl+R",      IDM_NROTATE
+        MENUITEM "&Clear the measurement\tEsc",     IDM_MCLEAR
+        MENUITEM SEPARATOR
         MENUITEM "The &net window",                 IDM_NET
         MENUITEM "The t&able\tF9",                  IDM_TABLE
     END
@@ -170,6 +175,8 @@ BEGIN
     "^Z",   IDM_UNDO
     "^Y",   IDM_REDO
     VK_F9,  IDM_TABLE,   VIRTKEY
+    "M",    IDM_NMEASURE, VIRTKEY, CONTROL
+    "R",    IDM_NROTATE,  VIRTKEY, CONTROL
 END
 
 IDD_COLUMN DIALOG 20, 20, 196, 92

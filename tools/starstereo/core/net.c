@@ -13,6 +13,7 @@
 #include "fault.h"
 #ifndef FIELD_EDITION
 #include "kin.h"
+#include "geom.h"
 #include "rose.h"
 #include "unc.h"
 #include "result.h"
@@ -832,6 +833,114 @@ long ov_blind(s32 azi, s32 plunge, s32 alpha)
         if (d < lim) k++;
     }
     return k;
+}
+
+/* ---- a measurement on the net (STAR93's Measure and Rotate tools): from A to B, drawn over the net, not part of it ---- */
+measurement meas;
+
+static void arc(canvas *c, const dvec *a, const dvec *b, int col, int dash)   /* the shorter arc of the great circle a -> b */
+{
+    dvec ax, pts[46];
+    s32 ang = geo_angle(a, b, 0);
+    int i;
+    if (ang < FIX(1) / 8 || ang > FIX(180) - FIX(1) / 8) return;   /* (the same direction, or opposite: no one circle) */
+    st_cross(a, b, &ax); st_unit(&ax);
+    for (i = 0; i <= 45; i++) geo_rotate(a, &ax, (s32)((long)ang / 45 * i), &pts[i]);   /* (right-handed about a x b: toward b) */
+    pts[45] = *b;
+    path(c, pts, 46, col, dash);
+}
+static void mark(canvas *c, const dvec *d, int col, int big)
+{
+    int x, y, u = c->u;
+    dvec w = *d;
+    st_lower(&w);
+    net_dot(c, &w, &x, &y);
+    if (big) c->circle(c, x, y, 4 * u, col);
+    else { c->line(c, x - 3 * u, y, x + 3 * u, y, col); c->line(c, x, y - 3 * u, x, y + 3 * u, col); }
+}
+int meas_circle(dvec *axis, s32 *half)
+{
+    s32 ang = geo_angle(&meas.a, &meas.b, 0);
+    if (meas.mode == MS_ABOUT) { *axis = meas.a; *half = ang; return 1; }
+    if (meas.mode != MS_DIAM) return 0;
+    axis->e = (meas.a.e >> 1) + (meas.b.e >> 1); axis->n = (meas.a.n >> 1) + (meas.b.n >> 1); axis->u = (meas.a.u >> 1) + (meas.b.u >> 1);
+    if (ang > FIX(180) - FIX(1) / 8) return 0;           /* (opposite: the midpoint is nowhere) */
+    st_unit(axis); st_lower(axis);
+    *half = ang / 2;
+    return 1;
+}
+int meas_pole(dvec *p)
+{
+    s32 ang = geo_angle(&meas.a, &meas.b, 0);
+    if (ang < FIX(1) / 8 || ang > FIX(180) - FIX(1) / 8) return 0;
+    st_cross(&meas.a, &meas.b, p); st_unit(p);
+    return 1;
+}
+int meas_rotation(dvec *axis, s32 *angle)                /* MS_ROT: the turn taking A to B -- about a x b, by their angle */
+{
+    if (!meas_pole(axis)) return 0;
+    *angle = geo_angle(&meas.a, &meas.b, 0);
+    return 1;
+}
+void meas_draw(canvas *c)
+{
+    dvec p, ax, pts[73];
+    s32 half;
+    int x, y;
+    char t[16];
+    if (!meas.on) return;
+    if (c->clip) c->clip(c, c->cx, c->cy, c->r);
+    if (meas.mode == MS_GC) {
+        if (meas_pole(&p)) {                             /* the whole circle dotted, A and B to its pole dotted (OpenStereo 2's) */
+            st_gcircle(&p, pts, MAXGC); path(c, pts, MAXGC, C_HI, 1);
+            st_lower(&p);
+            arc(c, &meas.a, &p, C_HI, 1); arc(c, &meas.b, &p, C_HI, 1);
+            mark(c, &p, C_HI, 0);
+        }
+        arc(c, &meas.a, &meas.b, C_HI, 0);
+    } else if (meas.mode == MS_ROT) {                    /* the turn: the arc, and the active dataset's rows where it takes them */
+        long i;
+        s32 ang;
+        arc(c, &meas.a, &meas.b, C_HI, 0);
+        if (meas_rotation(&ax, &ang))
+            for (i = 0; i < nrows; i++) {
+                if (!data_valid(&rows[i])) continue;
+                geo_rotate(&rows[i].d, &ax, ang, &p);
+                mark(c, &p, C_HI, 0);
+            }
+    } else if (meas_circle(&ax, &half)) {
+        dvec anti = ax;
+        st_scircle(&ax, half, pts, 73); path(c, pts, 73, C_HI, 0);
+        anti.e = -anti.e; anti.n = -anti.n; anti.u = -anti.u;   /* (what crosses the rim comes back on the far side) */
+        st_scircle(&anti, half, pts, 73); path(c, pts, 73, C_HI, 0);
+        mark(c, &ax, C_HI, 0);
+    }
+    mark(c, &meas.a, C_HI, 1); mark(c, &meas.b, C_HI, 1);
+    if (c->clip) c->clip(c, 0, 0, 0);
+    fdec(t, geo_angle(&meas.a, &meas.b, 0), 16, 1);
+    {   dvec w = meas.b; st_lower(&w); net_dot(c, &w, &x, &y); }
+    c->text(c, x + 7 * c->u, y - 7 * c->u - c->lh / 2, t, C_HI, 0);
+}
+void meas_describe(char *s)
+{
+    char a[16], b[16], v[16], w[16], g[16];
+    dvec p, ax;
+    s32 half, ang = geo_angle(&meas.a, &meas.b, 0);
+    if (!meas.on) { s[0] = 0; return; }
+    fatt(a, &meas.a, 0); fatt(b, &meas.b, 0); fval(v, ang);
+    if (meas.mode == MS_GC) {
+        sprintf(s, "%s to %s: %s degrees", a, b, v);
+        if (meas_pole(&p)) { st_lower(&p); fatt(w, &p, 1); fatt(g, &p, 0); sprintf(s + strlen(s), "   the plane through them %s, its pole %s", w, g); }
+    } else if (meas.mode == MS_ROT) {
+        if (meas_rotation(&ax, &half)) {
+            if (ax.u > 0) { ax.e = -ax.e; ax.n = -ax.n; ax.u = -ax.u; half = -half; }   /* (the axis as a line, downward) */
+            fatt(w, &ax, 0); fval(g, half);
+            sprintf(s, "turning %s to %s: about %s by %s degrees", a, b, w, g);
+        } else sprintf(s, "turning %s to %s: no turn", a, b);
+    } else if (meas_circle(&ax, &half)) {
+        fatt(w, &ax, 0); fval(g, half);
+        sprintf(s, "the small circle %s: axis %s, half-angle %s", meas.mode == MS_DIAM ? "on A-B as its diameter" : "about A through B", w, g);
+    } else sprintf(s, "%s to %s: opposite, no circle", a, b);
 }
 #endif
 

@@ -219,6 +219,16 @@
 #define IDM_SAVEREP   1193
 #define IDM_RUNSCRIPT 1204
 #define IDM_REPTPL    1205
+#define IDM_NSELECT   1210                /* the mouse on the net: select (the lasso), measure, rotate */
+#define IDM_NMEASURE  1211
+#define IDM_NROTATE   1212
+#define IDM_MCLEAR    1213                /* the measurement: cleared; as a layer; kept drawn; the layer turned */
+#define IDM_MPLANE    1214
+#define IDM_MPOLE     1215
+#define IDM_MENDS     1216
+#define IDM_MAXIS     1217
+#define IDM_MKEEP     1218
+#define IDM_MTURN     1219
 #define IDM_LAYERS    1194
 #define IDM_RACCOUNT  1195
 #define IDM_RSHOW     1196

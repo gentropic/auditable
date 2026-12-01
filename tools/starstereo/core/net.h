@@ -78,6 +78,18 @@ int  ov_ellipse(const dvec *d, const dvec *d2, s32 a, s32 b, int col, int dash);
 /* a hole's blind zone: the planes it meets at alpha below `alpha` -- their poles within `alpha` of the great circle
    square to the hole -- drawn (that circle dashed, the band's two edges); the active dataset's poles inside, counted */
 long ov_blind(s32 azi, s32 plunge, s32 alpha);                /* everything on the net, the counts computed first if stale */
+/* a measurement (STAR93's Measure and Rotate tools): from A to B, lower-hemisphere directions. MS_GC the arc, the great
+   circle through them and its pole; MS_DIAM the small circle on AB as its diameter; MS_ABOUT the small circle about A
+   through B; MS_ROT the turn taking A to B, the active dataset's rows drawn where it takes them. Drawn over the net (the
+   screen's, not a figure's) */
+enum { MS_GC, MS_DIAM, MS_ABOUT, MS_ROT };
+typedef struct { int on, mode; dvec a, b; } measurement;
+extern measurement meas;
+void meas_draw(canvas *c);
+void meas_describe(char *s);                              /* in words, for the status line and the console */
+int  meas_pole(dvec *p);                                  /* the great circle's pole (a x b, unit; 0: A, B the same or opposite) */
+int  meas_circle(dvec *axis, s32 *half);                  /* MS_DIAM, MS_ABOUT: the small circle */
+int  meas_rotation(dvec *axis, s32 *angle);               /* MS_ROT: right-handed about axis (a x b) */
 s32  net_threshold(int method, int k);   /* contour level k (0..3), counts in Q16 */
 s32  net_level(int method, int k);       /* ... in the method's own units (sigma, %, x uniform), Q16 */
 #ifndef FIELD_EDITION

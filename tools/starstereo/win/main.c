@@ -41,6 +41,8 @@ int wide_dropped(HDROP h, UINT k, char *p, int size);
 #include "mdrtf.h"
 #include "statdata.h"
 #include "fault.h"
+#include "geom.h"
+#include "command.h"
 
 #define PRODUCT  "StarStereo 93"
 #define EDITION  "StarStereo 93 for Windows 1.0"
@@ -60,7 +62,7 @@ int app_quality(void)
 }
 static HWND bar, sbar, netwin, list, treewin;
 static HMENU menu;
-static char status_text[200], hover_text[120];
+static char status_text[200], hover_text[200];
 static int show_bar = 1, show_status = 1;
 static char msg[160];
 
@@ -204,6 +206,8 @@ static void gdi_close(gdi *g)
 
 /* ---------------------------------------------------------------- the picture: the net and its panel */
 static canvas last;              /* where the net was last drawn on screen (for the mouse) */
+static int net_tool = 0;         /* what a drag on the net does: 0 select (the lasso), 1 measure, 2 rotate (NET.H's meas) */
+static int measuring = 0;        /* a measurement being dragged */
 #define LIST_W DPX(190)          /* the layer list, left of the net */
 
 /* the layer showing the active dataset: what the toolbar's toggles and the panel speak of */
@@ -508,15 +512,78 @@ static void lasso_to(HWND w, int x, int y)               /* a corner more, its s
     ReleaseDC(w, dc);
 }
 
+/* the measurement: what the keys held say it is (Shift a small circle on A-B, Ctrl one about A; rotating, a turn) */
+static int meas_mode_of(WPARAM wp) { return net_tool == 2 ? MS_ROT : (wp & MK_SHIFT) ? MS_DIAM : (wp & MK_CONTROL) ? MS_ABOUT : MS_GC; }
+static void meas_clear(void)
+{
+    if (!meas.on) return;
+    meas.on = 0; measuring = 0;
+    if (netwin) InvalidateRect(netwin, NULL, FALSE);
+    set_status(net_tool == 2 ? "the turn cleared" : "the measurement cleared");
+}
+static void meas_overlay(HDC dc)                         /* the measurement over the net's picture, on the screen only */
+{
+    gdi g;
+    canvas c = last;
+    if (!meas.on || last.r <= 0) return;
+    gdi_open(&g, dc, last.u, 1);
+    c.ctx = &g;
+    c.line = g_line; c.dline = g_dline; c.circle = g_circle; c.fill = g_fill; c.rect = g_rect; c.text = g_text; c.clip = g_clip; c.twidth = g_twidth; c.lineq = 0;
+    c.poly = g_poly;
+    meas_draw(&c);
+    gdi_close(&g);
+}
+static void net_tool_set(int t)
+{
+    static const char *const SAY[3] = {
+        "Select: drag a lasso round points, or click one (Shift adds, Ctrl takes away)",
+        "Measure: drag from one direction to another (Shift: the small circle on them; Ctrl: about the first). Esc clears",
+        "Rotate: drag a direction to where it should go; the right button turns the layer so (a new layer). Esc clears" };
+    if (t == net_tool && t) t = 0;                       /* (Ctrl+M again: back to selecting) */
+    meas.on = 0; measuring = 0;
+    net_tool = t;
+    if (netwin) InvalidateRect(netwin, NULL, FALSE);
+    if (bar) InvalidateRect(bar, NULL, FALSE);
+    set_status(SAY[t]);
+}
+
 static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     switch (m) {
+    case WM_SETCURSOR:
+        if (net_tool && LOWORD(lp) == HTCLIENT) { SetCursor(LoadCursor(NULL, IDC_CROSS)); return TRUE; }
+        break;
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE && meas.on) { if (measuring) ReleaseCapture(); meas_clear(); return 0; }
+        break;
     case WM_LBUTTONDOWN:
+        SetFocus(w);
+        if (net_tool) {                                  /* measuring, or rotating: A here, B where the mouse goes */
+            dvec d;
+            if (!net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) return 0;
+            SetCapture(w);
+            meas.on = 1; meas.mode = meas_mode_of(wp); meas.a = meas.b = d;
+            measuring = 1;
+            InvalidateRect(w, NULL, FALSE);
+            return 0;
+        }
         SetCapture(w);
         lassoing = 1; nlx = 0;
         lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
         return 0;
     case WM_LBUTTONUP:
+        if (measuring) {
+            char t[200];
+            ReleaseCapture();
+            measuring = 0;
+            hover_text[0] = 0;
+            if (geo_angle(&meas.a, &meas.b, 0) < FIX(1) / 8) { meas_clear(); return 0; }   /* (a click, not a drag: cleared) */
+            meas_describe(t);
+            set_status(t);
+            if (net_tool == 1) con_print(t);             /* (the console's record keeps what was measured) */
+            InvalidateRect(w, NULL, FALSE);
+            return 0;
+        }
         if (lassoing) {
             int mode = (wp & MK_SHIFT) ? SEL_ADD : (wp & MK_CONTROL) ? SEL_SUB : SEL_SET, i, x0 = 32767, x1 = -32767, y0 = 32767, y1 = -32767;
             ReleaseCapture();
@@ -557,6 +624,7 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         }
         BitBlt(dc, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);
         SelectObject(mem, old); DeleteDC(mem);
+        meas_overlay(dc);                                /* (over the copy: a drag redraws only this) */
         EndPaint(w, &ps);
         return 0;
     }
@@ -566,6 +634,13 @@ static LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         dvec d;
         char t1[16], t2[16];
         if (lassoing) lasso_to(w, (short)LOWORD(lp), (short)HIWORD(lp));
+        if (measuring) {
+            if (net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) { meas.b = d; meas.mode = meas_mode_of(wp); }
+            meas_describe(hover_text);
+            if (sbar) InvalidateRect(sbar, NULL, FALSE);
+            InvalidateRect(w, NULL, FALSE);
+            return 0;
+        }
         if (net_dir(&last, (short)LOWORD(lp), (short)HIWORD(lp), &d)) {
             fatt(t1, &d, 1); fatt(t2, &d, 0);
             sprintf(hover_text, "plane %s   pole %s   (as a line: %s)", t1, t2, t2);
@@ -641,7 +716,7 @@ static void open_net(void)
 
 /* ---------------------------------------------------------------- our toolbar and status bar (3.1 lends none) */
 typedef struct { int id; const char *tip; int glyph; } button;
-enum { GL_OPEN, GL_PRINT, GL_COPY, GL_SCHMIDT, GL_WULFF, GL_POINTS, GL_CIRCLES, GL_KAMB, GL_PCT, GL_STATS, GL_GAP };
+enum { GL_OPEN, GL_PRINT, GL_COPY, GL_SCHMIDT, GL_WULFF, GL_POINTS, GL_CIRCLES, GL_KAMB, GL_PCT, GL_STATS, GL_SELECT, GL_MEASURE, GL_ROTATE, GL_GAP };
 static const button BTN[] = {
     { IDM_OPEN, "Open a file (F2)", GL_OPEN }, { IDM_PRINT, "Print the net (Ctrl+P)", GL_PRINT }, { IDM_COPY, "Copy the net (Ctrl+C)", GL_COPY },
     { 0, 0, GL_GAP },
@@ -649,6 +724,9 @@ static const button BTN[] = {
     { 0, 0, GL_GAP },
     { IDM_POINTS, "Points (F4)", GL_POINTS }, { IDM_CIRCLES, "Great circles (F5)", GL_CIRCLES },
     { IDM_KAMB, "Kamb contours", GL_KAMB }, { IDM_PCT, "1% contours", GL_PCT }, { IDM_STATS, "Statistics (F7)", GL_STATS },
+    { 0, 0, GL_GAP },
+    { IDM_NSELECT, "Select on the net (a lasso)", GL_SELECT }, { IDM_NMEASURE, "Measure on the net (Ctrl+M)", GL_MEASURE },
+    { IDM_NROTATE, "Rotate on the net (Ctrl+R)", GL_ROTATE },
 };
 #define NBTN (int)(sizeof BTN / sizeof BTN[0])
 static int pressed = -1, hot = -1;
@@ -664,6 +742,9 @@ static int btn_at(int x, int y)
 static int btn_down(int i)       /* shown pushed in: a toggle that is on */
 {
     switch (BTN[i].id) {
+    case IDM_NSELECT: return net_tool == 0;
+    case IDM_NMEASURE: return net_tool == 1;
+    case IDM_NROTATE: return net_tool == 2;
     case IDM_SCHMIDT: return proj == ST_EQUAL_AREA;
     case IDM_WULFF: return proj == ST_EQUAL_ANGLE;
     case IDM_POINTS: return cur() && cur()->points;
@@ -724,6 +805,19 @@ static void glyph(HDC dc, int g, int x, int y)
     case GL_STATS:                                   /* the eigenvectors: three squares */
         SelectObject(dc, navy);
         Rectangle(dc, x + 1, y + 1, x + 6, y + 6); Rectangle(dc, x + 10, y + 4, x + 15, y + 9); Rectangle(dc, x + 4, y + 10, x + 9, y + 15); break;
+    case GL_SELECT:                                  /* a lasso, its loop and its tail */
+        SelectObject(dc, navy);
+        Ellipse(dc, x + 1, y + 1, x + 15, y + 10);
+        MoveToEx(dc, x + 5, y + 9, NULL); LineTo(dc, x + 4, y + 12); LineTo(dc, x + 6, y + 15); break;
+    case GL_MEASURE:                                 /* the net, an arc from one point to another */
+        Ellipse(dc, x + 1, y + 1, x + 15, y + 15);
+        SelectObject(dc, red);
+        Arc(dc, x + 3, y + 3, x + 17, y + 17, x + 12, y + 4, x + 4, y + 11);
+        Rectangle(dc, x + 3, y + 10, x + 6, y + 13); Rectangle(dc, x + 10, y + 3, x + 13, y + 6); break;
+    case GL_ROTATE:                                  /* a turn: three quarters of a circle, its arrowhead */
+        SelectObject(dc, navy);
+        Arc(dc, x + 2, y + 2, x + 15, y + 15, x + 8, y + 2, x + 15, y + 8);   /* (counter-clockwise: top, left, bottom, right) */
+        MoveToEx(dc, x + 11, y + 7, NULL); LineTo(dc, x + 14, y + 4); LineTo(dc, x + 15, y + 8); break;
     }
     SelectObject(dc, old); SelectObject(dc, oldb);
     DeleteObject(ink); DeleteObject(navy); DeleteObject(red); DeleteObject(teal); DeleteObject(orange);
@@ -1665,6 +1759,26 @@ static void net_menu(HWND w, int x, int y)
     UINT some = k ? 0 : MF_GRAYED;
     if (!m || !cone || !band) return;
     click_ok = net_dir(&last, x, y, &click_dir);
+    if (meas.on && net_tool == 2) {                      /* the turn dragged: made, or let go */
+        AppendMenu(m, MF_STRING | (nrows ? 0 : MF_GRAYED), IDM_MTURN, "&Turn the layer so (a new layer)");
+        AppendMenu(m, MF_STRING, IDM_MCLEAR, "&Clear the turn\tEsc");
+        AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    } else if (meas.on) {                                /* the measurement: kept as data, kept drawn, or let go */
+        dvec p;
+        if (meas.mode == MS_GC) {
+            UINT g = meas_pole(&p) ? 0 : MF_GRAYED;
+            AppendMenu(m, MF_STRING | g, IDM_MPLANE, "The &plane through them, as a layer");
+            AppendMenu(m, MF_STRING | g, IDM_MPOLE, "Its p&ole, as a layer");
+        } else AppendMenu(m, MF_STRING, IDM_MAXIS, "The circle's &axis, as a layer");
+        AppendMenu(m, MF_STRING, IDM_MENDS, "The &two ends, as a layer");
+        AppendMenu(m, MF_STRING, IDM_MKEEP, meas.mode == MS_GC ? "&Keep the great circle drawn" : "&Keep the small circle drawn");
+        AppendMenu(m, MF_STRING, IDM_MCLEAR, "&Clear the measurement\tEsc");
+        AppendMenu(m, MF_SEPARATOR, 0, NULL);
+    }
+    AppendMenu(m, MF_STRING | (net_tool == 0 ? MF_CHECKED : 0), IDM_NSELECT, "Se&lect on the net");
+    AppendMenu(m, MF_STRING | (net_tool == 1 ? MF_CHECKED : 0), IDM_NMEASURE, "Meas&ure on the net\tCtrl+M");
+    AppendMenu(m, MF_STRING | (net_tool == 2 ? MF_CHECKED : 0), IDM_NROTATE, "Rotat&e on the net\tCtrl+R");
+    AppendMenu(m, MF_SEPARATOR, 0, NULL);
     AppendMenu(cone, MF_STRING, IDM_CONE5, "&5 degrees"); AppendMenu(cone, MF_STRING, IDM_CONE10, "&10 degrees");
     AppendMenu(cone, MF_STRING, IDM_CONE15, "1&5 degrees"); AppendMenu(cone, MF_STRING, IDM_CONE20, "&20 degrees");
     AppendMenu(cone, MF_STRING, IDM_CONE30, "&30 degrees");
@@ -1684,6 +1798,64 @@ static void net_menu(HWND w, int x, int y)
     ClientToScreen(w, &pt);
     TrackPopupMenu(m, TPM_LEFTALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, frame, NULL);
     DestroyMenu(m);                                      /* (with its submenus) */
+}
+/* a direction as the console types it, whatever the dataset's convention: a line plunge->trend, a plane by its pole */
+static void typed_line(char *s, const dvec *d)
+{
+    s32 tr, pl;
+    char a[16], b[16];
+    dvec w = *d;
+    st_lower(&w); st_to_line(&w, &tr, &pl);
+    fdec(a, pl, 16, 1); fdec(b, tr, 16, 1);
+    sprintf(s, "%s->%s", a, b);
+}
+static void typed_plane(char *s, const dvec *pole)
+{
+    s32 dd, dip;
+    char a[16], b[16];
+    dvec w = *pole;
+    st_lower(&w); st_to_plane(&w, &dd, &dip);
+    if (data_conv) dd = deg_norm(dd - FIX(90));          /* (a strike, by the right-hand rule) */
+    fdec(a, dd, 16, 1); fdec(b, dip, 16, 1);
+    sprintf(s, "%s/%s", a, b);
+}
+static void meas_command(int id)
+{
+    char c[160], a[24], b[24], t[200];
+    dvec p, ax;
+    s32 half, ang;
+    if (id == IDM_NSELECT || id == IDM_NMEASURE || id == IDM_NROTATE) { net_tool_set(id - IDM_NSELECT); return; }
+    if (id == IDM_MCLEAR) { meas_clear(); return; }
+    if (!meas.on) return;
+    if (id == IDM_MTURN) {                               /* the console's rotate, about a downward axis */
+        if (!meas_rotation(&ax, &ang)) return;
+        if (ax.u > 0) { ax.e = -ax.e; ax.n = -ax.n; ax.u = -ax.u; ang = -ang; }
+        typed_line(a, &ax); fdec(b, ang, 16, 1);
+        sprintf(c, "rotate axis %s %s", a, b);
+    } else if (id == IDM_MKEEP) {                        /* a construction: Plot > Clear the constructions takes it */
+        int ok;
+        if (meas.mode == MS_GC) ok = meas_pole(&p) && ov_add(OV_PLANE, &p, 0, C_HI, 0, "");
+        else if ((ok = meas_circle(&ax, &half)) != 0) {
+            ok = ov_add(OV_SMALL, &ax, half, C_HI, 0, "");
+            ax.e = -ax.e; ax.n = -ax.n; ax.u = -ax.u;
+            if (ok) ov_add(OV_SMALL, &ax, half, C_HI, 0, "");
+        }
+        meas.on = 0;
+        net_dirty = 1; if (netwin) InvalidateRect(netwin, NULL, FALSE);
+        set_status(ok ? "kept drawn (Plot > Clear the constructions takes it away)" : "no room for another construction");
+        return;
+    } else {                                             /* as data: a layer of its own, the rows added as the console adds them */
+        if (id == IDM_MPLANE) { if (!meas_pole(&p)) return; typed_plane(a, &p); sprintf(c, "add %s", a); }
+        else if (id == IDM_MPOLE) { if (!meas_pole(&p)) return; typed_line(a, &p); sprintf(c, "add l %s", a); }
+        else if (id == IDM_MAXIS) { if (!meas_circle(&ax, &half)) return; typed_line(a, &ax); sprintf(c, "add l %s", a); }
+        else { typed_line(a, &meas.a); typed_line(b, &meas.b); sprintf(c, "add l %s %s", a, b); }
+        if (!doc_new("measured")) { set_status("a document holds 16 datasets at most"); return; }
+    }
+    con_echo(c);
+    strcpy(t, c);
+    cmd_run(t);
+    meas.on = 0;
+    app_refresh();
 }
 static void select_command(int id)
 {
@@ -1869,6 +2041,9 @@ static void command_(int id)
     case IDM_SELALL: case IDM_SELNONE: case IDM_SELINV: case IDM_SELEXPR: case IDM_SELLAYER: case IDM_SELSET: case IDM_SELDEL:
     case IDM_CONE5: case IDM_CONE10: case IDM_CONE15: case IDM_CONE20: case IDM_CONE30: case IDM_BAND10: case IDM_BAND20:
         select_command(id); break;
+    case IDM_NSELECT: case IDM_NMEASURE: case IDM_NROTATE: case IDM_MCLEAR: case IDM_MPLANE: case IDM_MPOLE: case IDM_MENDS:
+    case IDM_MAXIS: case IDM_MKEEP: case IDM_MTURN:
+        meas_command(id); break;
     case IDM_UNDO: case IDM_REDO: {
         char what[60], t[80];
         if ((id == IDM_UNDO ? ed_undo(what) : ed_redo(what))) { sprintf(t, "%s: %s", id == IDM_UNDO ? "undone" : "redone", what); set_status(t); }
@@ -1885,6 +2060,7 @@ static void command_(int id)
         MessageBox(frame,
             "F1\tthese keys\r\nF2\topen a file\r\nF3\tSchmidt / Wulff\r\nF4\tpoints\r\nF5\tgreat circles\r\n"
             "F6\tcontours: off, Kamb, 1%\r\nF7\tstatistics\r\nCtrl+P\tprint the net\r\nCtrl+C\tcopy the net\r\n"
+            "Ctrl+M\tmeasure on the net (again: select)\r\nCtrl+R\trotate on the net\r\nEsc\tthe measurement cleared\r\n"
             "Shift+F5\tcascade the windows\r\nShift+F4\ttile them\r\n\r\nOver the net, the status bar reads the attitude under the mouse.",
             "Keys - " PRODUCT, MB_OK);
         break;
@@ -1914,6 +2090,8 @@ static void menu_state(void)
     check(IDM_POINTS, cur() && cur()->points); check(IDM_CIRCLES, cur() && circles_on(cur())); check(IDM_STATS, cur() && cur()->stats);
     check(IDM_LVIS, cur() && cur()->visible);
     check(IDM_TOOLBAR, show_bar); check(IDM_STATUSBAR, show_status);
+    check(IDM_NSELECT, net_tool == 0); check(IDM_NMEASURE, net_tool == 1); check(IDM_NROTATE, net_tool == 2);
+    EnableMenuItem(menu, IDM_MCLEAR, MF_BYCOMMAND | (meas.on ? MF_ENABLED : MF_GRAYED));
     {   HDC sc = GetDC(NULL); check(IDM_SMOOTH, smooth_on(sc)); ReleaseDC(NULL, sc); }
     check(IDM_SCHMIDT, proj == ST_EQUAL_AREA); check(IDM_WULFF, proj == ST_EQUAL_ANGLE);
     check(IDM_COFF, !cur() || cur()->contour == 0); check(IDM_KAMB, cur() && cur()->contour == 1); check(IDM_PCT, cur() && cur()->contour == 2);

@@ -146,6 +146,32 @@ top layer first; a layer can be left out of the text in its properties. What doe
 
 Point at the net and the status bar gives the orientation under the pointer, as a plane and as a line.
 
+\section{Measuring and turning on the net}
+\index{measuring on the net}\index{angle!measured on the net}\index{rotation!on the net}% (index)
+
+What a drag on the net does is chosen on the toolbar, on the \cmd{View} menu or on the net's own menu (the right
+button): it selects (Chapter~\ref{ch:choosing}), as it does when StarStereo starts; it measures; or it turns.
+
+\cmd{Measure on the net} (\key{Ctrl}+\key{M}). Drag from one direction to another: StarStereo draws the arc between
+them, the whole great circle through them dotted, and that circle's pole with the arcs to it, and writes the angle
+beside the second point. The status bar gives both directions, the angle, and the plane through them with its pole,
+and the console keeps the same line. With \key{Shift} held the drag draws instead the small circle on the two
+directions as its diameter, and with \key{Ctrl} the small circle about the first through the second.
+
+The last measurement stays on the net until \key{Esc}, or \cmd{Clear the measurement}, takes it away; a click
+without a drag clears it too. The net's menu keeps it, if wanted: the plane through the two directions, its pole, a
+small circle's axis or the two directions themselves, as a new layer called \emph{measured} (the console shows the
+\typed{add} that made it), or the circle kept drawn as a construction, which \cmd{Clear the constructions} on the
+\cmd{Plot} menu takes away. A measurement is drawn on the screen only: it is not part of a figure printed or
+saved until it is kept.
+
+\cmd{Rotate on the net} (\key{Ctrl}+\key{R}). Drag a direction to where it should go: the active layer's rows are
+drawn where that turn would take them, and the status bar gives the turn, as an axis and an angle. \cmd{Turn the
+layer so} on the net's menu makes it a new layer, called \emph{turned}, the original kept: it is the
+\typed{rotate axis} of Chapter~\ref{ch:geometry}, and the console shows it so. \key{Esc} lets the turn go.
+
+\key{Ctrl}+\key{M} or \key{Ctrl}+\key{R} again goes back to selecting.
+
 \section{Layers}
 \index{layers}% (index)
 
