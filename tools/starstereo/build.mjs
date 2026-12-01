@@ -23,8 +23,9 @@ const out = path.join(here, 'build', 'dos');
 fs.mkdirSync(out, { recursive: true });
 
 // -3r 386, register calls · -fpc no x87: floating point would be library calls (and the gates refuse those)
-// -za strict C89 · -wx -we every warning, as an error · -ox optimise · -bt=dos the target
-const CFLAGS = ['-q', '-bt=dos', '-3r', '-fpc', '-za', '-wx', '-we', '-ox', `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'dos')}`];
+// -za strict C89 · -wx -we every warning, as an error · -ox optimise · -bt=dos the target · -zm each function in its
+// own segment, so the link's `op el` drops what no edition calls (the same code for what runs: smaller, not slower)
+const CFLAGS = ['-q', '-bt=dos', '-3r', '-fpc', '-za', '-wx', '-we', '-ox', '-zm', `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'dos')}`];
 // wdis lines read "003A  0F B6 F1<tabs>movzx<tabs>esi,cl": the mnemonic is the first lowercase word after the
 // tabs, and every x87 one starts with f (fld, fstp, fninit…), plus wait
 const X87 = /^\s*[0-9A-F]{4,8}\s+[0-9A-F ]+\t+(f[a-z0-9]*|wait)\b/;
@@ -39,7 +40,7 @@ function compile(src) {
 }
 function link(name, objs) {
   const exe = path.join(out, name), map = exe.replace(/\.EXE$/i, '.map');
-  run('wlink', ['op', 'q', 'system', 'dos32a', 'name', exe, 'op', `map=${map}`, ...objs.flatMap((o) => ['file', o])]);
+  run('wlink', ['op', 'q', 'op', 'el', 'system', 'dos32a', 'name', exe, 'op', `map=${map}`, ...objs.flatMap((o) => ['file', o])]);
   const bad = floatRuntime(map);
   if (bad) throw new Error(`${name}: the floating-point runtime was linked — ${bad}`);
   return exe;
@@ -213,7 +214,7 @@ let dosStub = null;
 {
   const wout = path.join(here, 'build', 'win');
   fs.mkdirSync(wout, { recursive: true });
-  const WFLAGS = ['-q', '-bt=nt', '-dSTAR_WIDE', '-3r', '-fpc', '-wx', '-we', '-ox', `-i=${path.join(W, 'h')}`, `-i=${path.join(W, 'h', 'nt')}`,
+  const WFLAGS = ['-q', '-bt=nt', '-dSTAR_WIDE', '-3r', '-fpc', '-wx', '-we', '-ox', '-zm', `-i=${path.join(W, 'h')}`, `-i=${path.join(W, 'h', 'nt')}`,
     `-i=${path.join(here, 'core')}`, `-i=${path.join(here, 'win')}`];
   const wcompile = (src, strict) => {
     const obj = path.join(wout, path.basename(src, '.c') + '.obj');
@@ -228,7 +229,7 @@ let dosStub = null;
   const res = path.join(wout, 'star93.res');
   run('wrc', ['-q', '-r', '-bt=nt', `-i=${path.join(W, 'h')}`, `-i=${path.join(W, 'h', 'nt')}`, `-i=${path.join(here, 'win')}`, `-i=${wout}`, `-fo=${res}`, path.join(here, 'win', 'star93.rc')]);
   const exe = path.join(wout, 'STAR93.EXE'), map = path.join(wout, 'star93.map');
-  run('wlink', ['op', 'q', 'system', 'nt_win', 'name', exe, 'op', `map=${map}`, 'runtime', 'windows=3.10', 'op', `resource=${res}`,
+  run('wlink', ['op', 'q', 'op', 'el', 'system', 'nt_win', 'name', exe, 'op', `map=${map}`, 'runtime', 'windows=3.10', 'op', `resource=${res}`,
     ...objs.flatMap((o) => ['file', o]), 'library', 'comdlg32.lib', 'library', 'shell32.lib']);
   graftDos(exe, dosStub);
   const bad = floatRuntime(map);
@@ -262,7 +263,8 @@ let dosStub = null;
 
   // SETUP.EXE (win/setup.c): the disks' way in -- STAR93.EXE /INSTALL, run from beside it. The same checks
   const sobj = path.join(wout, 'setup.obj'), sexe = path.join(wout, 'SETUP.EXE'), smap = path.join(wout, 'setup.map'), sres = path.join(wout, 'setup.res');
-  fs.writeFileSync(path.join(wout, 'setup.rc'), '1 ICON "star93.ico"\n1 24 "setup.manifest"\n');   // (24: the manifest -- asInvoker)
+  fs.writeFileSync(path.join(wout, 'setup.ico'), makeIcon([16, 32]));   // (the small set: see icon.mjs)
+  fs.writeFileSync(path.join(wout, 'setup.rc'), '1 ICON "setup.ico"\n1 24 "setup.manifest"\n');   // (24: the manifest -- asInvoker)
   run('wcc386', [...WFLAGS, '-s', '-zl', `-fo=${sobj}`, path.join(here, 'win', 'setup.c')]);   // (-s -zl: no stack checks, no runtime named)
   run('wrc', ['-q', '-r', '-bt=nt', `-i=${wout}`, `-i=${path.join(here, 'win')}`, `-fo=${sres}`, path.join(wout, 'setup.rc')]);
   run('wlink', ['op', 'q', 'system', 'nt_win', 'name', sexe, 'op', `map=${smap}`, 'runtime', 'windows=3.10', 'op', `resource=${sres}`,

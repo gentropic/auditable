@@ -5,9 +5,11 @@
 //     (Vista on: the taskbar, Alt+Tab, a big Explorer view), from the same shapes at each size, not scaled up.
 import zlib from 'node:zlib';
 
-export function makeIcon() {
+// sizes: the smooth ones to carry. STAR93 takes them all; SETUP.EXE, met once on the disk, only 16 and 32 (the rest,
+// 22 KB, is what a full 720 KB Windows disk hasn't room for -- Explorer draws it bigger from the 32)
+export function makeIcon(sizes = [16, 24, 32, 48, 256]) {
   const small = vgaIcon();
-  const imgs = [[16, bmp32(16)], [24, bmp32(24)], [32, bmp32(32)], [48, bmp32(48)], [256, png(256, draw(256))]];
+  const imgs = sizes.map((w) => [w, w === 256 ? png(256, draw(256)) : bmp32(w)]);
   const n = 1 + imgs.length, dir = Buffer.alloc(6 + 16 * n);
   dir.writeUInt16LE(0, 0); dir.writeUInt16LE(1, 2); dir.writeUInt16LE(n, 4);
   let at = dir.length;
