@@ -46,7 +46,8 @@ function zone(mode, tr, pl, K) {
     if (!(dip > phi)) return { z: 0, m: Infinity };
     const rel = adiff(tr, dd);
     if (pl > 89.95) return { z: 0, m: 0 };
-    near(rel - lat); if (rel > lat) return { z: 0, m };
+    const tl = K.tlat || 30;                                // (toppling's own lateral limits, Goodman's 30: not planar's)
+    near(rel - tl); if (rel > tl) return { z: 0, m };
     const a = appDip(dip - phi, rel); near(pl - a); return { z: pl < a ? 1 : 0, m };
   }
   const rel = adiff(tr, dd);                                // wedge: the line
@@ -55,7 +56,7 @@ function zone(mode, tr, pl, K) {
   near(pl - phi); if (pl > phi) return { z: 1, m };
   const b = appDip(phi, rel); near(pl - b); return { z: pl > b ? 2 : 0, m };
 }
-const args = (K) => [K.dd, K.dip, K.phi, K.lat, K.nolim ? 1 : 0].map(String);
+const args = (K) => [K.dd, K.dip, K.phi, K.lat, K.nolim ? 1 : 0, K.tlat || 30].map(String);
 
 // ---- zones: every mode, many slopes, random directions ----
 for (const K of [{ dd: 135, dip: 60, phi: 30, lat: 20, nolim: 0 }, { dd: 135, dip: 60, phi: 30, lat: 20, nolim: 1 }, { dd: 350, dip: 75, phi: 35, lat: 30, nolim: 0 },

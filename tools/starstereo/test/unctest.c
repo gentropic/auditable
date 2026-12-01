@@ -29,7 +29,7 @@ int main(int argc, char **argv)
         kin_spec k;
         double dd = 0, dip = 0;
         sscanf(argv[6], "%lf/%lf", &dd, &dip);
-        k.dd = (s32)(dd * 65536); k.dip = (s32)(dip * 65536); k.phi = 30L << 16; k.lat = 20L << 16; k.nolim = 0;
+        k.dd = (s32)(dd * 65536); k.dip = (s32)(dip * 65536); k.phi = 30L << 16; k.lat = 20L << 16; k.tlat = 0; k.nolim = 0;   /* (tlat 0: toppling's default 30) */
         if (!kin_analyse(&k, &kr, msg)) { printf("kin refused: %s\n", msg); return 0; }
         have_kin = 1;
     }

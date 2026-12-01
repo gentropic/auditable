@@ -51,7 +51,7 @@ int main(void)
             double dd = 0, dip = 0, ph = 30, la = 20;
             int show = 1;
             sscanf(line, "%*s %lf/%lf %lf %lf %d", &dd, &dip, &ph, &la, &show);
-            s.dd = (s32)(dd * 65536); s.dip = (s32)(dip * 65536); s.phi = (s32)(ph * 65536); s.lat = (s32)(la * 65536); s.nolim = 0;
+            s.dd = (s32)(dd * 65536); s.dip = (s32)(dip * 65536); s.phi = (s32)(ph * 65536); s.lat = (s32)(la * 65536); s.tlat = 0; s.nolim = 0;   /* (tlat 0: toppling's default 30) */
             if (!stat_kinematic(out, "\n", &s, show)) printf("kin: %s\n", out);
         }
         else if (!strcmp(a, "kinheld")) {                /* the analysis held: the slope, the mode drawn, the counts, its dataset */

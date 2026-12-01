@@ -17,7 +17,7 @@ int main(int argc, char **argv)
     long i;
     int c;
     if (argc < 7) { printf("kintest FILE|- DD DIP PHI LAT NOLIM\n"); return 2; }
-    s.dd = fx(argv[2]); s.dip = fx(argv[3]); s.phi = fx(argv[4]); s.lat = fx(argv[5]); s.nolim = atoi(argv[6]);
+    s.dd = fx(argv[2]); s.dip = fx(argv[3]); s.phi = fx(argv[4]); s.lat = fx(argv[5]); s.nolim = atoi(argv[6]); s.tlat = argc > 7 ? fx(argv[7]) : 0;   /* (toppling's own limits; 0: 30) */
     if (!strcmp(argv[1], "-")) {
         char line[120];
         kin_setup(&r, &s);
