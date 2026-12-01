@@ -43,7 +43,7 @@
     StarStereo 93   Windows 3.1 or Windows for Workgroups 3.11 with Win32s
                     1.30c (Microsoft's; install it first), or Windows 95 and
                     every Windows since. 800 by 600 is comfortable.
-    StarStereo 3.0  a 386 or better and a VGA, MS-DOS (it brings its own
+    StarStereo 3.0  a 386 or better with VGA, MS-DOS (it brings its own
                     DOS extender).
     StarStereo 1.9  any PC from an 8086, DOS 2.11 or later; 96 KB of free
                     memory draws a net with contours. CGA, Hercules, EGA,
