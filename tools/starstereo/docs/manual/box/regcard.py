@@ -71,15 +71,18 @@ band(d, 'Registration Card', 'Tell us who you are, and we will tell you what com
 x1, x2, y0 = BL + M, BL + 80, BL + 23
 c1, c2 = 66, BL + W - M - x2
 y = heading(d, x1, y0, 'YOU')
-for label in ('Name', 'Institution or company', 'Address', 'City, state, postcode, country', 'Telephone, or electronic mail (Internet, BITNET)'):
+for label in ('Name', 'Institution or company', 'Address', 'City, state, postcode, country', 'Telephone, or electronic mail (Internet, BITNET)',
+              'Where you found StarStereo'):
     y = field(d, x1, y, c1, label)
-field(d, x1, y + 4.4, c1, 'Date, and your signature')
+field(d, x1, y + 2.0, c1, 'Date, and your signature')
 y = heading(d, x2, y0, 'YOUR STARSTEREO')
-y = boxes(d, x2, y, 'Which edition', ['93 for Windows', '3.0 for DOS', '1.9, the Field Edition'], c2)
-y = boxes(d, x2, y, 'On a', ['8086 or 8088', '286', '386', '486'], c2)
-y = boxes(d, x2, y, 'With', ['VGA', 'EGA', 'CGA', 'Hercules', 'something else'], c2)
+# (the box holds all three editions, so: the one used most, not the one owned)
+y = boxes(d, x2, y, 'The edition you use most', ['93 for Windows', '3.0 for DOS', '1.9, the Field Edition'], c2)
+y = boxes(d, x2, y, 'On a', ['8086 or 8088', '286', '386', '486', 'other'], c2)
+y = boxes(d, x2, y, 'With', ['VGA', 'EGA', 'CGA', 'Hercules', 'other'], c2)
 y = boxes(d, x2, y, 'For', ['mapping', 'mining', 'slopes and tunnels', 'teaching', 'research'], c2)
-field(d, x2, y - 0.6, c2, 'Where you found it')
+# what a maker of the day asked: editions it hadn't made, as a wish -- the card claims none of them exists
+boxes(d, x2, y, 'Would you like StarStereo for', ['the Macintosh', 'OS/2', 'a UNIX workstation'], c2)
 d.text((px(x1), px(BL + H - M - 2.6)), 'We keep your name to tell you of new editions, and give it to no one.',
        font=font(REG, 2.1), fill=GREY, anchor='lt')
 d.text((px(BL + W - M), px(BL + H - M + 1.2)), 'SS93-1-RC', font=font(BOLD, 2.0), fill=GREY, anchor='rb')
