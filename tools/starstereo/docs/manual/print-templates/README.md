@@ -31,3 +31,9 @@ The other things in the box:
 - **Disk label:** `box/label.py`, a 70 × 70 mm wrap-around label printed on the custom sticker ("Adesivo 100%
   Personalizável", any size, coated paper or vinyl, cut out singly, lamination optional). Measure a disk's label
   recess before ordering.
+- **Quick-reference postcard:** `box/refcard.py`, on the Pop Card e Postal (Cod 57), 150 × 100 mm, colour both sides on
+  Couchê Fosco 300 g. Template in `futura-postcard/`. Seen 2026-11-30: 1–5 for R$ 25,25, 10 for R$ 49,00. It is the one
+  chosen for the box; the tri-fold `card.py` stays as the fuller alternative.
+- Boxes (E07, matte), seen 2026-11-30: 5 for R$ 120,80; 10 for R$ 225,40; 15 for R$ 317,85; 20 for R$ 401,00.
+- Labels (70 × 70 custom sticker), seen 2026-11-30: R$ 8,95 on coated paper and R$ 17,50 on white vinyl, the same for
+  1–10 (one printed sheet).

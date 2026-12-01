@@ -141,7 +141,7 @@ d.text((px(panel(0) + M), px(y - 2)), 'In all three editions, and in scripts (GC
 y += 6
 BOTH = [('open FILE', 'reads a file of measurements'), ('add 045/30 l 200/40', 'types measurements in (l: a line)'),
         ('list', 'lists the rows'), ('del N', 'deletes row N'), ('save [FILE]', 'saves the data'),
-        ('save FILE excel', 'with ; and decimal commas, for a Brazilian or European spreadsheet'),
+        ('save FILE excel', 'with ; and decimal commas, for a Brazilian or European spreadsheet (3.0 and 93)'),
         ('net schmidt|wulff', 'equal-area or equal-angle'), ('poles|circles|stats on|off', 'what is drawn'),
         ('contour kamb|1%|off', 'contours'), ('eps|pdf|dxf|hpgl FILE', 'the figure, for a journal, CAD, a plotter'),
         ('wmf FILE', 'a Windows metafile (3.0 and 93)'), ('run SCRIPT', 'these commands from a file'), ('help, quit', '')]
