@@ -18,13 +18,26 @@ typedef struct { u32 hi, lo; short e; char neg, pad; } dec;   /* (-1)^neg * (hi*
 
 enum { DEC_OK, DEC_OVERFLOW, DEC_DIVZERO, DEC_DOMAIN, DEC_BIG };   /* (BIG: a mod or div whose quotient has too many
                                                                       digits to say which whole number it is) */
+/* ---- the special values (GCS 1, gcs-special-values): +-infinity and one quiet NaN, marked in the exponent (no
+   finite number's exponent comes near). The standard's rules: a NaN in gives a NaN out, quietly; an operation that
+   leaves the finite numbers still returns its code (OVERFLOW, DIVZERO, DOMAIN = IEEE's overflow, division by zero,
+   invalid), but now also sets the result to +-inf or NaN, as the standard's default does. The caller decides whether
+   the code is a flag to raise or (strict) an error. BIG is still only an error: no result is set. ---- */
+#define DEC_E_INF  0x7FFF
+#define DEC_E_NAN  0x7FFE
+int  dec_isnan(const dec *a);
+int  dec_isinf(const dec *a);                     /* either sign */
+int  dec_isfinite(const dec *a);
+void dec_inf(dec *r, int neg);
+void dec_nan(dec *r);
+int  dec_unordered(const dec *a, const dec *b);   /* 1: a NaN among them (every comparison but <> is false) */
 #define DEC_TEXT 40                               /* room for any number as text (dec_text, dec_print) */
 
 void dec_int(dec *r, long v);
 int  dec_parse(const char *s, int *used, dec *r); /* 12  -0.5  1.25e-3  .5: *used the characters read (0: not a number) */
 int  dec_is_zero(const dec *a);
 int  dec_sign(const dec *a);                      /* -1 0 1 */
-int  dec_cmp(const dec *a, const dec *b);         /* -1 0 1, exactly */
+int  dec_cmp(const dec *a, const dec *b);         /* -1 0 1, exactly; a TOTAL order: -inf < finite < inf < nan (sort) */
 void dec_neg(const dec *a, dec *r);
 void dec_abs(const dec *a, dec *r);
 

@@ -44,11 +44,26 @@ const T = [
   ['fmt 1234.5678 2', '1234.57'], ['fmt 0.00012 3', '0.000'], ['fmt 1e20 0', '100000000000000000000'], ['fmt -2.675 2', '-2.68'],
   ['fix 35', '35e0'], ['fix 35.1', '351e-1'], ['fix 0.0001', '1e-4'], ['fix -120.25', '-12025e-2'], ['fix 40000', 'ERR:OVERFLOW'],
   ['round 1234.5 -2', '12e2'], ['round 2.5 0', '2e0'], ['round -2.5 0', '-2e0'], ['floor -2.5 0', '-3e0'], ['ceil -2.5 0', '-2e0'],
-  ['add 0.1 0.2', '3e-1'], ['mod -30 360', '33e1'], ['mod 30 -360', '-33e1'], ['idiv -7 2', '-4e0'], ['mod 7 0', 'ERR:DIVZERO'],
-  ['div 1 0', 'ERR:DIVZERO'], ['sqrt -4', 'ERR:DOMAIN'], ['ln 0', 'ERR:DOMAIN'], ['ln -1', 'ERR:DOMAIN'], ['tan 90', 'ERR:DOMAIN'], ['tan -270', 'ERR:DOMAIN'],
-  ['pow 0 -1', 'ERR:DIVZERO'], ['pow -8 0.5', 'ERR:DOMAIN'], ['pow 2 0.5', '1414213562373095e-15'], ['pow 10 400', 'ERR:OVERFLOW'], ['pow 0 0', '1e0'],
-  ['mul 9e384 10', 'ERR:OVERFLOW'], ['mod 1e300 7', 'ERR:BIG'], ['cmp 1.0 1', '0'], ['cmp -0.5 0.25', '-1'], ['cmp 1e-398 0', '1'],
-  ['parse 1e999', 'ERR:OVERFLOW'], ['parse 1e-999', '0'], ['parse 0.1234567890123456789', '1234567890123457e-16'], ['parse .5', '5e-1'],
+  ['add 0.1 0.2', '3e-1'], ['mod -30 360', '33e1'], ['mod 30 -360', '-33e1'], ['idiv -7 2', '-4e0'], ['mod 7 0', 'nan!DOMAIN'],
+  ['div 1 0', 'inf!DIVZERO'], ['div -1 0', '-inf!DIVZERO'], ['div 0 0', 'nan!DOMAIN'], ['sqrt -4', 'nan!DOMAIN'], ['ln 0', '-inf'],
+  ['ln -1', 'nan!DOMAIN'], ['tan 90', 'nan!DOMAIN'], ['tan -270', 'nan!DOMAIN'],
+  ['pow 0 -1', 'inf'], ['pow -8 0.5', 'nan!DOMAIN'], ['pow 2 0.5', '1414213562373095e-15'], ['pow 10 400', 'inf!OVERFLOW'], ['pow 0 0', 'nan!DOMAIN'],
+  ['mul 9e384 10', 'inf!OVERFLOW'], ['mul -9e384 10', '-inf!OVERFLOW'], ['mod 1e300 7', 'ERR:BIG'], ['cmp 1.0 1', '0'], ['cmp -0.5 0.25', '-1'], ['cmp 1e-398 0', '1'],
+  ['parse 1e999', 'inf!OVERFLOW'], ['parse 1e-999', '0'], ['parse 0.1234567890123456789', '1234567890123457e-16'], ['parse .5', '5e-1'],
+  // the special values: the floor division and remainder (GCS's own: as a float's // and % have them), the angles
+  ['idiv 5 inf', '0'], ['idiv -5 inf', '-1e0'], ['idiv 5 -inf', '-1e0'], ['idiv -5 -inf', '0'], ['idiv inf 3', 'nan!DOMAIN'],
+  ['idiv 7 0', 'inf!DIVZERO'], ['idiv -7 0', '-inf!DIVZERO'], ['idiv 0 0', 'nan!DOMAIN'], ['idiv nan 2', 'nan'],
+  ['mod 5 inf', '5e0'], ['mod -5 inf', 'inf'], ['mod 5 -inf', '-inf'], ['mod -5 -inf', '-5e0'], ['mod 0 inf', '0'], ['mod inf 3', 'nan!DOMAIN'], ['mod nan 3', 'nan'],
+  ['sin inf', 'nan!DOMAIN'], ['cos -inf', 'nan!DOMAIN'], ['tan nan', 'nan'], ['asin inf', 'nan!DOMAIN'], ['acos nan', 'nan'], ['asin 2', 'nan!DOMAIN'],
+  ['atan2 inf 1', '9e1'], ['atan2 -inf 1', '-9e1'], ['atan2 inf inf', '45e0'], ['atan2 inf -inf', '135e0'], ['atan2 -inf -inf', '-135e0'],
+  ['atan2 1 inf', '0'], ['atan2 1 -inf', '18e1'], ['atan2 -1 -inf', '18e1'], ['atan2 nan 1', 'nan'], ['atan2 0 0', 'nan!DOMAIN'],
+  ['floor inf 0', 'inf'], ['ceil -inf 0', '-inf'], ['round nan 2', 'nan'], ['floor nan 0', 'nan'],
+  // the total order (sort's): -inf < finite < inf < nan
+  ['cmp -inf -1e384', '-1'], ['cmp inf 1e384', '1'], ['cmp nan inf', '1'], ['cmp nan nan', '0'], ['cmp inf inf', '0'], ['cmp -inf inf', '-1'],
+  // the words, in and out
+  ['text inf', 'inf'], ['text -inf', '-inf'], ['text nan', 'nan'], ['print -inf', '-inf'], ['fmt inf 2', 'inf'], ['fmt nan 0', 'nan'],
+  ['parse Infinity', 'inf'], ['parse -INF', '-inf'], ['parse +inf', 'inf'], ['parse NaN', 'nan'], ['parse NAN', 'nan'],
+  ['fix inf', 'ERR:OVERFLOW'], ['fix nan', 'ERR:DOMAIN'],
 ];
 const tg = drive(T.map(([q]) => q));
 T.forEach(([q, want], i) => check(`${q} -> ${want}`, tg[i] === want, `got ${tg[i]}`));

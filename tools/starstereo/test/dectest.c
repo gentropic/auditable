@@ -1,5 +1,6 @@
 /* DECTEST.C -- core/dec.c driven by lines on stdin ("op a [b]"), one answer a line on stdout: a number as
-   [-]DIGITSeEXP (its coefficient without trailing zeros), or ERR:OVERFLOW / DIVZERO / DOMAIN / BIG. dectest.mjs
+   [-]DIGITSeEXP (its coefficient without trailing zeros), inf, -inf or nan; then !OVERFLOW / !DIVZERO / !DOMAIN when
+   the operation raised that flag (its value is still the standard's); ERR:BIG has no value. dectest.mjs
    feeds it Python's cases (dectest.py) and compares. Text ops: text, print, fmt N. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,10 +11,16 @@ static void out(int s, const dec *r)
 {
     static const char *const E[] = { "", "OVERFLOW", "DIVZERO", "DOMAIN", "BIG" };
     char d[24];
-    if (s) { printf("ERR:%s\n", E[s]); return; }
-    if (dec_is_zero(r)) { printf("0\n"); return; }
-    if (r->hi) sprintf(d, "%lu%08lu", (unsigned long)r->hi, (unsigned long)r->lo); else sprintf(d, "%lu", (unsigned long)r->lo);
-    printf("%s%se%d\n", r->neg ? "-" : "", d, r->e);
+    if (s == DEC_BIG) { printf("ERR:BIG\n"); return; }           /* (the one code with no value) */
+    if (dec_isnan(r)) printf("nan");
+    else if (dec_isinf(r)) printf("%s", r->neg ? "-inf" : "inf");
+    else if (dec_is_zero(r)) printf("0");
+    else {
+        if (r->hi) sprintf(d, "%lu%08lu", (unsigned long)r->hi, (unsigned long)r->lo); else sprintf(d, "%lu", (unsigned long)r->lo);
+        printf("%s%se%d", r->neg ? "-" : "", d, r->e);
+    }
+    if (s) printf("!%s", E[s]);                                  /* value!FLAG: the value the standard gives, and its flag */
+    printf("\n");
 }
 static int num(const char *t, dec *r) { int u, s = dec_parse(t, &u, r); if (!u || t[u]) { printf("BADINPUT %s\n", t); return 0; } return s == DEC_OK; }
 
@@ -51,7 +58,7 @@ int main(void)
         else if (!strcmp(op, "text")) { char t[DEC_TEXT]; dec_text(&x, t); printf("%s\n", t); continue; }
         else if (!strcmp(op, "print")) { char t[DEC_TEXT]; dec_print(&x, t); printf("%s\n", t); continue; }
         else if (!strcmp(op, "fmt")) { char t[500]; if (!dec_fmt(&x, atoi(b), t, sizeof t)) strcpy(t, "NOROOM"); printf("%s\n", t); continue; }
-        else if (!strcmp(op, "fix")) { s32 v; s = dec_to_fix(&x, 16, &v); if (s) out(s, &r); else { dec_from_fix(&r, v, 16, 4); out(0, &r); } continue; }
+        else if (!strcmp(op, "fix")) { s32 v; s = dec_to_fix(&x, 16, &v); if (s) printf("ERR:%s\n", s == DEC_OVERFLOW ? "OVERFLOW" : "DOMAIN"); else { dec_from_fix(&r, v, 16, 4); out(0, &r); } continue; }
         else { printf("BADOP %s\n", op); continue; }
         out(s, &r);
     }

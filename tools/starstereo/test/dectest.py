@@ -8,10 +8,12 @@ from fractions import Fraction
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 300
 rnd = random.Random(1993)
-C = Context(prec=16, Emax=384, Emin=-383, rounding=ROUND_HALF_EVEN, clamp=1, traps=[Overflow, DivisionByZero, InvalidOperation])
+C = Context(prec=16, Emax=384, Emin=-383, rounding=ROUND_HALF_EVEN, clamp=1, traps=[])   # (traps off: the standard's default, GCS's)
 BIG = Context(prec=2000, Emax=999999, Emin=-999999, traps=[Overflow, DivisionByZero, InvalidOperation])
 
 def canon(d):
+    if d.is_nan(): return 'nan'
+    if d.is_infinite(): return '-inf' if d.is_signed() else 'inf'
     if d.is_zero(): return '0'
     s, digits, e = d.as_tuple()
     t = ''.join(map(str, digits)).rstrip('0')
@@ -28,11 +30,20 @@ def num(lo=-20, hi=20, digits=16):
 def pos(lo=-20, hi=20, digits=16): return num(lo, hi, digits).lstrip('-')
 
 def run(op, f, *args):
-    try: r = canon(f(*[D(a) for a in args]))
-    except Overflow: r = 'ERR:OVERFLOW'
-    except DivisionByZero: r = 'ERR:DIVZERO'
-    except InvalidOperation: r = 'ERR:DOMAIN'
+    # the value, and the flag the operation raised (as dec.c's code): value!FLAG
+    C.clear_flags()
+    r = canon(f(*[D(a.replace('nan', 'NaN').replace('inf', 'Infinity')) for a in args]))
+    for flag, name in ((InvalidOperation, 'DOMAIN'), (DivisionByZero, 'DIVZERO'), (Overflow, 'OVERFLOW')):
+        if C.flags[flag]: r += '!' + name; break
     print(op + ' ' + ' '.join(args) + '\t' + r)
+
+# ---- the special values: every pairing the oracle has (mod and div are GCS's own floor ones: by hand in dectest.mjs) ----
+SP = ['inf', '-inf', 'nan', '0', '1', '-1', '2', '-2', '0.5', '-0.5', '3', '2.5', '1e384', '-1e384']
+for a in SP:
+    for b in SP:
+        run('add', C.add, a, b); run('sub', C.subtract, a, b); run('mul', C.multiply, a, b); run('div', C.divide, a, b)
+        run('pow', C.power, a, b)
+    run('sqrt', C.sqrt, a); run('exp', C.exp, a); run('ln', C.ln, a); run('log10', C.log10, a)
 
 def floordiv(a, b):
     q = BIG.divide(a, b).to_integral_value(rounding=ROUND_FLOOR)
@@ -145,8 +156,8 @@ def asind(x, acos=False):
     return atan2d(s, x) if acos else atan2d(x, s)
 def runa(op, f, *args):
     try: r = canon(C.plus(f(*args)))
-    except Overflow: r = 'ERR:OVERFLOW'
-    except InvalidOperation: r = 'ERR:DOMAIN'
+    except Overflow: r = 'inf!OVERFLOW'               # (an invalid angle: a NaN, flagged -- the standard's default)
+    except InvalidOperation: r = 'nan!DOMAIN'
     print(op + ' ' + ' '.join(args) + '\t' + r)
 
 angles = [str(k) for k in range(-720, 721, 15)] + ['1e20', '-1e20', '3.6e2', '0.000001', '1e-300', '89.99999999999999', '90.00000000000001']

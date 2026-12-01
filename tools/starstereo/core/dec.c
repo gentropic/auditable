@@ -10,6 +10,14 @@
 #define BASE 10000UL
 #define BN_N 40                                   /* 160 digits */
 typedef struct { int n; u32 d[BN_N]; } bn;        /* little-endian limbs; n 0 is zero; d[n-1] never 0 */
+/* ---- the special values (DEC.H) ---- */
+int dec_isnan(const dec *a) { return a->e == DEC_E_NAN; }
+int dec_isinf(const dec *a) { return a->e == DEC_E_INF; }
+int dec_isfinite(const dec *a) { return a->e != DEC_E_NAN && a->e != DEC_E_INF; }
+void dec_inf(dec *r, int neg) { r->hi = r->lo = 0; r->e = DEC_E_INF; r->neg = (char)(neg ? 1 : 0); r->pad = 0; }
+void dec_nan(dec *r) { r->hi = r->lo = 0; r->e = DEC_E_NAN; r->neg = 0; r->pad = 0; }
+int dec_unordered(const dec *a, const dec *b) { return dec_isnan(a) || dec_isnan(b); }
+
 typedef struct { int neg, e; bn c; } xd;          /* (-1)^neg * c * 10^e, any number of digits */
 
 static int ovf;                                   /* a limb count past BN_N (can't happen at the precisions used) */
@@ -290,7 +298,7 @@ static int fin(const xd *x0, dec *r)
     bn q;
     u32 lo;
     r->hi = r->lo = 0; r->e = 0; r->neg = 0; r->pad = 0;
-    if (ovf) { ovf = 0; return DEC_OVERFLOW; }
+    if (ovf) { ovf = 0; dec_inf(r, x.neg); return DEC_OVERFLOW; }
     if (xz(&x)) return DEC_OK;
     d = bn_digits(&x.c);
     drop = d - 16;
@@ -298,7 +306,7 @@ static int fin(const xd *x0, dec *r)
     if (drop > 0) xdrop(&x, drop);
     if (xz(&x)) return DEC_OK;
     xstrip(&x);
-    if (xadj(&x) > 384) return DEC_OVERFLOW;
+    if (xadj(&x) > 384) { dec_inf(r, x.neg); return DEC_OVERFLOW; }   /* (the standard's default: +-inf) */
     lo = bn_div_small(&q, &x.c, 10000);
     lo += bn_div_small(&q, &q, 10000) * 10000;
     r->lo = lo;
@@ -308,16 +316,16 @@ static int fin(const xd *x0, dec *r)
 }
 
 void dec_int(dec *r, long v) { xd x; xint(&x, v); fin(&x, r); }
-int dec_is_zero(const dec *a) { return !a->hi && !a->lo; }
-int dec_sign(const dec *a) { return dec_is_zero(a) ? 0 : a->neg ? -1 : 1; }
-int dec_cmp(const dec *a, const dec *b) { xd x, y; xof(&x, a); xof(&y, b); return xcmp(&x, &y); }
-void dec_neg(const dec *a, dec *r) { *r = *a; if (!dec_is_zero(a)) r->neg = (char)!a->neg; }
+static int f_is_zero(const dec *a) { return !a->hi && !a->lo; }
+static int f_sign(const dec *a) { return dec_is_zero(a) ? 0 : a->neg ? -1 : 1; }
+static int f_cmp(const dec *a, const dec *b) { xd x, y; xof(&x, a); xof(&y, b); return xcmp(&x, &y); }
+static void f_neg(const dec *a, dec *r) { *r = *a; if (!dec_is_zero(a)) r->neg = (char)!a->neg; }
 void dec_abs(const dec *a, dec *r) { *r = *a; r->neg = 0; }
 
-int dec_add(const dec *a, const dec *b, dec *r) { xd x, y, z; xof(&x, a); xof(&y, b); xadd(&z, &x, &y, 18); return fin(&z, r); }
-int dec_sub(const dec *a, const dec *b, dec *r) { xd x, y, z; xof(&x, a); xof(&y, b); xsub(&z, &x, &y, 18); return fin(&z, r); }
-int dec_mul(const dec *a, const dec *b, dec *r) { xd x, y, z; xof(&x, a); xof(&y, b); xmul(&z, &x, &y); return fin(&z, r); }
-int dec_div(const dec *a, const dec *b, dec *r)
+static int f_add(const dec *a, const dec *b, dec *r) { xd x, y, z; xof(&x, a); xof(&y, b); xadd(&z, &x, &y, 18); return fin(&z, r); }
+static int f_sub(const dec *a, const dec *b, dec *r) { xd x, y, z; xof(&x, a); xof(&y, b); xsub(&z, &x, &y, 18); return fin(&z, r); }
+static int f_mul(const dec *a, const dec *b, dec *r) { xd x, y, z; xof(&x, a); xof(&y, b); xmul(&z, &x, &y); return fin(&z, r); }
+static int f_div(const dec *a, const dec *b, dec *r)
 {
     xd x, y, z;
     if (dec_is_zero(b)) return DEC_DIVZERO;
@@ -340,7 +348,7 @@ static int xfloordiv(xd *q, const xd *a, const xd *b)
     if (!q->c.n) q->neg = 0;
     return DEC_OK;
 }
-int dec_idiv(const dec *a, const dec *b, dec *r)
+static int f_idiv(const dec *a, const dec *b, dec *r)
 {
     xd x, y, q;
     int s;
@@ -349,7 +357,7 @@ int dec_idiv(const dec *a, const dec *b, dec *r)
     if ((s = xfloordiv(&q, &x, &y)) != DEC_OK) return s;
     return fin(&q, r);
 }
-int dec_mod(const dec *a, const dec *b, dec *r)
+static int f_mod(const dec *a, const dec *b, dec *r)
 {
     xd x, y, q, p, m;
     int s;
@@ -359,6 +367,14 @@ int dec_mod(const dec *a, const dec *b, dec *r)
     xmul(&p, &y, &q);
     xsub(&m, &x, &p, 60);
     return fin(&m, r);
+}
+
+/* the value an error code stands for: OVERFLOW and DIVZERO +-inf (the sign given), DOMAIN NaN; BIG none */
+static int spec_of(int code, int neg, dec *r)
+{
+    if (code == DEC_OVERFLOW || code == DEC_DIVZERO) dec_inf(r, neg);
+    else if (code == DEC_DOMAIN) dec_nan(r);
+    return code;
 }
 
 /* ---- the functions: worked to W digits, W rising until the answer's rounding is sure ---- */
@@ -373,19 +389,19 @@ static int ziv(xfun f, const dec *a, const dec *b, dec *out)
     if (b) xof(&y, b); else xint(&y, 0);
     for (i = 0; i < 4; i++) {
         ex = f(&r, &x, &y, Ws[i]);
-        if (ex < 0) return -ex;                       /* (an error: -DEC_...) */
+        if (ex < 0) return spec_of(-ex, x.neg, out);   /* (an error: -DEC_..., and the value the standard gives) */
         if (ex || xz(&r)) return fin(&r, out);
         bn_u(&u.c, 1); u.neg = 0; u.e = xadj(&r) - Ws[i] + 4;   /* the bound: within 10^4 units of the last digit */
         xsub(&lo, &r, &u, Ws[i] + 6); xadd(&hi, &r, &u, Ws[i] + 6);
         s1 = fin(&lo, &dl); s2 = fin(&hi, &dh);
         if (s1 == DEC_OK && s2 == DEC_OK && dl.hi == dh.hi && dl.lo == dh.lo && dl.e == dh.e && dl.neg == dh.neg) { *out = dl; return DEC_OK; }
-        if (s1 == DEC_OVERFLOW && s2 == DEC_OVERFLOW) return DEC_OVERFLOW;
+        if (s1 == DEC_OVERFLOW && s2 == DEC_OVERFLOW) { dec_inf(out, r.neg); return DEC_OVERFLOW; }
     }
     return fin(&r, out);
 }
 
 static int c_sqrt(xd *r, const xd *a, const xd *b, int W) { (void)b; xsqrt(r, a, W); xround(r, W + 2); return 0; }
-int dec_sqrt(const dec *a, dec *r)
+static int f_sqrt(const dec *a, dec *r)
 {
     xd x, z;
     if (a->neg && !dec_is_zero(a)) return DEC_DOMAIN;
@@ -421,7 +437,7 @@ static int c_exp(xd *r, const xd *a, const xd *b, int W)
     xexp(r, a, W);
     return 0;
 }
-int dec_exp(const dec *a, dec *r) { return ziv(c_exp, a, 0, r); }
+static int f_exp(const dec *a, dec *r) { return ziv(c_exp, a, 0, r); }
 
 /* ln of m in [0.1, 10): square roots until it is within 1% of 1 (none when it is already: m - 1 then exact, so no
    digits are lost to cancellation), then 2 atanh((m-1)/(m+1)) */
@@ -468,7 +484,7 @@ static int c_ln(xd *r, const xd *a, const xd *b, int W)
     xln(r, a, W);
     return 0;
 }
-int dec_ln(const dec *a, dec *r) { return ziv(c_ln, a, 0, r); }
+static int f_ln(const dec *a, dec *r) { return ziv(c_ln, a, 0, r); }
 static int c_log10(xd *r, const xd *a, const xd *b, int W)
 {
     xd t, l;
@@ -479,7 +495,7 @@ static int c_log10(xd *r, const xd *a, const xd *b, int W)
     xln(&t, a, W + 4); xln10(&l, W + 4); xdivr(r, &t, &l, W + 4);
     return 0;
 }
-int dec_log10(const dec *a, dec *r) { return ziv(c_log10, a, 0, r); }
+static int f_log10(const dec *a, dec *r) { return ziv(c_log10, a, 0, r); }
 
 /* a ^ b: a whole b by squaring (exactly while it fits), any other by e^(b ln a) */
 static int c_pow(xd *r, const xd *a, const xd *b, int W)
@@ -521,7 +537,7 @@ static int c_pow(xd *r, const xd *a, const xd *b, int W)
     xexp(r, &t, W);
     return 0;
 }
-int dec_pow(const dec *a, const dec *b, dec *r) { return ziv(c_pow, a, b, r); }
+static int f_pow(const dec *a, const dec *b, dec *r) { return ziv(c_pow, a, b, r); }
 
 /* ---- the angles, in degrees ---- */
 static xd pic; static int piw = 0;
@@ -627,8 +643,8 @@ static int c_sin(xd *r, const xd *a, const xd *b, int W)
     r->neg = ng; xround(r, W);
     return 0;
 }
-int dec_sin(const dec *a, dec *r) { return ziv(c_sin, a, 0, r); }
-int dec_cos(const dec *a, dec *r) { dec one; dec_int(&one, 1); return ziv(c_sin, a, &one, r); }
+static int f_sin(const dec *a, dec *r) { return ziv(c_sin, a, 0, r); }
+static int f_cos(const dec *a, dec *r) { dec one; dec_int(&one, 1); return ziv(c_sin, a, &one, r); }
 static int c_tan(xd *r, const xd *a, const xd *b, int W)
 {
     xd s, c, z;
@@ -643,7 +659,7 @@ static int c_tan(xd *r, const xd *a, const xd *b, int W)
     xdivr(r, &s, &c, W);
     return 0;
 }
-int dec_tan(const dec *a, dec *r) { return ziv(c_tan, a, 0, r); }
+static int f_tan(const dec *a, dec *r) { return ziv(c_tan, a, 0, r); }
 
 /* atan2(y, x) in degrees, (-180, 180] */
 static int c_atan2(xd *r, const xd *y, const xd *x, int W)
@@ -671,7 +687,7 @@ static int c_atan2(xd *r, const xd *y, const xd *x, int W)
     *r = s; xround(r, W);
     return 0;
 }
-int dec_atan2(const dec *y, const dec *x, dec *r) { return ziv(c_atan2, y, x, r); }
+static int f_atan2(const dec *y, const dec *x, dec *r) { return ziv(c_atan2, y, x, r); }
 /* asin a = atan2(a, sqrt(1 - a^2)), acos a = atan2(sqrt(1 - a^2), a): 1 - a^2 is exact */
 static int c_asin(xd *r, const xd *a, const xd *b, int W)
 {
@@ -682,8 +698,8 @@ static int c_asin(xd *r, const xd *a, const xd *b, int W)
     xsqrt(&s, &s, W + 8); xround(&s, W + 8);
     return b->c.n ? c_atan2(r, &s, a, W) : c_atan2(r, a, &s, W);
 }
-int dec_asin(const dec *a, dec *r) { return ziv(c_asin, a, 0, r); }
-int dec_acos(const dec *a, dec *r) { dec one; dec_int(&one, 1); return ziv(c_asin, a, &one, r); }
+static int f_asin(const dec *a, dec *r) { return ziv(c_asin, a, 0, r); }
+static int f_acos(const dec *a, dec *r) { dec one; dec_int(&one, 1); return ziv(c_asin, a, &one, r); }
 
 /* ---- rounding to a place ---- */
 static int xquant(const dec *a, int n, int mode, xd *x)   /* to 10^-n: mode 0 half even, 1 floor, 2 ceiling */
@@ -701,10 +717,10 @@ static int xquant(const dec *a, int n, int mode, xd *x)   /* to 10^-n: mode 0 ha
         if (!q.n) x->neg = 0; }
     return DEC_OK;
 }
-int dec_round(const dec *a, int n, dec *r) { xd x; xquant(a, n, 0, &x); return fin(&x, r); }
-int dec_floor(const dec *a, dec *r) { xd x; xquant(a, 0, 1, &x); return fin(&x, r); }
-int dec_ceil(const dec *a, dec *r) { xd x; xquant(a, 0, 2, &x); return fin(&x, r); }
-int dec_whole(const dec *a, long *v)
+static int f_round(const dec *a, int n, dec *r) { xd x; xquant(a, n, 0, &x); return fin(&x, r); }
+static int f_floor(const dec *a, dec *r) { xd x; xquant(a, 0, 1, &x); return fin(&x, r); }
+static int f_ceil(const dec *a, dec *r) { xd x; xquant(a, 0, 2, &x); return fin(&x, r); }
+static int f_whole(const dec *a, long *v)
 {
     xd x;
     u32 n = 0;
@@ -720,7 +736,7 @@ int dec_whole(const dec *a, long *v)
 }
 
 /* ---- reading ---- */
-int dec_parse(const char *s, int *used, dec *r)
+static int f_parse(const char *s, int *used, dec *r)
 {
     const char *p = s;
     xd x;
@@ -749,7 +765,7 @@ int dec_parse(const char *s, int *used, dec *r)
     if (sticky) { bn one; bn_u(&one, 1); bn_mul_small(&x.c, &x.c, 10); bn_add(&x.c, &x.c, &one); x.e--; }
     x.neg = neg && x.c.n;
     if (x.c.n && x.e < -500) { r->hi = r->lo = 0; r->e = 0; r->neg = 0; return DEC_OK; }
-    if (x.c.n && xadj(&x) > 384 + 1) return DEC_OVERFLOW;
+    if (x.c.n && xadj(&x) > 384 + 1) { dec_inf(r, x.neg); return DEC_OVERFLOW; }
     return fin(&x, r);
 }
 
@@ -782,8 +798,8 @@ static void layout(const dec *a, char *s)         /* plain from 1e-6 up to 1e15,
     if (n > 1) { *s++ = '.'; strcpy(s, d + 1); s += n - 1; }
     sprintf(s, "e%d", adj);
 }
-void dec_text(const dec *a, char *s) { layout(a, s); }
-void dec_print(const dec *a, char *s)
+static void f_text(const dec *a, char *s) { layout(a, s); }
+static void f_print(const dec *a, char *s)
 {
     xd x;
     dec b;
@@ -791,7 +807,7 @@ void dec_print(const dec *a, char *s)
     if (fin(&x, &b) != DEC_OK) b = *a;               /* (9.9999999999e384 rounding up: shown as it is) */
     layout(&b, s);
 }
-int dec_fmt(const dec *a, int n, char *s, int size)
+static int f_fmt(const dec *a, int n, char *s, int size)
 {
     xd x;
     char d[24], *o = s;
@@ -829,7 +845,7 @@ void dec_from_fix(dec *r, s32 v, int shift, int decimals)
     fin(&x, &t);
     dec_round(&t, decimals, r);
 }
-int dec_to_fix(const dec *a, int shift, s32 *v)
+static int f_to_fix(const dec *a, int shift, s32 *v)
 {
     xd x, p;
     dec t;
@@ -842,4 +858,197 @@ int dec_to_fix(const dec *a, int shift, s32 *v)
     if (!dec_whole(&t, &w)) return DEC_OVERFLOW;
     *v = (s32)w;
     return DEC_OK;
+}
+
+/* ---- the public functions: the special values first, by the standard's rules (Python's decimal, traps off, is
+   the oracle: test/dectest.mjs), then the finite work above. A NaN in gives a NaN out with no flag; an invalid
+   operation gives a NaN and DEC_DOMAIN; a division of a non-zero by zero +-inf and DEC_DIVZERO; an overflow +-inf
+   and DEC_OVERFLOW ---- */
+static int qnan(dec *r) { dec_nan(r); return DEC_OK; }   /* a NaN in: a NaN out, quietly */
+static int bad(dec *r) { dec_nan(r); return DEC_DOMAIN; }  /* invalid: a NaN, flagged */
+static int oki(dec *r, int neg) { dec_inf(r, neg); return DEC_OK; }   /* +-inf, exactly so: no flag */
+static int okz(dec *r) { dec_int(r, 0); return DEC_OK; }
+static int rank(const dec *a) { return dec_isnan(a) ? 3 : dec_isinf(a) ? (a->neg ? -2 : 2) : 0; }
+static int whole_num(const dec *b) { dec f; return dec_isfinite(b) && f_floor(b, &f) == DEC_OK && f_cmp(&f, b) == 0; }
+static int odd_whole(const dec *b)                       /* b a whole odd number */
+{
+    dec h, two;
+    if (!whole_num(b)) return 0;
+    dec_int(&two, 2);
+    if (f_mod(b, &two, &h) != DEC_OK) return 0;
+    return !f_is_zero(&h);
+}
+
+int dec_is_zero(const dec *a) { return dec_isfinite(a) && f_is_zero(a); }
+int dec_sign(const dec *a) { return dec_isnan(a) ? 0 : dec_isinf(a) ? (a->neg ? -1 : 1) : f_sign(a); }
+int dec_cmp(const dec *a, const dec *b)                  /* total: -inf < finite < inf < nan (equal among themselves) */
+{
+    int ra = rank(a), rb = rank(b);
+    if (ra || rb) return ra == rb ? 0 : ra < rb ? -1 : 1;
+    return f_cmp(a, b);
+}
+void dec_neg(const dec *a, dec *r)
+{
+    if (dec_isnan(a)) { dec_nan(r); return; }
+    if (dec_isinf(a)) { dec_inf(r, !a->neg); return; }
+    f_neg(a, r);
+}
+
+int dec_add(const dec *a, const dec *b, dec *r)
+{
+    if (dec_isnan(a) || dec_isnan(b)) return qnan(r);
+    if (dec_isinf(a) && dec_isinf(b)) return a->neg == b->neg ? oki(r, a->neg) : bad(r);   /* inf - inf */
+    if (dec_isinf(a)) return oki(r, a->neg);
+    if (dec_isinf(b)) return oki(r, b->neg);
+    return f_add(a, b, r);
+}
+int dec_sub(const dec *a, const dec *b, dec *r)
+{
+    if (!dec_isfinite(a) || !dec_isfinite(b)) { dec nb; dec_neg(b, &nb); return dec_add(a, &nb, r); }
+    return f_sub(a, b, r);
+}
+int dec_mul(const dec *a, const dec *b, dec *r)
+{
+    if (dec_isnan(a) || dec_isnan(b)) return qnan(r);
+    if (dec_isinf(a) || dec_isinf(b)) {
+        if (dec_is_zero(a) || dec_is_zero(b)) return bad(r);   /* 0 x inf */
+        return oki(r, a->neg != b->neg);
+    }
+    return f_mul(a, b, r);
+}
+int dec_div(const dec *a, const dec *b, dec *r)
+{
+    if (dec_isnan(a) || dec_isnan(b)) return qnan(r);
+    if (dec_isinf(a)) return dec_isinf(b) ? bad(r) : oki(r, a->neg != b->neg);   /* inf / inf; inf / x */
+    if (dec_isinf(b)) return okz(r);                                             /* x / inf */
+    if (dec_is_zero(b)) {
+        if (dec_is_zero(a)) return bad(r);                                         /* 0 / 0 */
+        dec_inf(r, a->neg != b->neg); return DEC_DIVZERO;
+    }
+    return f_div(a, b, r);
+}
+/* floor division and its remainder (the sign of b), with infinities as a float's // and % have them */
+int dec_idiv(const dec *a, const dec *b, dec *r)
+{
+    if (dec_isnan(a) || dec_isnan(b)) return qnan(r);
+    if (dec_isinf(a)) return bad(r);
+    if (dec_isinf(b)) { if (dec_is_zero(a) || a->neg == b->neg) return okz(r); dec_int(r, -1); return DEC_OK; }
+    if (dec_is_zero(b)) { if (dec_is_zero(a)) return bad(r); dec_inf(r, a->neg != b->neg); return DEC_DIVZERO; }
+    return f_idiv(a, b, r);
+}
+int dec_mod(const dec *a, const dec *b, dec *r)
+{
+    if (dec_isnan(a) || dec_isnan(b)) return qnan(r);
+    if (dec_isinf(a) || dec_is_zero(b)) return bad(r);                           /* inf mod x; x mod 0 */
+    if (dec_isinf(b)) { if (dec_is_zero(a) || a->neg == b->neg) { *r = *a; return DEC_OK; } return oki(r, b->neg); }
+    return f_mod(a, b, r);
+}
+int dec_sqrt(const dec *a, dec *r)
+{
+    if (dec_isnan(a)) return qnan(r);
+    if (dec_isinf(a)) return a->neg ? bad(r) : oki(r, 0);
+    if (a->neg && !dec_is_zero(a)) return bad(r);
+    return f_sqrt(a, r);
+}
+int dec_exp(const dec *a, dec *r)
+{
+    if (dec_isnan(a)) return qnan(r);
+    if (dec_isinf(a)) return a->neg ? okz(r) : oki(r, 0);
+    return f_exp(a, r);
+}
+static int logs(const dec *a, dec *r, int ten)
+{
+    if (dec_isnan(a)) return qnan(r);
+    if (dec_isinf(a)) return a->neg ? bad(r) : oki(r, 0);
+    if (dec_is_zero(a)) return oki(r, 1);                    /* ln 0 = -inf, exactly (no flag: the oracle's) */
+    if (a->neg) return bad(r);
+    return ten ? f_log10(a, r) : f_ln(a, r);
+}
+int dec_ln(const dec *a, dec *r) { return logs(a, r, 0); }
+int dec_log10(const dec *a, dec *r) { return logs(a, r, 1); }
+int dec_pow(const dec *a, const dec *b, dec *r)
+{
+    if (dec_isnan(a) || dec_isnan(b)) return qnan(r);
+    if (dec_is_zero(b)) { if (dec_is_zero(a)) return bad(r); dec_int(r, 1); return DEC_OK; }   /* 0^0; x^0 */
+    if (dec_isinf(a)) {
+        if (dec_isinf(b)) return a->neg ? bad(r) : b->neg ? okz(r) : oki(r, 0);
+        if (a->neg && !whole_num(b)) return bad(r);
+        return b->neg ? okz(r) : oki(r, a->neg && odd_whole(b));
+    }
+    if (dec_isinf(b)) {
+        dec one, aa; int c;
+        if (a->neg) return bad(r);                           /* (a negative to an infinite power) */
+        if (dec_is_zero(a)) return b->neg ? oki(r, 0) : okz(r);
+        dec_int(&one, 1); dec_abs(a, &aa); c = f_cmp(&aa, &one);
+        if (c == 0) { dec_int(r, 1); return DEC_OK; }
+        return (c < 0) == !b->neg ? okz(r) : oki(r, 0);       /* |a| < 1: +inf -> 0; |a| > 1: +inf -> inf */
+    }
+    if (dec_is_zero(a)) return b->neg ? oki(r, 0) : okz(r);  /* 0^-n = inf, as the oracle (no flag) */
+    if (a->neg && !whole_num(b)) return bad(r);              /* (before any size: invalid however large) */
+    if (a->neg && whole_num(b)) {                            /* a negative base to a whole power: |a|^b, the sign by
+                                                                b's parity -- an overflow included, and a power too
+                                                                big to count exactly (whole past 16 digits: even) */
+        dec aa; int s;
+        dec_abs(a, &aa);
+        s = f_pow(&aa, b, r);
+        if (odd_whole(b)) dec_neg(r, r);
+        return s;
+    }
+    return f_pow(a, b, r);
+}
+static int trig1(int (*f)(const dec *, dec *), const dec *a, dec *r)
+{
+    if (dec_isnan(a)) return qnan(r);
+    if (dec_isinf(a)) return bad(r);
+    return f(a, r);
+}
+int dec_sin(const dec *a, dec *r) { return trig1(f_sin, a, r); }
+int dec_cos(const dec *a, dec *r) { return trig1(f_cos, a, r); }
+int dec_tan(const dec *a, dec *r) { return trig1(f_tan, a, r); }   /* (tan 90: a NaN, flagged) */
+int dec_asin(const dec *a, dec *r) { return trig1(f_asin, a, r); }
+int dec_acos(const dec *a, dec *r) { return trig1(f_acos, a, r); }
+int dec_atan2(const dec *y, const dec *x, dec *r)        /* infinities as IEEE's atan2, in (-180, 180] */
+{
+    int deg;
+    if (dec_isnan(y) || dec_isnan(x)) return qnan(r);
+    if (dec_isinf(y)) { deg = dec_isinf(x) ? (x->neg ? 135 : 45) : 90; dec_int(r, y->neg ? -deg : deg); return DEC_OK; }
+    if (dec_isinf(x)) { dec_int(r, x->neg ? 180 : 0); return DEC_OK; }
+    return f_atan2(y, x, r);
+}
+int dec_round(const dec *a, int n, dec *r) { if (!dec_isfinite(a)) { *r = *a; return DEC_OK; } return f_round(a, n, r); }
+int dec_floor(const dec *a, dec *r) { if (!dec_isfinite(a)) { *r = *a; return DEC_OK; } return f_floor(a, r); }
+int dec_ceil(const dec *a, dec *r) { if (!dec_isfinite(a)) { *r = *a; return DEC_OK; } return f_ceil(a, r); }
+int dec_whole(const dec *a, long *v) { return dec_isfinite(a) && f_whole(a, v); }
+
+static const char *spec_text(const dec *a) { return dec_isnan(a) ? "nan" : a->neg ? "-inf" : "inf"; }
+void dec_text(const dec *a, char *s) { if (!dec_isfinite(a)) { strcpy(s, spec_text(a)); return; } f_text(a, s); }
+void dec_print(const dec *a, char *s) { if (!dec_isfinite(a)) { strcpy(s, spec_text(a)); return; } f_print(a, s); }
+int dec_fmt(const dec *a, int n, char *s, int size)
+{
+    if (!dec_isfinite(a)) { if ((int)strlen(spec_text(a)) >= size) return 0; strcpy(s, spec_text(a)); return 1; }
+    return f_fmt(a, n, s, size);
+}
+/* the words: inf, infinity, nan, in any case, a sign before inf; whole words only (not "info", "nancy") */
+int dec_parse(const char *s, int *used, dec *r)
+{
+    static const char *const W[3] = { "infinity", "inf", "nan" };
+    int k, i = 0, neg = 0, n;
+    char c;
+    if (s[i] == '+' || s[i] == '-') { neg = s[i] == '-'; i++; }
+    for (k = 0; k < 3; k++) {
+        for (n = 0; W[k][n] && (s[i + n] | 32) == W[k][n]; n++) ;
+        if (W[k][n]) continue;
+        c = s[i + n];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.') continue;
+        if (k == 2) { if (i) break; dec_nan(r); } else dec_inf(r, neg);   /* (no sign on nan) */
+        *used = i + n;
+        return DEC_OK;
+    }
+    return f_parse(s, used, r);
+}
+int dec_to_fix(const dec *a, int shift, s32 *v)
+{
+    if (dec_isnan(a)) return DEC_DOMAIN;
+    if (dec_isinf(a)) return DEC_OVERFLOW;
+    return f_to_fix(a, shift, v);
 }
