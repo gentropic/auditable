@@ -23,3 +23,11 @@ Prices seen 2026-11-30, shipping not included:
 The box's artwork: `box/box.py` places every panel on the E07 template's geometry (read from its PDF). It writes
 `build/box/box-art.png` and `.pdf` at the template's size, and `box-proof.png` with the template's lines laid over
 in magenta. It needs `print-templates/futura-box/` (the template) for the proof only.
+
+The other things in the box:
+- **Quick-reference card:** `box/card.py`, on the Tri-Folder Slim Dobra Z (Cod 07), 100 × 210 mm folded (300 × 210
+  open), colour both sides. Its template is in `futura-card/`. Seen 2026-11-30 on Couchê Fosco 115 g: 1 for
+  R$ 25,59, 5 for R$ 71,75, 10 for R$ 112,00.
+- **Disk label:** `box/label.py`, a 70 × 70 mm wrap-around label printed on the custom sticker ("Adesivo 100%
+  Personalizável", any size, coated paper or vinyl, cut out singly, lamination optional). Measure a disk's label
+  recess before ordering.
