@@ -160,6 +160,9 @@ digits and a power of ten, as a calculator's does, the international standard fo
     trapped. They are tested against Python's \typed{decimal} with its traps off.
   \item[Into the engine] When a script hands a number to the engine---a dip to add, a cone's angle---it is rounded to the
     engine's 16.16 or 2.30, as typed in. A number column of the data keeps three of its 32-bit values aside for the
-    others: the largest is $+\infty$, the next two from the bottom $-\infty$ and NaN---the value an empty cell always
-    had, so NaN \emph{is} an empty cell. An attitude never holds them.
+    others. The largest, $2^{31}-1$, is $+\infty$, and its negative is $-\infty$: they are where the engine's
+    fixed-point arithmetic already stops when a result is too large, so stopping there \emph{means} infinity. The one
+    value left below them, $-2^{31}$, is NaN, and is also an empty cell, so NaN \emph{is} an empty cell. It is the
+    only 32-bit number with no negative, as NaN has no sign and no order. Everything between is finite and symmetric:
+    a number negated is a number, and $\infty$ negated is $-\infty$. An attitude never holds them.
 \end{description}

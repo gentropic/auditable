@@ -11,9 +11,11 @@
 
 #define G         40                     /* the counting grid, as wuffle's */
 #define LBL       16                     /* a label's length */
-#define NOVAL     (-0x7FFFFFFFL)         /* an attitude not filled in yet; a number cell empty -- its NaN (GCS 1) */
-#define VINF      (0x7FFFFFFFL)          /* a number cell: +inf (the s32 range's ends, so cells order as numbers) */
-#define VNINF     (-0x7FFFFFFEL)         /* a number cell: -inf (finite cells: -0x7FFFFFFD .. 0x7FFFFFFE) */
+#define NOVAL     (-0x7FFFFFFFL - 1)     /* an attitude not filled in yet; a number cell empty -- its NaN (GCS 1).
+                                            INT_MIN: the one s32 with no negative, as NaN has no order (C89: no
+                                            -0x80000000L, which a 16-bit compiler reads as an unsigned long) */
+#define VINF      (0x7FFFFFFFL)          /* a number cell: +inf -- what fixmath saturates at, so saturating IS inf */
+#define VNINF     (-0x7FFFFFFFL)         /* ... -inf, its negative: finite cells are symmetric, -0x7FFFFFFE .. 0x7FFFFFFE */
 #define CELL_FINITE(v) ((v) != NOVAL && (v) != VINF && (v) != VNINF)
 
 /* ---- a dataset's own columns, beside the attitude: a station, a set, a date, a depth, notes. Typed: a number is

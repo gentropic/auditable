@@ -413,7 +413,7 @@ int num_word(const char *s, s32 *v)
     return 0;
 }
 /* ... counted in `dec` decimals (rounded half up past them); 0 if it isn't a number or doesn't fit (finite: the
-   range's three ends are NOVAL and the infinities) */
+   range stops at +-0x7FFFFFFE: past it are the infinities, and NOVAL below them) */
 int parse_num(const char *s, int dec, s32 *v)
 {
     unsigned long a = 0;
@@ -431,7 +431,7 @@ int parse_num(const char *s, int dec, s32 *v)
     if (seen < 0) seen = 0;
     for (; seen < dec; seen++) { if (a > 214748364UL) return 0; a *= 10; }
     a += (unsigned long)round;
-    if (a > (neg ? 2147483645UL : 2147483646UL)) return 0;
+    if (a > 2147483646UL) return 0;
     *v = neg ? -(s32)a : (s32)a;
     return 1;
 }

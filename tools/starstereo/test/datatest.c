@@ -646,6 +646,11 @@ int main(int argc, char **argv)
               && cell_put(&rows[0], cg, "1.5") && rows[0].x[cg].v == 15, "... typed into a cell: -inf, nan (empty), a number again");
         check(!cell_put(&rows[0], cg, "214748364.7") && !cell_put(&rows[0], cg, "-214748364.7") && cell_put(&rows[0], cg, "214748363.9") && rows[0].x[cg].v == 2147483639L
               && cell_put(&rows[0], cg, "1.5"), "... the finite range stops short of the infinities");
+        check(VNINF == -VINF && CELL_FINITE(0x7FFFFFFEL) && CELL_FINITE(-0x7FFFFFFEL) && !CELL_FINITE(VINF) && !CELL_FINITE(VNINF)
+              && !CELL_FINITE(NOVAL) && NOVAL < VNINF && NOVAL == -0x7FFFFFFFL - 1,
+              "... symmetric: -inf is inf negated, the finite range +-0x7FFFFFFE, NaN (NOVAL) the s32 with no negative");
+        check(cell_put(&rows[0], cg, "-214748363.9") && rows[0].x[cg].v == -2147483639L && cell_put(&rows[0], cg, "1.5"),
+              "... a negative number as large as the largest positive reads too");
         /* selection, as IEEE: nan unordered (only != holds), the infinities at the ends */
         ng = nl = nn = 0;
         if (expr_compile("grade > 1", &g, e)) for (c = 0; c < nrows; c++) ng += expr_test(&g, &rows[c]);
