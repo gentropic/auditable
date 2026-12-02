@@ -173,5 +173,7 @@ data, however alike the files look.\end{note}
 StarStereo~3.0 keeps its results as Windows does, without the layers' panel. On the command line: \typed{results} lists them,
 numbered, with which are left out; \typed{result 2 notes the east wall, measured 3 June} puts notes on one;
 \typed{result 2 report off} leaves one out (\typed{on} puts it back); and \typed{report save REPORT.TXT}, or
-\typed{REPORT.RTF} for Rich Text, writes the report---or \cmd{Save Report} on its \cmd{File} menu. In a script, the last
-line of a night's work is usually \typed{report save}: Figure~\ref{fig:report} was written that way.
+\typed{REPORT.RTF} for Rich Text, writes the report---or \cmd{Save Report} on its \cmd{File} menu. With nothing computed
+yet it computes the statistics first, as \typed{report} would show them, so a script that only opens data and saves the
+report has one. In a script, the last line of a night's work is usually \typed{report save}: Figure~\ref{fig:report} was
+written that way.

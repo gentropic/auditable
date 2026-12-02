@@ -319,7 +319,7 @@ int report_write_with(const char *path, int rtf, const char *who, const char *tp
     FILE *f;
     char *text = (char *)REPORT_GCT, *doc = 0, *p, dir[260];
     for (i = 0; i < nres && !results[i].text; i++) ;
-    if (i == nres) { strcpy(msg, "nothing computed yet: run an analysis first (report alone computes the statistics)"); return 0; }
+    if (i == nres) { strcpy(msg, "nothing computed yet: open data, or run an analysis"); return 0; }
     {   int ord[MAXRES]; if (!res_report_order(ord)) { strcpy(msg, "every result is left out of the report: put one back in"); return 0; } }
     if (tpl) {                                           /* a template of the user's */
         long len;

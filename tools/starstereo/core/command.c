@@ -457,6 +457,11 @@ int cmd_run(char *line)
             if ((k = cl_word(&p)) != 0) {
                 if (!cl_is(k, "template") || !(t = cl_word(&p))) { cmd_no("report save FILE template T.GCT: the report made by a template of yours"); return 0; }
             }
+            {   int i;                                 /* (nothing computed yet but data there: the statistics first, kept as
+                                                          report keeps them -- what report would have shown) */
+                for (i = 0; i < nres && !results[i].text; i++) ;
+                if (i == nres && nplanes + nlines > 0) { cmd_report(text); report_add("Statistics", text); }
+            }
             dot = strrchr(f, '.');
             if (!report_write_with(f, dot && lower_eq(dot, ".rtf"), cmdh.who, t ? t : report_tpl[0] ? report_tpl : 0, !cmdh.batch && !gcs_running(), msg)) cmd_failed = 1;
             return 0;

@@ -334,7 +334,10 @@ o = run('JOINTS.CSV', `
 {
   const t1 = fs.readFileSync(path.join(work, 'R1.TXT'), 'latin1'), r1 = fs.readFileSync(path.join(work, 'R1.RTF'), 'latin1'), t2 = fs.readFileSync(path.join(work, 'R2.TXT'), 'latin1');
   const fp = (t1.match(/fingerprint ([0-9A-F]{8})/) || [])[1];
-  check('report save, nothing computed: refused', /nothing computed yet/.test(o) && !fs.existsSync(path.join(work, 'EMPTY.TXT')), o);
+  const e = fs.existsSync(path.join(work, 'EMPTY.TXT')) ? fs.readFileSync(path.join(work, 'EMPTY.TXT'), 'latin1') : '';
+  check('report save, nothing computed yet: the statistics computed first (what report shows), and written', /Statistics\r\n-+\r\n/.test(e) && /195 rows/.test(e) && !/nothing computed yet/.test(o), o + '\n' + e.slice(0, 400));
+  const o0 = run(null, 'report save NODATA.TXT', 'N.SCR');
+  check('report save with no data at all: refused, and says what to do', /nothing computed yet: open data/.test(o0) && !fs.existsSync(path.join(work, 'NODATA.TXT')), o0);
   check('report: the header -- the file, the program, the data and its fingerprint, the conventions', /^Report\r\n======\r\n\r\n- JOINTS\.CSV\r\n- computed by StarStereo 3\.0 for DOS\r\n/.test(t1) && /195 rows \(195 planes, 0 lines\), fingerprint [0-9A-F]{8}/.test(t1) && /equal-area \(Schmidt\) net, lower hemisphere/.test(t1), t1.slice(0, 600));
   check('report: the three accounts, each under its heading, none marked stale', /Statistics\r\n----------\r\n\r\n(    StarStereo 3\.0\r\n    for DOS\r\n\r\n)?    JOINTS\.CSV/.test(t1) && /Kinematic analysis\r\n-+\r\n\r\n    Kinematic analysis of 195 planes/.test(t1) && /Rose diagram\r\n-+\r\n\r\n    Rose of the strike/.test(t1) && !/computed on other data/.test(t1), t1);
   check('report: the references for those methods only', /Markland, J\.T\. 1972/.test(t1) && /Woodcock, N\.H\. 1977/.test(t1) && /Zar, J\.H\. 1999/.test(t1) && !/Michael, A\.J\./.test(t1) && !/Box, G\.E\.P\./.test(t1), (t1.match(/References[\s\S]*/) || [''])[0]);
