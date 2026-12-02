@@ -46,30 +46,16 @@ int wide_has_utf8(const char *s)                         /* some UTF-8 beyond AS
     return high;
 }
 #define has_utf8 wide_has_utf8
-static int to_wide(const char *s, wchar_t *w, int size)
-{
-    const unsigned char *p = (const unsigned char *)s;
-    unsigned cp;
-    int n = 0, k;
-    while (*p && n < size - 1) { if (!(k = utf8_at(p, &cp))) { cp = *p; k = 1; } w[n++] = (wchar_t)cp; p += k; }
-    w[n] = 0;
-    return n;
-}
+static int to_wide(const char *s, wchar_t *w, int size) { return uni_to_w(s, -1, w, size); }   /* (UNI.C: an emoji too, as its pair) */
 /* wide text as UTF-8 -- or, all of it in the code page, as the code page has it (a path that needn't be UTF-8 isn't) */
 void wide_to_8(const wchar_t *w, char *s, int size)
 {
-    int n = 0, plain = 1;
+    int plain = 1;
     const wchar_t *q;
     BOOL lost = FALSE;
     for (q = w; *q; q++) if (*q >= 0x80) plain = 0;
     if (!plain && WideCharToMultiByte(CP_ACP, 0, w, -1, s, size, NULL, &lost) > 0 && !lost) return;
-    for (; *w && n < size - 4; w++) {
-        unsigned c = *w;
-        if (c < 0x80) s[n++] = (char)c;
-        else if (c < 0x800) { s[n++] = (char)(0xC0 | c >> 6); s[n++] = (char)(0x80 | (c & 0x3F)); }
-        else { s[n++] = (char)(0xE0 | c >> 12); s[n++] = (char)(0x80 | (c >> 6 & 0x3F)); s[n++] = (char)(0x80 | (c & 0x3F)); }
-    }
-    s[n] = 0;
+    uni_from_w(w, -1, s, size);                          /* (UNI.C: a pair as the one character it is -- an emoji) */
 }
 
 FILE *file_open(const char *path, const char *mode)
