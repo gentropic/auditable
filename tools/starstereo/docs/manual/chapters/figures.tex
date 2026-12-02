@@ -27,13 +27,14 @@ the same figures in its RTF, each after the result it belongs to (Chapter~\ref{c
 \section{Figure files}
 \index{EPS}\index{PDF}\index{DXF}\index{HP-GL}\index{WMF}\index{exporting the net}% (index)
 
-\cmd{Export the net} on the \cmd{File} menu writes the figure in one of five formats, chosen under \cmd{Save as type}---or
+\cmd{Export the net} on the \cmd{File} menu writes the figure in one of six formats, chosen under \cmd{Save as type}---or
 by the name's own extension: \typed{FIG.PDF} is a PDF whatever the list says.
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
   \item[Encapsulated PostScript (\typed{.eps})] the journals' format: placed in a page layout or a \TeX\ document, sent
     to a PostScript printer or an imagesetter. Lines and text, at any size.
   \item[PDF (\typed{.pdf})] one page, the figure's size, Helvetica text: it opens in Acrobat Reader and prints anywhere.
+    Letters Helvetica hasn't go in with the font they came from (below).
     Figures~\ref{fig:export-net} and~\ref{fig:export-rose} are StarStereo's own PDFs, placed in this guide as they
     were written.
   \item[AutoCAD DXF (\typed{.dxf})] Release~12, in millimetres, each kind of element on a layer of its own:
@@ -43,7 +44,32 @@ by the name's own extension: \typed{FIG.PDF} is a PDF whatever the list says.
     programs, still read.
   \item[Windows metafile (\typed{.wmf})] a picture a word processor takes---\cmd{Insert}, \cmd{Picture} in Word---that
     stays sharp when it is scaled and prints at the printer's own resolution.
+  \item[PDF/A, archival (\typed{.pdf})] a PDF made to be kept: every letter's font inside it, its colours declared,
+    and---the point of it---the data the figure was drawn from inside it too, as the figure's source. Whoever has the
+    figure has the measurements: Acrobat Reader lists them among its attachments, and StarStereo opens them as any
+    file. It is PDF/A-3, the archives' standard (ISO~19005-3); StarStereo~93 writes it on Windows~2000 and later,
+    whose colour profile it declares.
 \end{description}
+
+\section{Letters in any alphabet}
+\index{Unicode!in figure files}\index{fonts!embedded}% (index)
+
+A label, or a dataset's name, in Chinese, in Greek or with Polish letters reaches every figure file. What Helvetica has
+is set in Helvetica, as always; for the rest StarStereo~93 looks through the fonts Windows has---Arial, Segoe~UI,
+Microsoft YaHei, Yu Gothic, Malgun Gothic and others---and takes the first that has the letter.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
+  \item[In a PDF] the font goes inside, cut down to the letters used: a few kilobytes, and the letters are text, found
+    by a search and copied as themselves. Such a PDF is version~1.2; one in Helvetica alone stays version~1.0.
+  \item[A font that may not be embedded] a font says what its maker allows, and StarStereo keeps to it: the letters of
+    one that may not go inside a document are drawn as their outlines, with the same text laid over them, invisible, so
+    a search still finds it---the way a scanned page carries the words read from it. Windows' own fonts allow embedding.
+  \item[In an EPS, a WMF, an HP-GL file] these carry no font: the letters are drawn as their outlines (the plotter's
+    pen goes round each one). Western Europe's accented letters stay text.
+  \item[In a DXF] as text, written the way AutoCAD reads any alphabet (\typed{\textbackslash U+8282}).
+\end{description}
+
+StarStereo~3.0 and~1.9, on DOS, have no fonts to look through: there these letters are a \typed{?}.
 
 \begin{figure}[h]
 \centering
@@ -70,7 +96,8 @@ take only pictures: a slide, a web page. For print, a figure file is better at a
 \index{copying!the net}\index{clipboard!the net}% (index)
 
 Click on the net and press \key{Ctrl}+\key{C} (or \cmd{Copy the net} on the \cmd{Edit} menu): the figure goes on the
-clipboard twice over, as a picture at 14 by 10 centimetres and as a bitmap. Paste into Word, and Word takes the picture;
+clipboard twice over, as a picture at 14 by 10 centimetres and as a bitmap (on Windows~NT and later a third time, as
+an enhanced metafile, whose letters are Unicode: a Chinese label arrives in Word as letters). Paste into Word, and Word takes the picture;
 paste into Paint, and Paint takes the bitmap. \key{Ctrl}+\key{C} in the table copies its rows instead
 (Chapter~\ref{ch:data}), and in a text---an account, the console---the text selected. A piece of an account goes as
 Rich Text too, in Courier New, so its columns are still columns when it lands in Word; and the picture's text is set in
@@ -87,6 +114,7 @@ StarStereo~1.9 prints on a dot-matrix printer, an Epson or any that speaks its c
 
 \section{In the console}
 
-\typed{eps FILE}, \typed{pdf FILE}, \typed{dxf FILE}, \typed{hpgl FILE} and \typed{wmf FILE} write the figure shown;
+\typed{eps FILE}, \typed{pdf FILE}, \typed{pdfa FILE}, \typed{dxf FILE}, \typed{hpgl FILE} and \typed{wmf FILE} write the
+figure shown;
 \typed{figure N} after the name writes figure \(N\) instead. \typed{figures} lists them. In a script
 (Appendix~\ref{ap:commands}), this is how a night's work leaves its figures on the disk for the morning.

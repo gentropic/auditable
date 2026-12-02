@@ -56,8 +56,9 @@ A file in UTF-8 (as Excel's \emph{CSV UTF-8} writes) is read as UTF-8; anything 
 uses. A file written on a machine set for another code page shows that code page's letters: save it again as UTF-8.
 
 \symptom{A character shows as a question mark}
-The screen's code page hasn't that character---a Chinese name on a Western Windows. The file opens and saves under its
-real name all the same, on Windows~2000 and later.
+On Windows~3.1 or~95: the screen's code page hasn't that character---a Chinese name on a Western Windows. The data
+keeps it; Windows~NT and later show it. On a newer Windows, a font with the letter is missing: Windows' own fonts for
+Chinese, Japanese and Korean come with it, or are added under \cmd{Settings}, \cmd{Language}.
 
 \section{The net}
 
@@ -89,7 +90,12 @@ It asked the printer before sending anything: switch it on, put it on line, load
 
 \symptom{A figure file opens with the wrong letters}
 The figures use Helvetica, which every PostScript printer and PDF reader has. A program that substitutes another font
-may lay the labels out a little differently; the lines are unaffected.
+may lay the labels out a little differently; the lines are unaffected. Letters Helvetica hasn't are inside the PDF
+with their own font, or drawn as outlines (Chapter~\ref{ch:figures}); from StarStereo~3.0 or~1.9 they are a \typed{?}.
+
+\symptom{An archival PDF isn't written: no colour profile}
+It declares its colours by Windows' sRGB profile, which Windows~2000 and later keep in their colour folder. On
+Windows~3.1 or~95 there is none: write a plain PDF.
 
 \symptom{The report's figures are missing in Word}
 They are Windows metafiles inside the RTF: an old word processor that reads RTF but not pictures shows the text alone.
