@@ -72,6 +72,10 @@ void work_reset(void);                   /* the arrangement a document starts wi
 extern int measure;
 extern long t_layout, t_net;
 void app_timing(void);
+/* STARLOG=FILE: the developers' timing log, as STAR30 keeps one -- each event as it starts (<) and ends (>), Windows'
+   milliseconds (GetTickCount), the count's method with it: where a slow machine's time goes */
+void star_log(const char *what, int method, int edge);
+void star_log_open(void);
 
 /* the accounts in tabs (textab.c) */
 int  text_register(void);

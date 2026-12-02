@@ -76,7 +76,15 @@ void analyse(void)
     st_mean(dv, n, &mean, &rbar);
 }
 
+void (*data_log)(const char *what, int method, int edge) = 0;
+static void data_count_(int method, int pj, void (*progress)(void *ctx, int done, int of), void *ctx);
 void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of), void *ctx)
+{
+    if (data_log) data_log("count", method, '<');
+    data_count_(method, pj, progress, ctx);
+    if (data_log) data_log("count", method, '>');
+}
+static void data_count_(int method, int pj, void (*progress)(void *ctx, int done, int of), void *ctx)
 {
     s32 cosc, *q = 0;
     int j;

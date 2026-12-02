@@ -127,6 +127,8 @@ void analyse(void);
 /* the counts for a contour method (1 Kamb, 2 one per cent), on a projection, a row at a time; `progress`
    (may be null) hears (done, of) every few rows */
 void data_count(int method, int proj, void (*progress)(void *ctx, int done, int of), void *ctx);
+/* the developers' timing log (STARLOG), where the program keeps one: each count, its method, as it starts ('<') and ends ('>') */
+extern void (*data_log)(const char *what, int method, int edge);
 
 /* ---- the active dataset as a value: several datasets live in a document (doc.c) and take turns being the active
    one -- the globals above. take: the active one into s, the globals left empty (a new file can be read); give: s

@@ -288,10 +288,12 @@ LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         old = (HBITMAP)SelectObject(mem, cache);
         if (net_dirty) {
             DWORD t0 = GetTickCount();
+            star_log("net", 0, '<');
             prepare();
             fig_kind = 1;                                /* (the net only: the charts have tabs of their own) */
             if (!smooth_on(mem) || !smooth_picture(mem, &rc, KS, base_name(), "File > Open (F2)", PAL, &last)) picture(mem, &rc, KS, 1, &last);
             net_dirty = 0;
+            star_log("net", 0, '>');
             if (measure) { t_net = (long)(GetTickCount() - t0); app_timing(); }
         }
         BitBlt(dc, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);

@@ -88,7 +88,9 @@ static void work_layout_(void);
 void work_layout(void)
 {
     DWORD t0 = measure ? GetTickCount() : 0;
+    star_log("layout", 0, '<');
     work_layout_();
+    star_log("layout", 0, '>');
     if (measure) { t_layout = (long)(GetTickCount() - t0); app_timing(); }
 }
 static void float_order(void);

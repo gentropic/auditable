@@ -150,6 +150,22 @@ void app_tree_refresh(void) { list_fill(); }
 void app_status(const char *s) { set_status(s); }
 int measure = 0;
 long t_net = 0;
+static FILE *slog;
+void star_log(const char *what, int method, int edge)
+{
+    if (!slog) return;
+    if (method) fprintf(slog, "%s %d%c %lu\n", what, method, edge, (unsigned long)GetTickCount());
+    else fprintf(slog, "%s%c %lu\n", what, edge, (unsigned long)GetTickCount());
+    fflush(slog);
+}
+static void count_log(const char *what, int method, int edge) { star_log(what, method, edge); }
+void star_log_open(void)
+{
+    char p[260];
+    if (!GetEnvironmentVariable("STARLOG", p, sizeof p) || !p[0] || !(slog = file_open(p, "a"))) return;
+    fprintf(slog, "start %lu\n", (unsigned long)GetTickCount());
+    data_log = count_log;
+}
 void app_timing(void)
 {
     char t[80];
@@ -659,6 +675,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     LoadString(inst, IDS_READY, status_text, sizeof status_text);
     STAGE(2, "the menu and the keys");
     ini_open();                                          /* STAR93.INI: what was there last time */
+    star_log_open();                                     /* (STARLOG: the developers' timing log) */
     proj = ini_int("Projection", ST_EQUAL_AREA) ? ST_EQUAL_ANGLE : ST_EQUAL_AREA;
     smooth_lines = ini_int("SmoothLines", -1);
     show_bar = ini_int("Toolbar", 1) != 0; show_status = ini_int("StatusBar", 1) != 0;
