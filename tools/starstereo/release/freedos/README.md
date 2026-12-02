@@ -17,12 +17,7 @@ sources inside, are attached to each StarStereo release beside the disks: that i
 | kernel.zip | 2043 | GPLv2 | 1efdba830a473891bf4c5c81e1858d86c247a0c2a03f00d69b5f40969c442905 |
 | freecom.zip | 0.85a | GPLv2 | 25fef0309e94e87b88b634452b780bd2821fb6d94b0d0e149ad97633ea7d6be7 |
 
-FreeCOM goes on the disks packed by UPX 4.2.4 (`--best`): 85,480 bytes become 66,834. (It was done when one 1.44 MB
-boot disk carried all three programs and had no room; since each boot disk carries one program, it is a saving, not a
-need.) `release.mjs` fetches `upx-4.2.4-win64.zip` from UPX's GitHub release
-into `build/upx/` and checks it (SHA-256 `22e9ef20e4c72aad85e32c71cbc9c086436c179456382aa75c0c24868456a671`); on
-another system, set `UPX` to a UPX 4.2.4. Every release unpacks the packed copy again and stops unless it is the same
-program: every byte equal (header, image, and FreeCOM's strings after the image) except the relocation table, which
-UPX writes back normalised, and whose 49 entries must each still point at the same address. Packing was tried in
-QEMU before it was adopted: the help texts, `VER` and the critical-error prompts are intact, and FreeCOM does not
-read itself again after starting.
+Both go on the disks as the packages have them. (FreeCOM was packed by UPX for a few releases, when one 1.44 MB boot
+disk carried all three programs and had no room; since each boot disk carries one program, it goes plain. UPX's
+default DOS decompressor also used 286 instructions, which stopped the 360 KB boot disk on an 8086 in
+v2026.12.01.3.)

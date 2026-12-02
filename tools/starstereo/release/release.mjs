@@ -70,57 +70,8 @@ const unzip1 = (zip, member, dir = fdDir) => {           // one member of a ZIP 
   }
   throw new Error(`${member} not in ${zip}`);
 };
-// FreeCOM goes on the disks packed by UPX 4.2.4 (85,480 bytes -> about 67 KB: the 1.44 MB disk's room). UPX is fetched
-// once into build/upx and checked like the packages; the packed copy is unpacked again and must be the same program:
-// the same bytes, header and image and FreeCOM's strings after it, but for the relocation table, which UPX writes back
-// normalised -- each entry must still point at the same place. Anything else and the release stops.
-const UPX = { zip: 'upx-4.2.4-win64.zip', exe: 'UPX-4.2.4-WIN64/UPX.EXE', version: 'upx 4.2.4',
-  url: 'https://github.com/upx/upx/releases/download/v4.2.4/upx-4.2.4-win64.zip',
-  sha256: '22e9ef20e4c72aad85e32c71cbc9c086436c179456382aa75c0c24868456a671' };
-async function upxExe() {
-  const dir = path.join(root, 'build', 'upx'), exe = path.join(dir, 'upx.exe');
-  if (process.env.UPX) {                                   // elsewhere than Windows: a UPX of the same version, named
-    const v = execFileSync(process.env.UPX, ['--version'], { encoding: 'utf8' }).split('\n')[0].trim();
-    if (v !== UPX.version) throw new Error(`UPX=${process.env.UPX} is ${v}, not ${UPX.version}`);
-    return process.env.UPX;
-  }
-  if (process.platform !== 'win32') throw new Error(`packing FreeCOM needs ${UPX.version}: set UPX to one`);
-  fs.mkdirSync(dir, { recursive: true });
-  const z = path.join(dir, UPX.zip);
-  if (!fs.existsSync(z)) {
-    const r = await fetch(UPX.url);
-    if (!r.ok) throw new Error(`${UPX.zip}: ${r.status}`);
-    fs.writeFileSync(z, Buffer.from(await r.arrayBuffer()));
-  }
-  const got = crypto.createHash('sha256').update(fs.readFileSync(z)).digest('hex');
-  if (got !== UPX.sha256) throw new Error(`${UPX.zip}: not the one expected (${got})`);
-  if (!fs.existsSync(exe)) fs.writeFileSync(exe, unzip1(UPX.zip, UPX.exe, dir));
-  return exe;
-}
-function sameProgram(a, b) {                               // two MZ files: equal but for how the relocations are written
-  const h = (x) => ({ n: x.readUInt16LE(6), at: x.readUInt16LE(0x18) });
-  const ha = h(a), hb = h(b);
-  if (a.length !== b.length || ha.n !== hb.n || ha.at !== hb.at) return 'the sizes differ';
-  const end = ha.at + 4 * ha.n;
-  for (let i = 0; i < a.length; i++) if ((i < ha.at || i >= end) && a[i] !== b[i]) return `byte ${i} differs`;
-  const lin = (x) => Array.from({ length: ha.n }, (_, k) => x.readUInt16LE(ha.at + 4 * k + 2) * 16 + x.readUInt16LE(ha.at + 4 * k)).sort((p, q) => p - q);
-  const la = lin(a), lb = lin(b);
-  for (let k = 0; k < ha.n; k++) if (la[k] !== lb[k]) return `relocation ${k} points elsewhere`;
-  return null;
-}
-async function packCom(plain) {
-  const exe = await upxExe(), t = fs.mkdtempSync(path.join(out, 'upx-'));
-  const p = path.join(t, 'PLAIN.COM'), q = path.join(t, 'PACKED.COM'), r = path.join(t, 'BACK.COM');
-  fs.writeFileSync(p, plain);
-  execFileSync(exe, ['-q', '--best', '--8086', '-o', q, p], { stdio: 'ignore' });
-  execFileSync(exe, ['-q', '-d', '-o', r, q], { stdio: 'ignore' });
-  const packed = fs.readFileSync(q), why = sameProgram(plain, fs.readFileSync(r));
-  fs.rmSync(t, { recursive: true, force: true });
-  if (why) throw new Error(`FreeCOM packed and unpacked is not FreeCOM: ${why}`);
-  return packed;
-}
 const BOOT = fs.readFileSync(path.join(here, 'freedos', 'BOOTFD.BIN'));
-const FD = [F('KERNEL.SYS', unzip1('kernel.zip', 'BIN/KERNL86.SYS')), F('COMMAND.COM', await packCom(unzip1('freecom.zip', 'BIN/COMMAND.COM'))),
+const FD = [F('KERNEL.SYS', unzip1('kernel.zip', 'BIN/KERNL86.SYS')), F('COMMAND.COM', unzip1('freecom.zip', 'BIN/COMMAND.COM')),
   F('FREEDOS.TXT', text('release/freedos/FREEDOS.TXT'))];
 const FD93 = [F('AUTOEXEC.BAT', text('release/freedos/AUTOEXEC.B93'))];
 const FD30 = [F('AUTOEXEC.BAT', text('release/freedos/AUTOEXEC.B30'))];

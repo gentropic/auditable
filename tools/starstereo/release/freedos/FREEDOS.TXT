@@ -8,10 +8,7 @@
   From FreeDOS 1.3, on this disk:
 
     KERNEL.SYS    the FreeDOS kernel 2043 (KERNL86.SYS: the 8086 build)
-    COMMAND.COM   FreeCOM 0.85a, the command interpreter -- packed by
-                  UPX 4.2.4 (upx.github.io); it unpacks itself
-                  as it starts, and "UPX -D COMMAND.COM" gives back the
-                  same program as the one in freecom.zip
+    COMMAND.COM   FreeCOM 0.85a, the command interpreter
     and the disk's boot sector, as FreeDOS's SYS writes it
 
   FreeDOS is free software under the GNU General Public License, version 2
