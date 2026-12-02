@@ -66,22 +66,10 @@ int tool_register(void)
 /* the form made from the dialog's template, as a child of the panel */
 static HWND make_form(int t)
 {
-    HRSRC r = FindResource(hinst, MAKEINTRESOURCE(tl[t].dlg), RT_DIALOG);
-    HGLOBAL g;
-    DWORD n;
-    void *src, *buf;
-    DLGTEMPLATE *dt;
     HWND f;
-    if (!r || !(g = LoadResource(hinst, r)) || !(src = LockResource(g))) return 0;
-    n = SizeofResource(hinst, r);
-    if (!(buf = malloc(n))) return 0;
-    memcpy(buf, src, n);
-    dt = (DLGTEMPLATE *)buf;
-    dt->style = (dt->style & ~(WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | WS_VISIBLE | WS_BORDER | WS_DLGFRAME)) | WS_CHILD;
     making = t;
-    f = CreateDialogIndirect(hinst, dt, tl[t].host, (DLGPROC)FormProc);
+    f = app_form(tl[t].dlg, tl[t].host, (DLGPROC)FormProc, 0, 1);   /* (in the system's font: LOOK.C) */
     making = -1;
-    free(buf);
     return f;
 }
 

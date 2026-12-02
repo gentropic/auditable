@@ -20,6 +20,7 @@ int app_quality(void);
    shown in that font, the title bar dark when the user's apps are */
 const char *app_ui_face(void);
 int  app_dialog(int id, DLGPROC proc);
+HWND app_form(int id, HWND parent, DLGPROC proc, LPARAM lp, int child);   /* a modeless form in the system's font (LOOK.C) */
 void *app_template_font(const void *t, unsigned long size);   /* LOOK.C: a dialog template in the interface's font
                                                                  (malloc'd; 0: keep its own -- the classic look) */
 int  file_dialog(OPENFILENAME *of, int save);                  /* WIDE.C: the Open/Save dialogs, Unicode on NT */

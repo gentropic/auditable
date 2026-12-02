@@ -110,6 +110,30 @@ static void *with_font(const BYTE *t, DWORD size)
     return out;
 }
 void *app_template_font(const void *t, unsigned long size) { ask_font(); return face[0] ? with_font((const BYTE *)t, (DWORD)size) : NULL; }
+
+/* a form -- a dialog made to stay, as a panel's or a tool's (modeless) -- in the same font as the dialogs: the template
+   copied with the font replaced, as app_dialog's; `child` makes it a child window, its frame and caption taken off (a
+   tool's form inside its panel). Without this the forms kept Windows 3.1's dialog font, bold, on every Windows */
+HWND app_form(int id, HWND parent, DLGPROC proc, LPARAM lp, int child)
+{
+    HRSRC r = FindResource(hinst, MAKEINTRESOURCE(id), RT_DIALOG);
+    HGLOBAL g;
+    DWORD n;
+    void *src, *t;
+    HWND f;
+    if (!r || !(g = LoadResource(hinst, r)) || !(src = LockResource(g))) return 0;
+    n = SizeofResource(hinst, r);
+    ask_font();
+    t = face[0] ? with_font((const BYTE *)src, n) : NULL;
+    if (!t) { if (!(t = malloc(n))) return 0; memcpy(t, src, n); }
+    if (child) {
+        DLGTEMPLATE *dt = (DLGTEMPLATE *)t;
+        dt->style = (dt->style & ~(WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | WS_VISIBLE | WS_BORDER | WS_DLGFRAME)) | WS_CHILD;
+    }
+    f = CreateDialogIndirectParam(hinst, (LPCDLGTEMPLATE)t, parent, proc, lp);
+    free(t);
+    return f;
+}
 int app_dialog(int id, DLGPROC proc)
 {
     HRSRC r;

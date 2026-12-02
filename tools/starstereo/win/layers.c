@@ -436,8 +436,8 @@ static BOOL CALLBACK LayerDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     }
     return FALSE;
 }
-HWND app_layer_form_for(HWND parent, int uid) { return CreateDialogParam(hinst, MAKEINTRESOURCE(IDD_PLAYER), parent, (DLGPROC)LayerDlg, (LPARAM)uid); }
-HWND app_layer_form(HWND parent) { return cur() ? CreateDialog(hinst, MAKEINTRESOURCE(IDD_PLAYER), parent, (DLGPROC)LayerDlg) : 0; }
+HWND app_layer_form_for(HWND parent, int uid) { return app_form(IDD_PLAYER, parent, (DLGPROC)LayerDlg, (LPARAM)uid, 0); }
+HWND app_layer_form(HWND parent) { return cur() ? app_form(IDD_PLAYER, parent, (DLGPROC)LayerDlg, 0, 0) : 0; }
 void layer_props(void)
 {
     if (!cur()) return;

@@ -829,10 +829,10 @@ HWND tools_form(int kind, int ri, HWND parent)
         else if (kind == RK_HIST) hspec = results[ri].spec.rose;
         else if (kind == RK_UNC) { uspec = results[ri].spec.unc; uclouds = results[ri].shown ? results[ri].mode : 0; }
     } else if (kind == RK_ROSE || kind == RK_HIST) { rspec = rose_spec_of[0]; hspec = rose_spec_of[1]; }
-    if (kind == RK_KIN) return CreateDialog(hinst, MAKEINTRESOURCE(IDD_PKIN), parent, (DLGPROC)KinDlg);
-    if (kind == RK_ROSE) return CreateDialog(hinst, MAKEINTRESOURCE(IDD_PROSE), parent, (DLGPROC)RoseDlg);
-    if (kind == RK_HIST) return CreateDialog(hinst, MAKEINTRESOURCE(IDD_PHIST), parent, (DLGPROC)HistDlg);
-    if (kind == RK_UNC) return CreateDialog(hinst, MAKEINTRESOURCE(IDD_PUNC), parent, (DLGPROC)UncDlg);
+    if (kind == RK_KIN) return app_form(IDD_PKIN, parent, (DLGPROC)KinDlg, 0, 0);
+    if (kind == RK_ROSE) return app_form(IDD_PROSE, parent, (DLGPROC)RoseDlg, 0, 0);
+    if (kind == RK_HIST) return app_form(IDD_PHIST, parent, (DLGPROC)HistDlg, 0, 0);
+    if (kind == RK_UNC) return app_form(IDD_PUNC, parent, (DLGPROC)UncDlg, 0, 0);
     return 0;
 }
 /* the form's settings computed: into result ri (its dataset made the active one), or a new result (ri -1) */
