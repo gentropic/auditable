@@ -28,7 +28,9 @@
     NOTE2026.TXT  what this program is
     LICENSE.TXT   the terms (MIT)
 
-  A set of more than one disk says, in PACKING.LST, what is on each.
+  A set of more than one disk says, in PACKING.LST, what is on each. The
+  720 KB disk holds the DOS editions alone -- 3.0 and 1.9, without STAR93.EXE
+  and SETUP.EXE: StarStereo 93 comes on the 1.44 MB, 2.88 MB and 1.2 MB disks.
 
   The 1.44 MB disk and the Field Edition's 360 KB disk also come as disks
   that start a PC: put one in drive A: and start the machine (or an

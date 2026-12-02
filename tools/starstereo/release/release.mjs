@@ -5,7 +5,8 @@
 //
 // The sets (every file plain, as the guide promises -- each program runs from the disk as it is):
 //   1440, 2880   one disk: everything
-//   1200, 720    two disks: Windows (StarStereo 93, Setup) and DOS (3.0, 1.9); the samples and scripts on both
+//   1200         two disks: Windows (StarStereo 93, Setup) and DOS (3.0, 1.9); the samples and scripts on both
+//   720          one disk: the DOS editions (3.0, 1.9) -- StarStereo 93 comes on the others
 //   360          one disk: the Field Edition alone -- the disk an 8086 took into the field
 // PACKING.LST on each disk says what is on which (STAR93 /INSTALL reads it).
 import { execFileSync } from 'node:child_process';
@@ -151,9 +152,10 @@ const SETS = [
   { id: '1200', label: '5¼-inch 1.2 MB', disks: [
     { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
     { what: 'DOS', files: [...DOS, INSTALL, F('README.TXT', text('release/README.TXT')), ...samples, ...scripts] }] },
-  { id: '720', label: '3½-inch 720 KB', disks: [
-    { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
-    { what: 'DOS', files: [...DOS, INSTALL, F('README.TXT', text('release/README.TXT')), ...samples, ...scripts] }] },
+  // (720 KB: the DOS editions alone. StarStereo 93 needs a 386 for Win32s, and a 386 of 1993 came with a 1.44 MB
+  // drive; the 720 KB drive is the older PC's and the laptop's -- 3.0's and 1.9's)
+  { id: '720', label: '3½-inch 720 KB, the DOS editions', disks: [
+    { what: 'StarStereo 3.0 and 1.9, for DOS', files: [...DOCS, ...DOS, INSTALL, ...samples, ...scripts] }] },
   { id: '360', label: '5¼-inch 360 KB, the Field Edition', field: true, boot: [...FD, ...FDFIELD], disks: [
     { what: 'StarStereo 1.9, the Field Edition', files: [F('README.TXT', text('field/README.TXT')), F('NOTE2026.TXT', text('release/NOTE2026.TXT')),
       F('LICENSE.TXT', text('release/LICENSE.TXT')), ...DOS.filter((f) => f.name !== 'STAR30.EXE' && f.name !== 'README19.TXT'), ...samples] }] },
