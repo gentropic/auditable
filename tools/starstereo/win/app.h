@@ -78,6 +78,7 @@ void app_timing(void);
 void star_log(const char *what, int method, int edge);
 void star_log_open(void);
 void star_count_progress(void);
+void app_show_frame(void);                 /* the frame shown, if the start still holds it hidden (MAIN.C) */
 void star_mark(const char *what);           /* (STARLOG: a start-up step's time) */
 extern int star_counting;                /* a count is running (its progress shown, the messages taken between rows): the
                                             panels that read the data don't paint till it's over -- a dataset is swapped in */

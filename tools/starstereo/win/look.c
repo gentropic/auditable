@@ -116,6 +116,7 @@ int app_dialog(int id, DLGPROC proc)
     HGLOBAL g;
     void *t;
     int res;
+    app_show_frame();                                    /* (a question at the start: the program behind it) */
     ask_font();
     if (face[0] && (r = FindResource(hinst, MAKEINTRESOURCE(id), RT_DIALOG)) != NULL && (g = LoadResource(hinst, r)) != NULL &&
         (t = with_font((const BYTE *)LockResource(g), SizeofResource(hinst, r))) != NULL) {

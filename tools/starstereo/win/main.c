@@ -756,6 +756,20 @@ static void star_marks_out(void)
     for (i = 0; i < mk_n; i++) fprintf(slog, "start %-26s %6lu us\n", mk_what[i], (unsigned long)mk_us[i]);
     fflush(slog);
 }
+/* the frame held hidden while the start makes and places everything, then shown: its first paint the finished window.
+   Anything that asks the user something before then (a file's columns to be chosen, its dialog) shows it first, so
+   that the question has the program behind it (LOOK.C) */
+static int show_held = 0, show_how = SW_SHOWNORMAL;
+void app_show_frame(void)
+{
+    if (!show_held || !frame) return;
+    show_held = 0;
+    ShowWindow(frame, show_how);
+    star_mark("ShowWindow");
+    UpdateWindow(frame);
+    if (netwin && IsWindowVisible(netwin)) SetFocus(netwin);
+    star_mark("UpdateWindow");
+}
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     MSG mg;
@@ -847,6 +861,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     {   const char *q;                                   /* /PIPE: no window at all -- commands on stdin (CONSOLE.C con_pipe) */
         for (q = cmd; *q; q++) if ((q == cmd || q[-1] == ' ') && (q[0] == '/' || q[0] == '-') && !strnicmp(q + 1, "PIPE", 4) && (q[5] == 0 || q[5] == ' ')) pipe_mode = 1;
         if (pipe_mode) show = SW_HIDE; }
+    if (!pipe_mode) { show_held = 1; show_how = show; }   /* (shown when everything is made, or when a question needs it: app_show_frame) */
     data_new();
     res_hook = res_news;                                 /* (a result's account changed, or it went: its tabs follow) */
     res_charts_many = 1;                                 /* (each chart its own tab, beside the net) */
@@ -882,11 +897,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         /* shown now, everything in it made and placed while it was hidden: its first paint the finished window, and
            the message loop straight after -- ready as soon as it is seen (a script, though, runs in sight: below) */
         star_mark("files, open_net (hidden)");
-        ShowWindow(frame, show);
-        star_mark("ShowWindow");
-        UpdateWindow(frame);
-        if (netwin && IsWindowVisible(netwin)) SetFocus(netwin);
-        star_mark("UpdateWindow");
+        app_show_frame();
         STAGE(4, "the frame shown");
         if (want_listen) { char t[200]; live_start(t); set_status(t); con_print(t); }
         if (want_run == 2) con_run(script);
