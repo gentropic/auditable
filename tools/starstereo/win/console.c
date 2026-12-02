@@ -132,13 +132,26 @@ static void pipe_status(const char *why)
     WriteFile(pipe_out, "\r\n", 2, &w, NULL);
 }
 
+/* the console is made the first time it is shown (STAR93 starts sooner for it); what is said to it before then waits
+   here, its record, and goes in when it is made */
+static char *early;
+static size_t nearly;
 void con_print(const char *s)
 {
     char *o, *t, *in = 0;
     int n, ps;
     if (piping) { pipe_write(s); if (piping == 1) return; }   /* (live: in the record too) */
     else diary_put(s);                                   /* (a pipe's went to the diary through pipe_write) */
-    if (!ed || !(o = crlf(s))) return;
+    if (!ed) {
+        if ((o = crlf(s)) != 0) {
+            size_t k = strlen(o);
+            char *e = nearly + k < 30000 ? (char *)realloc(early, nearly + k + 1) : 0;
+            if (e) { early = e; memcpy(early + nearly, o, k + 1); nearly += k; }
+            free(o);
+        }
+        return;
+    }
+    if (!(o = crlf(s))) return;
     n = tlen();
     if (live) {
         ps = inpos - (int)strlen(PROMPT);
@@ -516,6 +529,7 @@ void con_make(void)
     SendMessage(ed, EM_LIMITTEXT, (WPARAM)30000, 0);
     edit_proc = (WNDPROC)SetWindowLong(ed, GWL_WNDPROC, (LONG)ConEdit);
     SetWindowText(ed, "StarStereo 93 -- GCS 1, the GCU Command System. help lists the commands.\r\n");
+    if (early) { int n = tlen(); sel(n, n); SendMessage(ed, EM_REPLACESEL, FALSE, (LPARAM)early); free(early); early = 0; nearly = 0; }
     prompt();
     work_panel(TAB_CONSOLE, conwin, "Console", 1);
 }

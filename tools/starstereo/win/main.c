@@ -283,9 +283,7 @@ static void make_panels(void)
     if (!treewin) { treewin = CreateWindow("StarStereoTree", NULL, WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER, 0, 0, 0, 0, workwin, NULL, hinst, NULL); work_panel(TAB_TREE, treewin, "Layers", 0); }
     if (!netwin) { netwin = CreateWindow("StarStereoNet", "Net", WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER, 0, 0, 0, 0, workwin, NULL, hinst, NULL); work_panel(TAB_NET, netwin, "Net", 0); }
     table_make();
-    con_make();
-    props_make();
-}
+}   /* (the console and the properties: made the first time they are shown -- con_make, props_make) */
 void open_net(void)
 {
     make_panels();
@@ -662,9 +660,9 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         app_title_theme(w);
         break;
     case WM_CREATE: {
-        work_create(w);                                  /* the workspace: the panels' home (WORK.C) */
-        bar = CreateWindow("StarStereoBar", NULL, WS_CHILD | (show_bar ? WS_VISIBLE : 0), 0, 0, 0, 0, w, NULL, hinst, NULL);
-        sbar = CreateWindow("StarStereoStatus", NULL, WS_CHILD | (show_status ? WS_VISIBLE : 0), 0, 0, 0, 0, w, NULL, hinst, NULL);
+            work_create(w);                                  /* the workspace: the panels' home (WORK.C) */
+            bar = CreateWindow("StarStereoBar", NULL, WS_CHILD | (show_bar ? WS_VISIBLE : 0), 0, 0, 0, 0, w, NULL, hinst, NULL);
+            sbar = CreateWindow("StarStereoStatus", NULL, WS_CHILD | (show_status ? WS_VISIBLE : 0), 0, 0, 0, 0, w, NULL, hinst, NULL);
         return 0;
     }
     case WM_SIZE: {
@@ -723,6 +721,41 @@ static int stop_at = 0;
 #define STAGE(k, what) do { } while (0)
 #endif
 
+/* STARLOG's start-up marks: each step's time from WinMain, in microseconds (QueryPerformanceCounter, looked up -- Win32s
+   may lack it: GetTickCount then), kept here and written when the message loop starts, so the log costs nothing on the
+   way */
+typedef BOOL (WINAPI *qpc_fn)(LARGE_INTEGER *);
+static qpc_fn p_qpc;
+static DWORD mk_freq, mk_t0, mk_us[32];
+static const char *mk_what[32];
+static int mk_n;
+static DWORD mk_now(void)
+{
+    LARGE_INTEGER t;
+    if (p_qpc && mk_freq >= 1000000UL && p_qpc(&t)) return t.LowPart / (mk_freq / 1000000UL);
+    return GetTickCount() * 1000UL;
+}
+void star_mark(const char *what)
+{
+    if (!mk_n) {
+        LARGE_INTEGER f;
+        typedef BOOL (WINAPI *qpf_fn)(LARGE_INTEGER *);
+        HMODULE k = GetModuleHandle("KERNEL32.DLL");
+        qpf_fn qpf = k ? (qpf_fn)GetProcAddress(k, "QueryPerformanceFrequency") : 0;
+        p_qpc = k ? (qpc_fn)GetProcAddress(k, "QueryPerformanceCounter") : 0;
+        if (qpf && qpf(&f) && !f.HighPart) mk_freq = f.LowPart;
+        mk_t0 = mk_now();
+    }
+    if (mk_n < 32) { mk_us[mk_n] = mk_now() - mk_t0; mk_what[mk_n++] = what; }
+}
+static void star_marks_out(void)
+{
+    int i;
+    if (!slog) return;
+    fprintf(slog, "start at %lu us (QueryPerformanceCounter)\n", (unsigned long)mk_t0);
+    for (i = 0; i < mk_n; i++) fprintf(slog, "start %-26s %6lu us\n", mk_what[i], (unsigned long)mk_us[i]);
+    fflush(slog);
+}
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     MSG mg;
@@ -732,12 +765,14 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     int pipe_mode = 0;                                   /* (/PIPE: commands on stdin, no window) */
     (void)prev;
     hinst = inst;
+    star_mark("WinMain");
 #ifdef STAR_TRACE
     while (*cmd == ' ') cmd++;
     if ((cmd[0] == '/' || cmd[0] == '-') && (cmd[1] == 'T' || cmd[1] == 't')) { stop_at = cmd[2] - '0'; cmd += 3; }
 #endif
     STAGE(7, "WinMain");
     fonts_init();                                        /* (the figure files' letters past Helvetica: Windows' fonts) */
+    star_mark("fonts_init");
     cmd = (LPSTR)wide_cmdline(cmd);                      /* (NT: the Unicode command line, as UTF-8 -- each argument quoted) */
     {   /* /RTF IN [OUT]: Markdown (a saved report, notes) made into RTF, and done -- no window; a box only if it failed */
         char *c = cmd, in[260], o[260];
@@ -771,6 +806,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         if (dpi < 96) dpi = 96;
     }
     app_look_init();
+    star_mark("dpi, app_look_init");
     {   int r = install_cmdline(cmd);                    /* Setup (INSTALL.C): the program's other job, then done */
         if (r >= 0) return r; }
     icon = LoadIcon(inst, MAKEINTRESOURCE(IDI_STAR));
@@ -779,11 +815,14 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         !reg("StarStereoNet", NetProc, NULL, icon) || !reg("StarStereoTree", TreeProc, NULL, NULL) || !work_register() || !text_register() || !con_register() || !chart_register() || !props_register() || !tool_register() || !lprops_register() ||
         !reg("StarStereoBar", BarProc, NULL, NULL) || !reg("StarStereoStatus", StatusProc, NULL, NULL) || !table_register(icon)) return 1;
     STAGE(1, "the window classes");
+    star_mark("window classes");
     menu = LoadMenu(inst, MAKEINTRESOURCE(IDR_MENU));
     acc = LoadAccelerators(inst, MAKEINTRESOURCE(IDR_ACCEL));
     LoadString(inst, IDS_READY, status_text, sizeof status_text);
     STAGE(2, "the menu and the keys");
+    star_mark("menu, keys");
     ini_open();                                          /* STAR93.INI: what was there last time */
+    star_mark("ini_open");
     star_log_open();                                     /* (STARLOG: the developers' timing log) */
     star_count_progress();                               /* (a long count: progress, and Esc stops it) */
     proj = ini_int("Projection", ST_EQUAL_AREA) ? ST_EQUAL_ANGLE : ST_EQUAL_AREA;
@@ -796,17 +835,18 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
                              x == -32000 ? CW_USEDEFAULT : x, x == -32000 ? CW_USEDEFAULT : y, wd, ht, NULL, menu, inst, NULL);
         if (frame && ini_int("Maximized", 0) && show == SW_SHOWNORMAL) show = SW_SHOWMAXIMIZED;
     }
+    star_mark("frame created");
     recent_menu();
+    star_mark("recent_menu");
     if (!frame) return 1;
     STAGE(3, "the frame created");
     app_title_theme(frame);
+    star_mark("app_title_theme");
     DragAcceptFiles(frame, TRUE);                        /* (files dropped on it: DROP_FILES) */
+    star_mark("DragAcceptFiles");
     {   const char *q;                                   /* /PIPE: no window at all -- commands on stdin (CONSOLE.C con_pipe) */
         for (q = cmd; *q; q++) if ((q == cmd || q[-1] == ' ') && (q[0] == '/' || q[0] == '-') && !strnicmp(q + 1, "PIPE", 4) && (q[5] == 0 || q[5] == ' ')) pipe_mode = 1;
         if (pipe_mode) show = SW_HIDE; }
-    ShowWindow(frame, show);
-    UpdateWindow(frame);
-    STAGE(4, "the frame shown");
     data_new();
     res_hook = res_news;                                 /* (a result's account changed, or it went: its tabs follow) */
     res_charts_many = 1;                                 /* (each chart its own tab, beside the net) */
@@ -814,7 +854,9 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     tool_def(T_CORE, IDD_CORE, (DLGPROC)CoreDlg, "Oriented Core", "&Run", do_core_go);
     ssd_layout_out = work_layout_text; ssd_layout_in = work_layout_load;   /* (the workspace kept with the document) */
     make_panels();
+    star_mark("make_panels");
     work_reset();                                        /* the layers, the net, the table: where a document starts them */
+    star_mark("work_reset");
     /* the command line: files to open, the first as the document, the rest as layers on it (quotes allowed) */
     {   int first = 1, want_run = 0, want_listen = 0;
         static char script[260];
@@ -837,10 +879,21 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         }
         if (first) open_net();
         if (pipe_mode) { con_pipe(); return 0; }         /* (a pipe session: over when its stdin is; nothing saved) */
+        /* shown now, everything in it made and placed while it was hidden: its first paint the finished window, and
+           the message loop straight after -- ready as soon as it is seen (a script, though, runs in sight: below) */
+        star_mark("files, open_net (hidden)");
+        ShowWindow(frame, show);
+        star_mark("ShowWindow");
+        UpdateWindow(frame);
+        if (netwin && IsWindowVisible(netwin)) SetFocus(netwin);
+        star_mark("UpdateWindow");
+        STAGE(4, "the frame shown");
         if (want_listen) { char t[200]; live_start(t); set_status(t); con_print(t); }
         if (want_run == 2) con_run(script);
     }
     STAGE(5, "the net window");
+    star_mark("the message loop");
+    star_marks_out();
     while (GetMessage(&mg, NULL, 0, 0)) {
 #ifdef STAR_TRACE
         if (stop_at == 6 && mg.message == WM_PAINT) { static int np = 0; if (++np > 20) STAGE(6, "twenty paints"); }

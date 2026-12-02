@@ -38,8 +38,8 @@ const log = path.join(work, 'LOG.TXT');
 fs.rmSync(log, { force: true });
 
 // one window: started, attached to, asked
-async function session(fn) {
-  const p = spawn(exe, ['/LISTEN', 'BIG.CSV'], { cwd: work, env: { ...process.env, STARLOG: log }, stdio: 'ignore' });
+async function session(fn, threads) {   // (threads: STARTHREADS -- one, for the count Esc must catch: on every core it is over in a second)
+  const p = spawn(exe, ['/LISTEN', 'BIG.CSV'], { cwd: work, env: { ...process.env, STARLOG: log, ...(threads ? { STARTHREADS: String(threads) } : {}) }, stdio: 'ignore' });
   const pipe = `\\\\.\\pipe\\starstereo-${p.pid}`;
   for (let t = 0; t < 120 && !fs.readdirSync('\\\\.\\pipe\\').includes(`starstereo-${p.pid}`); t++) await sleep(250);
   const s = net.connect(pipe);
@@ -73,7 +73,7 @@ await session(async (ask, pid) => {
   check(`Esc stopped the count (the window answered again ${secs.toFixed(1)} s after the contours were asked for)`, /count 5</.test(L), L);
   check('the report: not contoured (that layer\'s contours turned off)', /Statistics|rows/.test(r) && !/contoured by/i.test(r), r.slice(0, 600));
   snap(pid, path.join(work, 'stopped.png'));
-});
+}, 1);
 // left to finish
 for (let t = 0; t < 40; t++) { try { fs.rmSync(log, { force: true }); break; } catch { await sleep(250); } }   // (the killed window lets go of it)
 await session(async (ask) => {

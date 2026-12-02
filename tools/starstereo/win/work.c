@@ -159,6 +159,7 @@ int work_figure(void) { return find_panel(last_fig) && rl_find_tab(&ws, last_fig
 /* the docked stack holding a tab (its id), or -1 -- a floating tab's stack is not a place to put another beside: it isn't
    in the tree (a split around it would graft the float into the tree) */
 static int stack_of(int tab) { int fid, st = rl_find_tab(&ws, tab, &fid); return st >= 0 && fid < 0 ? ws.node[st].id : -1; }
+static int held;                                         /* (work_reset placing its panels: one layout at the end, not one each) */
 void work_show(int tab)
 {
     rl_target t;
@@ -205,12 +206,15 @@ void work_show(int tab)
     rl_activate(&ws, tab);
     {   int fid; if (rl_find_tab(&ws, tab, &fid) >= 0 && fid >= 0) rl_raise(&ws, ws.fl[fid].id); }   /* (floating: its float on top) */
     if (tab == TAB_NET || tab >= TAB_CHART0) last_fig = tab;
+    if (held) return;
     work_layout();
-    {   panel *p = find_panel(tab); if (p && p->w) SetFocus(p->w); }
+    {   panel *p = find_panel(tab); if (p && p->w && IsWindowVisible(GetParent(workwin))) SetFocus(p->w); }   /* (not while the frame is hidden, at the start:
+                                                            focus there activates it, slowly -- given once it is shown, main.c) */
 }
 void work_reset(void)                                    /* the arrangement a new document starts with */
 {
     rl_init(&ws);
+    held = 1;
     work_show(TAB_TREE);
     work_show(TAB_NET);
     work_show(TAB_TABLE);
@@ -220,6 +224,7 @@ void work_reset(void)                                    /* the arrangement a ne
     {   int st = rl_find_tab(&ws, TAB_TREE, 0);          /* (the layers' width fixed after the rest is placed: wrapping a node in a
                                                             split moves its size to the split -- rails's placeStack) */
         if (st >= 0) ws.node[st].size = DPX(190); }
+    held = 0;
     work_layout();
 }
 
@@ -945,6 +950,8 @@ void work_layout_load(const char *t)
     for (i = 0; i < RL_MAXN; i++) if (L.node[i].kind == RL_STACK)
         for (k = L.node[i].ntab - 1; k >= 0; k--) {
             int tab = L.node[i].tab[k], id;
+            if (tab == TAB_CONSOLE) con_make();          /* (made the first time they are wanted: here, the document's) */
+            if (tab == TAB_PROPS) props_make();
             if (tab < TAB_TEXT0) { if (!find_panel(tab)) rl_close(&L, tab); continue; }
             if (tab == TAB_CHART0) { if (!(show_mohr && fault_have && chart_make(-1))) rl_close(&L, tab); continue; }
             id = tab > TAB_CHART0 ? chart_make((int)(tab - TAB_CHART0 - 1)) : text_make(tab - TAB_TEXT0 - 1);   /* (the result at that place: its tab made, by its new uid) */
