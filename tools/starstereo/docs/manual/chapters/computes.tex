@@ -111,8 +111,15 @@ Field Edition's 64\,KB; a smaller one would serve only for a quick first test, a
     to the root and stops when it stops falling.
   \item[Logarithms] Woodcock's $K$ needs $\log_2$. A number is shifted into $[1, 2)$, which gives the whole part; then
     each squaring gives the next binary digit: if the square passes $2$, the digit is $1$ and the square is halved.
-  \item[Powers] $2^x$ is the product of $2^{2^{-i}}$ over the binary digits of $x$, from a table of sixteen: the sets'
-    likelihoods (Chapter~\ref{ch:statistics}) need nothing more.
+  \item[Powers] $2^x$ splits $x$ into its whole part, which is only a shift, and its fraction $f$, sixteen binary
+    digits. Those are cut into two bytes, $f = h/256 + l/65536$, and
+    \[ 2^f = 2^{h/256} \times 2^{l/65536}, \]
+    each factor read from a table of 256, made once by the program that builds StarStereo and rounded to the nearest
+    unit of the 2.30 format. So a power is two lookups and one multiplication, with two roundings in all. (Earlier
+    releases took the product of $2^{2^{-i}}$ over each 1 digit of $f$: up to sixteen multiplications and as many
+    roundings, five times less exact, and the slowest step of the smooth counts below.) The two tables take 2\,KB;
+    $e^x$ is $2^{x \log_2 e}$. The Fisher fit and the $F$ tests, Bingham's distribution, the sets' likelihoods, kernel
+    density's smoothing and the smooth counts all use it.
 \end{description}
 
 \section{The orientation tensor's axes}
@@ -138,6 +145,16 @@ The work is large---every node against every direction---and StarStereo saves it
 an 8086, three quick 16-bit multiplications settle most directions, far inside or far outside the cone, and only those
 near its edge are tested exactly. For large datasets, StarStereo 93 and 3.0 sort the directions into the cells of a
 cube's faces first, so that a node looks only at the cells near it; the counts are the same counts.
+
+\index{modified Kamb}\index{kernel density}% (index)
+The modified Kamb count (Vollmer 1995) and kernel density count smoothly instead: each direction adds
+\[ e^{-f\,(1 - |\cos\theta|)} \]
+to the node, $\theta$ its angle from the node---1 for a direction on the node, less the farther it is, never a hard
+edge. For modified Kamb $f = 2(1 + n/9)$; for kernel density $f$ is the smoothing that best predicts each direction
+from the others, chosen by cross-validation (Chapter~\ref{ch:statistics}). Each term is one power of two, so the
+powers above are this count's inner loop: their two tables brought a 386's modified Kamb count for 195 planes from
+2.8 seconds to 1.5 under DOS, and its kernel density from about 30 seconds to 17. A term too small to matter---past $2^{-17}$, under one unit of the count's fixed
+point---is never computed: the directions that far from a node are passed over, as the cube's cells allow.
 
 \section{GCS's numbers}
 \index{GCS!numbers}% (index)
