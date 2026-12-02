@@ -4,7 +4,7 @@
  * double click on its row -- whatever is selected after. Several can be open: two layers' looks side by side.
  *
  * Each is a panel of the workspace (floating, sized to its form; dock it anywhere), its tab "NAME (properties)". The
- * form is the panel's own (IDD_PLAYER, MAIN.C's LayerDlg), told which layer by its uid -- a layer keeps its uid while
+ * form is the panel's own (IDD_PLAYER, LAYERS.C's LayerDlg), told which layer by its uid -- a layer keeps its uid while
  * layers move up and down and others go. Apply redraws, and the other forms showing that layer are filled again. A
  * window whose layer is removed closes; Escape in it closes it.
  *

@@ -113,7 +113,7 @@ HWND props_form(void);                   /* the form showing (for IsDialogMessag
 void props_show_layer(void);             /* the active layer's properties, in the panel (if it is shown) */
 void props_layer_heading(void);          /* ... after its Apply: the heading again, the form as it is */
 void props_layer(void);                  /* ... the panel brought forward, the typing in its form */
-HWND app_layer_form(HWND parent);        /* the active layer's form (main.c's LayerDlg, as a child) */
+HWND app_layer_form(HWND parent);        /* the active layer's form (LAYERS.C's LayerDlg, as a child) */
 void app_tree_refresh(void);             /* the layers' list drawn again (a result's notes marker) */
 
 /* the tools as panels (toolpan.c): each a dialog's form, floating, Run and Close */
@@ -141,13 +141,13 @@ void lprops_sync(void);                  /* a window whose layer is gone, closed
 int  lprops_uid_of(HWND d);              /* a bound form's layer uid, or 0 */
 void lprops_close(HWND d);
 HWND lprops_form_of(HWND h);
-HWND app_layer_form_for(HWND parent, int uid);   /* MAIN.C's LayerDlg as a child, bound to layer uid (0: the current one) */
+HWND app_layer_form_for(HWND parent, int uid);   /* LAYERS.C's LayerDlg as a child, bound to layer uid (0: the current one) */
 int  tool_register(void);
 void tool_def(int t, int dlg, DLGPROC proc, const char *title, const char *run, void (*go)(void));
 void tool_open(int t);
 void tool_end(HWND d, int r);                   /* a dialog's EndDialog -- or a panel's Run (r) / Close */
 HWND tool_form_of(HWND h);
-void tools_define(void);                        /* TOOLS.C's tools, defined (main.c's Oriented Core too) */
+void tools_define(void);                        /* TOOLS.C's tools, defined (FILES.C's Oriented Core too) */
 void work_float_new(int tab, int cw, int ch);   /* a panel as a float sized to cw x ch (a form) -- or brought forward */
 
 /* the table (table.c) */

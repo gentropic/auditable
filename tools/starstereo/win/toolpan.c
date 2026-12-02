@@ -4,9 +4,9 @@
  * opens as a panel of the workspace (floating, sized to its form: dock it anywhere), its OK become Run, its Cancel
  * Close. It stays open: change a setting, Run again.
  *
- * The forms are the dialogs themselves -- their templates (STAR93.RC) and procedures (TOOLS.C, MAIN.C) -- the
+ * The forms are the dialogs themselves -- their templates (STAR93.RC) and procedures (TOOLS.C, MAIN.C and its parts) -- the
  * template's popup style swapped for a child's as it is loaded, so there is no second copy to keep in step. A
- * procedure ends with tool_end (TOOLS.C and MAIN.C define EndDialog as it): a dialog ends as ever; a panel's form runs
+ * procedure ends with tool_end (TOOLS.C and MAIN.C's parts define EndDialog as it): a dialog ends as ever; a panel's form runs
  * its tool (OK) or closes (Cancel). Made again at each opening, so its lists of columns are the active layer's.
  */
 #include <windows.h>
