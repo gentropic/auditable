@@ -242,12 +242,39 @@ static void lat_cross(const s32 *px, const s32 *py, const s32 *v, const long *a,
     *x = px[a[i]] + mulsh(px[a[j]] - px[a[i]], t, 16);
     *y = py[a[i]] + mulsh(py[a[j]] - py[a[i]], t, 16);
 }
+/* a level's segments, chained: each lies across a triangle from one of its edges to another, and an edge inside the
+   lattice is crossed by the two triangles that share it -- so the segments meeting at an edge are the line's
+   neighbours there. Their ends sorted by edge, each line is walked from one end to the other (from the rim, where it
+   meets it; a closed loop from anywhere): its pieces drawn one after another, end to end, which a figure file writes
+   as one path (EXPORT.C) */
+typedef struct { long key; long seg; } lat_end;
+static int lat_cmp(const void *p, const void *q)
+{
+    const lat_end *a = (const lat_end *)p, *b = (const lat_end *)q;
+    return a->key < b->key ? -1 : a->key > b->key ? 1 : a->seg < b->seg ? -1 : a->seg > b->seg;
+}
+static void lat_seg(canvas *c, s32 x0, s32 y0, s32 x1, s32 y1, int col)
+{
+    if (c->lineq) {
+        long ry = (c->ry ? c->ry : c->r) << 4;
+        c->lineq(c, ((long)c->cx << 4) + mulsh(x0, c->r << 4, 30), ((long)c->cy << 4) - mulsh(y0, ry, 30),
+            ((long)c->cx << 4) + mulsh(x1, c->r << 4, 30), ((long)c->cy << 4) - mulsh(y1, ry, 30), col);
+    } else {
+        int sx0, sy0, sx1, sy1;
+        net_at(c, x0, y0, &sx0, &sy0); net_at(c, x1, y1, &sx1, &sy1);
+        c->line(c, sx0, sy0, sx1, sy1, col);
+    }
+}
 static void lat_draw(canvas *c, int method, int fill)
 {
     static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
-    long nn = lat_build(cnt_grid), nt = lat_ntri(), i, a[3];
+    long nn = lat_build(cnt_grid), nt = lat_ntri(), i, a[3], ns, k, s, at;
     const long *T = lat_tris();
     s32 *px = (s32 *)malloc((size_t)nn * sizeof(s32)), *py = (s32 *)malloc((size_t)nn * sizeof(s32)), v[3], thr, x[4], y[4];
+    s32 *sx = 0, *sy = 0;                                /* each segment's two ends (Q2.30) */
+    long *skey = 0;                                      /* ... and the edges they lie on */
+    lat_end *ends = 0;
+    char *done = 0;
     int frac = CNT_FRAC(method), lv, j, m, e;
     if (px && py) for (i = 0; i < nn; i++) {
         dvec d;
@@ -255,8 +282,14 @@ static void lat_draw(canvas *c, int method, int fill)
         else if (lat_dir(i, &d)) st_project(&d, proj, &px[i], &py[i]);
         else px[i] = py[i] = 0;
     }
+    if (!fill) {                                         /* (a segment a triangle at most, for any level) */
+        sx = (s32 *)malloc((size_t)nt * 2 * sizeof(s32)); sy = (s32 *)malloc((size_t)nt * 2 * sizeof(s32));
+        skey = (long *)malloc((size_t)nt * 2 * sizeof(long)); ends = (lat_end *)malloc((size_t)nt * 2 * sizeof(lat_end));
+        done = (char *)malloc((size_t)nt);
+    }
     for (lv = 0; px && py && lv < 4; lv++) {
         thr = net_threshold(method, lv);
+        ns = 0;
         for (i = 0; i < nt; i++) {
             m = 0;
             for (j = 0; j < 3; j++) { a[j] = T[3 * i + j]; v[j] = (s32)(counts[a[j]] << (16 - frac)); if (v[j] >= thr) m |= 1 << j; }
@@ -270,24 +303,41 @@ static void lat_draw(canvas *c, int method, int fill)
                 if (e >= 3) band_poly(c, x, y, e, lc[lv]);
                 continue;
             }
-            if (m == 0 || m == 7) continue;
+            if (m == 0 || m == 7 || !sx || !sy || !skey || !ends || !done) continue;
             for (e = 0, j = 0; j < 3 && e < 2; j++) {
                 int b = (j + 1) % 3;
-                if ((m >> j & 1) != (m >> b & 1)) { lat_cross(px, py, v, a, j, b, thr, &x[e], &y[e]); e++; }
+                if ((m >> j & 1) != (m >> b & 1)) {
+                    lat_cross(px, py, v, a, j, b, thr, &sx[2 * ns + e], &sy[2 * ns + e]);
+                    skey[2 * ns + e] = a[j] < a[b] ? a[j] * nn + a[b] : a[b] * nn + a[j];
+                    e++;
+                }
             }
-            if (e < 2) continue;
-            if (c->lineq) {
-                long ry = (c->ry ? c->ry : c->r) << 4;
-                c->lineq(c, ((long)c->cx << 4) + mulsh(x[0], c->r << 4, 30), ((long)c->cy << 4) - mulsh(y[0], ry, 30),
-                    ((long)c->cx << 4) + mulsh(x[1], c->r << 4, 30), ((long)c->cy << 4) - mulsh(y[1], ry, 30), lc[lv]);
-            } else {
-                int sx0, sy0, sx1, sy1;
-                net_at(c, x[0], y[0], &sx0, &sy0); net_at(c, x[1], y[1], &sx1, &sy1);
-                c->line(c, sx0, sy0, sx1, sy1, lc[lv]);
-            }
+            if (e == 2) ns++;
         }
+        if (fill || !ns) continue;
+        for (k = 0; k < 2 * ns; k++) { ends[k].key = skey[k]; ends[k].seg = k; }
+        qsort(ends, (size_t)(2 * ns), sizeof *ends, lat_cmp);
+        for (k = 0; k < ns; k++) done[k] = 0;
+        for (j = 0; j < 2; j++)                          /* the lines to the rim first (an end alone on its edge), then loops */
+            for (k = 0; k < 2 * ns; k++) {
+                long end = ends[k].seg, prevkey;
+                int alone = (k == 0 || ends[k - 1].key != ends[k].key) && (k + 1 == 2 * ns || ends[k + 1].key != ends[k].key);
+                if (done[end / 2] || (j == 0 && !alone)) continue;
+                at = end;                                /* walk: in at this end, out at the segment's other */
+                for (;;) {
+                    long out = at ^ 1, lo = 0, hi = 2 * ns - 1, mid, nb = -1;
+                    s = at / 2;
+                    done[s] = 1;
+                    lat_seg(c, sx[at], sy[at], sx[out], sy[out], lc[lv]);
+                    prevkey = skey[out];
+                    while (lo < hi) { mid = (lo + hi) / 2; if (ends[mid].key < prevkey) lo = mid + 1; else hi = mid; }   /* (the first end on that edge) */
+                    for (; lo < 2 * ns && ends[lo].key == prevkey; lo++) if (!done[ends[lo].seg / 2]) { nb = ends[lo].seg; break; }
+                    if (nb < 0) break;
+                    at = nb;
+                }
+            }
     }
-    free(px); free(py);
+    free(px); free(py); free(sx); free(sy); free(skey); free(ends); free(done);
 }
 #endif
 

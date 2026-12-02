@@ -63,10 +63,12 @@ static const int ACI[NCOL] = { 7, 7, 8, 1, 5, 3, 6, 5, 7, 2, 4, 150, 30, 1, 8, 5
 static const int PEN[NCOL] = { 1, 1, 8, 2, 4, 3, 6, 4, 1, 7, 5, 4, 7, 2, 8, 4, 2, 4, 3, 6, 7, 5, 8, 1, 1, 4, 3, 8, 2, 7 };
 
 typedef struct vx vx;
-#define FLUSH_FILL(v) if ((v)->pend) fill_flush(v); else (void)0
+#define FLUSH_FILL(v) if ((v)->pend || (v)->spend) fill_flush(v); else (void)0
 struct vx {
     int fmt;
     int pend;                        /* PDF, EPS: a fill's path open, its pieces gathered (fill_flush) */
+    int spend, sn;                   /* ... a line's path open, its points so far; */
+    long sx, sy;                     /* ... and where it ends: a line from there, the same colour, goes on with it */
     long H;                          /* the figure's height: the formats count y upwards */
     int col, th;                     /* the colour now set; the text's height */
     long len;                        /* PDF: the content stream's length, as it goes */
@@ -178,6 +180,7 @@ static void wxy(vx *v, long x, long y) { wb16(v, y); wb16(v, x); }   /* (the rec
    between them. Anything else drawn closes it first */
 static void fill_flush(vx *v)
 {
+    if (v->spend) { v->spend = 0; put(v, v->fmt == EXP_EPS ? "stroke\n" : "S\n"); }
     if (!v->pend) return;
     v->pend = 0;
     put(v, v->fmt == EXP_EPS ? "fill\n" : "f\n");
@@ -185,7 +188,7 @@ static void fill_flush(vx *v)
 static void colour(vx *v, int col)
 {
     char r[8], g[8], b[8];
-    if (v->pend) fill_flush(v);                         /* (a gathered fill closed before anything else) */
+    if (v->pend || v->spend) fill_flush(v);             /* (a gathered fill, or a line, closed before anything else) */
     if (v->col == col) return;
     v->col = col;
 #ifndef EXPORT_MODULE
@@ -223,10 +226,22 @@ static void w_line(vx *v, int x0, int y0, int x1, int y1, int col)
 {
     long Y0 = v->H - y0, Y1 = v->H - y1;
     char a[16], b[16], d[16], e[16];
+    if (v->fmt == EXP_EPS || v->fmt == EXP_PDF) {        /* a line from where the last ended, the same colour: the same path
+                                                            (a contour, a great circle: one stroke, its joins round) */
+        if (v->spend && v->col == col && v->sx == x0 && v->sy == Y0 && v->sn < 400) {
+            put(v, v->fmt == EXP_EPS ? "%d %ld lineto\n" : "%d %ld l\n", x1, Y1);
+            v->sn++;
+        } else {                                         /* (400 points a path at most: PostScript level 1's limit is 1500) */
+            colour(v, col);
+            if (v->spend) fill_flush(v);
+            put(v, v->fmt == EXP_EPS ? "newpath %d %ld moveto %d %ld lineto\n" : "%d %ld m %d %ld l\n", x0, Y0, x1, Y1);
+            v->spend = 1; v->sn = 1;
+        }
+        v->sx = x1; v->sy = Y1;
+        return;
+    }
     colour(v, col);
     switch (v->fmt) {
-    case EXP_EPS: put(v, "%d %ld %d %ld L\n", x1, Y1, x0, Y0); break;
-    case EXP_PDF: put(v, "%d %ld m %d %ld l S\n", x0, Y0, x1, Y1); break;
     case EXP_HPGL: put(v, "PU%d,%ld;PD%d,%ld;\n", x0, Y0, x1, Y1); break;
 #ifndef EXPORT_MODULE
     case EXP_WMF: wrec(v, 0x0214, 2); wxy(v, x0, y0); wrec(v, 0x0213, 2); wxy(v, x1, y1); break;   /* MOVETO, LINETO */

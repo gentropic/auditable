@@ -161,7 +161,7 @@ o = run('FAULTS.CSV', `
   contour nonsense`);
 {
   const rd = (f) => { try { return fs.readFileSync(path.join(work, f), 'latin1'); } catch { return ''; } };
-  const strokes = (s) => (s.match(/ L\n/g) || []).length, A = rd('A.EPS'), B = rd('B.EPS'), C = rd('C.EPS');
+  const strokes = (s) => (s.match(/ L\n| lineto\n/g) || []).length, A = rd('A.EPS'), B = rd('B.EPS'), C = rd('C.EPS');   // (a line's pieces: one lineto each, joined or not)
   check('contour dihedra: the legend says so in the figure', /Right dihedra/.test(A) && /100 % compression/.test(A), o);
   check('slip arrows drawn (4 faults, 6 strokes each: a 4-piece shaft, a 2-piece head), gone with "slip off"', strokes(A) === strokes(B) + 4 * 6, `${strokes(A)} vs ${strokes(B)} strokes`);
   check('"pt on": the P squares and T rings added', /rectfill/.test(C) && (C.match(/arc stroke/g) || []).length > (A.match(/arc stroke/g) || []).length, o);
@@ -188,7 +188,7 @@ o = run('JOINTS.CSV', `
   const rd = (f) => { try { return fs.readFileSync(path.join(work, f), 'latin1'); } catch { return ''; } };
   const M1 = rd('M1.EPS'), K1 = rd('K1.EPS'), M2 = rd('M2.EPS'), M3 = rd('M3.EPS'), M4 = rd('M4.EPS');
   const fills = (s) => (s.match(/closepath fill|closepath\n/g) || []).length;   // (a polygon: its own fill, or a piece of a band filled once)
-  check('contour modified: drawn, its legend "Modified Kamb (Vollmer)" at 2 4 6 8 sigma', /Modified Kamb \\\(Vollmer\\\)/.test(M1) && /\(8 sigma\)/.test(M1) && / L\n/.test(M1), M1.slice(0, 300));
+  check('contour modified: drawn, its legend "Modified Kamb (Vollmer)" at 2 4 6 8 sigma', /Modified Kamb \\\(Vollmer\\\)/.test(M1) && /\(8 sigma\)/.test(M1) && / L\n| lineto\n/.test(M1), M1.slice(0, 300));
   check('contour kernel: its kappa in the legend (cross-validated: 68 for the road cut), 1 2 4 8 times uniform', /Kernel density, kappa 68/.test(K1) && /\(8 x uniform\)/.test(K1), (K1.match(/\(Kernel[^)]*\)/) || [''])[0]);
   check('contour levels 1 3 5 7: the legend at those', /\(1 sigma\)/.test(M2) && /\(7 sigma\)/.test(M2) && !/\(8 sigma\)/.test(M2), (M2.match(/\(\d+ sigma\)/g) || []).join(' '));
   check('contour filled on: the bands filled (polygons), the lines over them', fills(M3) > 100 && fills(M2) === 0, `${fills(M3)} fills`);
