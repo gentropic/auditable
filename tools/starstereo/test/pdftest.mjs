@@ -99,6 +99,18 @@ if (!GS) console.log('skip  Ghostscript: not installed');
   const md = await doc.getMetadata();
   check('archival: its title in the metadata', md.metadata && md.metadata.get('dc:title') === '节理 archival.csv', md.metadata && md.metadata.get('dc:title'));
   check('archival: pdf.js reads its name', await pdfjsName(path.join(work, 'arch.pdf')) === '节理 archival.csv');
+  // veraPDF, the PDF Association's validator, where it is installed (VERAPDF=its verapdf.bat; else ~/opt/verapdf, with
+  // a Java runtime on the PATH or in ~/opt/jre21): its verdict on PDF/A-3B, for this one and the outlines' one
+  const home = process.env.USERPROFILE || '', vera = process.env.VERAPDF || path.join(home, 'opt', 'verapdf', 'verapdf.bat');
+  if (fs.existsSync(vera)) {
+    const jre = path.join(home, 'opt', 'jre21'), jbin = fs.existsSync(jre) ? fs.readdirSync(jre).map((d) => path.join(jre, d, 'bin')).find((d) => fs.existsSync(path.join(d, 'java.exe'))) : null;
+    const env = { ...process.env, PATH: (jbin ? jbin + path.delimiter : '') + process.env.PATH };
+    execFileSync(exe, ['-PIPE', make('外 outlines.csv')], { cwd: work, input: 'pdfa arch-outlines.pdf\n', env: { ...process.env, STAR93_OUTLINES: '1' }, encoding: 'utf8' });
+    for (const f of ['arch.pdf', 'arch-outlines.pdf']) {
+      const v = execFileSync('cmd', ['/c', vera, '-f', '3b', '--format', 'text', path.join(work, f)], { env, encoding: 'utf8' });
+      check(`archival: veraPDF says PDF/A-3B -- ${f === 'arch.pdf' ? 'embedded fonts' : 'outlines, their text in a Type 3 font'}`, /^PASS /.test(v.trim()), v);
+    }
+  } else console.log('skip  veraPDF: not installed (VERAPDF=..., or ~/opt/verapdf)');
 }
 console.warn = warn;
 console.log(`\n${fails ? `${fails} FAILED of ${n}` : `all ${n} passed`}`);
