@@ -93,9 +93,10 @@ The figures use Helvetica, which every PostScript printer and PDF reader has. A 
 may lay the labels out a little differently; the lines are unaffected. Letters Helvetica hasn't are inside the PDF
 with their own font, or drawn as outlines (Chapter~\ref{ch:figures}); from StarStereo~3.0 or~1.9 they are a \typed{?}.
 
-\symptom{An archival PDF isn't written: no colour profile}
-It declares its colours by Windows' sRGB profile, which Windows~2000 and later keep in their colour folder. On
-Windows~3.1 or~95 there is none: write a plain PDF.
+\symptom{StarStereo~3.0 won't write an archival PDF: no font}
+An archival PDF embeds every letter's font, Helvetica's included, so it needs one: Arial at least. On a disk with
+Windows it is found there; otherwise copy \typed{ARIAL.TTF} from a Windows computer's \typed{FONTS} folder to
+StarStereo's own folder, or to a \typed{FONTS} folder in it.
 
 \symptom{The report's figures are missing in Word}
 They are Windows metafiles inside the RTF: an old word processor that reads RTF but not pictures shows the text alone.

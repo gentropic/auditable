@@ -89,6 +89,13 @@ if (!GS) console.log('skip  Ghostscript: not installed');
   const csv = att.length ? Buffer.from(att[0].content).toString('utf8') : '';
   check('archival: pdf.js finds the data inside -- "节理 archival.csv", its rows (the header in UTF-8)', att.length === 1 && att[0].filename === '节理 archival.csv'
     && /岩性/.test(csv) && csv.split('\n').filter((l) => /^plane,/.test(l)).length === rows.length, att.map((a) => a.filename) + '\n' + csv.slice(0, 200));
+  {   // the output intent's profile: the ICC's sRGB2014.icc, whole (its licence: embedded without restriction, unaltered)
+    const at = s.indexOf('9 0 obj'), st = s.indexOf('stream\n', at) + 7, len = Number(/\/Length (\d+)/.exec(s.slice(at, st))[1]);
+    const { createHash } = await import('node:crypto');
+    const h = createHash('sha256').update(pdf.subarray(st, st + len)).digest('hex');
+    check('archival: its profile the ICC\'s sRGB2014.icc, unaltered (sha256 384b832d...)', h === '384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a', h);
+    check('archival: made by StarStereo 93, as its metadata says', /<xmp:CreatorTool>StarStereo 93<\/xmp:CreatorTool>/.test(s));
+  }
   const md = await doc.getMetadata();
   check('archival: its title in the metadata', md.metadata && md.metadata.get('dc:title') === '节理 archival.csv', md.metadata && md.metadata.get('dc:title'));
   check('archival: pdf.js reads its name', await pdfjsName(path.join(work, 'arch.pdf')) === '节理 archival.csv');

@@ -20,7 +20,12 @@ long helv_advances(const char *s, int th, int *dx);   /* Arial's (= Helvetica's)
 #define EXP_NFONT 10
 extern int (*exp_font)(int k, ttf_src *src);
 /* the sRGB colour profile an archival PDF declares its colours by (PDF/A's output intent): malloc'd bytes into *icc, their
-   count (0: none -- no archival PDF then). STAR93 sets it: the profile Windows has (its own, not one of ours) */
+   count (0: none -- no archival PDF then). By default srgb_profile (SRGB.C): the ICC's own sRGB2014.icc, which its
+   licence lets any program embed */
+long srgb_profile(unsigned char **icc);
+/* FONTDIR.C: exp_font from font files -- the program's folder (exe: its path) and FONTS there, Windows' FONTS and SYSTEM
+   (WINDIR, else C:\WINDOWS): StarStereo 3.0's, on DOS */
+void fontdir_init(const char *exe);
 extern long (*exp_icc)(unsigned char **icc);
 
 #endif

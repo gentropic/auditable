@@ -38,6 +38,15 @@
 #include "fileio.h"
 #endif
 
+/* which program made the file (an EPS's Creator, an archival PDF's metadata) */
+#ifdef STAR_WIDE
+#define PRODUCT "StarStereo 93"
+#elif defined(EXPORT_MODULE)
+#define PRODUCT "StarStereo 1.9"
+#else
+#define PRODUCT "StarStereo 3.0"
+#endif
+
 /* the paper palette (as the screens'), by role */
 static const unsigned char RGB[NCOL][3] = {
     { 255, 255, 255 }, { 0, 0, 0 }, { 190, 190, 190 }, { 200, 0, 0 }, { 0, 70, 200 }, { 0, 130, 60 }, { 150, 0, 150 }, { 0, 0, 128 },
@@ -413,7 +422,7 @@ static void w_str(vx *v, const char *s)          /* the text of a label as the f
    real text; drawn as their outlines where a font may not be embedded (its maker says so) or the format can't carry
    one (EPS here) ---- */
 int (*exp_font)(int k, ttf_src *src) = 0;
-long (*exp_icc)(unsigned char **icc) = 0;
+long (*exp_icc)(unsigned char **icc) = srgb_profile;   /* (SRGB.C: the ICC's sRGB2014.icc, carried whole) */
 static int font_for(vx *v, unsigned long c)       /* the font that has c, opened when first wanted; -1: none has it */
 {
     int k;
@@ -469,7 +478,12 @@ static int how(vx *v, unsigned long c, int u8, int *b, int *k)
     *b = v->fmt == EXP_EPS ? (c < 0x80 || (c >= 0xA0 && c <= 0xFF) ? (int)c : -1) : to_1252(c);
     if (v->pdfa) *b = -1;                                /* (archival: every letter embedded -- Arial's, for Helvetica's) */
     if (*b >= 0) return 0;
-    if ((*k = font_for(v, c)) < 0) { *b = '?'; return 0; }
+    if ((*k = font_for(v, c)) < 0) {
+        if (!v->pdfa) { *b = '?'; return 0; }
+        *k = font_for(v, 'A');                           /* (archival: still an embedded font's -- its box for a letter it
+                                                            hasn't, the letter itself laid over invisibly) */
+        return 2;
+    }
     e = ttf_embed(&v->font[*k]);
     if (e == TTF_SUBSET && getenv("STAR93_OUTLINES")) e = TTF_NO;   /* (a test switch: every font as one its maker keeps from
                                                             embedding -- the outlines and their /ActualText, which Windows' own never ask for) */
@@ -701,8 +715,11 @@ static int pdfa_ready(vx *v, const char *name, char *msg)
     FILE *t;
     long n;
     const char *b;
-    if (!exp_font) { strcpy(msg, "an archival PDF needs fonts to embed: StarStereo 93's"); return 0; }
-    if (!exp_icc || (v->nicc = exp_icc(&v->icc)) <= 0) { strcpy(msg, "an archival PDF needs Windows' sRGB colour profile, and it isn't here"); return 0; }
+    if (!exp_font || font_for(v, 'A') < 0) {           /* (every letter embedded: no font, no archival PDF) */
+        strcpy(msg, "an archival PDF embeds its letters' font, and none was found: put ARIAL.TTF beside the program, or in FONTS there");
+        return 0;
+    }
+    if (!exp_icc || (v->nicc = exp_icc(&v->icc)) <= 0) { strcpy(msg, "no room for the colour profile an archival PDF carries"); return 0; }
     if (!(t = tmpfile())) { strcpy(msg, "no room for the data to put inside"); free(v->icc); return 0; }
     data_write(t);                                       /* the data as it is now (edits and all), in StarStereo's CSV */
     n = ftell(t);
@@ -766,11 +783,11 @@ static void pdfa_objects(vx *v)
                      "<dc:format>application/pdf</dc:format><dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">");
         for (p = v->title; *p; p++) o += *p == '&' ? scat(o, "&amp;") : *p == '<' ? scat(o, "&lt;") : *p == '>' ? scat(o, "&gt;") : (*o = *p, 1);
         o += scat(o, "</rdf:li></rdf:Alt></dc:title></rdf:Description>\n"
-                     "<rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"><xmp:CreatorTool>StarStereo 93</xmp:CreatorTool>"
+                     "<rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"><xmp:CreatorTool>" PRODUCT "</xmp:CreatorTool>"
                      "<xmp:CreateDate>");
         o += scat(o, xd); o += scat(o, "</xmp:CreateDate><xmp:ModifyDate>"); o += scat(o, xd);
         o += scat(o, "</xmp:ModifyDate></rdf:Description>\n"
-                     "<rdf:Description rdf:about=\"\" xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\"><pdf:Producer>StarStereo 93</pdf:Producer></rdf:Description>\n"
+                     "<rdf:Description rdf:about=\"\" xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\"><pdf:Producer>" PRODUCT "</pdf:Producer></rdf:Description>\n"
                      "</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>");
         n = (long)(o - x);
     } else n = 0;
@@ -796,7 +813,7 @@ static void pdfa_objects(vx *v)
         v->off[10] = v->tell(v);
         {   const char *hx = pdfa_hex_name(v);
             put(v, "10 0 obj\n<< /Type /Filespec /F (%s) /UF <", a); pdf_bytes(v, hx, strlen(hx)); put(v, "> /AFRelationship /Source\n"); }
-        put(v, "   /Desc (The data this figure was drawn from, as StarStereo 93 had it) /EF << /F 11 0 R /UF 11 0 R >> >>\nendobj\n");
+        put(v, "   /Desc (The data this figure was drawn from, as " PRODUCT " had it) /EF << /F 11 0 R /UF 11 0 R >> >>\nendobj\n");
     }
     v->off[11] = v->tell(v);
     put(v, "11 0 obj\n<< /Type /EmbeddedFile /Subtype /text#2Fcsv /Params << /Size %ld /ModDate (%s) >> /Length %ld >>\nstream\n",
@@ -1003,7 +1020,7 @@ static void head(vx *v, long W, long H, int u, const char *name)
     int k;
     switch (v->fmt) {
     case EXP_EPS:
-        put(v, "%%!PS-Adobe-3.0 EPSF-3.0\n%%%%BoundingBox: 0 0 %ld %ld\n%%%%Title: %s\n%%%%Creator: StarStereo 93\n%%%%EndComments\n",
+        put(v, "%%!PS-Adobe-3.0 EPSF-3.0\n%%%%BoundingBox: 0 0 %ld %ld\n%%%%Title: %s\n%%%%Creator: " PRODUCT "\n%%%%EndComments\n",
             W / 10, H / 10, name);
         put(v, "gsave 0.1 0.1 scale 1 setlinecap 1 setlinejoin %d setlinewidth\n", u * 6 / 10 > 0 ? u * 6 / 10 : 1);
 #ifdef EXPORT_MODULE

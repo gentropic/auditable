@@ -47,8 +47,9 @@ by the name's own extension: \typed{FIG.PDF} is a PDF whatever the list says.
   \item[PDF/A, archival (\typed{.pdf})] a PDF made to be kept: every letter's font inside it, its colours declared,
     and---the point of it---the data the figure was drawn from inside it too, as the figure's source. Whoever has the
     figure has the measurements: Acrobat Reader lists them among its attachments, and StarStereo opens them as any
-    file. It is PDF/A-3, the archives' standard (ISO~19005-3); StarStereo~93 writes it on Windows~2000 and later,
-    whose colour profile it declares.
+    file. It is PDF/A-3, the archives' standard (ISO~19005-3). Its colours are declared by the International Color
+    Consortium's own sRGB profile, which StarStereo carries (the ICC lets any program embed it). StarStereo~93 writes it
+    on every Windows; StarStereo~3.0 too, with a font at hand (below): \typed{/PDFA out} or \typed{pdfa FILE}.
 \end{description}
 
 \section{Letters in any alphabet}
@@ -69,7 +70,11 @@ Microsoft YaHei, Yu Gothic, Malgun Gothic and others---and takes the first that 
   \item[In a DXF] as text, written the way AutoCAD reads any alphabet (\typed{\textbackslash U+8282}).
 \end{description}
 
-StarStereo~3.0 and~1.9, on DOS, have no fonts to look through: there these letters are a \typed{?}.
+DOS has no fonts to ask for, but the disk StarStereo~3.0 runs from often has Windows': it looks for the same faces'
+files (\typed{ARIAL.TTF}, \typed{MSYH.TTC} \ldots) beside \typed{STAR30.EXE}, in a \typed{FONTS} folder there, and in
+Windows' own folders---\typed{WINDOWS\textbackslash SYSTEM}, where Windows~3.1 keeps its TrueType fonts, and
+\typed{WINDOWS\textbackslash FONTS}. What it finds it embeds as StarStereo~93 does; what it doesn't is a \typed{?}.
+StarStereo~1.9 has no room for fonts: there the letters are a \typed{?}.
 
 \begin{figure}[h]
 \centering

@@ -834,11 +834,12 @@ int main(int argc, char **argv)
     int xfmt = 0;
     char text[2400];
     host_init();
+    fontdir_init(argv[0]);                               /* (the figure files' letters past Helvetica: font files, where the disk has them) */
     scr.px = base.px = 0;
     for (i = 1; i < argc; i++) {                         /* a batch run reads no STAR30.CFG: its picture is the same every time */
         const char *a = argv[i] + 1;                     /* (a switch: / or - -- a Unix shell, Git Bash's, makes /PIPE a path) */
         if ((argv[i][0] == '/' || argv[i][0] == '-') && (lower_eq(a, "batch") || lower_eq(a, "pipe") || lower_eq(a, "pcx")
-            || lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "dxf") || lower_eq(a, "hpgl") || lower_eq(a, "wmf"))) batch = 1;
+            || lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "pdfa") || lower_eq(a, "dxf") || lower_eq(a, "hpgl") || lower_eq(a, "wmf"))) batch = 1;
     }
     if (!batch) cfg_read();
     for (i = 1; i < argc; i++) {
@@ -859,8 +860,8 @@ int main(int argc, char **argv)
             else if (lower_eq(a, "strict")) gcs_strict = 1;   /* scripts strict from their first line (an inf or nan made: an error) */
             else if (lower_eq(a, "pcx") && i + 1 < argc) pcx = argv[++i];
             else if (lower_eq(a, "run") && i + 1 < argc) script = argv[++i];
-            else if ((lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "dxf") || lower_eq(a, "hpgl") || lower_eq(a, "wmf")) && i + 1 < argc) {
-                xfmt = lower_eq(a, "eps") ? EXP_EPS : lower_eq(a, "pdf") ? EXP_PDF : lower_eq(a, "dxf") ? EXP_DXF : lower_eq(a, "wmf") ? EXP_WMF : EXP_HPGL;
+            else if ((lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "pdfa") || lower_eq(a, "dxf") || lower_eq(a, "hpgl") || lower_eq(a, "wmf")) && i + 1 < argc) {
+                xfmt = lower_eq(a, "eps") ? EXP_EPS : lower_eq(a, "pdfa") ? EXP_PDFA : lower_eq(a, "pdf") ? EXP_PDF : lower_eq(a, "dxf") ? EXP_DXF : lower_eq(a, "wmf") ? EXP_WMF : EXP_HPGL;
                 xfile = argv[++i];
             }
             else if (lower_eq(a, "rtf") && i + 1 < argc) {      /* /RTF IN [OUT]: Markdown made into RTF, and done (no screen) */
