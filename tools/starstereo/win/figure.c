@@ -129,6 +129,30 @@ void do_copy(void)
     GlobalUnlock(g);
     SetClipboardData(CF_METAFILEPICT, g);
     SetClipboardData(CF_BITMAP, net_bitmap(700, 500));
+    if (wide_on()) {                                     /* NT: an enhanced metafile too -- its text Unicode (a WMF's is the code
+                                                            page's), so Word gets 节理 as letters it can edit. Looked up, not
+                                                            imported: Win32s exports these, but as stubs */
+        typedef HDC (WINAPI *cemf_fn)(HDC, LPCWSTR, const RECT *, LPCWSTR);
+        typedef HENHMETAFILE (WINAPI *close_fn)(HDC);
+        HMODULE gdi = GetModuleHandle("GDI32.DLL");
+        cemf_fn cemf = gdi ? (cemf_fn)GetProcAddress(gdi, "CreateEnhMetaFileW") : 0;
+        close_fn cl = gdi ? (close_fn)GetProcAddress(gdi, "CloseEnhMetaFile") : 0;
+        HDC e, ref;
+        RECT fr;
+        fr.left = 0; fr.top = 0; fr.right = 14000; fr.bottom = 10000;   /* (14 x 10 cm, in 0.01 mm) */
+        if (cemf && cl && (ref = GetDC(NULL)) != 0) {
+            if ((e = cemf(ref, NULL, &fr, L"StarStereo 93\0the net\0")) != 0) {
+                HENHMETAFILE em;
+                SetMapMode(e, MM_ANISOTROPIC);
+                SetWindowOrgEx(e, 0, 0, NULL); SetWindowExtEx(e, W, H, NULL);
+                SetViewportExtEx(e, MulDiv(140, GetDeviceCaps(ref, HORZRES), GetDeviceCaps(ref, HORZSIZE)),
+                                 MulDiv(100, GetDeviceCaps(ref, VERTRES), GetDeviceCaps(ref, VERTSIZE)), NULL);
+                picture(e, &rc, 2, 0, NULL);
+                if ((em = cl(e)) != 0) SetClipboardData(CF_ENHMETAFILE, em);
+            }
+            ReleaseDC(NULL, ref);
+        }
+    }
     CloseClipboard();
     set_status("the net is on the clipboard (a picture, and a bitmap)");
 }
