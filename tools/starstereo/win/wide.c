@@ -21,6 +21,9 @@
 #include "fileio.h"
 #include "app.h"
 
+#ifndef WC_NO_BEST_FIT_CHARS
+#define WC_NO_BEST_FIT_CHARS 0x400                     /* (Windows 2000 on; older ones ignore it, NT 4 refuses: the UTF-8 then) */
+#endif
 int wide_on(void) { static int v = -1; if (v < 0) v = !(GetVersion() & 0x80000000UL); return v; }
 
 /* one character of UTF-8 at s: its code (a 16-bit one: past the BMP, '?'), its length; 0 if s isn't UTF-8 there */
@@ -54,7 +57,8 @@ void wide_to_8(const wchar_t *w, char *s, int size)
     const wchar_t *q;
     BOOL lost = FALSE;
     for (q = w; *q; q++) if (*q >= 0x80) plain = 0;
-    if (!plain && WideCharToMultiByte(CP_ACP, 0, w, -1, s, size, NULL, &lost) > 0 && !lost) return;
+    /* (no "best fit": without it Windows makes Ł an L, says nothing was lost, and the path names another file) */
+    if (!plain && WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, w, -1, s, size, NULL, &lost) > 0 && !lost) return;
     uni_from_w(w, -1, s, size);                          /* (UNI.C: a pair as the one character it is -- an emoji) */
 }
 

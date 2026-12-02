@@ -165,6 +165,7 @@ static void colour(vx *v, int col)
     else put(v, "%s %s %s RG %s %s %s rg\n", r, g, b, r, g, b);
 }
 /* a string for PostScript / PDF: ( ) \ escaped; else as it is */
+#ifdef EXPORT_MODULE                                    /* (STAR19's: a label's bytes in a string; the others: w_str) */
 static void str(vx *v, const char *s)
 {
     static char t[200];
@@ -173,6 +174,7 @@ static void str(vx *v, const char *s)
     *o = 0;
     put(v, "(%s)", t);
 }
+#endif
 static u32 isq(u32 x) { u32 r = 0, b = 1UL << 30; while (b > x) b >>= 2; while (b) { if (x >= r + b) { x -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }
 
 /* ---- the drawing, in the format's own words ---- */
@@ -271,17 +273,139 @@ static const short HELV[95] = {
     333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,   /* ` a .. o */
     556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584        /* p .. z { | } ~ */
 };
-/* each character's advance in Arial (= Helvetica) of em th, the rounding carried along; their sum */
+/* ... and the rest of WinAnsi (Windows' code page 1252), 0x80 to 0xFF: its AFM's widths -- an accented letter is
+   its letter's (0: no character there) */
+static const short HELV2[128] = {
+    556, 0, 222, 556, 333, 1000, 556, 556, 333, 1000, 667, 333, 1000, 0, 611, 0,           /* € ‚ ƒ „ … † ‡ ˆ ‰ Š ‹ Œ Ž */
+    0, 222, 222, 333, 333, 350, 556, 1000, 333, 1000, 500, 333, 944, 0, 500, 667,          /* ‘ ’ “ ” • – — ˜ ™ š › œ ž Ÿ */
+    278, 333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333,        /* nbsp ¡ ¢ £ ¤ ¥ ¦ § ¨ © ª « ¬ shy ® ¯ */
+    400, 584, 333, 333, 333, 556, 537, 278, 333, 333, 365, 556, 834, 834, 834, 611,        /* ° ± ² ³ ´ µ ¶ · ¸ ¹ º » ¼ ½ ¾ ¿ */
+    667, 667, 667, 667, 667, 667, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278,      /* À .. Å Æ Ç È .. Ë Ì .. Ï */
+    722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611,        /* Ð Ñ Ò .. Ö × Ø Ù .. Ü Ý Þ ß */
+    556, 556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278,        /* à .. å æ ç è .. ë ì .. ï */
+    556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500         /* ð ñ ò .. ö ÷ ø ù .. ü ý þ ÿ */
+};
+static long helv_w(unsigned c) { return c >= 32 && c < 127 ? HELV[c - 32] : c >= 128 && HELV2[c - 128] ? HELV2[c - 128] : 556; }
+/* each character's advance in Arial (= Helvetica) of em th, the rounding carried along; their sum (s: WinAnsi) */
 long helv_advances(const char *s, int th, int *dx)
 {
     long at = 0, was = 0;
     for (; *s; s++) {
-        unsigned c = (unsigned char)*s;
-        at += (long)(c >= 32 && c < 127 ? HELV[c - 32] : c == 0xB0 ? 400 : 556) * th;
+        at += helv_w((unsigned char)*s) * th;
         if (dx) *dx++ = (int)((at + 500) / 1000 - was);
         was = (at + 500) / 1000;
     }
     return was;
+}
+
+/* ---- a label as each format's text. A label is UTF-8 when all of it is (a file's, or typed on NT); else its bytes
+   are as they were typed -- in STAR93, Windows' code page 1252; in the DOS editions, the DOS one, passed on as ever.
+   Each format then gets what it can carry: PDF WinAnsi, EPS ISO Latin-1, a WMF code page 1252, DXF ASCII with
+   AutoCAD's \U+XXXX for the rest, HP-GL ASCII (an accent dropped: the plotter's own letters). What a format can't
+   carry is a ? ---- */
+static const unsigned short CP1252[32] = {      /* 0x80 .. 0x9F of code page 1252, as Unicode (0: none) */
+    0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
+    0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178 };
+static int u8_len(const unsigned char *s, unsigned long *cp)    /* one UTF-8 character: its length (0: not UTF-8 there) */
+{
+    int n, k;
+    unsigned long c;
+    if (s[0] < 0x80) { *cp = s[0]; return 1; }
+    n = s[0] >= 0xF0 && s[0] <= 0xF4 ? 4 : s[0] >= 0xE0 && s[0] < 0xF0 ? 3 : s[0] >= 0xC2 && s[0] < 0xE0 ? 2 : 0;
+    if (!n) return 0;
+    c = s[0] & (n == 2 ? 0x1F : n == 3 ? 0x0F : 0x07);
+    for (k = 1; k < n; k++) { if ((s[k] & 0xC0) != 0x80) return 0; c = (c << 6) | (s[k] & 0x3F); }
+    if ((n == 3 && c < 0x800) || (n == 4 && c < 0x10000UL)) return 0;
+    *cp = c;
+    return n;
+}
+static int all_u8(const char *s)
+{
+    const unsigned char *p = (const unsigned char *)s;
+    unsigned long c;
+    int k;
+    while (*p) { if (!(k = u8_len(p, &c))) return 0; p += k; }
+    return 1;
+}
+/* the next character of s, as Unicode (UTF-8 if u8; else a byte: STAR93's code page 1252; the DOS editions' bytes as
+   they are, 0x80 up, which their own code page gives meaning) */
+static unsigned long next_char(const unsigned char **p, int u8)
+{
+    unsigned long c;
+    int k;
+    if (u8 && (k = u8_len(*p, &c)) > 0) { *p += k; return c; }
+    c = *(*p)++;
+#ifdef STAR_WIDE
+    if (c >= 0x80 && c < 0xA0) c = CP1252[c - 0x80] ? CP1252[c - 0x80] : '?';
+#endif
+    return c;
+}
+static int to_1252(unsigned long c)             /* Unicode -> code page 1252 (WinAnsi), -1: not there */
+{
+    int k;
+    if (c < 0x80 || (c >= 0xA0 && c <= 0xFF)) return (int)c;
+    for (k = 0; k < 32; k++) if (CP1252[k] && CP1252[k] == c) return 0x80 + k;
+    return -1;
+}
+/* À..ÿ with the accent dropped, for the plotter (0: no plain letter) */
+static const char FOLD[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
+static void w_str(vx *v, const char *s)          /* the text of a label as the format wants it (EPS, PDF: a string) */
+{
+    static char t[300];
+    const unsigned char *p = (const unsigned char *)s;
+    char *o = t;
+    int u8 = all_u8(s);
+    if (v->fmt == EXP_EPS || v->fmt == EXP_PDF) *o++ = '(';
+    while (*p && o < t + sizeof t - 12) {
+        unsigned long c = next_char(&p, u8);
+        int b;
+#ifndef STAR_WIDE
+        if (!u8 && c >= 0x80) b = (int)c; else                 /* (the DOS editions: their own bytes, as before) */
+#endif
+        b = v->fmt == EXP_EPS ? (c < 0x80 || (c >= 0xA0 && c <= 0xFF) ? (int)c : -1) : to_1252(c);
+        switch (v->fmt) {
+        case EXP_EPS: case EXP_PDF:
+            if (b < 0) b = '?';
+            if (b == '(' || b == ')' || b == '\\') { *o++ = '\\'; *o++ = (char)b; }
+            else if (b >= 0x80) { *o++ = '\\'; *o++ = (char)('0' + (b >> 6)); *o++ = (char)('0' + ((b >> 3) & 7)); *o++ = (char)('0' + (b & 7)); }
+            else *o++ = (char)b;
+            break;
+        case EXP_DXF:
+            if (c < 0x80) *o++ = (char)c;
+            else if (c < 0x10000UL) { static const char H[] = "0123456789ABCDEF"; *o++ = '\\'; *o++ = 'U'; *o++ = '+';
+                *o++ = H[(c >> 12) & 15]; *o++ = H[(c >> 8) & 15]; *o++ = H[(c >> 4) & 15]; *o++ = H[c & 15]; }
+            else *o++ = '?';
+            break;
+        case EXP_HPGL:
+            *o++ = (char)(c >= 0x20 && c < 0x7F ? c : c >= 0xC0 && c <= 0xFF && FOLD[c - 0xC0] != 'x' ? FOLD[c - 0xC0] : '?');
+            break;
+        default:                                         /* (the WMF: code page 1252) */
+            *o++ = (char)(b < 0 ? '?' : b);
+        }
+    }
+    if (v->fmt == EXP_EPS || v->fmt == EXP_PDF) *o++ = ')';
+    *o = 0;
+    v->out(v, t, (unsigned)(o - t));
+    if (v->instream) v->len += (long)(o - t);
+}
+static const char *w_bytes(vx *v, const char *s)  /* ... the WMF's: its bytes, for the record (code page 1252) */
+{
+    static char t[300];
+    const unsigned char *p = (const unsigned char *)s;
+    char *o = t;
+    int u8 = all_u8(s);
+    (void)v;
+    while (*p && o < t + sizeof t - 1) {
+        unsigned long c = next_char(&p, u8);
+        int b;
+#ifndef STAR_WIDE
+        if (!u8 && c >= 0x80) b = (int)c; else
+#endif
+        b = to_1252(c);
+        *o++ = (char)(b < 0 ? '?' : b);
+    }
+    *o = 0;
+    return t;
 }
 #endif
 static void w_text(vx *v, int x, int y, const char *s, int col)
@@ -290,29 +414,38 @@ static void w_text(vx *v, int x, int y, const char *s, int col)
     char a[16], b[16], d[16];
     colour(v, col);
     switch (v->fmt) {
+#ifdef EXPORT_MODULE                                    /* (StarStereo 1.9's module: its bytes, as they come) */
     case EXP_EPS: put(v, "%d %ld moveto ", x, base); str(v, s); put(v, " show\n"); break;
     case EXP_PDF: put(v, "BT /F1 %d Tf %d %ld Td ", v->th, x, base); str(v, s); put(v, " Tj ET\n"); break;
     case EXP_HPGL: put(v, "PU%d,%ld;LB%s\003\n", x, base, s); break;
-#ifndef EXPORT_MODULE
-    case EXP_WMF: {                                     /* EXTTEXTOUT: y, x (the top left), the count, no options, the bytes (to a
-                                                           whole word), then each character's advance -- Arial's own widths
-                                                           (Helvetica's: the same), so Word sets the text as drawn, not
-                                                           spaced out by its own guess */
-        long n = (long)strlen(s), k, at = 0, was = 0;
-        wrec(v, 0x0A32, 4 + (n + 1) / 2 + n); wxy(v, x, y); wb16(v, n); wb16(v, 0);
-        for (k = 0; k < n; k += 2) wb16(v, (unsigned char)s[k] | (long)(k + 1 < n ? (unsigned char)s[k + 1] : 0) << 8);
-        for (k = 0; k < n; k++) {                        /* (helv_advances' arithmetic, a character at a time) */
-            unsigned c = (unsigned char)s[k];
-            at += (long)(c >= 32 && c < 127 ? HELV[c - 32] : c == 0xB0 ? 400 : 556) * v->th;
-            wb16(v, (at + 500) / 1000 - was); was = (at + 500) / 1000;
-        }
-        break;
-    }
-#endif
     case EXP_DXF:
         cent(a, x); cent(b, base); cent(d, v->th);
         put(v, "0\nTEXT\n8\n%s\n10\n%s\n20\n%s\n30\n0.0\n40\n%s\n1\n%s\n", col == C_INK ? "LABELS" : LAYER[col], a, b, d, s);
         break;
+#else
+    case EXP_EPS: put(v, "%d %ld moveto ", x, base); w_str(v, s); put(v, " show\n"); break;
+    case EXP_PDF: put(v, "BT /F1 %d Tf %d %ld Td ", v->th, x, base); w_str(v, s); put(v, " Tj ET\n"); break;
+    case EXP_HPGL: put(v, "PU%d,%ld;LB", x, base); w_str(v, s); put(v, "\003\n"); break;
+    case EXP_WMF: {                                     /* EXTTEXTOUT: y, x (the top left), the count, no options, the bytes (to a
+                                                           whole word), then each character's advance -- Arial's own widths
+                                                           (Helvetica's: the same), so Word sets the text as drawn, not
+                                                           spaced out by its own guess */
+        const char *t = w_bytes(v, s);
+        long n = (long)strlen(t), k, at = 0, was = 0;
+        wrec(v, 0x0A32, 4 + (n + 1) / 2 + n); wxy(v, x, y); wb16(v, n); wb16(v, 0);
+        for (k = 0; k < n; k += 2) wb16(v, (unsigned char)t[k] | (long)(k + 1 < n ? (unsigned char)t[k + 1] : 0) << 8);
+        for (k = 0; k < n; k++) {                        /* (helv_advances' arithmetic, a character at a time) */
+            at += helv_w((unsigned char)t[k]) * v->th;
+            wb16(v, (at + 500) / 1000 - was); was = (at + 500) / 1000;
+        }
+        break;
+    }
+    case EXP_DXF:
+        cent(a, x); cent(b, base); cent(d, v->th);
+        put(v, "0\nTEXT\n8\n%s\n10\n%s\n20\n%s\n30\n0.0\n40\n%s\n1\n", col == C_INK ? "LABELS" : LAYER[col], a, b, d);
+        w_str(v, s); put(v, "\n");
+        break;
+#endif
     }
 }
 
@@ -338,7 +471,13 @@ static void head(vx *v, long W, long H, int u, const char *name)
         put(v, "%%!PS-Adobe-3.0 EPSF-3.0\n%%%%BoundingBox: 0 0 %ld %ld\n%%%%Title: %s\n%%%%Creator: StarStereo 93\n%%%%EndComments\n",
             W / 10, H / 10, name);
         put(v, "gsave 0.1 0.1 scale 1 setlinecap 1 setlinejoin %d setlinewidth\n", u * 6 / 10 > 0 ? u * 6 / 10 : 1);
+#ifdef EXPORT_MODULE
         put(v, "/L { moveto lineto stroke } bind def\n/Helvetica findfont %d scalefont setfont\n", v->th);
+#else                                                    /* (Helvetica made ISO Latin-1, so an é is an é: StandardEncoding has none) */
+        put(v, "/L { moveto lineto stroke } bind def\n/Helvetica findfont dup length dict begin\n"
+               "{ 1 index /FID ne { def } { pop pop } ifelse } forall /Encoding ISOLatin1Encoding def currentdict end\n"
+               "/Helvetica-ISOLatin1 exch definefont %d scalefont setfont\n", v->th);
+#endif
         break;
     case EXP_PDF:                                        /* catalogue, pages, the page; then the stream, as drawn */
         put(v, "%%PDF-1.0\n");
