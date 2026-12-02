@@ -401,25 +401,6 @@ static void w_str(vx *v, const char *s)          /* the text of a label as the f
     v->out(v, t, (unsigned)(o - t));
     if (v->instream) v->len += (long)(o - t);
 }
-static const char *w_bytes(vx *v, const char *s)  /* ... the WMF's: its bytes, for the record (code page 1252) */
-{
-    static char t[300];
-    const unsigned char *p = (const unsigned char *)s;
-    char *o = t;
-    int u8 = all_u8(s);
-    (void)v;
-    while (*p && o < t + sizeof t - 1) {
-        unsigned long c = next_char(&p, u8);
-        int b;
-#ifndef STAR_WIDE
-        if (!u8 && c >= 0x80) b = (int)c; else
-#endif
-        b = to_1252(c);
-        *o++ = (char)(b < 0 ? '?' : b);
-    }
-    *o = 0;
-    return t;
-}
 
 /* ---- the letters Helvetica hasn't: from fonts (exp_font) -- in a PDF embedded, cut to the glyphs used (TTF.C), as
    real text; drawn as their outlines where a font may not be embedded (its maker says so) or the format can't carry
@@ -734,6 +715,105 @@ static void pdf_finish(vx *v)
     put(v, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", last + 1, xref);
 }
 #endif
+#ifndef EXPORT_MODULE
+/* ---- a label in a WMF or HP-GL: neither carries a font, so the letters they have are their text (a WMF's code page
+   1252, the plotter's ASCII, an accent dropped) and the rest are outlines -- a WMF's a filled POLYPOLYGON a glyph
+   (winding, as TrueType fills), the plotter's its pen round each contour. Curves as short lines: neither has them ---- */
+#define FLAT 6                                           /* (a curve's segments) */
+typedef struct { vx *v; long ox, oy; int th; unsigned em, ydown; long cx, cy, sx, sy; short *pt; int npt, cap, nc; short cnt[64]; } fpen;
+static void fp_pt(fpen *p, long gx, long gy, int start)
+{
+    long X = p->ox + fscale(gx, p->th, p->em), Y = p->ydown ? p->oy - fscale(gy, p->th, p->em) : p->oy + fscale(gy, p->th, p->em);
+    if (p->v->fmt == EXP_HPGL) { put(p->v, start ? "PU%ld,%ld;" : "PD%ld,%ld;", X, Y); return; }
+    if (start) { if (p->nc >= 64) return; p->cnt[p->nc++] = 0; }
+    if (!p->nc || p->npt >= p->cap) return;
+    p->pt[2 * p->npt] = (short)X; p->pt[2 * p->npt + 1] = (short)Y; p->npt++; p->cnt[p->nc - 1]++;
+}
+static void fp_move(void *c, long x, long y) { fpen *p = (fpen *)c; p->cx = p->sx = x; p->cy = p->sy = y; fp_pt(p, x, y, 1); }
+static void fp_line(void *c, long x, long y) { fpen *p = (fpen *)c; p->cx = x; p->cy = y; fp_pt(p, x, y, 0); }
+static void fp_quad(void *c, long qx, long qy, long x, long y)
+{
+    fpen *p = (fpen *)c;
+    long i, N2 = (long)FLAT * FLAT;
+    for (i = 1; i <= FLAT; i++) {                         /* (1-t)^2 p0 + 2t(1-t) q + t^2 p2, t = i / FLAT, in integers */
+        long a = (FLAT - i) * (FLAT - i), b = 2 * i * (FLAT - i), d = i * i;
+        fp_pt(p, (a * p->cx + b * qx + d * x) / N2, (a * p->cy + b * qy + d * y) / N2, 0);
+    }
+    p->cx = x; p->cy = y;
+}
+static void fp_close(void *c) { fpen *p = (fpen *)c; if (p->v->fmt == EXP_HPGL) fp_pt(p, p->sx, p->sy, 0); }
+/* a run of the format's own letters: a WMF's EXTTEXTOUT (each advance with it: Word then sets it as drawn) at its top
+   left; the plotter's LB at the baseline. Its width back */
+static long own_text(vx *v, long x, long y, long base, const char *t)
+{
+    long n = (long)strlen(t), k, at = 0, was = 0;
+    if (!n) return 0;
+    if (v->fmt == EXP_HPGL) { put(v, "PU%ld,%ld;LB%s\003\n", x, base, t); return n * v->th * 9 / 10; }   /* (SI's cell: 1.5 a letter's width) */
+    wrec(v, 0x0A32, 4 + (n + 1) / 2 + n); wxy(v, x, y); wb16(v, n); wb16(v, 0);
+    for (k = 0; k < n; k += 2) wb16(v, (unsigned char)t[k] | (long)(k + 1 < n ? (unsigned char)t[k + 1] : 0) << 8);
+    for (k = 0; k < n; k++) { at += helv_w((unsigned char)t[k]) * v->th; wb16(v, (at + 500) / 1000 - was); was = (at + 500) / 1000; }
+    return was;
+}
+/* how a character goes in a WMF or HP-GL: its own byte (>= 0), or the font that has its outline (-2 - k), or ? */
+static int how2(vx *v, unsigned long c, int u8)
+{
+    int b, k;
+#ifndef STAR_WIDE
+    if (!u8 && c >= 0x80) return (int)c;                 /* (the DOS editions: their own bytes, as before) */
+#else
+    (void)u8;
+#endif
+    if (v->fmt == EXP_HPGL) b = c >= 0x20 && c < 0x7F ? (int)c : c >= 0xC0 && c <= 0xFF && FOLD[c - 0xC0] != 'x' ? FOLD[c - 0xC0] : -1;
+    else b = to_1252(c);
+    if (b >= 0) return b;
+    k = font_for(v, c);
+    return k >= 0 ? -2 - k : '?';
+}
+static void w_runs2(vx *v, long x, long y, long base, const char *s, int col)
+{
+    static char t[300];
+    const unsigned char *p = (const unsigned char *)s, *q;
+    int u8 = all_u8(s), h;
+    unsigned long c;
+    while (*p) {
+        char *o = t;
+        q = p; c = next_char(&q, u8);
+        if ((h = how2(v, c, u8)) >= 0) {                 /* the format's own letters */
+            while (*p && o < t + sizeof t - 2) {
+                q = p; c = next_char(&q, u8);
+                if ((h = how2(v, c, u8)) < 0) break;
+                *o++ = (char)h; p = q;
+            }
+            *o = 0;
+            x += own_text(v, x, y, base, t);
+        } else {                                         /* an outline */
+            ttf *f = &v->font[-2 - h];
+            fpen fp;
+            ttf_pen pen;
+            unsigned g = ttf_glyph(f, c);
+            memset(&fp, 0, sizeof fp);
+            fp.v = v; fp.ox = x; fp.th = v->th; fp.em = f->em;
+            if (v->fmt == EXP_HPGL) { fp.oy = base; fp.ydown = 0; }
+            else { fp.oy = y + v->th * 8 / 10; fp.ydown = 1; fp.cap = 2048; fp.pt = (short *)malloc(2 * 2048 * sizeof(short)); }
+            pen.ctx = &fp; pen.move = fp_move; pen.line = fp_line; pen.quad = fp_quad; pen.close = fp_close;
+            if (v->fmt == EXP_HPGL || fp.pt) ttf_outline(f, g, &pen);
+            if (v->fmt == EXP_HPGL) put(v, "PU;\n");
+            else if (fp.npt) {                           /* SETPOLYFILLMODE winding; the colour's brush; POLYPOLYGON */
+                int b = wbrush(v, col), i;
+                wrec(v, 0x0106, 1); wb16(v, 2);
+                wsel(v, b);
+                wrec(v, 0x0538, 1 + (long)fp.nc + 2L * fp.npt); wb16(v, fp.nc);
+                for (i = 0; i < fp.nc; i++) wb16(v, fp.cnt[i]);
+                for (i = 0; i < 2 * fp.npt; i++) wb16(v, fp.pt[i]);
+                wsel(v, 0); wdel(v, b);
+            }
+            free(fp.pt);
+            x += fscale((long)ttf_advance(f, g), v->th, f->em);
+            p = q;
+        }
+    }
+}
+#endif
 static void w_text(vx *v, int x, int y, const char *s, int col)
 {
     long base = v->H - (y + v->th * 8 / 10);            /* the canvas gives the top; these want the baseline */
@@ -750,21 +830,7 @@ static void w_text(vx *v, int x, int y, const char *s, int col)
         break;
 #else
     case EXP_EPS: case EXP_PDF: w_runs(v, x, base, s); break;   /* (Helvetica, an embedded font, outlines: in runs) */
-    case EXP_HPGL: put(v, "PU%d,%ld;LB", x, base); w_str(v, s); put(v, "\003\n"); break;
-    case EXP_WMF: {                                     /* EXTTEXTOUT: y, x (the top left), the count, no options, the bytes (to a
-                                                           whole word), then each character's advance -- Arial's own widths
-                                                           (Helvetica's: the same), so Word sets the text as drawn, not
-                                                           spaced out by its own guess */
-        const char *t = w_bytes(v, s);
-        long n = (long)strlen(t), k, at = 0, was = 0;
-        wrec(v, 0x0A32, 4 + (n + 1) / 2 + n); wxy(v, x, y); wb16(v, n); wb16(v, 0);
-        for (k = 0; k < n; k += 2) wb16(v, (unsigned char)t[k] | (long)(k + 1 < n ? (unsigned char)t[k + 1] : 0) << 8);
-        for (k = 0; k < n; k++) {                        /* (helv_advances' arithmetic, a character at a time) */
-            at += helv_w((unsigned char)t[k]) * v->th;
-            wb16(v, (at + 500) / 1000 - was); was = (at + 500) / 1000;
-        }
-        break;
-    }
+    case EXP_HPGL: case EXP_WMF: w_runs2(v, x, y, base, s, col); break;   /* (their own letters, and outlines of the rest) */
     case EXP_DXF:
         cent(a, x); cent(b, base); cent(d, v->th);
         put(v, "0\nTEXT\n8\n%s\n10\n%s\n20\n%s\n30\n0.0\n40\n%s\n1\n", col == C_INK ? "LABELS" : LAYER[col], a, b, d);
