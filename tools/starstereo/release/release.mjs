@@ -112,7 +112,7 @@ async function packCom(plain) {
   const exe = await upxExe(), t = fs.mkdtempSync(path.join(out, 'upx-'));
   const p = path.join(t, 'PLAIN.COM'), q = path.join(t, 'PACKED.COM'), r = path.join(t, 'BACK.COM');
   fs.writeFileSync(p, plain);
-  execFileSync(exe, ['-q', '--best', '-o', q, p], { stdio: 'ignore' });
+  execFileSync(exe, ['-q', '--best', '--8086', '-o', q, p], { stdio: 'ignore' });
   execFileSync(exe, ['-q', '-d', '-o', r, q], { stdio: 'ignore' });
   const packed = fs.readFileSync(q), why = sameProgram(plain, fs.readFileSync(r));
   fs.rmSync(t, { recursive: true, force: true });
