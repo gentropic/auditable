@@ -8,7 +8,7 @@
 //   node tools/starstereo/test/all.mjs --no-build      without building first
 //   node tools/starstereo/test/all.mjs --quick         without the slow ones (DOS emulation, the decimal oracle)
 //   node tools/starstereo/test/all.mjs cmdtest gcstest only these (names without .mjs)
-//   node tools/starstereo/test/all.mjs --gui           also the GUI checks that drive the desktop (tableclip.ps1)
+//   node tools/starstereo/test/all.mjs --gui           also the checks that open windows (countcancel, tableclip.ps1)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -19,6 +19,7 @@ const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const only = args.filter((a) => !a.startsWith('--'));
 const win = process.platform === 'win32';
+if (flag('--gui')) process.env.STARSTEREO_GUI = '1';                    // (the suites that open windows: countcancel)
 
 const TOOLS = new Set(['all', 'epson', 'faultgen', 'pcx2png']);       // beside the suites, not suites
 const SLOW = new Set(['engine16', 'modtest', 'dectest']);

@@ -26,7 +26,9 @@ static LRESULT CALLBACK ChartProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     chartw *c = by_win(w);
     switch (m) {
-    case WM_PAINT: {
+    case WM_PAINT:
+        if (star_counting) { PAINTSTRUCT gp; BeginPaint(w, &gp); EndPaint(w, &gp); return 0; }   /* (mid-count: after it -- main.c) */
+    {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(w, &ps), mem;
         HBITMAP old;

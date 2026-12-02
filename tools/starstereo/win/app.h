@@ -52,6 +52,7 @@ const COLORREF *app_palette(HDC dc);     /* the roles' colours for this device (
 /* the workspace (work.c): the panels in tab stacks, laid out by core/rails (RAILS.H) */
 enum { TAB_TREE = 1, TAB_NET, TAB_TABLE, TAB_CONSOLE, TAB_PROPS, TAB_TEXT0 = 100 };
 #define TAB_CHART0 0x10000L                     /* a chart's tab: + its result's uid; the Mohr diagram's: itself (chart.c) */
+#define WM_APP_COUNTED (WM_USER + 42)           /* (posted to the frame: a count was stopped -- its contours are off) */
 #define WM_APP_REFRESH (WM_USER + 40)           /* (posted to the frame: refresh, when it's safe) */
 int  work_figure(void);
 int  work_small(void);
@@ -76,6 +77,9 @@ void app_timing(void);
    milliseconds (GetTickCount), the count's method with it: where a slow machine's time goes */
 void star_log(const char *what, int method, int edge);
 void star_log_open(void);
+void star_count_progress(void);
+extern int star_counting;                /* a count is running (its progress shown, the messages taken between rows): the
+                                            panels that read the data don't paint till it's over -- a dataset is swapped in */
 
 /* the accounts in tabs (textab.c) */
 int  text_register(void);

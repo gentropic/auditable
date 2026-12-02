@@ -52,6 +52,7 @@ int  dirty = 1, cdirty = 1;
 int  cnt_method = 0, cnt_proj = 0;               /* what the counts were last computed for */
 #ifndef FIELD_EDITION
 s32  cnt_kappa = 0;
+int  cnt_shift = 0;
 #endif
 
 void analyse(void)
@@ -78,11 +79,34 @@ void analyse(void)
 
 void (*data_log)(const char *what, int method, int edge) = 0;
 static void data_count_(int method, int pj, void (*progress)(void *ctx, int done, int of), void *ctx);
+#ifndef FIELD_EDITION
+void (*data_progress)(int done, int of) = 0;
+int data_cancel = 0;
+static void (*kd_prog)(void *ctx, int done, int of);
+static void *kd_ctx;
+static void hooked(void *ctx, int done, int of) { (void)ctx; data_progress(done, of); }
+static int kd_tick(int step) { kd_prog(kd_ctx, step < KD_STEPS ? step + 1 : KD_STEPS, KD_STEPS + G); return data_cancel; }
+#define EVERY_ROW(j) 1
+#else
+#define EVERY_ROW(j) (((j) & 3) == 3)
+#endif
 void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of), void *ctx)
 {
+#ifndef FIELD_EDITION
+    static int busy = 0;                                 /* (not inside itself: a paint sent while one runs, mid-row) */
+    int hook = !progress && data_progress;
+    if (busy) return;
+    busy = 1;
+    if (hook) { progress = hooked; data_progress(0, 1); }
+    data_cancel = 0; cnt_shift = 0;
+#endif
     if (data_log) data_log("count", method, '<');
     data_count_(method, pj, progress, ctx);
     if (data_log) data_log("count", method, '>');
+#ifndef FIELD_EDITION
+    if (hook) data_progress(-1, 0);
+    busy = 0;
+#endif
 }
 static void data_count_(int method, int pj, void (*progress)(void *ctx, int done, int of), void *ctx)
 {
@@ -113,14 +137,29 @@ static void data_count_(int method, int pj, void (*progress)(void *ctx, int done
     st_bins_build(dv, n);                                /* (a large dataset: the directions in cells, the rows quicker) */
     if (method == 4 || method == 5) {                    /* modified Kamb (Vollmer 1995): f = 2 (1 + n / 9); kernel density: kappa cross-validated */
         s32 f;
-        int fsh = 0;
+        int fsh = 0, off = method == 5 ? KD_STEPS : 0;   /* (the kernel's cross-validation reported first) */
         if (method == 4) {                               /* (past 147 000 directions f outgrows Q16.16: held shifted) */
             while (fsh < 12 && 2 * n / 9 >= (32765L << fsh)) fsh++;   /* (fsh 0 just where 2 + 2n/9 fits, as ever) */
             f = fsh ? (FIX(2) >> fsh) + divsh((s32)(2 * n), 9, 16 - fsh) : FIX(2) + divsh((s32)(2 * n), 9, 16);
-        } else f = cnt_kappa = stat_kernel_kappa(dv, n);
+        } else {
+            kd_prog = progress; kd_ctx = ctx; stat_tick = progress ? kd_tick : 0;
+            f = stat_kernel_kappa(dv, n);
+            stat_tick = 0;
+            if (data_cancel) { free(q); st_bins_free(); return; }   /* (stopped: the counts stale, the kappa not kept) */
+            cnt_kappa = f;
+        }
         for (j = 0; j < G; j++) {
             st_counts_row_exp(dv, q, n, pj, G, f, fsh, j, counts + (long)j * G);
-            if (progress && (j & 3) == 3) progress(ctx, j + 1, G);
+            if (progress) progress(ctx, off + j + 1, off + G);
+            if (data_cancel) { free(q); st_bins_free(); return; }
+        }
+        {   /* a node's sum past 2^22 256ths (16 384 directions' worth, under the kernel's few degrees: a million planes
+               and more) would outgrow the tracing's Q16.16 (net.c): the grid shifted down until the largest fits,
+               the thresholds with it. Every dataset short of that: 0, the counts as they were */
+            long mx = 0, i;
+            for (i = 0; i < (long)G * G; i++) if (counts[i] > mx) mx = counts[i];
+            while (cnt_shift < 16 && (mx >> cnt_shift) >= (1L << 22)) cnt_shift++;
+            if (cnt_shift) for (i = 0; i < (long)G * G; i++) if (counts[i] > 0) counts[i] >>= cnt_shift;
         }
         free(q);
         st_bins_free();
@@ -133,7 +172,10 @@ static void data_count_(int method, int pj, void (*progress)(void *ctx, int done
         if (q) st_counts_row_w(dv, q, n, pj, G, cosc, j, counts + (long)j * G); else
 #endif
         st_counts_row(dv, n, pj, G, cosc, j, counts + (long)j * G);
-        if (progress && (j & 3) == 3) progress(ctx, j + 1, G);
+        if (progress && EVERY_ROW(j)) progress(ctx, j + 1, G);
+#ifndef FIELD_EDITION
+        if (data_cancel) { free(q); st_bins_free(); return; }
+#endif
     }
     free(q);
 #ifndef FIELD_EDITION
@@ -207,7 +249,7 @@ void data_give(const data_state *s)
     if (s->counts && s->cvalid && HAVE_COUNTS) {
         memcpy(counts, s->counts, COUNTS_SIZE); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj;
 #ifndef FIELD_EDITION
-        cnt_kappa = s->ckappa;
+        cnt_kappa = s->ckappa; cnt_shift = s->cshift;
 #endif
     }
 }
@@ -218,7 +260,7 @@ void data_keep_counts(data_state *s, int method, int pj)
     memcpy(s->counts, counts, COUNTS_SIZE);
     s->cmethod = method; s->cproj = pj; s->cvalid = 1;
 #ifndef FIELD_EDITION
-    s->ckappa = cnt_kappa;
+    s->ckappa = cnt_kappa; s->cshift = cnt_shift;
 #endif
 }
 

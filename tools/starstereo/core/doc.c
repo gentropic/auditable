@@ -202,9 +202,14 @@ void doc_draw_layers(canvas *c)
         const layer *L = &layers[i];
         if (!L->visible) continue;
         doc_select(L->ds);
-        if (n && L->contour && !net_quick && (cdirty || cnt_method != L->contour || cnt_proj != proj)) data_count(L->contour, proj, 0, 0);
+        if (n && L->contour && !net_quick && (cdirty || cnt_method != L->contour || cnt_proj != proj)) {
+            data_count(L->contour, proj, 0, 0);
+#ifndef FIELD_EDITION
+            if (data_cancel && cdirty) layers[i].contour = 0;   /* (counting stopped: its contours off, not counted again) */
+#endif
+        }
         gc = L->circles > 0 || (L->circles < 0 && nplanes && nplanes <= 60);
-        net_data(c, net_quick ? 0 : L->contour, gc, L->gcol, L->points, L->pcol, L->pcol, L->stats);
+        net_data(c, net_quick || cdirty ? 0 : L->contour, gc, L->gcol, L->points, L->pcol, L->pcol, L->stats);   /* (counts not made -- one already running -- not drawn) */
         net_faults(c, L->faults, C_INK);
     }
     doc_select(keep);

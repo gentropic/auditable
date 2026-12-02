@@ -119,14 +119,24 @@ extern int  dirty, cdirty;               /* the statistics / the counts are stal
 extern int  cnt_method, cnt_proj;        /* what the counts were last computed for */
 #ifndef FIELD_EDITION
 extern s32  cnt_kappa;                   /* the kernel density's kappa (method 5), Q16.16, cross-validated */
+extern int  cnt_shift;                   /* the exponential kernels' counts shifted right by this many bits (0 but past a
+                                            million directions under a kernel: a node's sum would outgrow the tracing's
+                                            Q16.16); the thresholds (net.c) shifted to match */
 #define CNT_FRAC(m) ((m) == 4 || (m) == 5 ? 8 : 0)   /* the counts' fraction bits: the exponential kernels' are in 256ths */
 #else
 #define CNT_FRAC(m) 0
 #endif
 void analyse(void);
 /* the counts for a contour method (1 Kamb, 2 one per cent), on a projection, a row at a time; `progress`
-   (may be null) hears (done, of) every few rows */
+   (may be null) hears (done, of) every row (every few, in 1.9) -- kernel density's cross-validation first */
 void data_count(int method, int proj, void (*progress)(void *ctx, int done, int of), void *ctx);
+#ifndef FIELD_EDITION
+/* a count's progress where its caller gave none (the net drawn, in StarStereo 93): (0, 1) as it starts, (done, of) as
+   it goes, (-1, 0) at its end. Setting data_cancel from it stops the count: the counts stay stale (cdirty), and the
+   layer being drawn has its contours turned off (doc.c) rather than counted again */
+extern void (*data_progress)(int done, int of);
+extern int data_cancel;
+#endif
 /* the developers' timing log (STARLOG), where the program keeps one: each count, its method, as it starts ('<') and ends ('>') */
 extern void (*data_log)(const char *what, int method, int edge);
 
@@ -148,6 +158,7 @@ typedef struct {
     int cmethod, cproj, cvalid;
 #ifndef FIELD_EDITION
     s32 ckappa;                           /* (the kernel density's kappa, for those counts) */
+    int cshift;                           /* (and their shift) */
 #endif
 } data_state;
 void data_take(data_state *s);

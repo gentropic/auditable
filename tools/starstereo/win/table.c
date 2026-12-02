@@ -650,7 +650,9 @@ static LRESULT CALLBACK TableProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         crow = top = 0; ccol = left = 0;
         return 0;
     }
-    case WM_PAINT: {
+    case WM_PAINT:
+        if (star_counting) { PAINTSTRUCT gp; BeginPaint(w, &gp); EndPaint(w, &gp); return 0; }   /* (mid-count: after it -- main.c) */
+    {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(w, &ps), mem;
         HBITMAP bm, old;

@@ -250,8 +250,8 @@ s32 net_threshold(int method, int k)
     lv = net_level(method, k);
     if (method == 1) return mulsh(lv + FIX(3), divsh((s32)(3 * n), (s32)(n + 9), 16), 16);
 #ifndef FIELD_EDITION
-    if (method == 4) return mulsh(lv + FIX(3), divsh((s32)(3 * n), (s32)(2 * (n + 9)), 16), 16);
-    if (method == 5) return mulsh(lv, divsh((s32)n, cnt_kappa >> 8 > 0 ? cnt_kappa >> 8 : 1, 24), 16);
+    if (method == 4) return mulsh(lv + FIX(3), divsh((s32)(3 * n), (s32)(2 * (n + 9)), 16), 16) >> cnt_shift;
+    if (method == 5) return mulsh(lv, divsh((s32)n, cnt_kappa >> 8 > 0 ? cnt_kappa >> 8 : 1, 24 - cnt_shift), 16);   /* (shifted as the counts: data.c) */
 #endif
     if (!(lv & 0xFFFFL)) return divsh((s32)((lv >> 16) * n), 100, 16);   /* (a whole per cent: as it always was) */
     return mulsh(lv, divsh((s32)n, 100, 16), 16);

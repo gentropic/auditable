@@ -166,6 +166,49 @@ void star_log_open(void)
     fprintf(slog, "start %lu\n", (unsigned long)GetTickCount());
     data_log = count_log;
 }
+/* A long count -- kernel density on a 386, or tens of thousands of planes anywhere -- keeps the window alive: past
+   0.4 s the status line shows how far it is and that Esc stops it, and between rows the messages go on being taken.
+   Windows 3.1's way (a printing job's abort procedure), so the same on Win32s and on Windows 11. While it counts,
+   nothing else is done: the keys and the mouse are set aside but for Esc, and every window but the status line waits
+   to repaint until it's over -- the count runs inside the net's drawing, with a dataset swapped in that another
+   panel mustn't see half-way. Stopped, its layer's contours are turned off (doc.c), and the status line says so. */
+int star_counting = 0;
+static DWORD cnt_t0;
+static int cnt_shown;
+static char cnt_kept[sizeof status_text];
+static void count_progress(int done, int of)
+{
+    MSG m;
+    char s[96];
+    if (done == 0 && of == 1) { cnt_t0 = GetTickCount(); cnt_shown = 0; star_counting = 1; return; }
+    if (done < 0) {                                      /* its end */
+        star_counting = 0;
+        if (cnt_shown) {
+            set_status(cnt_kept);
+            RedrawWindow(frame, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+        }
+        if (data_cancel) PostMessage(frame, WM_APP_COUNTED, 0, 0);
+        cnt_shown = 0;
+        return;
+    }
+    if (!cnt_shown) {
+        if (GetTickCount() - cnt_t0 < 400) return;
+        cnt_shown = 1;
+        strcpy(cnt_kept, status_text);
+    }
+    sprintf(s, "Counting the contours ... %d%%   (Esc stops it)", (int)(100L * done / (of > 0 ? of : 1)));
+    set_status(s);
+    SetCursor(LoadCursor(NULL, IDC_WAIT));
+    while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) {
+        if (m.message == WM_QUIT) { PostQuitMessage((int)m.wParam); break; }
+        if (m.message == WM_KEYDOWN && m.wParam == VK_ESCAPE) { data_cancel = 1; continue; }
+        if (m.message == WM_PAINT) { if (m.hwnd == sbar) DispatchMessage(&m); else ValidateRect(m.hwnd, NULL); continue; }
+        if ((m.message >= WM_KEYFIRST && m.message <= WM_KEYLAST) || (m.message >= 0x0200 && m.message <= 0x020E)
+            || (m.message >= WM_NCMOUSEMOVE && m.message <= WM_NCMBUTTONDBLCLK) || m.message == WM_TIMER) continue;
+        DispatchMessage(&m);
+    }
+}
+void star_count_progress(void) { data_progress = count_progress; }
 void app_timing(void)
 {
     char t[80];
@@ -548,6 +591,11 @@ static void drop_files(HDROP h)
 static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     if (m == WM_APP_REFRESH) { refresh(); return 0; }
+    if (m == WM_APP_COUNTED) {                           /* a count stopped: its layer's contours are off (doc.c) */
+        app_sync(0); props_show_layer(); refresh();
+        set_status("Counting stopped: that layer's contours are off (its method on the Plot menu turns them on again)");
+        return 0;
+    }
     switch (m) {
     case WM_SETTINGCHANGE:                               /* (WM_WININICHANGE: "ImmersiveColorSet" when the theme changes) */
         app_title_theme(w);
@@ -676,6 +724,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     STAGE(2, "the menu and the keys");
     ini_open();                                          /* STAR93.INI: what was there last time */
     star_log_open();                                     /* (STARLOG: the developers' timing log) */
+    star_count_progress();                               /* (a long count: progress, and Esc stops it) */
     proj = ini_int("Projection", ST_EQUAL_AREA) ? ST_EQUAL_ANGLE : ST_EQUAL_AREA;
     smooth_lines = ini_int("SmoothLines", -1);
     show_bar = ini_int("Toolbar", 1) != 0; show_status = ini_int("StatusBar", 1) != 0;

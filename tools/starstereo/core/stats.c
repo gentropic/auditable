@@ -63,11 +63,12 @@ static s32 kd_score(s32 kappa)                           /* the cross-validated 
     norm = divsh(kappa, FIX(1) - exp_neg(kappa), 16);    /* kappa / (1 - e^-kappa), Q16.16 */
     return L + (s32)kd_m * (log2_long((u32)norm) - FIX(16));
 }
+int (*stat_tick)(int step) = 0;
 s32 stat_kernel_kappa(const dvec *d, long n)
 {
     s32 k, best = 0, bestL = 0, L, lo, hi;
     long a, b;
-    int first = 1;
+    int first = 1, step = 0;
     if (n < 3) {                                         /* the rule of thumb: sigma 90 / sqrt(n) degrees, kappa 1 / (1 - cos sigma) */
         s32 c, s, sig = divsh(90, (s32)isqrt32((u32)(n > 0 ? n : 1) << 16), 24);
         cordic_rot(sig, &c, &s);
@@ -79,15 +80,19 @@ s32 stat_kernel_kappa(const dvec *d, long n)
     for (k = FIX(2); k <= FIX(5000); k = mulsh(k, 98304L, 16)) {      /* x 1.5 */
         L = kd_score(k);
         if (first || L > bestL) { best = k; bestL = L; first = 0; }
+        if (stat_tick && stat_tick(step++)) break;
     }
     lo = mulsh(best, 43691L, 16); hi = mulsh(best, 98304L, 16);       /* (between its neighbours, x 1.1) */
-    for (k = lo; k <= hi; k = mulsh(k, 72090L, 16)) {
+    for (k = lo; k <= hi && !(stat_tick && stat_tick(step++)); k = mulsh(k, 72090L, 16)) {
         L = kd_score(k);
         if (L > bestL) { best = k; bestL = L; }
     }
     free(kd_c); kd_c = 0;
-    if (n > kd_m)                                         /* the subsample's kappa, scaled up to all n: x (n / m)^(1/3) */
-        best = mulsh(best, fix_exp2((log2_long((u32)n) - log2_long((u32)kd_m)) / 3), 16);
+    if (n > kd_m) {                                       /* the subsample's kappa, scaled up to all n: x (n / m)^(1/3) */
+        s32 up = fix_exp2((log2_long((u32)n) - log2_long((u32)kd_m)) / 3);
+        best = best >= divsh(KD_MAX, up, 16) ? KD_MAX : mulsh(best, up, 16);   /* (capped before, not after: a large n's
+                                                                                  product outgrew Q16.16 and came out negative) */
+    }
     return best > KD_MAX ? KD_MAX : best;
 }
 

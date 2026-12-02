@@ -268,7 +268,9 @@ LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_RBUTTONUP: net_menu(w, (short)LOWORD(lp), (short)HIWORD(lp)); return 0;
-    case WM_PAINT: {
+    case WM_PAINT:
+        if (star_counting) { PAINTSTRUCT gp; BeginPaint(w, &gp); EndPaint(w, &gp); return 0; }   /* (mid-count: after it -- main.c) */
+    {
         /* the picture kept in a bitmap: drawn again only when the data, a setting or the size changed (net_dirty);
            otherwise a copy -- a tab brought forward, a window uncovered cost nothing on any machine */
         static HBITMAP cache = 0;
