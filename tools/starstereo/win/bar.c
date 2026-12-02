@@ -51,12 +51,13 @@ static const button BTN[] = {
 #define NBTN (int)(sizeof BTN / sizeof BTN[0])
 static int pressed = -1, hot = -1;
 
-static int btn_x(int i) { int x = 4 * KS, k; for (k = 0; k < i; k++) x += (BTN[k].glyph == GL_GAP ? 8 : 25) * KS; return x; }
+static int SC(int v);
+static int btn_x(int i) { int x = SC(4), k; for (k = 0; k < i; k++) x += SC(BTN[k].glyph == GL_GAP ? 8 : 25); return x; }
 static int btn_at(int x, int y)
 {
     int i;
-    if (y < 3 * KS || y > 25 * KS) return -1;
-    for (i = 0; i < NBTN; i++) if (BTN[i].glyph != GL_GAP && x >= btn_x(i) && x < btn_x(i) + 23 * KS) return i;
+    if (y < SC(3) || y > SC(25)) return -1;
+    for (i = 0; i < NBTN; i++) if (BTN[i].glyph != GL_GAP && x >= btn_x(i) && x < btn_x(i) + SC(23)) return i;
     return -1;
 }
 static int btn_down(int i)       /* shown pushed in: a toggle that is on */
@@ -86,10 +87,10 @@ static void bevel(HDC dc, int x0, int y0, int x1, int y1, int in)
     SelectObject(dc, old); DeleteObject(hi); DeleteObject(lo);
 }
 /* the glyphs, 16x16, drawn with the same pens as everything else */
-static void glyph(HDC dc, int g, int x, int y)
+static void glyph_pw(HDC dc, int g, int x, int y, int pw)   /* (pw: the pens' width -- 0, a pixel; 1, a 16th of a scaled glyph) */
 {
-    HPEN ink = CreatePen(PS_SOLID, 0, RGB(0, 0, 0)), navy = CreatePen(PS_SOLID, 0, RGB(0, 0, 128)), red = CreatePen(PS_SOLID, 0, RGB(200, 0, 0));
-    HPEN teal = CreatePen(PS_SOLID, 0, RGB(0, 128, 128)), orange = CreatePen(PS_SOLID, 0, RGB(230, 130, 0)), old;
+    HPEN ink = CreatePen(PS_SOLID, pw, RGB(0, 0, 0)), navy = CreatePen(PS_SOLID, pw, RGB(0, 0, 128)), red = CreatePen(PS_SOLID, pw, RGB(200, 0, 0));
+    HPEN teal = CreatePen(PS_SOLID, pw, RGB(0, 128, 128)), orange = CreatePen(PS_SOLID, pw, RGB(230, 130, 0)), old;
     HBRUSH yellow = CreateSolidBrush(RGB(255, 255, 0)), white = CreateSolidBrush(RGB(255, 255, 255)), oldb;
     old = (HPEN)SelectObject(dc, ink);
     oldb = (HBRUSH)SelectObject(dc, GetStockObject(NULL_BRUSH));
@@ -143,28 +144,81 @@ static void glyph(HDC dc, int g, int x, int y)
     DeleteObject(ink); DeleteObject(navy); DeleteObject(red); DeleteObject(teal); DeleteObject(orange);
     DeleteObject(yellow); DeleteObject(white);
 }
-/* a glyph enlarged by a whole number (a high-DPI screen) with its background left out: drawn at 16 on magenta, a mask
-   made of the magenta, then the two blits every Windows has (AND the mask, OR the glyph) -- for the themed bar, which
-   isn't the grey the glyphs used to be drawn on */
-static void glyph_over(HDC dc, int g, int x, int y)
+static void glyph(HDC dc, int g, int x, int y) { glyph_pw(dc, g, x, y, 0); }
+/* the toolbar as the theme's: its glyphs 24 pixels at 96 dpi (and in proportion at any other, not only a whole
+   multiple), on buttons to match -- a Windows of 1993 drew them 16, which on today's screens is small. SC: a size
+   designed in 16ths of a glyph, in pixels; without the theme (Windows 3.1 to 2000, the classic look) the 1993 bar */
+static int tb_px(void) { return DPX(24); }
+static int SC(int v) { return app_themed() ? (int)(((long)v * tb_px() + 8) / 16) : v * KS; }
+int app_bar_h(void) { return SC(28); }
+
+/* a glyph antialiased, at any size: drawn four times over at its 16-unit coordinates (a mapping mode doing the
+   scaling, its pens a 16th of the glyph wide, as the 1993 ones were at 16), on magenta, then each 4 x 4 block
+   averaged -- the share of it not magenta the pixel's coverage, their mean its colour. All the glyphs at once, in one
+   bitmap, the first time the bar is painted at a size; kept */
+#define AA_M 4                                           /* (a margin, in 16ths: the great circles' arcs reach past the box) */
+static DWORD *aa_cache;                                  /* GL_GAP glyphs, aa_px x aa_px each: (coverage << 24) | RGB */
+static int aa_px;                                        /* (the canvas: the glyph and its margins, 24 units) */
+static void *dib32(HDC dc, int w, int h, HBITMAP *bm)    /* a 32-bit top-down DIB section */
 {
-    HDC mem = CreateCompatibleDC(dc), mk = CreateCompatibleDC(dc);
-    HBITMAP bm = CreateCompatibleBitmap(dc, 16, 16), mono = CreateBitmap(16, 16, 1, 1, NULL);
-    HBITMAP ob = (HBITMAP)SelectObject(mem, bm), om = (HBITMAP)SelectObject(mk, mono);
-    HBRUSH key = CreateSolidBrush(RGB(255, 0, 255));
+    BITMAPINFO bi;
+    void *bits = 0;
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    *bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!*bm) return 0;
+    if (!bits) { DeleteObject(*bm); *bm = 0; }
+    return bits;
+}
+static int aa_build(HDC dc, int px)
+{
+    int big = px * 4, g, i, j, a, b;
+    HDC mem;
+    HBITMAP dib, old;
+    const BYTE *p;
     RECT r;
-    COLORREF tc, bc;
-    r.left = r.top = 0; r.right = r.bottom = 16;
-    FillRect(mem, &r, key);
-    glyph(mem, g, 0, 0);
-    SetBkColor(mem, RGB(255, 0, 255)); BitBlt(mk, 0, 0, 16, 16, mem, 0, 0, SRCCOPY);   /* the mask: 1 where magenta */
-    SetBkColor(mem, RGB(0, 0, 0)); SetTextColor(mem, RGB(255, 255, 255)); BitBlt(mem, 0, 0, 16, 16, mk, 0, 0, SRCAND);
-    tc = SetTextColor(dc, RGB(0, 0, 0)); bc = SetBkColor(dc, RGB(255, 255, 255));
-    StretchBlt(dc, x, y, 16 * KS, 16 * KS, mk, 0, 0, 16, 16, SRCAND);
-    StretchBlt(dc, x, y, 16 * KS, 16 * KS, mem, 0, 0, 16, 16, SRCPAINT);
-    SetTextColor(dc, tc); SetBkColor(dc, bc);
-    SelectObject(mem, ob); SelectObject(mk, om);
-    DeleteObject(bm); DeleteObject(mono); DeleteObject(key); DeleteDC(mem); DeleteDC(mk);
+    HBRUSH mg;
+    free(aa_cache); aa_cache = 0; aa_px = 0;
+    if (!(aa_cache = (DWORD *)malloc((size_t)GL_GAP * px * px * sizeof(DWORD)))) return 0;
+    mem = CreateCompatibleDC(dc);
+    if (!(p = (const BYTE *)dib32(dc, big, big * GL_GAP, &dib))) { DeleteDC(mem); free(aa_cache); aa_cache = 0; return 0; }
+    old = (HBITMAP)SelectObject(mem, dib);
+    r.left = r.top = 0; r.right = big; r.bottom = big * GL_GAP;
+    mg = CreateSolidBrush(RGB(255, 0, 255)); FillRect(mem, &r, mg); DeleteObject(mg);
+    SetMapMode(mem, MM_ANISOTROPIC);
+    SetWindowExtEx(mem, 16 + 2 * AA_M, 16 + 2 * AA_M, NULL); SetViewportExtEx(mem, big, big, NULL);
+    for (g = 0; g < GL_GAP; g++) { SetViewportOrgEx(mem, 0, g * big, NULL); glyph_pw(mem, g, AA_M, AA_M, 1); }
+    SetMapMode(mem, MM_TEXT); SetViewportOrgEx(mem, 0, 0, NULL);
+    GdiFlush();
+    for (g = 0; g < GL_GAP; g++) for (j = 0; j < px; j++) for (i = 0; i < px; i++) {
+        long rr = 0, gg = 0, bl = 0, n = 0;
+        for (b = 0; b < 4; b++) for (a = 0; a < 4; a++) {
+            const BYTE *q = p + 4 * ((long)(g * big + 4 * j + b) * big + (4 * i + a));   /* (B, G, R, 0) */
+            if (q[0] == 255 && q[1] == 0 && q[2] == 255) continue;
+            bl += q[0]; gg += q[1]; rr += q[2]; n++;
+        }
+        aa_cache[((long)g * px + j) * px + i] = n ? ((DWORD)(n * 255 / 16) << 24) | ((DWORD)(rr / n) << 16) | ((DWORD)(gg / n) << 8) | (DWORD)(bl / n) : 0;
+    }
+    SelectObject(mem, old); DeleteObject(dib); DeleteDC(mem);
+    aa_px = px;
+    return 1;
+}
+/* a glyph laid over a 32-bit picture (w x h) with its box at x, y */
+static void glyph_blend(DWORD *pic, int w, int h, int g, int x, int y)
+{
+    int px = aa_px, i, j, k, sh;
+    x -= tb_px() * AA_M / 16; y -= tb_px() * AA_M / 16;  /* (the canvas's margin, round the glyph) */
+    for (j = 0; j < px; j++) {
+        if (y + j < 0 || y + j >= h) continue;
+        for (i = 0; i < px; i++) {
+            DWORD s = aa_cache[((long)g * px + j) * px + i], a = s >> 24, *d, o = 0;
+            if (!a || x + i < 0 || x + i >= w) continue;
+            d = &pic[(long)(y + j) * w + x + i];
+            for (sh = 0; sh < 24; sh += 8) { k = (int)((((s >> sh) & 255) * a + ((*d >> sh) & 255) * (255 - a) + 127) / 255); o |= (DWORD)k << sh; }
+            *d = o;
+        }
+    }
 }
 LRESULT CALLBACK BarProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
@@ -176,22 +230,39 @@ LRESULT CALLBACK BarProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         int i, x, in;
         HANDLE th = app_theme_open(w, L"TOOLBAR"), mb = th ? app_theme_open(w, L"MENU") : NULL;
         GetClientRect(w, &rc);
-        if (th) {                                        /* themed: one strip with the menu bar, flat buttons */
+        if (th) {                                        /* themed: one strip with the menu bar, flat buttons -- painted off
+                                                            the screen in one 32-bit picture, the glyphs blended into it, then
+                                                            copied once */
+            HDC scr = dc, mem = CreateCompatibleDC(dc);
+            HBITMAP pic, old;
+            DWORD *bits = (DWORD *)dib32(dc, rc.right > 0 ? rc.right : 1, rc.bottom > 0 ? rc.bottom : 1, &pic);
+            int gx[64], gg[64], ng = 0;
+            old = bits ? (HBITMAP)SelectObject(mem, pic) : 0;
+            if (bits) dc = mem;
+            if (aa_px != tb_px() * (16 + 2 * AA_M) / 16) aa_build(scr, tb_px() * (16 + 2 * AA_M) / 16);
             if (!app_theme_draw(mb, dc, 7 /* MENU_BARBACKGROUND */, 1, &rc)) FillRect(dc, &rc, (HBRUSH)(COLOR_BTNFACE + 1));
             for (i = 0; i < NBTN; i++) {
                 RECT b;
                 int st;
                 x = btn_x(i);
                 if (BTN[i].glyph == GL_GAP) {
-                    b.left = x + 2 * KS; b.right = x + 6 * KS; b.top = 4 * KS; b.bottom = 24 * KS;
+                    b.left = x + SC(2); b.right = x + SC(6); b.top = SC(4); b.bottom = SC(24);
                     app_theme_draw(th, dc, 5 /* TP_SEPARATOR */, 1, &b);
                     continue;
                 }
-                b.left = x; b.top = 3 * KS; b.right = x + 23 * KS; b.bottom = 25 * KS;
+                b.left = x; b.top = SC(3); b.right = x + SC(23); b.bottom = SC(25);
                 st = btn_down(i) ? (i == hot ? 6 : 5) : (i == pressed && i == hot) ? 3 : i == hot ? 2 : 1;   /* (TS_ states) */
                 if (st != 1) app_theme_draw(th, dc, 1 /* TP_BUTTON */, st, &b);
-                if (KS == 1) glyph(dc, BTN[i].glyph, x + 3, 6); else glyph_over(dc, BTN[i].glyph, x + 3 * KS, 6 * KS);
+                if (ng < 64) { gx[ng] = x + SC(3) + (SC(16) - tb_px()) / 2; gg[ng++] = i; }
             }
+            if (bits) {
+                GdiFlush();
+                for (i = 0; i < ng; i++) if (aa_cache) glyph_blend(bits, rc.right, rc.bottom, BTN[gg[i]].glyph, gx[i], SC(6)); else glyph(dc, BTN[gg[i]].glyph, gx[i], SC(6));
+                BitBlt(scr, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+                SelectObject(mem, old); DeleteObject(pic);
+            } else for (i = 0; i < ng; i++) glyph(dc, BTN[gg[i]].glyph, gx[i], SC(6));
+            DeleteDC(mem);
+            dc = scr;
             app_theme_close(th); app_theme_close(mb);
             EndPaint(w, &ps);
             return 0;

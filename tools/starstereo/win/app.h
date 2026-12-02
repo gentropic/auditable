@@ -29,6 +29,8 @@ void app_title_theme(HWND w);
 void app_look_init(void);                /* before the first window (STAR93_CLASSIC: the 1993 look) */
 /* the theme where there is one (XP on, themes on): NULL otherwise -- then draw as in 1993 */
 HANDLE app_theme_open(HWND w, const WCHAR *cls);
+int    app_themed(void);                  /* the theme in use: the toolbar drawn for it (LOOK.C) */
+int    app_bar_h(void);                   /* the toolbar's height (BAR.C) */
 void app_theme_close(HANDLE t);
 int  app_theme_draw(HANDLE t, HDC dc, int part, int state, const RECT *r);
 void app_track_leave(HWND w);            /* WM_MOUSELEAVE when the mouse leaves w (NT 4 / 98 on) */

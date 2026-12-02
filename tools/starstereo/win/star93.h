@@ -9,7 +9,7 @@
 
 #define PRODUCT  "StarStereo 93"
 #define EDITION  "StarStereo 93 for Windows 1.0"
-#define BAR_H    (28 * KS)
+#define BAR_H    (app_bar_h())
 #define STATUS_H DPX(22)
 
 /* the GDI canvas (GDI.C): the engine's canvas, drawn on a device context */

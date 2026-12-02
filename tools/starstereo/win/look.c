@@ -163,7 +163,7 @@ static th_close_fn th_close;
 static th_draw_fn th_draw;
 static th_on_fn th_active, th_app;
 static int th_tried;
-HANDLE app_theme_open(HWND w, const WCHAR *cls)
+static void th_init(void)
 {
     if (!th_tried) {
         HMODULE ux;
@@ -177,7 +177,12 @@ HANDLE app_theme_open(HWND w, const WCHAR *cls)
             if (!th_close || !th_draw || !th_active || !th_app) th_open = NULL;
         }
     }
-    if (!th_open || !th_active() || !th_app()) return NULL;
+}
+/* the theme in use (XP on, not the classic look): what the toolbar is sized and drawn for */
+int app_themed(void) { th_init(); return th_open && th_active() && th_app(); }
+HANDLE app_theme_open(HWND w, const WCHAR *cls)
+{
+    if (!app_themed()) return NULL;
     return th_open(w, cls);
 }
 void app_theme_close(HANDLE t) { if (t && th_close) th_close(t); }
