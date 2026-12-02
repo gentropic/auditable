@@ -61,7 +61,8 @@ struct vx {
 #ifdef EXPORT_MODULE
     long off[7];                     /* PDF: where each object starts */
 #else
-    long off[7 + 5 * EXP_NFONT], W;  /* PDF: where each object starts (an embedded font: five); the page's width */
+    long off[7 + 5 * EXP_NFONT + 2 + 32], W;   /* PDF: where each object starts (an embedded font: five; the invisible one:
+                                                  two, and a glyph procedure for each of its widths); the page's width */
 #endif
 #ifndef EXPORT_MODULE
     unsigned char used[16];          /* WMF: the object table's slots taken (Windows gives a new object the lowest free) */
@@ -71,7 +72,9 @@ struct vx {
     int fstate[EXP_NFONT];           /* the fonts for what Helvetica hasn't (exp_font): 0 not tried, 1 open, -1 none */
     ttf font[EXP_NFONT];
     int fused[EXP_NFONT];            /* ... embedded in this figure (PDF) */
-    int actual;                      /* PDF: letters drawn as outlines, their text kept (/ActualText: PDF 1.5) */
+    int ninv;                        /* PDF: letters drawn as outlines, their text kept invisible on top: the Type 3 font's */
+    unsigned long inv_cp[256];       /* ... codes (1 up), each code's character */
+    short inv_w[256];                /* ... and width (in the font's thousandths: the outline's advance) */
 #endif
     void (*out)(vx *v, const char *s, unsigned n);   /* the file: written to ... */
     long (*tell)(vx *v);                              /* ... and where it is */
@@ -535,23 +538,28 @@ static void w_runs(vx *v, long x, long base, const char *s)
             gpen gp;
             ttf_pen pen;
             const unsigned char *r = p;
-            if (v->fmt == EXP_PDF) {                     /* (their text kept, UTF-16 with its mark: found, copied) */
+            if (v->fmt == EXP_PDF) {                     /* (their text kept: the same letters on top, invisible -- 3 Tr --
+                                                            in a Type 3 font that draws nothing and whose ToUnicode says
+                                                            what each is: found and copied by any reader, as a scan's OCR) */
                 static const char H[] = "0123456789ABCDEF";
-                put(v, "/Span << /ActualText <FEFF");
-                while (*r) {
+                char *o2 = t;
+                *o2++ = '<';
+                while (*r && o2 < t + sizeof t - 4) {
                     unsigned long u;
-                    char h8[12];
+                    unsigned g;
+                    int code, j;
                     q = r; u = next_char(&q, u8);
                     if (k = -1, (how(v, u, u8, &b, &k) != 2 && !one) || k != k0) break;
-                    if (u >= 0x10000UL) { unsigned long hi = 0xD800 + ((u - 0x10000UL) >> 10), lo = 0xDC00 + ((u - 0x10000UL) & 0x3FF);
-                        sput(h8, "%c%c%c%c%c%c%c%c", H[hi >> 12 & 15], H[hi >> 8 & 15], H[hi >> 4 & 15], H[hi & 15], H[lo >> 12 & 15], H[lo >> 8 & 15], H[lo >> 4 & 15], H[lo & 15]); }
-                    else sput(h8, "%c%c%c%c", H[u >> 12 & 15], H[u >> 8 & 15], H[u >> 4 & 15], H[u & 15]);
-                    put(v, "%s", h8);
+                    g = ttf_glyph(f, u);
+                    for (j = 1; j <= v->ninv && v->inv_cp[j] != u; j++) ;
+                    if (j > v->ninv && v->ninv < 255) { v->ninv++; v->inv_cp[j] = u; v->inv_w[j] = (short)((long)ttf_advance(f, g) * 1000L / (long)f->em); }
+                    code = j <= v->ninv ? j : 0;
+                    if (code) { *o2++ = H[code >> 4]; *o2++ = H[code & 15]; }
                     r = q;
                     if (one) break;
                 }
-                put(v, "> >> BDC\n");
-                v->actual = 1;
+                *o2++ = '>'; *o2 = 0;
+                if (o2 > t + 2) { put(v, "BT 3 Tr /FI %d Tf %ld %ld Td ", v->th, x, base); put(v, "%s", t); put(v, " Tj 0 Tr ET\n"); }   /* (Tr outlives ET: put back) */
             }
             gp.v = v; gp.th = v->th; gp.em = f->em; gp.oy = base;
             pen.ctx = &gp; pen.move = gp_move; pen.line = gp_line; pen.quad = gp_quad; pen.close = gp_close;
@@ -567,14 +575,13 @@ static void w_runs(vx *v, long x, long base, const char *s)
                 p = q;
                 if (one) break;
             }
-            if (v->fmt == EXP_PDF) put(v, "EMC\n");
         }
     }
 }
 
 /* ---- a PDF that embeds fonts: its page's stream went to a scratch file; now the objects, the stream, the fonts.
    With none embedded the file is what it always was, byte for byte (PDF 1.0); with fonts PDF 1.2 (Type0, CIDFontType2,
-   ToUnicode: 1996); with /ActualText 1.5 ---- */
+   ToUnicode: 1996) -- the outlines' invisible text too ---- */
 static unsigned scat(char *o, const char *s) { unsigned n = (unsigned)strlen(s); memcpy(o, s, n); return n; }
 static void pdf_bytes(vx *v, const char *b, unsigned long n) { while (n) { unsigned m = n > 30000UL ? 30000U : (unsigned)n; v->out(v, b, m); b += m; n -= m; } }
 static void pdf_font(vx *v, int k, int obj)
@@ -637,6 +644,63 @@ static void pdf_font(vx *v, int k, int obj)
     put(v, "\nendstream\nendobj\n");
     free(cm);
 }
+/* the outlines' invisible text: a Type 3 font (PDF 1.0) whose glyphs draw nothing, each code its character's width (the
+   outline's advance: a search marks the right place), and its ToUnicode -- so every reader finds and copies it, as it
+   does a scan's OCR. A glyph procedure for each width (d0: the width, nothing drawn). Its objects from obj; the next
+   free number back */
+static int pdf_invisible(vx *v, int obj)
+{
+    static const char H[] = "0123456789ABCDEF";
+    int ws[32], nw = 0, j, w;
+    char *cm, *o;
+    long cl = 0;
+    for (j = 1; j <= v->ninv; j++) {                     /* the widths there are (past 32: the last one's procedure) */
+        for (w = 0; w < nw && ws[w] != v->inv_w[j]; w++) ;
+        if (w == nw && nw < 32) ws[nw++] = v->inv_w[j];
+    }
+    v->off[obj] = v->tell(v);
+    put(v, "%d 0 obj\n<< /Type /Font /Subtype /Type3 /FontBBox [0 -200 1000 800] /FontMatrix [0.001 0 0 0.001 0 0]\n   /CharProcs <<", obj);
+    for (w = 0; w < nw; w++) put(v, " /w%d %d 0 R", w, obj + 2 + w);
+    put(v, " >>\n   /Encoding << /Type /Encoding /Differences [1");
+    for (j = 1; j <= v->ninv; j++) {
+        for (w = 0; w < nw && ws[w] != v->inv_w[j]; w++) ;
+        put(v, " /w%d", w < nw ? w : nw - 1);
+    }
+    put(v, "] >> /FirstChar 1 /LastChar %d\n   /Widths [", v->ninv);
+    for (j = 1; j <= v->ninv; j++) put(v, j % 16 == 0 ? "%d\n" : "%d ", (int)v->inv_w[j]);
+    put(v, "] /Resources << >> /ToUnicode %d 0 R >>\nendobj\n", obj + 1);
+    if ((cm = (char *)malloc(400 + (size_t)v->ninv * 24)) != 0) {
+        o = cm;
+        o += scat(o, "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+                     "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n");
+        for (j = 1; j <= v->ninv; ) {                    /* (a hundred to a block) */
+            int e = j + 99 <= v->ninv ? j + 99 : v->ninv;
+            sput(o, "%d beginbfchar\n", e - j + 1); o += strlen(o);
+            for (; j <= e; j++) {
+                unsigned long u = v->inv_cp[j];
+                *o++ = '<'; *o++ = H[j >> 4]; *o++ = H[j & 15]; *o++ = '>'; *o++ = ' '; *o++ = '<';
+                if (u >= 0x10000UL) { unsigned long hi = 0xD800 + ((u - 0x10000UL) >> 10), lo = 0xDC00 + ((u - 0x10000UL) & 0x3FF);
+                    *o++ = H[hi >> 12 & 15]; *o++ = H[hi >> 8 & 15]; *o++ = H[hi >> 4 & 15]; *o++ = H[hi & 15]; u = lo; }
+                *o++ = H[u >> 12 & 15]; *o++ = H[u >> 8 & 15]; *o++ = H[u >> 4 & 15]; *o++ = H[u & 15]; *o++ = '>'; *o++ = '\n';
+            }
+            o += scat(o, "endbfchar\n");
+        }
+        o += scat(o, "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+        cl = (long)(o - cm);
+    }
+    v->off[obj + 1] = v->tell(v);
+    put(v, "%d 0 obj\n<< /Length %ld >>\nstream\n", obj + 1, cl);
+    if (cm) pdf_bytes(v, cm, (unsigned long)cl);
+    put(v, "\nendstream\nendobj\n");
+    free(cm);
+    for (w = 0; w < nw; w++) {                           /* each width's procedure: d0, nothing drawn */
+        char p[24];
+        sput(p, "%d 0 d0", ws[w]);
+        v->off[obj + 2 + w] = v->tell(v);
+        put(v, "%d 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\n", obj + 2 + w, (int)strlen(p), p);
+    }
+    return obj + 2 + nw;
+}
 static void pdf_finish(vx *v)
 {
     FILE *tmp = (FILE *)v->f;
@@ -646,12 +710,13 @@ static void pdf_finish(vx *v)
     size_t n;
     for (k = 0; k < EXP_NFONT; k++) if (v->fused[k]) nf++;
     v->f = v->real; v->real = 0; v->instream = 0;
-    put(v, v->actual ? "%%PDF-1.5\n" : nf ? "%%PDF-1.2\n" : "%%PDF-1.0\n");
+    put(v, nf || v->ninv ? "%%PDF-1.2\n" : "%%PDF-1.0\n");
     v->off[1] = v->tell(v); put(v, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
     v->off[2] = v->tell(v); put(v, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
     v->off[3] = v->tell(v);
     put(v, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %ld %ld] /Contents 4 0 R\n   /Resources << /Font << /F1 5 0 R", v->W / 10, v->H / 10);
     for (k = 0, obj = 7; k < EXP_NFONT; k++) if (v->fused[k]) { put(v, " /F%d %d 0 R", k + 2, obj); obj += 5; }
+    if (v->ninv) put(v, " /FI %d 0 R", obj);
     put(v, " >> /ProcSet [/PDF /Text] >> >>\nendobj\n");
     v->off[4] = v->tell(v); put(v, "4 0 obj\n<< /Length 6 0 R >>\nstream\n");
     rewind(tmp);
@@ -661,6 +726,7 @@ static void pdf_finish(vx *v)
     v->off[5] = v->tell(v); put(v, "5 0 obj\n<< /Type /Font /Subtype /Type1 /Name /F1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n");
     v->off[6] = v->tell(v); put(v, "6 0 obj\n%ld\nendobj\n", v->len);
     for (k = 0, obj = 7; k < EXP_NFONT; k++) if (v->fused[k]) { pdf_font(v, k, obj); obj += 5; }
+    if (v->ninv) obj = pdf_invisible(v, obj);
     last = obj - 1;
     xref = v->tell(v);
     put(v, "xref\n0 %d\n0000000000 65535 f \n", last + 1);
