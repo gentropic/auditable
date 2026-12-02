@@ -20,6 +20,9 @@ int app_quality(void);
    shown in that font, the title bar dark when the user's apps are */
 const char *app_ui_face(void);
 int  app_dialog(int id, DLGPROC proc);
+int  app_msgbox(HWND w, const char *text, const char *cap, UINT flags);   /* MessageBox, as a task dialog on Vista on (VISTA.C) */
+int  app_ask_save(HWND w, const char *text, const char *cap);             /* "Save the changes?": Save, Don't save, Cancel */
+int  app_classic(void);                        /* STAR93_CLASSIC: the 1993 look (LOOK.C) */
 HWND app_form(int id, HWND parent, DLGPROC proc, LPARAM lp, int child);   /* a modeless form in the system's font (LOOK.C) */
 void *app_template_font(const void *t, unsigned long size);   /* LOOK.C: a dialog template in the interface's font
                                                                  (malloc'd; 0: keep its own -- the classic look) */

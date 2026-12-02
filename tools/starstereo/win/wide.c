@@ -161,11 +161,14 @@ static void widen_list(const char *s, wchar_t *w, int size)   /* a filter: strin
     }
     w[n] = 0;
 }
+int vista_file_dialog(OPENFILENAME *of, int save);
 int file_dialog(OPENFILENAME *of, int save)
 {
     OPENFILENAMEW w;
     wchar_t file[MAX_PATH], filter[1024], title[200], ext[16];
     BOOL ok;
+    {   int v = vista_file_dialog(of, save);           /* (Vista on: Explorer's kind -- VISTA.C; -1 if not here) */
+        if (v >= 0) return v; }
     if (!wide_on()) return save ? GetSaveFileName(of) : GetOpenFileName(of);
     memset(&w, 0, sizeof w);
     w.lStructSize = sizeof w; w.hwndOwner = of->hwndOwner; w.nFilterIndex = of->nFilterIndex; w.Flags = of->Flags;

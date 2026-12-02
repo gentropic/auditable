@@ -38,7 +38,7 @@ static void bad(HWND d, int id, const char *what)
 {
     char t[80];
     sprintf(t, "Type %s there.", what);
-    MessageBox(d, t, "Geometry", MB_OK | MB_ICONEXCLAMATION);
+    app_msgbox(d, t, "Geometry", MB_OK | MB_ICONEXCLAMATION);
     SetFocus(GetDlgItem(d, id));
 }
 
@@ -111,7 +111,7 @@ void tools_fold(void)
         fatt(a, &hs, 1); fval(s1, sp);
         sprintf(t, "The hinge surface, from %ld fold axes\r\n\r\nPlane:\t%s\r\nAxes off it:\t%s degrees (rms)", k, a, s1);
         app_refresh();
-        MessageBox(frame, t, "Hinge Surface", MB_OK | MB_ICONINFORMATION);
+        app_msgbox(frame, t, "Hinge Surface", MB_OK | MB_ICONINFORMATION);
         return;
     }
     if (!geo_fold_of(p, k, &F)) { free(p); app_status("a fold needs three planes or more (the selection's, when there is one)"); return; }
@@ -135,7 +135,7 @@ void tools_fold(void)
     if (cone[0]) sprintf(t + strlen(t), "The axis's 95%% cone:\t%s degrees (Bingham)\r\n", cone);
     strcat(t, "\r\n(Fleuty 1964's names. The interlimb angle takes the poles to lie between the limbs.)");
     app_refresh();
-    MessageBox(frame, t, "Fold", MB_OK | MB_ICONINFORMATION);
+    app_msgbox(frame, t, "Fold", MB_OK | MB_ICONINFORMATION);
 }
 
 /* ---- the blind zone ---- */
@@ -165,7 +165,7 @@ static BOOL CALLBACK BlindDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
     if (m == WM_COMMAND && LOWORD(wp) == IDOK) {
         s32 a, p, al;
         if (!typed_deg(d, IDC_BAZI, &a) || !typed_deg(d, IDC_BPL, &p) || p < -FIX(90) || p > FIX(90) || !typed_deg(d, IDC_BALPHA, &al) || al <= 0 || al >= FIX(90)) {
-            MessageBox(d, "An azimuth, a plunge (-90 to 90) and an alpha (0 to 90).", "Blind Zone", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            app_msgbox(d, "An azimuth, a plunge (-90 to 90) and an alpha (0 to 90).", "Blind Zone", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
         bz_azi = deg_norm(a); bz_pl = p; bz_alpha = al;
         EndDialog(d, 1); return TRUE;
     }
@@ -328,7 +328,7 @@ static BOOL CALLBACK UncDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             GetDlgItemText(d, IDC_UDIP, t, sizeof t); if (!st_parse_deg(t, &v2)) v2 = -1;
             GetDlgItemText(d, IDC_UDR, t, sizeof t); dr = atoi(t);
             if (v1 < 0 || v2 < 0 || v1 > FIX(45) || v2 > FIX(45) || dr < 2 || dr > UNC_MAXD) {
-                MessageBox(d, "The errors: 0 to 45 degrees; the draws: 2 to 500.", "Uncertainty", MB_OK | MB_ICONEXCLAMATION);
+                app_msgbox(d, "The errors: 0 to 45 degrees; the draws: 2 to 500.", "Uncertainty", MB_OK | MB_ICONEXCLAMATION);
                 return TRUE;
             }
             uspec.saz = v1; uspec.sdip = v2; uspec.draws = dr;
@@ -386,7 +386,7 @@ static BOOL CALLBACK RoseDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
         if (LOWORD(wp) == IDOK) {
             rose_spec s = rspec;
             s.what = IsDlgButtonChecked(d, IDC_R1) == BST_CHECKED ? RS_DIPDIR : IsDlgButtonChecked(d, IDC_R2) == BST_CHECKED ? RS_TREND : RS_STRIKE;
-            GetDlgItemText(d, IDC_RW, t, sizeof t); if (!st_parse_deg(t, &v) || v < FIX(1)) { MessageBox(d, "The bins: whole degrees, dividing 360 (10).", "Rose Diagram", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            GetDlgItemText(d, IDC_RW, t, sizeof t); if (!st_parse_deg(t, &v) || v < FIX(1)) { app_msgbox(d, "The bins: whole degrees, dividing 360 (10).", "Rose Diagram", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             s.width = v;
             GetDlgItemText(d, IDC_RO, t, sizeof t); s.offset = t[0] && st_parse_deg(t, &v) ? v : 0;
             GetDlgItemText(d, IDC_RSM, t, sizeof t); s.kernel = t[0] && st_parse_deg(t, &v) && v > 0 ? v : 0;
@@ -419,7 +419,7 @@ static BOOL CALLBACK HistDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
         if (LOWORD(wp) == IDOK) {
             hspec.what = IsDlgButtonChecked(d, IDC_H1) == BST_CHECKED ? HS_PLUNGE : IsDlgButtonChecked(d, IDC_H2) == BST_CHECKED ? HS_RAKE : HS_DIP;
             GetDlgItemText(d, IDC_HW, t, sizeof t);
-            if (!st_parse_deg(t, &v) || v < FIX(1)) { MessageBox(d, "The bins: whole degrees (10).", "Histogram", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (!st_parse_deg(t, &v) || v < FIX(1)) { app_msgbox(d, "The bins: whole degrees (10).", "Histogram", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             hspec.width = v;
             hspec.fill = IsDlgButtonChecked(d, IDC_HF1) == BST_CHECKED ? RF_HATCHED : IsDlgButtonChecked(d, IDC_HF2) == BST_CHECKED ? RF_OUTLINE : RF_SOLID;
             if (GetWindowLong(d, GWL_STYLE) & WS_CHILD) { props_apply(); return TRUE; }
@@ -479,16 +479,16 @@ static BOOL CALLBACK KinDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             kin_spec s = kspec;
             GetDlgItemText(d, IDC_KFACE, t, sizeof t);
             if (!att_parse(t, data_conv, 0, &kd, &a1, &a2) || kd != 0) {
-                MessageBox(d, "The slope face: a plane, as dip direction/dip (135/60).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION);
+                app_msgbox(d, "The slope face: a plane, as dip direction/dip (135/60).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION);
                 return TRUE;
             }
             s.dd = a1; s.dip = a2;
             GetDlgItemText(d, IDC_KPHI, t, sizeof t);
-            if (!st_parse_deg(t, &s.phi)) { MessageBox(d, "The friction angle: degrees (30).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (!st_parse_deg(t, &s.phi)) { app_msgbox(d, "The friction angle: degrees (30).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             GetDlgItemText(d, IDC_KLAT, t, sizeof t);
-            if (!st_parse_deg(t, &s.lat)) { MessageBox(d, "The lateral limits: degrees either side (20).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (!st_parse_deg(t, &s.lat)) { app_msgbox(d, "The lateral limits: degrees either side (20).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             GetDlgItemText(d, IDC_KTLAT, t, sizeof t);
-            if (!st_parse_deg(t, &s.tlat)) { MessageBox(d, "Flexural toppling's lateral limits: degrees either side (30).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (!st_parse_deg(t, &s.tlat)) { app_msgbox(d, "Flexural toppling's lateral limits: degrees either side (30).", "Kinematic Analysis", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             s.nolim = IsDlgButtonChecked(d, IDC_KNOLIM) == BST_CHECKED;
             kmode = IsDlgButtonChecked(d, IDC_K1) == BST_CHECKED ? KM_PLANAR : IsDlgButtonChecked(d, IDC_K2) == BST_CHECKED ? KM_WEDGE :
                     IsDlgButtonChecked(d, IDC_K3) == BST_CHECKED ? KM_TOPPLE : KM_OFF;
@@ -547,7 +547,7 @@ static BOOL CALLBACK TendDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             GetDlgItemText(d, IDC_PF, t, sizeof t); if (!t[0] || !st_parse_deg(t, &vp)) vp = 0;
             if (has1 || has3) {
                 if (!has1 || !has3 || v1 <= v3 || v3 < 0 || vp < 0) {
-                    MessageBox(d, "s1 and s3 both, s1 the larger (and the pore pressure not below 0) -- or both empty, for the dilation tendency alone.", "Tendency", MB_OK | MB_ICONEXCLAMATION);
+                    app_msgbox(d, "s1 and s3 both, s1 the larger (and the pore pressure not below 0) -- or both empty, for the dilation tendency alone.", "Tendency", MB_OK | MB_ICONEXCLAMATION);
                     return TRUE;
                 }
                 fault_s1mag = v1; fault_s3mag = v3; fault_pf = vp; fault_mags = 1;
@@ -866,7 +866,7 @@ static BOOL CALLBACK LevelsDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
         int own = IsDlgButtonChecked(d, IDC_LVOWN) == BST_CHECKED;
         if (!own) {
             for (k = 0; k < 4; k++) if (!typed_deg(d, IDC_LV0 + k, &v[k]) || v[k] <= 0 || (k && v[k] <= v[k - 1])) break;
-            if (k < 4) { MessageBox(d, "Four levels, each above the one before (or tick Each method's own).", "Contour Levels", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (k < 4) { app_msgbox(d, "Four levels, each above the one before (or tick Each method's own).", "Contour Levels", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             for (k = 0; k < 4; k++) cnt_lv[k] = v[k];
         }
         cnt_custom = !own;

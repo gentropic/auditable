@@ -25,6 +25,7 @@ static int is_classic(void)
     if (classic < 0) { char t[8]; classic = GetEnvironmentVariable("STAR93_CLASSIC", t, sizeof t) > 0 && t[0] != '0'; }
     return classic;
 }
+int app_classic(void) { return is_classic(); }
 /* UXTHEME.DLL where Windows has it (XP on, NT line): looked up once */
 static HMODULE uxtheme(void)
 {

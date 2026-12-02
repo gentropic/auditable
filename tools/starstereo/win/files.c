@@ -125,7 +125,7 @@ int keep_changes(void)
         return 0;
     }
     if (con_piping()) return 1;                          /* (a pipe: no one to ask -- its own save is the way) */
-    r = MessageBox(frame, "Save the changes to the document?", PRODUCT, MB_YESNOCANCEL | MB_ICONQUESTION);
+    r = app_ask_save(frame, "Save the changes to the document?", PRODUCT);
     return r == IDCANCEL ? 0 : r == IDYES ? save_doc(0) : 1;
 }
 
@@ -160,7 +160,7 @@ static BOOL CALLBACK MapDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             for (c = 0; c < 4; c++) map_cols[c] = (int)SendDlgItemMessage(d, ids[c], CB_GETCURSEL, 0, 0) - (c >= 2);
             map_cols[4] = IsDlgButtonChecked(d, IDC_MSTRIKE) == BST_CHECKED;
             map_cols[5] = IsDlgButtonChecked(d, IDC_MLINES) == BST_CHECKED;
-            if (map_cols[0] == map_cols[1]) { MessageBox(d, "The direction and the dip can't be the same column.", "Which Columns?", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (map_cols[0] == map_cols[1]) { app_msgbox(d, "The direction and the dip can't be the same column.", "Which Columns?", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             EndDialog(d, 1);
             return TRUE;
         }
@@ -224,7 +224,7 @@ BOOL CALLBACK CoreDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrTitle = "A downhole survey: hole, depth, azimuth, dip";
             of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
             if (!file_dialog(&of, 0)) return TRUE;
-            if (!sv_load(p, msg2)) { MessageBox(d, msg2, "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (!sv_load(p, msg2)) { app_msgbox(d, msg2, "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             {   const char *b = strrchr(p, '\\'); strncpy(sv_name, b ? b + 1 : p, sizeof sv_name - 1); sv_name[sizeof sv_name - 1] = 0; }
             core_svinfo(d);
             CheckRadioButton(d, IDC_CSTRAIGHT, IDC_CSURVEY, IDC_CSURVEY);
@@ -240,9 +240,9 @@ BOOL CALLBACK CoreDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             core_sp.hole = core_col(d, IDC_CHOLE, 0); core_sp.depth = core_col(d, IDC_CDEPTH, 0);
             GetDlgItemText(d, IDC_CAZI, t, sizeof t); if (!st_parse_deg(t, &core_sp.azi)) core_sp.azi = 0;
             GetDlgItemText(d, IDC_CPL, t, sizeof t); if (!st_parse_deg(t, &core_sp.plunge)) core_sp.plunge = FIX(90);
-            if (core_sp.alpha == core_sp.beta) { MessageBox(d, "Alpha and beta can't be the same column.", "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
-            if (core_sp.lines && core_sp.gamma < 0) { MessageBox(d, "Lines need a gamma column.", "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
-            if (core_sp.src == OC_SURVEY && !sv_stations()) { MessageBox(d, "Load a survey first (Survey file...).", "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (core_sp.alpha == core_sp.beta) { app_msgbox(d, "Alpha and beta can't be the same column.", "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (core_sp.lines && core_sp.gamma < 0) { app_msgbox(d, "Lines need a gamma column.", "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
+            if (core_sp.src == OC_SURVEY && !sv_stations()) { app_msgbox(d, "Load a survey first (Survey file...).", "Oriented Core", MB_OK | MB_ICONEXCLAMATION); return TRUE; }
             EndDialog(d, 1);
             return TRUE;
         case IDCANCEL: EndDialog(d, 0); return TRUE;

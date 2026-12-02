@@ -237,7 +237,7 @@ void do_reptpl(void)
     int k;
     sprintf(q, "Reports are made by %.200s.\n\nUse a template of your own (Yes), or StarStereo's own (No)?",
             report_tpl[0] ? report_tpl : "StarStereo's own template");
-    k = MessageBox(frame, q, "Report template", MB_YESNOCANCEL | MB_ICONQUESTION);
+    k = app_msgbox(frame, q, "Report template", MB_YESNOCANCEL | MB_ICONQUESTION);
     if (k == IDCANCEL) return;
     if (k == IDNO) { report_tpl[0] = 0; con_echo("report template default"); set_status("Reports are made by StarStereo's own template"); return; }
     strcpy(p, report_tpl);
@@ -248,7 +248,7 @@ void do_reptpl(void)
     of.lpstrTitle = "A report template";
     of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
     if (!file_dialog(&of, 0)) return;
-    if (!report_tpl_check(p, msg)) { MessageBox(frame, msg, "Report template", MB_OK | MB_ICONEXCLAMATION); return; }
+    if (!report_tpl_check(p, msg)) { app_msgbox(frame, msg, "Report template", MB_OK | MB_ICONEXCLAMATION); return; }
     strcpy(report_tpl, p);
     sprintf(q, "report template \"%.200s\"", p); con_echo(q);
     sprintf(q, "Reports are made by %.200s", p); set_status(q);

@@ -316,7 +316,7 @@ static BOOL CALLBACK ExprDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
         if (LOWORD(wp) == IDOK) {
             GetDlgItemText(d, IDC_EXPR, t, sizeof t);
             mode = IsDlgButtonChecked(d, IDC_MADD) == BST_CHECKED ? SEL_ADD : IsDlgButtonChecked(d, IDC_MSUB) == BST_CHECKED ? SEL_SUB : SEL_SET;
-            if (!sel_expr(t, mode, &k, err)) { MessageBox(d, err, "Select by Expression", MB_OK | MB_ICONEXCLAMATION); SetFocus(GetDlgItem(d, IDC_EXPR)); return TRUE; }
+            if (!sel_expr(t, mode, &k, err)) { app_msgbox(d, err, "Select by Expression", MB_OK | MB_ICONEXCLAMATION); SetFocus(GetDlgItem(d, IDC_EXPR)); return TRUE; }
             strcpy(last_expr, t);
             EndDialog(d, 1);
             return TRUE;
@@ -349,7 +349,7 @@ static BOOL CALLBACK SetColDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             ed_end();
             if (!ok) {                                   /* a value the column won't take: nothing set */
                 ed_undo(0);
-                MessageBox(d, cols[c].type == CT_DATE ? "That isn't a date (2007-03-14, 14/03/2007)." : "That isn't a number.", "Set a Column", MB_OK | MB_ICONEXCLAMATION);
+                app_msgbox(d, cols[c].type == CT_DATE ? "That isn't a date (2007-03-14, 14/03/2007)." : "That isn't a number.", "Set a Column", MB_OK | MB_ICONEXCLAMATION);
                 SetFocus(GetDlgItem(d, IDC_SVAL));
                 return TRUE;
             }
@@ -563,7 +563,7 @@ static void command_(int id)
     case IDM_PROPS: props_open(); break;
     case IDM_FLOATTOG: work_float_toggle(); break;
     case IDM_KEYS:
-        MessageBox(frame,
+        app_msgbox(frame,
             "F1\tthese keys\r\nF2\topen a file\r\nF3\tSchmidt / Wulff\r\nF4\tpoints\r\nF5\tgreat circles\r\n"
             "F6\tcontours: off, Kamb, 1%\r\nF7\tstatistics\r\nCtrl+P\tprint the net\r\nCtrl+C\tcopy the net\r\n"
             "Ctrl+M\tmeasure on the net (again: select)\r\nCtrl+Shift+M\tsnap the measurement to the data, or not\r\nCtrl+R\tturn the view on the net\r\nHome\tnorth up again\r\nEsc\tthe measurement cleared\r\n"
@@ -571,7 +571,7 @@ static void command_(int id)
             "Keys - " PRODUCT, MB_OK);
         break;
     case IDM_ABOUT:
-        MessageBox(frame,
+        app_msgbox(frame,
             EDITION "\r\n\r\nStereographic projection for structural geology.\r\n"
             "One 32-bit program for Windows 3.1 (with Win32s) and every Windows after it.\r\n"
             "Its sibling for DOS, StarStereo 3.0 (STAR30.EXE), is on the same disk.\r\n\r\n"
@@ -716,7 +716,7 @@ static int reg(const char *name, WNDPROC proc, HBRUSH bg, HICON icon)
    stops at stage n with a box saying it got there */
 #ifdef STAR_TRACE
 static int stop_at = 0;
-#define STAGE(k, what) do { if (stop_at == (k)) { MessageBox(NULL, "reached: " what, "StarStereo trace", MB_OK); ExitProcess(0); } } while (0)
+#define STAGE(k, what) do { if (stop_at == (k)) { app_msgbox(NULL, "reached: " what, "StarStereo trace", MB_OK); ExitProcess(0); } } while (0)
 #else
 #define STAGE(k, what) do { } while (0)
 #endif
@@ -804,7 +804,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
                 dst[k][n] = 0;
             }
             if (in[0] && md_file_to_rtf(in, o, msg)) return 0;
-            MessageBox(NULL, in[0] ? msg : "STAR93 /RTF in.txt [out.rtf]: a Markdown file (a saved report, notes) made into RTF", "StarStereo 93", MB_OK | MB_ICONEXCLAMATION);
+            app_msgbox(NULL, in[0] ? msg : "STAR93 /RTF in.txt [out.rtf]: a Markdown file (a saved report, notes) made into RTF", "StarStereo 93", MB_OK | MB_ICONEXCLAMATION);
             return 1;
         }
     }

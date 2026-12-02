@@ -621,7 +621,7 @@ static void table_command(int id)
         if (ccol >= FIXED) {
             char q[100];
             sprintf(q, "Delete the column \"%s\"? (Edit > Undo brings it back.)", cols[ccol - FIXED].name);
-            if (MessageBox(frame, q, "Table", MB_OKCANCEL | MB_ICONQUESTION) == IDOK) { ed_col_delete(ccol - FIXED); app_refresh(); }
+            if (app_msgbox(frame, q, "Table", MB_OKCANCEL | MB_ICONQUESTION) == IDOK) { ed_col_delete(ccol - FIXED); app_refresh(); }
         }
         break;
     }

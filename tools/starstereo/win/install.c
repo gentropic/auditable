@@ -61,7 +61,7 @@ static int say(UINT icon, const char *fmt, const char *a, const char *b)
 {
     char t[600];
     sprintf(t, fmt, a ? a : "", b ? b : "");
-    return MessageBox(NULL, t, "StarStereo Setup", MB_OK | icon);
+    return app_msgbox(NULL, t, "StarStereo Setup", MB_OK | icon);
 }
 
 /* ---- PACKING.LST ---- */
@@ -188,7 +188,7 @@ static int copy_disk(int d)                                /* disk d's files (th
     join(a, src, files[first].name);
     while (!exists(a)) {                                   /* (the disk that holds it: asked for) */
         sprintf(t, "Put disk %d (%s) in the drive, and choose OK.\n\nCancel leaves out what is on it.", d, disk_what[d]);
-        if (MessageBox(NULL, t, "StarStereo Setup", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return 1;
+        if (app_msgbox(NULL, t, "StarStereo Setup", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return 1;
     }
     for (k = 0; k < nfiles; k++) {
         if (files[k].disk != d || (files[k].dos && !want_dos)) continue;
@@ -231,7 +231,7 @@ static BOOL CALLBACK InstDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             want_dos = IsDlgButtonChecked(d, IDC_IDOS) == BST_CHECKED;
             want_group = IsDlgButtonChecked(d, IDC_IGROUP) == BST_CHECKED;
             if (strlen(dest) < 3 || dest[1] != ':' || dest[2] != '\\') {
-                MessageBox(d, "The folder: a whole path, with its drive (C:\\STAR93).", "StarStereo Setup", MB_OK | MB_ICONEXCLAMATION);
+                app_msgbox(d, "The folder: a whole path, with its drive (C:\\STAR93).", "StarStereo Setup", MB_OK | MB_ICONEXCLAMATION);
                 return TRUE;
             }
             EndDialog(d, 1);
@@ -302,7 +302,7 @@ static int uninstall(void)
     if (strlen(dir) > 3) dir[strlen(dir) - 1] = 0;         /* (C:\STAR93, as said -- not C:\STAR93\) */
     if (!read_list(dir)) { say(MB_ICONSTOP, "This copy of StarStereo wasn't installed by Setup (no PACKING.LST beside it): delete its folder to remove it.%s", 0, 0); return 1; }
     sprintf(t, "Remove StarStereo from %s?\n\nIts group, and the files Setup put there, go. Anything else in the folder is yours, and stays.", dir);
-    if (MessageBox(NULL, t, "Remove StarStereo", MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
+    if (app_msgbox(NULL, t, "Remove StarStereo", MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
     sprintf(t, "[DeleteGroup(%s)]", GROUP); progman(t);
     if (newer_windows()) RegDeleteKey(HKEY_CURRENT_USER, UNKEY);
     if (assoc_supported() && assoc_state() == 1) { char m[120]; assoc_set(0, m); }
