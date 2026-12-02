@@ -258,16 +258,17 @@ void do_export(void)
 {
     OPENFILENAME of;
     char p[260] = "NET.EPS";
-    static const char *const ext[] = { "eps", "pdf", "dxf", "plt", "wmf" };
+    static const char *const ext[] = { "eps", "pdf", "dxf", "plt", "wmf", "pdf" };
     memset(&of, 0, sizeof of);
     of.lStructSize = sizeof of; of.hwndOwner = frame;
-    of.lpstrFilter = "Encapsulated PostScript (*.eps)\0*.eps\0PDF (*.pdf)\0*.pdf\0AutoCAD R12 DXF (*.dxf)\0*.dxf\0HP-GL plotter file (*.plt)\0*.plt\0Windows metafile (*.wmf)\0*.wmf\0";
+    of.lpstrFilter = "Encapsulated PostScript (*.eps)\0*.eps\0PDF (*.pdf)\0*.pdf\0AutoCAD R12 DXF (*.dxf)\0*.dxf\0HP-GL plotter file (*.plt)\0*.plt\0Windows metafile (*.wmf)\0*.wmf\0"
+                     "PDF/A, archival: the figure and its data (*.pdf)\0*.pdf\0";
     of.nFilterIndex = 1;
     of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "eps";
     of.lpstrTitle = "Export the net";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     if (!file_dialog(&of, 1)) return;
-    if (of.nFilterIndex < 1 || of.nFilterIndex > 5) of.nFilterIndex = 1;
+    if (of.nFilterIndex < 1 || of.nFilterIndex > 6) of.nFilterIndex = 1;
     {   /* the name says the format when it can: B.PDF typed with the list still on EPS is a PDF (it was an EPS named
            .pdf). A name without an extension gets the list's (a 3.1 dialog doesn't change it with the file type) */
         char *dot = strrchr(p, '.'), *slash = strrchr(p, '\\'), e[8];
@@ -276,11 +277,11 @@ void do_export(void)
         else if (strlen(dot + 1) < sizeof e) {
             for (k = 0; dot[1 + k]; k++) e[k] = (char)(dot[1 + k] >= 'A' && dot[1 + k] <= 'Z' ? dot[1 + k] + 32 : dot[1 + k]);
             e[k] = 0;
-            for (k = 0; k < 5; k++) if (!strcmp(e, ext[k])) of.nFilterIndex = (DWORD)(k + 1);
+            for (k = 0; k < 5; k++) if (!strcmp(e, ext[k]) && !(of.nFilterIndex == 6 && k == 1)) of.nFilterIndex = (DWORD)(k + 1);   /* (.pdf with PDF/A chosen: PDF/A) */
             /* (no .ps or .hpgl: a newer dialog adds the list's extension to a name whose own isn't on the list) */
         }
     }
-    net_export(p, (int)of.nFilterIndex, base_name(), msg);   /* EXP_EPS 1, EXP_PDF 2, EXP_DXF 3, EXP_HPGL 4, EXP_WMF 5 */
+    net_export(p, (int)of.nFilterIndex, base_name(), msg);   /* EXP_EPS 1, EXP_PDF 2, EXP_DXF 3, EXP_HPGL 4, EXP_WMF 5, EXP_PDFA 6 */
     set_status(msg);
 }
 void do_print(void)

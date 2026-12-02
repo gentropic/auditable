@@ -51,7 +51,7 @@ static int export_figure(const char *w, char *p)
     char *q = p, *file = cl_word(&q), *f = cl_word(&q), *a = cl_word(&q), name[48];
     int fmt, n, k, ri, ok, ok0 = fig_kind, or0 = fig_res;
     if (!file || !f || !cl_is(f, "figure")) return 0;
-    fmt = cl_is(w, "eps") ? EXP_EPS : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : cl_is(w, "wmf") ? EXP_WMF : EXP_HPGL;
+    fmt = cl_is(w, "eps") ? EXP_EPS : (cl_is(w, "pdfa") && strlen(w) == 4) ? EXP_PDFA : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : cl_is(w, "wmf") ? EXP_WMF : EXP_HPGL;
     n = a ? atoi(a) : 0;
     if (!cmd_figure(n, &k, &ri, name)) { sprintf(msg, "no figure %.6s: \"figures\" numbers them", a ? a : ""); return 1; }
     fig_kind = k; fig_res = ri;
@@ -233,7 +233,7 @@ int cmd_run(char *line)
     msg[0] = 0; cmd_failed = 0; cl_refused = 0;
     if (!w) return 0;
     if ((r = cmdh.verb(0, w, &p)) != CMD_NOT) return r;   /* (the program's own, first: open list) */
-    if ((cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl") || cl_is(w, "wmf")) && export_figure(w, p)) return 0;   /* (... FILE figure N) */
+    if ((cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "pdfa") || cl_is(w, "dxf") || cl_is(w, "hpgl") || cl_is(w, "wmf")) && export_figure(w, p)) return 0;   /* (... FILE figure N) */
     if ((r = cl_common(w, &p, msg)) != CL_NO) return 0;  /* add del save net poles circles stats contour eps pdf dxf hpgl */
     if ((r = cmdh.verb(1, w, &p)) != CMD_NOT) return r;   /* (after the shared verbs: new table pcx) */
     if (cl_is(w, "of")) {

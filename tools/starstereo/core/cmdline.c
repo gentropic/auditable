@@ -110,6 +110,7 @@ int cl_common(const char *w, char **p, char *msg)
     static const char *const V[] = { "add", "del", "save", "net", "poles", "circles", "stats", "contour", "eps", "pdf", "dxf", "hpgl",
 #ifndef FIELD_EDITION
         "wmf",                                           /* (a Windows metafile: not in 1.9's EXPORT module) */
+        "pdfa",                                          /* (an archival PDF -- after pdf, so pdf and pd stay the plain one) */
 #endif
         "gcs", 0 };
     char *a;
@@ -187,8 +188,8 @@ int cl_common(const char *w, char **p, char *msg)
         cdirty = 1; return CL_DRAW;
     }
 #ifndef FIELD_EDITION
-    if (cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl") || cl_is(w, "wmf")) {
-        int f = cl_is(w, "eps") ? EXP_EPS : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : cl_is(w, "wmf") ? EXP_WMF : EXP_HPGL;
+    if (cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "pdfa") || cl_is(w, "dxf") || cl_is(w, "hpgl") || cl_is(w, "wmf")) {
+        int f = cl_is(w, "eps") ? EXP_EPS : (cl_is(w, "pdfa") && strlen(w) == 4) ? EXP_PDFA : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : cl_is(w, "wmf") ? EXP_WMF : EXP_HPGL;
 #else
     if (cl_is(w, "eps") || cl_is(w, "pdf") || cl_is(w, "dxf") || cl_is(w, "hpgl")) {
         int f = cl_is(w, "eps") ? EXP_EPS : cl_is(w, "pdf") ? EXP_PDF : cl_is(w, "dxf") ? EXP_DXF : EXP_HPGL;

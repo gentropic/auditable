@@ -72,6 +72,27 @@ for (const [what, data, env, ver, embeds, invisible] of CASES) {
   }
 }
 if (!GS) console.log('skip  Ghostscript: not installed');
+
+// the archival PDF (pdfa FILE): PDF/A-3B's parts, and the data inside it read back out by pdf.js
+{
+  const data = make('节理 archival.csv', 'dipdir,dip,岩性');
+  execFileSync(exe, ['-PIPE', data], { cwd: work, input: 'pdfa arch.pdf\n', encoding: 'utf8' });
+  const pdf = fs.readFileSync(path.join(work, 'arch.pdf')), s = pdf.toString('latin1');
+  check('archival: PDF 1.7, its line of high bytes', s.startsWith('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n'), JSON.stringify(s.slice(0, 16)));
+  check('archival: no Helvetica in the page\'s fonts (every letter embedded)', !/\/F1 5 0 R/.test(s) && /\/FontFile2/.test(s));
+  check('archival: an sRGB output intent with its profile, XMP saying PDF/A-3B, an ID', /\/S \/GTS_PDFA1/.test(s) && /\/DestOutputProfile 9 0 R/.test(s)
+    && /<pdfaid:part>3<\/pdfaid:part><pdfaid:conformance>B<\/pdfaid:conformance>/.test(s) && /\/ID \[<[0-9A-F]{32}> <[0-9A-F]{32}>\]/.test(s));
+  check('archival: the data as its Source (/AF, /AFRelationship, text/csv with its date)', /\/AF \[10 0 R\]/.test(s) && /\/AFRelationship \/Source/.test(s)
+    && /\/Subtype \/text#2Fcsv \/Params << \/Size \d+ \/ModDate \(D:\d{14}Z\)/.test(s));
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(pdf), isEvalSupported: false, verbosity: 0 }).promise;
+  const att = Object.values(await doc.getAttachments() || {});
+  const csv = att.length ? Buffer.from(att[0].content).toString('utf8') : '';
+  check('archival: pdf.js finds the data inside -- "节理 archival.csv", its rows (the header in UTF-8)', att.length === 1 && att[0].filename === '节理 archival.csv'
+    && /岩性/.test(csv) && csv.split('\n').filter((l) => /^plane,/.test(l)).length === rows.length, att.map((a) => a.filename) + '\n' + csv.slice(0, 200));
+  const md = await doc.getMetadata();
+  check('archival: its title in the metadata', md.metadata && md.metadata.get('dc:title') === '节理 archival.csv', md.metadata && md.metadata.get('dc:title'));
+  check('archival: pdf.js reads its name', await pdfjsName(path.join(work, 'arch.pdf')) === '节理 archival.csv');
+}
 console.warn = warn;
 console.log(`\n${fails ? `${fails} FAILED of ${n}` : `all ${n} passed`}`);
 process.exit(fails ? 1 : 0);

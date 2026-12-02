@@ -32,6 +32,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <time.h>
+#include "data.h"
 #include "export.h"
 #include "fileio.h"
 #endif
@@ -61,7 +63,7 @@ struct vx {
 #ifdef EXPORT_MODULE
     long off[7];                     /* PDF: where each object starts */
 #else
-    long off[7 + 5 * EXP_NFONT + 2 + 32], W;   /* PDF: where each object starts (an embedded font: five; the invisible one:
+    long off[12 + 5 * EXP_NFONT + 2 + 32], W;   /* PDF: where each object starts (an embedded font: five; the invisible one:
                                                   two, and a glyph procedure for each of its widths); the page's width */
 #endif
 #ifndef EXPORT_MODULE
@@ -75,6 +77,11 @@ struct vx {
     int ninv;                        /* PDF: letters drawn as outlines, their text kept invisible on top: the Type 3 font's */
     unsigned long inv_cp[256];       /* ... codes (1 up), each code's character */
     short inv_w[256];                /* ... and width (in the font's thousandths: the outline's advance) */
+    int pdfa;                        /* an archival PDF (PDF/A-3B): every letter from an embedded font, the data inside */
+    unsigned char *attach, *icc;     /* ... the data (CSV) it was drawn from, and the sRGB profile */
+    unsigned long nattach;
+    long nicc;
+    char title[200];
 #endif
     void (*out)(vx *v, const char *s, unsigned n);   /* the file: written to ... */
     long (*tell)(vx *v);                              /* ... and where it is */
@@ -406,6 +413,7 @@ static void w_str(vx *v, const char *s)          /* the text of a label as the f
    real text; drawn as their outlines where a font may not be embedded (its maker says so) or the format can't carry
    one (EPS here) ---- */
 int (*exp_font)(int k, ttf_src *src) = 0;
+long (*exp_icc)(unsigned char **icc) = 0;
 static int font_for(vx *v, unsigned long c)       /* the font that has c, opened when first wanted; -1: none has it */
 {
     int k;
@@ -459,6 +467,7 @@ static int how(vx *v, unsigned long c, int u8, int *b, int *k)
     (void)u8;
 #endif
     *b = v->fmt == EXP_EPS ? (c < 0x80 || (c >= 0xA0 && c <= 0xFF) ? (int)c : -1) : to_1252(c);
+    if (v->pdfa) *b = -1;                                /* (archival: every letter embedded -- Arial's, for Helvetica's) */
     if (*b >= 0) return 0;
     if ((*k = font_for(v, c)) < 0) { *b = '?'; return 0; }
     e = ttf_embed(&v->font[*k]);
@@ -682,6 +691,131 @@ static int pdf_invisible(vx *v, int obj)
     }
     return obj + 2 + nw;
 }
+/* ---- an archival PDF (PDF/A-3B, ISO 19005-3): what it asks beyond the PDF above -- every font embedded (the letters
+   Helvetica would have drawn come from Arial's subset instead), the colours declared sRGB (an output intent with the
+   profile: Windows' own), XMP metadata saying what it is, an ID, and -- what PDF/A-3 is for -- the data the figure was
+   drawn from, inside it as its source: whoever has the figure has the measurements. Its objects are 7 to 11, the fonts
+   from 12 ---- */
+static int pdfa_ready(vx *v, const char *name, char *msg)
+{
+    FILE *t;
+    long n;
+    const char *b;
+    if (!exp_font) { strcpy(msg, "an archival PDF needs fonts to embed: StarStereo 93's"); return 0; }
+    if (!exp_icc || (v->nicc = exp_icc(&v->icc)) <= 0) { strcpy(msg, "an archival PDF needs Windows' sRGB colour profile, and it isn't here"); return 0; }
+    if (!(t = tmpfile())) { strcpy(msg, "no room for the data to put inside"); free(v->icc); return 0; }
+    data_write(t);                                       /* the data as it is now (edits and all), in StarStereo's CSV */
+    n = ftell(t);
+    if (n < 0 || !(v->attach = (unsigned char *)malloc((size_t)n + 1))) { fclose(t); free(v->icc); strcpy(msg, "no room for the data"); return 0; }
+    rewind(t);
+    v->nattach = (unsigned long)fread(v->attach, 1, (size_t)n, t);
+    fclose(t);
+    v->pdfa = 1;
+    for (b = name + strlen(name); b > name && b[-1] != '\\' && b[-1] != '/'; b--) ;   /* (its name: the data file's, as a .csv) */
+    strncpy(v->title, b, sizeof v->title - 8); v->title[sizeof v->title - 8] = 0;
+    return 1;
+}
+static const char *pdfa_csv_name(vx *v)                   /* the attachment's name: the title, ending .csv */
+{
+    static char t[210];
+    size_t k = strlen(v->title);
+    strcpy(t, v->title);
+    if (k < 4 || (strcmp(t + k - 4, ".csv") && strcmp(t + k - 4, ".CSV"))) strcat(t, ".csv");
+    return t;
+}
+static const char *pdfa_hex_name(vx *v)                   /* ... as a PDF text string: UTF-16 with its mark, in hex */
+{
+    static char h[4 + 210 * 8];
+    static const char H[] = "0123456789ABCDEF";
+    const unsigned char *p = (const unsigned char *)pdfa_csv_name(v);
+    char *o = h;
+    int u8 = all_u8((const char *)p);
+    strcpy(o, "FEFF"); o += 4;
+    while (*p) {
+        unsigned long c = next_char(&p, u8), w[2];
+        int k, m = 1;
+        w[0] = c;
+        if (c >= 0x10000UL) { w[0] = 0xD800 + ((c - 0x10000UL) >> 10); w[1] = 0xDC00 + ((c - 0x10000UL) & 0x3FF); m = 2; }
+        for (k = 0; k < m; k++) { *o++ = H[w[k] >> 12 & 15]; *o++ = H[w[k] >> 8 & 15]; *o++ = H[w[k] >> 4 & 15]; *o++ = H[w[k] & 15]; }
+    }
+    *o = 0;
+    return h;
+}
+static void pdfa_date(char *xmp, char *pdf)              /* now: as XMP writes it, and as PDF does */
+{
+    time_t now = time(0);
+    struct tm *g = gmtime(&now);
+    if (!g) { strcpy(xmp, "2026-01-01T00:00:00Z"); strcpy(pdf, "D:20260101000000Z"); return; }
+    sprintf(xmp, "%04d-%02d-%02dT%02d:%02d:%02dZ", g->tm_year + 1900, g->tm_mon + 1, g->tm_mday, g->tm_hour, g->tm_min, g->tm_sec);
+    sprintf(pdf, "D:%04d%02d%02d%02d%02d%02dZ", g->tm_year + 1900, g->tm_mon + 1, g->tm_mday, g->tm_hour, g->tm_min, g->tm_sec);
+}
+static void pdfa_objects(vx *v)
+{
+    char xd[32], pd[32], *x, *o;
+    const char *p;
+    long n;
+    pdfa_date(xd, pd);
+    /* 7: the metadata (XMP, as it is: PDF/A wants it readable). The title escaped for XML; UTF-8 as it is */
+    if ((x = (char *)malloc(2400 + 6 * strlen(v->title))) != 0) {
+        o = x;
+        o += scat(o, "<?xpacket begin=\"\357\273\277\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n"
+                     "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n"
+                     "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\">"
+                     "<pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>\n"
+                     "<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
+                     "<dc:format>application/pdf</dc:format><dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">");
+        for (p = v->title; *p; p++) o += *p == '&' ? scat(o, "&amp;") : *p == '<' ? scat(o, "&lt;") : *p == '>' ? scat(o, "&gt;") : (*o = *p, 1);
+        o += scat(o, "</rdf:li></rdf:Alt></dc:title></rdf:Description>\n"
+                     "<rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"><xmp:CreatorTool>StarStereo 93</xmp:CreatorTool>"
+                     "<xmp:CreateDate>");
+        o += scat(o, xd); o += scat(o, "</xmp:CreateDate><xmp:ModifyDate>"); o += scat(o, xd);
+        o += scat(o, "</xmp:ModifyDate></rdf:Description>\n"
+                     "<rdf:Description rdf:about=\"\" xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\"><pdf:Producer>StarStereo 93</pdf:Producer></rdf:Description>\n"
+                     "</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>");
+        n = (long)(o - x);
+    } else n = 0;
+    v->off[7] = v->tell(v);
+    put(v, "7 0 obj\n<< /Type /Metadata /Subtype /XML /Length %ld >>\nstream\n", n);
+    if (x) pdf_bytes(v, x, (unsigned long)n);
+    put(v, "\nendstream\nendobj\n");
+    free(x);
+    /* 8, 9: the output intent, and its profile */
+    v->off[8] = v->tell(v);
+    put(v, "8 0 obj\n<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB IEC61966-2.1) /Info (sRGB IEC61966-2.1)\n"
+           "   /RegistryName (http://www.color.org) /DestOutputProfile 9 0 R >>\nendobj\n");
+    v->off[9] = v->tell(v);
+    put(v, "9 0 obj\n<< /N 3 /Length %ld >>\nstream\n", v->nicc);
+    pdf_bytes(v, (const char *)v->icc, (unsigned long)v->nicc);
+    put(v, "\nendstream\nendobj\n");
+    /* 10, 11: the data, as the figure's source (its name in ASCII too: what isn't ASCII a _) */
+    {   char a[210];
+        const char *q = pdfa_csv_name(v);
+        int k;
+        for (k = 0; q[k] && k < (int)sizeof a - 1; k++) a[k] = (unsigned char)q[k] >= 0x80 || q[k] == '(' || q[k] == ')' || q[k] == '\\' ? '_' : q[k];
+        a[k] = 0;
+        v->off[10] = v->tell(v);
+        {   const char *hx = pdfa_hex_name(v);
+            put(v, "10 0 obj\n<< /Type /Filespec /F (%s) /UF <", a); pdf_bytes(v, hx, strlen(hx)); put(v, "> /AFRelationship /Source\n"); }
+        put(v, "   /Desc (The data this figure was drawn from, as StarStereo 93 had it) /EF << /F 11 0 R /UF 11 0 R >> >>\nendobj\n");
+    }
+    v->off[11] = v->tell(v);
+    put(v, "11 0 obj\n<< /Type /EmbeddedFile /Subtype /text#2Fcsv /Params << /Size %ld /ModDate (%s) >> /Length %ld >>\nstream\n",
+        (long)v->nattach, pd, (long)v->nattach);
+    pdf_bytes(v, (const char *)v->attach, v->nattach);
+    put(v, "\nendstream\nendobj\n");
+}
+static void pdfa_id(vx *v, char *id)                    /* a fingerprint of the file's data, the time and its name (FNV-1a, 2 x 64 bits) */
+{
+    static const char H[] = "0123456789ABCDEF";
+    unsigned long h[4] = { 0x811C9DC5UL, 0x01000193UL, 0x050C5D1FUL, 0x9E3779B9UL };
+    unsigned long k, t = (unsigned long)time(0);
+    int j;
+    for (k = 0; k < v->nattach; k++) { h[k & 3] ^= v->attach[k]; h[k & 3] *= 0x01000193UL; }
+    for (j = 0; v->title[j]; j++) { h[j & 3] ^= (unsigned char)v->title[j]; h[j & 3] *= 0x01000193UL; }
+    for (j = 0; j < 4; j++) { h[j] ^= t >> (8 * j); h[j] *= 0x01000193UL; h[j] &= 0xFFFFFFFFUL; }
+    for (j = 0; j < 32; j++) id[j] = H[(h[j / 8] >> (28 - 4 * (j % 8))) & 15];
+    id[32] = 0;
+}
 static void pdf_finish(vx *v)
 {
     FILE *tmp = (FILE *)v->f;
@@ -691,12 +825,17 @@ static void pdf_finish(vx *v)
     size_t n;
     for (k = 0; k < EXP_NFONT; k++) if (v->fused[k]) nf++;
     v->f = v->real; v->real = 0; v->instream = 0;
-    put(v, nf || v->ninv ? "%%PDF-1.2\n" : "%%PDF-1.0\n");
-    v->off[1] = v->tell(v); put(v, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    if (v->pdfa) put(v, "%%PDF-1.7\n%%\342\343\317\323\n");   /* (PDF/A-3: ISO 32000-1; the line of high bytes it asks for) */
+    else put(v, nf || v->ninv ? "%%PDF-1.2\n" : "%%PDF-1.0\n");
+    v->off[1] = v->tell(v);
+    if (v->pdfa) { const char *hx = pdfa_hex_name(v);   /* (the name written as it is: put's line is short) */
+        put(v, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Metadata 7 0 R /OutputIntents [8 0 R] /AF [10 0 R]\n   /Names << /EmbeddedFiles << /Names [<");
+        pdf_bytes(v, hx, strlen(hx)); put(v, "> 10 0 R] >> >> >>\nendobj\n"); }
+    else put(v, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
     v->off[2] = v->tell(v); put(v, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
     v->off[3] = v->tell(v);
-    put(v, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %ld %ld] /Contents 4 0 R\n   /Resources << /Font << /F1 5 0 R", v->W / 10, v->H / 10);
-    for (k = 0, obj = 7; k < EXP_NFONT; k++) if (v->fused[k]) { put(v, " /F%d %d 0 R", k + 2, obj); obj += 5; }
+    put(v, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %ld %ld] /Contents 4 0 R\n   /Resources << /Font <<%s", v->W / 10, v->H / 10, v->pdfa ? "" : " /F1 5 0 R");   /* (archival: no Helvetica) */
+    for (k = 0, obj = v->pdfa ? 12 : 7; k < EXP_NFONT; k++) if (v->fused[k]) { put(v, " /F%d %d 0 R", k + 2, obj); obj += 5; }
     if (v->ninv) put(v, " /FI %d 0 R", obj);
     put(v, " >> /ProcSet [/PDF /Text] >> >>\nendobj\n");
     v->off[4] = v->tell(v); put(v, "4 0 obj\n<< /Length 6 0 R >>\nstream\n");
@@ -706,13 +845,18 @@ static void pdf_finish(vx *v)
     put(v, "\nendstream\nendobj\n");
     v->off[5] = v->tell(v); put(v, "5 0 obj\n<< /Type /Font /Subtype /Type1 /Name /F1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n");
     v->off[6] = v->tell(v); put(v, "6 0 obj\n%ld\nendobj\n", v->len);
-    for (k = 0, obj = 7; k < EXP_NFONT; k++) if (v->fused[k]) { pdf_font(v, k, obj); obj += 5; }
+    if (v->pdfa) pdfa_objects(v);
+    for (k = 0, obj = v->pdfa ? 12 : 7; k < EXP_NFONT; k++) if (v->fused[k]) { pdf_font(v, k, obj); obj += 5; }
     if (v->ninv) obj = pdf_invisible(v, obj);
     last = obj - 1;
     xref = v->tell(v);
     put(v, "xref\n0 %d\n0000000000 65535 f \n", last + 1);
     for (k = 1; k <= last; k++) put(v, "%010ld 00000 n \n", v->off[k]);
-    put(v, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", last + 1, xref);
+    if (v->pdfa) {                                        /* (its ID: two copies of one fingerprint, as PDF/A asks) */
+        char id[40];
+        pdfa_id(v, id);
+        put(v, "trailer\n<< /Size %d /Root 1 0 R /ID [<%s> <%s>] >>\nstartxref\n%ld\n%%%%EOF\n", last + 1, id, id, xref);
+    } else put(v, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", last + 1, xref);
 }
 #endif
 #ifndef EXPORT_MODULE
@@ -1024,6 +1168,8 @@ int net_export(const char *path, int fmt, const char *name, char *msg)
     long W, H;
     int u, k;
     memset(&v, 0, sizeof v);
+    if (fmt == EXP_PDFA && !pdfa_ready(&v, name, msg)) return 0;   /* (an archival PDF: its fonts, profile and data first) */
+    if (fmt == EXP_PDFA) fmt = EXP_PDF;
     v.fmt = fmt; v.col = -1; v.out = f_out; v.tell = f_tell;
     if (!size_of(fmt, &W, &H, &u)) { strcpy(msg, "no such format"); return 0; }
     v.H = H; v.th = 14 * u; v.pw = u * 6 / 10 > 0 ? u * 6 / 10 : 1;
@@ -1049,10 +1195,11 @@ int net_export(const char *path, int fmt, const char *name, char *msg)
     }
     for (k = 0; k < EXP_NFONT; k++)                      /* (each font let go: its source too -- exp_font(-1 - k)) */
         if (v.fstate[k] == 1) { ttf_src src = v.font[k].src; ttf_close(&v.font[k]); if (exp_font) exp_font(-1 - k, &src); }
+    free(v.attach); free(v.icc);
     k = !ferror((FILE *)v.f);
     fclose((FILE *)v.f);
     if (!k) { sprintf(msg, "couldn't write %s", path); return 0; }
-    sprintf(msg, "the net is in %s", path);
+    sprintf(msg, v.pdfa ? "the net is in %s (archival: PDF/A-3, its data inside)" : "the net is in %s", path);
     return 1;
 }
 

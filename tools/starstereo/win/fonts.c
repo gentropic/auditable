@@ -60,4 +60,27 @@ static int win_font(int k, ttf_src *src)
     *o = 0;
     return 1;
 }
-void fonts_init(void) { exp_font = win_font; }
+void fonts_icc_init(void);
+void fonts_init(void) { exp_font = win_font; fonts_icc_init(); }
+
+/* ---- the sRGB profile an archival PDF declares its colours by (EXPORT.H's exp_icc): the one Windows keeps in its
+   colour folder (Windows 95 and NT 4 on) -- its own, embedded as a profile is meant to be; StarStereo ships none ---- */
+#include <stdio.h>
+#include <stdlib.h>
+#include "fileio.h"
+static long win_icc(unsigned char **icc)
+{
+    char p[MAX_PATH + 64];
+    FILE *f;
+    long n;
+    *icc = 0;
+    if (!GetSystemDirectory(p, MAX_PATH)) return 0;
+    strcat(p, "\\spool\\drivers\\color\\sRGB Color Space Profile.icm");
+    if (!(f = file_open(p, "rb"))) return 0;
+    fseek(f, 0, SEEK_END); n = ftell(f); rewind(f);
+    if (n < 128 || n > 1048576L || !(*icc = (unsigned char *)malloc((size_t)n))) { fclose(f); return 0; }
+    if ((long)fread(*icc, 1, (size_t)n, f) != n) { free(*icc); *icc = 0; n = 0; }
+    fclose(f);
+    return n;
+}
+void fonts_icc_init(void) { exp_icc = win_icc; }
