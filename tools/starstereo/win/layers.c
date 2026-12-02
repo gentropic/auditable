@@ -82,11 +82,18 @@ void list_fill(void)
    DrawFrameControl's tick (95, NT 4, 2000); else, on Windows 3.1 and in the classic look, as 3.1 drew it: a cross,
    and a grey square for "some" */
 typedef BOOL (WINAPI *dfc_fn)(HDC, LPRECT, UINT, UINT);
+/* the theme's parts for the list, opened once (not for each row of each paint) and let go when the theme changes */
+static HANDLE th_btn, th_lv;
+static int th_got;
+static void list_themes(HWND w) { if (!th_got) { th_got = 1; th_btn = app_theme_open(w, L"BUTTON"); th_lv = app_theme_open(w, L"Explorer::ListView"); } }
+static void list_themes_drop(void) { app_theme_close(th_btn); app_theme_close(th_lv); th_btn = th_lv = NULL; th_got = 0; }
 static void check_box(HWND w, HDC dc, RECT *b, int st, int light)
 {
     static dfc_fn dfc;
     static int tried;
-    HANDLE th = app_theme_open(w, L"BUTTON");
+    HANDLE th;
+    list_themes(w);
+    th = th_btn;
     if (th) {
         int part = st == 2 ? 5 : st == 1 ? 9 : 1, ok;     /* (CBS_CHECKED / MIXED / UNCHECKED, normal) */
         RECT q = *b;
@@ -95,7 +102,6 @@ static void check_box(HWND w, HDC dc, RECT *b, int st, int light)
             q.left = (b->left + b->right - z.cx) / 2; q.top = (b->top + b->bottom - z.cy) / 2; q.right = q.left + z.cx; q.bottom = q.top + z.cy;
         }
         ok = app_theme_draw(th, dc, 3 /* BP_CHECKBOX */, part, &q);
-        app_theme_close(th);
         if (ok) return;
     }
     if (!tried) { HMODULE u = GetModuleHandle("USER32.DLL"); tried = 1; if (u && !app_classic()) dfc = (dfc_fn)GetProcAddress(u, "DrawFrameControl"); }
@@ -185,12 +191,13 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     if (di->itemID == (UINT)-1 || (int)di->itemID >= ntrow) return;
     x0 = r.left + trow[di->itemID].depth * TREE_IN;
     /* (a real brush: "COLOR_x + 1" passed as a brush works on 95 and NT, but on 3.1 only as a window class's) */
-    {   HANDLE lv = app_theme_open(di->hwndItem, L"Explorer::ListView");   /* the theme's selection, where there is one: a light
+    {   HANDLE lv;
+        list_themes(di->hwndItem);
+        lv = th_lv;   /* the theme's selection, where there is one: a light
                                                                               tint, the text as it was -- Windows 11's lists */
         br = CreateSolidBrush(GetSysColor(sel && !lv ? COLOR_HIGHLIGHT : COLOR_WINDOW)); FillRect(dc, &r, br); DeleteObject(br);
         if (lv) {
             if (sel) app_theme_draw(lv, dc, 1 /* LVP_LISTITEM */, (di->itemState & ODS_FOCUS) || GetFocus() == di->hwndItem ? 3 : 5 /* LISS_SELECTED, _SELECTEDNOTFOCUS */, &r);
-            app_theme_close(lv);
             sel = 0;                                     /* (the text in its own colour, over the tint) */
         }
     }
@@ -257,6 +264,10 @@ static LRESULT CALLBACK ListProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 LRESULT CALLBACK TreeProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     switch (m) {
+    case 0x031A:                                         /* WM_THEMECHANGED: the list's parts opened again, as now */
+        list_themes_drop();
+        if (list) InvalidateRect(list, NULL, TRUE);
+        break;
     case WM_CREATE:
         list = CreateWindow("LISTBOX", NULL, WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_NOINTEGRALHEIGHT,
                             0, 0, 100, 100, w, (HMENU)IDC_LIST, hinst, NULL);
