@@ -34,7 +34,11 @@ static void put_cp(long cp)                              /* one character, as RT
     if (cp < 0x80) { fputc((int)cp, out); return; }
     if (cp <= 0xFF) { fprintf(out, "\\'%02x", (unsigned)cp); return; }
     for (k = 0; k < (int)(sizeof U / sizeof U[0]); k++) if (U[k] == cp) { fprintf(out, "\\'%02x", (unsigned)A[k]); return; }
-    if (cp > 0xFFFF) { fputc('?', out); return; }
+    if (cp > 0xFFFF) {                                   /* (past the BMP, an emoji: its UTF-16 pair, each half a \u) */
+        long hi = 0xD800L + ((cp - 0x10000L) >> 10), lo = 0xDC00L + ((cp - 0x10000L) & 0x3FF);
+        fprintf(out, "\\u%ld?\\u%ld?", hi - 65536L, lo - 65536L);
+        return;
+    }
     fprintf(out, "\\u%ld?", cp > 32767 ? cp - 65536L : cp);   /* (\uc1: one byte of fallback, '?') */
 }
 /* the character at s (UTF-8 if it is, else a 1252 byte); how many bytes it took */

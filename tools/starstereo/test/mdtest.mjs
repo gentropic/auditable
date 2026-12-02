@@ -62,6 +62,10 @@ r = conv(Buffer.concat([Buffer.from('UTF-8: a\u00e7a\u00ed \u2014 \u20ac 5 \u219
 check("characters: UTF-8 and 1252 bytes alike (ç as \\'e7, — \\'97, € \\'80), past 1252 as \\u (→ \\u8594?); { } \\ escaped",
   /UTF-8: a\\'e7a\\'ed \\'97 \\'80 5 \\u8594\? x; 1252: a\\'e7a \\'97 \\\{braces\\\} \\\\back\\par/.test(r), body(r));
 
+r = conv('节理 🌋\n');
+check('characters past the BMP (an emoji) as its UTF-16 pair, a \\u each (🌋: \\u-10180?\\u-8437?); CJK as \\u (节: \\u-32126?)',
+  /\\u-32126\?\\u29702\? \\u-10180\?\\u-8437\?\\par/.test(r), body(r));
+
 r = conv('x'.repeat(3000) + '\nafter\n');
 check('a line longer than the buffer: cut, and the next line still read', /\\sa120 x{100,}[^\n]*after\\par/.test(r) || /after\\par/.test(r), body(r).slice(0, 200));
 
