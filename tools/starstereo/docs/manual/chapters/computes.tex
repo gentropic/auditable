@@ -156,6 +156,41 @@ powers above are this count's inner loop: their two tables brought a 386's modif
 2.8 seconds to 1.5 under DOS, and its kernel density from about 30 seconds to 17. A term too small to matter---past $2^{-17}$, under one unit of the count's fixed
 point---is never computed: the directions that far from a node are passed over, as the cube's cells allow.
 
+\section{Counting on the sphere}
+\index{Fibonacci lattice}\index{Delaunay triangulation}\index{golden angle}% (index)
+The nodes the counts are made at are, in a new document, a \emph{Fibonacci lattice} (Vogel 1979; Gonz\'alez 2010).
+Node \(k\) of \(n\) lies at radius \(\sqrt{(k + \frac12)/n}\) of the equal-area net, turned from node \(k - 1\) by the
+golden angle, \(360^\circ\,(1 - 1/\varphi) \approx 137.5^\circ\). The equal-area projection keeps areas, so equal steps in
+\(r^2\) are equal areas of the sphere, and the golden angle, the most irrational of turns, never lets the nodes line up:
+they spread as evenly as points can. The turn is kept as a fraction of a whole turn in 32 bits,
+\(1\,640\,531\,527 / 2^{32}\), so that adding it is an integer addition that wraps round by itself, exact however many
+nodes. A ring of \(2\sqrt{\pi n}\) more lies on the rim, and the rest are drawn in by half a spacing so that none comes
+near the ring's chords.
+
+The nodes are joined into triangles, Delaunay's: no node inside any triangle's circumscribed circle, which gives the
+fattest triangles the points allow. StarStereo makes them as Lawson (1977) did: the rim's ring first, as a fan from one
+of its points; then each node in turn, its triangle found by walking towards it, split in three, and each new edge
+\emph{flipped}---swapped for the other diagonal of its four-sided neighbourhood---while it fails the circle test. The
+tests are exact, in integers: the points rounded to a 4096th of the radius, the orientation of three points in 32
+bits, the circle test in 64 bits built from 32-bit halves. So the triangles are the same on every machine, and made once
+for a size: 3000 nodes take a few milliseconds today, and about a second on a 386.
+
+A contour level crosses a triangle's edge where it lies between the edge's two counts, linearly; a triangle whose
+corners are not all above or all below holds one segment of the line, and no case is ambiguous, as a square's saddle
+is. Each crossing is found from the edge's lower-numbered end, so the two triangles sharing an edge agree to the last
+bit and the line has no seams. A band is the part of each triangle above its level, the corners in and the crossings
+between.
+
+\section{Counting on several processors}
+\index{threads}% (index)
+On Windows NT and since, with more than one processor, StarStereo~93 starts a thread for each. The work is cut into
+items---64 nodes of the lattice, a row of the square grid, a term of kernel density's cross-validation---and each
+thread takes the next item as it finishes one. Each item is the same integer arithmetic whichever thread does it, and
+writes only its own counts: the counts are the same, to the last digit, as on one processor. Kernel density on three
+million planes took 7.9 seconds on one thread of a 24-thread PC and 1.1 seconds on all of them. Win32s has no threads
+and Windows~95 one processor; the program finds the calls it needs as it starts, and without them counts as it always
+has.
+
 \section{GCS's numbers}
 \index{GCS!numbers}% (index)
 Scripts (Chapter~\ref{ch:scripts}) count in \emph{decimal}, not in binary: a number has sixteen significant decimal

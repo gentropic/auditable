@@ -144,6 +144,31 @@ or times uniform---rising. \cmd{Each method's own levels} puts back 2, 4, 6, 8 (
 black so that they show over them. The levels and the filling are kept with the document. In the console:
 \typed{contour levels 1 3 5 7}, \typed{contour levels default}, \typed{contour filled on}.
 
+\subsection{Counted on the sphere}
+\index{contours!counted on the sphere}\index{Fibonacci lattice}\index{lattice (contours)}% (index)
+
+A contour is drawn through counts made at points spread over the net. A new document counts at 3000 points spread
+evenly over the hemisphere itself---a \emph{Fibonacci lattice}, each point turned from the last by the golden angle,
+as the seeds of a sunflower---and a ring of them on the rim, so that a contour that meets the rim is drawn to it, and
+carried on where it comes back round. The counts are the same in either projection: changing from Schmidt to Wulff
+moves the lines, it doesn't count again. The lines are drawn through triangles joining the points, and in a figure
+file a band is one shape, not many pieces, so that it prints and zooms without seams.
+
+\margin{Older documents}{A document saved before StarStereo counted on the sphere is drawn as it was, on the square
+grid of 40 by 40 points over the net; \cmd{Counted on the sphere} on the \cmd{Plot} menu changes it.}
+
+\cmd{Counted on the sphere} on the \cmd{Plot} menu turns it off and on: off, the counts are made on the square grid
+as StarStereo always made them. The choice is kept with the document. In the console, \typed{contour grid square},
+\typed{contour grid lattice}, or \typed{contour grid lattice 12000} for finer counting, from 500 points to 16\,000:
+four times the points, about four times the counting, and smoother lines for a kernel narrow enough to need them.
+
+The methods with a hard edge---Kamb's cone and 1\% counting---show their edge more on the lattice than on the square
+grid: the counts are whole numbers, which step at the cone's edge, and the finer points find each step. Their lines
+are the more faithful for it, if less smooth; modified Kamb and kernel density give smooth lines from the same data.
+
+On Windows NT and since, StarStereo~93 counts on every processor the computer has, each taking the next part of the
+net as it finishes one: the counts are the same, to the last digit, however many share them.
+
 \section{The net's text}
 \index{net's text}\index{legend}% (index)
 

@@ -20,6 +20,7 @@
 #include "select.h"
 #include "ocdata.h"
 #include "doc.h"
+#include "lattice.h"
 #include "geotool.h"
 #include "entry.h"
 #include "layerops.h"
@@ -124,6 +125,7 @@ int ui_checked(int cmd)
     case CMD_CMOD: return contour == 4;
     case CMD_CKER: return contour == 5;
     case CMD_CFILL: return cnt_fill;
+    case CMD_CSPH: return cnt_lattice != 0;
     case CMD_SLIP: return (show_faults & 1) != 0;
     case CMD_PTAX: return (show_faults & 2) != 0;
     case CMD_MOHR: return show_mohr;
@@ -674,6 +676,7 @@ const char *ui_command_of(int cmd)
     case CMD_SCHMIDT: return "net schmidt";  case CMD_WULFF: return "net wulff";      case CMD_COFF: return "contour off";
     case CMD_CKAMB: return "contour kamb";   case CMD_CPCT: return "contour 1%";      case CMD_CDIH: return "contour dihedra";
     case CMD_CMOD: return "contour modified"; case CMD_CKER: return "contour kernel"; case CMD_CFILL: return cnt_fill ? "contour filled off" : "contour filled on";
+    case CMD_CSPH: return cnt_lattice ? "contour grid square" : "contour grid lattice";
     case CMD_SLIP: return "slip";            case CMD_PTAX: return "pt";      case CMD_OFPLANES: return "of planes";
     case CMD_OFLINES: return "of lines";     case CMD_REPORT: return "report";        case CMD_UNDO: return "undo";
     case CMD_REDO: return "redo";            case CMD_SELALL: return "select all";    case CMD_SELNONE: return "select none";
@@ -767,6 +770,7 @@ static int run(int cmd)
     case CMD_CMOD: contour = 4; cdirty = 1; break;
     case CMD_CKER: contour = 5; cdirty = 1; break;
     case CMD_CFILL: cnt_fill = !cnt_fill; break;
+    case CMD_CSPH: cnt_lattice = cnt_lattice ? 0 : LAT_DEFAULT; cdirty = 1; doc_counts_stale(); break;   /* (LATTICE.H) */
     case CMD_SLIP: show_faults ^= 1; break;
     case CMD_PTAX: show_faults ^= 2; break;
     case CMD_MOHR: show_mohr = !show_mohr; if (show_mohr) res_hide_charts(); if (show_mohr && !fault_have) say("no stress held: \"stress\" on a dataset of faults first"); break;

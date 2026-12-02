@@ -63,8 +63,10 @@ static const int ACI[NCOL] = { 7, 7, 8, 1, 5, 3, 6, 5, 7, 2, 4, 150, 30, 1, 8, 5
 static const int PEN[NCOL] = { 1, 1, 8, 2, 4, 3, 6, 4, 1, 7, 5, 4, 7, 2, 8, 4, 2, 4, 3, 6, 7, 5, 8, 1, 1, 4, 3, 8, 2, 7 };
 
 typedef struct vx vx;
+#define FLUSH_FILL(v) if ((v)->pend) fill_flush(v); else (void)0
 struct vx {
     int fmt;
+    int pend;                        /* PDF, EPS: a fill's path open, its pieces gathered (fill_flush) */
     long H;                          /* the figure's height: the formats count y upwards */
     int col, th;                     /* the colour now set; the text's height */
     long len;                        /* PDF: the content stream's length, as it goes */
@@ -171,9 +173,19 @@ static int wbrush(vx *v, int col)                       /* CREATEBRUSHINDIRECT: 
 }
 static void wxy(vx *v, long x, long y) { wb16(v, y); wb16(v, x); }   /* (the records with a point take it y first) */
 #endif
+/* PDF, EPS: polygons of one colour one after another (a filled contour band, in squares or triangles) go out as one
+   path, filled once, so that a reader smoothing its edges smooths the band's, not every piece's -- no hairline seams
+   between them. Anything else drawn closes it first */
+static void fill_flush(vx *v)
+{
+    if (!v->pend) return;
+    v->pend = 0;
+    put(v, v->fmt == EXP_EPS ? "fill\n" : "f\n");
+}
 static void colour(vx *v, int col)
 {
     char r[8], g[8], b[8];
+    if (v->pend) fill_flush(v);                         /* (a gathered fill closed before anything else) */
     if (v->col == col) return;
     v->col = col;
 #ifndef EXPORT_MODULE
@@ -1098,6 +1110,7 @@ static void tail(vx *v)
 {
     long xref;
     int k;
+    FLUSH_FILL(v);
     switch (v->fmt) {
     case EXP_EPS: put(v, "grestore\nshowpage\n%%%%EOF\n"); break;
     case EXP_DXF: put(v, "0\nENDSEC\n0\nEOF\n"); break;
@@ -1130,17 +1143,19 @@ static void w_poly(vx *v, const int *xy, int k, int col)
     int i;
     char a[16], b[16], d[16], e[16], f[16], g[16];
     if (k < 3) return;
-    colour(v, col);
+    if (!(v->pend && v->col == col)) colour(v, col);     /* (the same colour: one more piece of the gathered path) */
     switch (v->fmt) {
     case EXP_EPS:
-        put(v, "newpath %d %ld moveto\n", xy[0], v->H - xy[1]);
+        put(v, v->pend ? "%d %ld moveto\n" : "newpath %d %ld moveto\n", xy[0], v->H - xy[1]);
         for (i = 1; i < k; i++) put(v, "%d %ld lineto\n", xy[2 * i], v->H - xy[2 * i + 1]);
-        put(v, "closepath fill\n");
+        put(v, "closepath\n");
+        v->pend = 1;
         break;
     case EXP_PDF:
         put(v, "%d %ld m\n", xy[0], v->H - xy[1]);
         for (i = 1; i < k; i++) put(v, "%d %ld l\n", xy[2 * i], v->H - xy[2 * i + 1]);
-        put(v, "h f\n");
+        put(v, "h\n");
+        v->pend = 1;
         break;
     case EXP_HPGL: net_spans(xy, k, 8, w_span, v); put(v, "\n"); break;
 #ifndef EXPORT_MODULE

@@ -108,7 +108,9 @@ friction=30
 \end{Verbatim}
 
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
-  \item[\typed{[StarStereo]}] the projection; the contour levels and filling, when set.
+  \item[\typed{[StarStereo]}] the projection; the contour levels and filling, when set; where the counts are made
+    (\typed{contour grid=lattice 3000}, or \typed{square}---and a document without the line, saved before there was a
+    choice, the square grid).
   \item[\typed{[group N]}] the layer list's groups: a name, the group it is in, open or closed.
   \item[\typed{[dataset N]}, \typed{[data N]}] each layer, bottom first: how it is drawn, its history, its weights;
     then its rows, as a field log. A program that knows only CSV can cut a \typed{[data]} section out with an editor.

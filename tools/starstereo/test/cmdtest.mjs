@@ -187,7 +187,7 @@ o = run('JOINTS.CSV', `
 {
   const rd = (f) => { try { return fs.readFileSync(path.join(work, f), 'latin1'); } catch { return ''; } };
   const M1 = rd('M1.EPS'), K1 = rd('K1.EPS'), M2 = rd('M2.EPS'), M3 = rd('M3.EPS'), M4 = rd('M4.EPS');
-  const fills = (s) => (s.match(/closepath fill/g) || []).length;
+  const fills = (s) => (s.match(/closepath fill|closepath\n/g) || []).length;   // (a polygon: its own fill, or a piece of a band filled once)
   check('contour modified: drawn, its legend "Modified Kamb (Vollmer)" at 2 4 6 8 sigma', /Modified Kamb \\\(Vollmer\\\)/.test(M1) && /\(8 sigma\)/.test(M1) && / L\n/.test(M1), M1.slice(0, 300));
   check('contour kernel: its kappa in the legend (cross-validated: 68 for the road cut), 1 2 4 8 times uniform', /Kernel density, kappa 68/.test(K1) && /\(8 x uniform\)/.test(K1), (K1.match(/\(Kernel[^)]*\)/) || [''])[0]);
   check('contour levels 1 3 5 7: the legend at those', /\(1 sigma\)/.test(M2) && /\(7 sigma\)/.test(M2) && !/\(8 sigma\)/.test(M2), (M2.match(/\(\d+ sigma\)/g) || []).join(' '));
@@ -362,7 +362,7 @@ o = run('JOINTS.CSV', `
   rose sparkly`);
 {
   const eps = (f) => fs.readFileSync(path.join(work, f), 'latin1');
-  const fills = (t) => (t.match(/closepath fill|rectfill/g) || []).length;
+  const fills = (t) => (t.match(/closepath fill|closepath\n|rectfill/g) || []).length;
   const panel = fills(eps('RO.EPS'));                     // (the panel's own keys: the same in every figure)
   check('rose solid: the petals filled', fills(eps('RS.EPS')) >= panel + 36, `${fills(eps('RS.EPS'))} fills vs ${panel}`);
   check('rose hatched and outline: no petal filled -- lines only (grey, black and white, a pen plotter)', fills(eps('RH.EPS')) === panel && eps('RH.EPS').length > eps('RO.EPS').length * 1.5, `${fills(eps('RH.EPS'))} vs ${panel}`);

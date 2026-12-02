@@ -110,15 +110,22 @@ extern dvec mean;
 #ifdef FIELD_EDITION
 extern long *counts;                     /* 1.9: made the first time it contours (0 till then: nothing spent on it) */
 #define HAVE_COUNTS (counts != 0)
-#else
-extern long counts[G * G];
-#define HAVE_COUNTS 1
-#endif
 #define COUNTS_SIZE ((size_t)G * G * sizeof(long))
+#else
+#define CNT_MAX 16460                    /* the most a count holds: the lattice's largest (LATTICE.H's LAT_NODES_MAX) */
+extern long counts[CNT_MAX];             /* the square grid's G x G, row by row, or the lattice's nodes (cnt_grid) */
+#define HAVE_COUNTS 1
+#define COUNTS_SIZE ((size_t)CNT_MAX * sizeof(long))
+#endif
 extern int  dirty, cdirty;               /* the statistics / the counts are stale */
 extern int  cnt_method, cnt_proj;        /* what the counts were last computed for */
 #ifndef FIELD_EDITION
 extern s32  cnt_kappa;                   /* the kernel density's kappa (method 5), Q16.16, cross-validated */
+extern int  cnt_lattice;                 /* the document's counting: 0 the square grid (an older document's), else on the
+                                            sphere, a lattice of that many nodes (LATTICE.H; a new document's: LAT_DEFAULT) */
+#define CNT_WANT(m) ((m) == 3 ? 0 : cnt_lattice)   /* (the right dihedra: always the square grid) */
+extern int  cnt_grid;                    /* what they were counted on: 0 the square grid, else the lattice of that many
+                                            nodes inside the rim (LATTICE.H) -- the same in any projection */
 extern int  cnt_shift;                   /* the exponential kernels' counts shifted right by this many bits (0 but past a
                                             million directions under a kernel: a node's sum would outgrow the tracing's
                                             Q16.16); the thresholds (net.c) shifted to match */
@@ -136,6 +143,10 @@ void data_count(int method, int proj, void (*progress)(void *ctx, int done, int 
    layer being drawn has its contours turned off (doc.c) rather than counted again */
 extern void (*data_progress)(int done, int of);
 extern int data_cancel;
+/* a count's work on several threads, where the program has them (DATA.C says how); data_threads: how many */
+extern int (*data_parallel)(long items, void (*work)(void *ctx, long item, int slot), void *ctx,
+                            void (*progress)(void *pctx, int done, int of), void *pctx, int base, int of);
+extern int data_threads;
 #endif
 /* the developers' timing log (STARLOG), where the program keeps one: each count, its method, as it starts ('<') and ends ('>') */
 extern void (*data_log)(const char *what, int method, int edge);
@@ -158,7 +169,7 @@ typedef struct {
     int cmethod, cproj, cvalid;
 #ifndef FIELD_EDITION
     s32 ckappa;                           /* (the kernel density's kappa, for those counts) */
-    int cshift;                           /* (and their shift) */
+    int cshift, cgrid;                    /* (and their shift, and their grid) */
 #endif
 } data_state;
 void data_take(data_state *s);

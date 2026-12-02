@@ -46,20 +46,32 @@ static s32 kd_one(long a, long b)
     if (kd_c) return kd_c[a * kd_m + b];
     return FRAC_ONE - kabs(st_dot(&kd_d[a * kd_n / kd_m], &kd_d[b * kd_n / kd_m]));
 }
-static s32 kd_score(s32 kappa)                           /* the cross-validated log-likelihood (log2, Q16.16; constants left out) */
+/* the cross-validated log-likelihood (log2, Q16.16; constants left out): a term for each of the subsample's directions
+   -- each the same integer work whichever thread does it (stat_parallel, where the program has threads), kept in its
+   own slot, then added in order: the same score however many shared it */
+int (*stat_parallel)(long items, void (*work)(void *ctx, long item, int slot), void *ctx) = 0;
+static s32 kd_terms[KD_M], kd_kappa;
+static void kd_term(void *ctx, long a, int slot)
 {
-    long a, b;
-    s32 L = 0, S, t, norm;
+    long b;
+    s32 t, S;
     acc64 c;
-    for (a = 0; a < kd_m; a++) {
-        acc_zero(&c);
-        for (b = 0; b < kd_m; b++) if (b != a) {
-            t = mulsh(kappa, kd_one(a, b), 30);
-            if (mulsh(t, LOG2E_Q30, 30) < FIX(17)) acc_add(&c, exp_neg(t));
-        }
-        S = acc_div(&c, 1);
-        L += log2_long((u32)(S > 0 ? S : 1)) - FIX(16);
+    (void)ctx; (void)slot;
+    acc_zero(&c);
+    for (b = 0; b < kd_m; b++) if (b != a) {
+        t = mulsh(kd_kappa, kd_one(a, b), 30);
+        if (mulsh(t, LOG2E_Q30, 30) < FIX(17)) acc_add(&c, exp_neg(t));
     }
+    S = acc_div(&c, 1);
+    kd_terms[a] = log2_long((u32)(S > 0 ? S : 1)) - FIX(16);
+}
+static s32 kd_score(s32 kappa)
+{
+    long a;
+    s32 L = 0, norm;
+    kd_kappa = kappa;
+    if (!stat_parallel || !stat_parallel(kd_m, kd_term, 0)) for (a = 0; a < kd_m; a++) kd_term(0, a, 0);
+    for (a = 0; a < kd_m; a++) L += kd_terms[a];
     norm = divsh(kappa, FIX(1) - exp_neg(kappa), 16);    /* kappa / (1 - e^-kappa), Q16.16 */
     return L + (s32)kd_m * (log2_long((u32)norm) - FIX(16));
 }

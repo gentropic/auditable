@@ -30,6 +30,7 @@
 #define IDM_KERNEL    1045
 #define IDM_CLEVELS   1046
 #define IDM_CFILL     1047
+#define IDM_CSPHERE   1048
 #define IDM_OFPLANES  1050
 #define IDM_OFLINES   1051
 #define IDM_REPORT    1052

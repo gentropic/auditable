@@ -16,6 +16,7 @@ typedef struct {
 
 s32  stat_kernel_kappa(const dvec *d, long n);                 /* the kernel density's kappa, cross-validated (Q16.16) */
 #define KD_STEPS 30                                              /* (about how many scores it tries: 20 coarse, 9 fine) */
+extern int (*stat_parallel)(long items, void (*work)(void *ctx, long item, int slot), void *ctx);   /* its scores on threads (0: no) */
 extern int (*stat_tick)(int step);                               /* between its scores, if set: nonzero stops the search */
 void stat_fold(const dvec *d, long n, const dvec *axis, dvec *out);   /* each to the axis's hemisphere (axial data) */
 int  stat_fisher(const dvec *d, long n, const s32 *w, st_fisher *f);  /* (folded to S1's hemisphere first) */

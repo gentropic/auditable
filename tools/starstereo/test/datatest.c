@@ -51,6 +51,7 @@ int main(int argc, char **argv)
     data_state a, b;
     const char *in = argc > 1 ? argv[1] : "log.csv", *out = argc > 2 ? argv[2] : "saved.csv";
 
+    cnt_lattice = 0;                                     /* (the weighted counts below are checked on the square grid's nodes) */
     f = fopen(in, "w");
     fputs("type,dip_dir_or_trend,dip_or_plunge,label,station,depth,date,notes,empty\n", f);
     fputs("plane,045,30,a,ST1,12.5,2026-11-28,\"wet, mossy\",\n", f);

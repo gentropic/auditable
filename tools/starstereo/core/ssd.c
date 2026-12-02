@@ -13,6 +13,7 @@
 #include "unc.h"
 #include "result.h"
 #include "statdata.h"
+#include "lattice.h"
 
 char ssd_path[260] = "";
 const char *(*ssd_layout_out)(void) = 0;
@@ -51,6 +52,7 @@ int ssd_save(const char *path, char *msg)
         fprintf(f, "contour levels=%s %s %s %s\n", a, b, c, d);
     }
     if (cnt_fill) fprintf(f, "filled contours=1\n");
+    if (cnt_lattice) fprintf(f, "contour grid=lattice %d\n", cnt_lattice); else fprintf(f, "contour grid=square\n");
     for (i = 0; i < ngroups; i++)                         /* the layer list's groups (DOC.H): parent 0 is the top */
         fprintf(f, "\n[group %d]\nname=%s\nparent=%d\nopen=%d\n", i + 1, groups[i].name, groups[i].parent + 1, groups[i].open);
     if (fault_have) {                                    /* the stress the program holds (FAULT.H): its axes, its shape, its size */
@@ -166,7 +168,8 @@ int ssd_load(const char *path, char *msg)
     if (!f) { sprintf(msg, "can't open %s", path); return 0; }
     if (!fgets(line, sizeof line, f) || !strstr(line, "StarStereo")) { fclose(f); sprintf(msg, "%s isn't a StarStereo document", path); return 0; }
     doc_clear();
-    fault_have = fault_mags = 0; show_tend = 0; show_mohr = 0;   /* (no other document's stress lingers) */
+    fault_have = fault_mags = 0; show_tend = 0; show_mohr = 0;
+    cnt_lattice = 0;                                     /* (a document without its counting said: written before the lattice) */   /* (no other document's stress lingers) */
     memset(&fault_last, 0, sizeof fault_last);
     memset(&props, 0, sizeof props);
     line[0] = 0;
@@ -285,6 +288,10 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "text"))) add_line(&q->r.text, v);
         } else if (sect == 0 && (v = val(line, "projection"))) { proj = lower_eq(v, "wulff") ? ST_EQUAL_ANGLE : ST_EQUAL_AREA; cdirty = 1; }
         else if (sect == 0 && (v = val(line, "filled contours"))) cnt_fill = atoi(v) != 0;
+        else if (sect == 0 && (v = val(line, "contour grid"))) {   /* (absent: an older document's, the square grid) */
+            int k2 = lower_eq(v, "square") ? 0 : !strncmp(v, "lattice", 7) ? (v[7] ? atoi(v + 7) : LAT_DEFAULT) : -1;
+            if (k2 == 0 || (k2 >= LAT_MIN && k2 <= LAT_MAX)) cnt_lattice = k2;
+        }
         else if (sect == 0 && (v = val(line, "contour levels"))) {
             s32 lv[4];
             int k2, used, at = 0;

@@ -88,6 +88,7 @@ BEGIN
         MENUITEM "Right &dihedra (faults)",         IDM_DIHEDRA
         MENUITEM "Contour &levels...",              IDM_CLEVELS
         MENUITEM "&Filled contours",                IDM_CFILL
+        MENUITEM "Counted on the s&phere",          IDM_CSPHERE
         MENUITEM SEPARATOR
         MENUITEM "&Slip arrows (faults)",           IDM_SLIP
         MENUITEM "&P and T axes (faults)",          IDM_PTAXES

@@ -24,6 +24,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "doc.h"
+#include "stats.h"
+#include "lattice.h"
 #include "edit.h"
 #include "select.h"
 #include "export.h"
@@ -208,7 +210,64 @@ static void count_progress(int done, int of)
         DispatchMessage(&m);
     }
 }
-void star_count_progress(void) { data_progress = count_progress; }
+/* Every processor counting, on Windows NT with more than one (DATA.C's data_parallel, STATS.C's stat_parallel): a
+   thread for each, taking the next item as it finishes one; the window's own thread waits, telling the progress (and
+   taking the messages: count_progress), Esc stopping them all between items. Each item is the same integer work
+   whichever thread does it, so the counts are the same as on one. Win32s has no threads, Windows 95 one processor:
+   both count as they always have -- the calls are found at run time, so they never see them. */
+typedef HANDLE (WINAPI *ct_fn)(LPSECURITY_ATTRIBUTES, DWORD, LPTHREAD_START_ROUTINE, LPVOID, DWORD, LPDWORD);
+typedef DWORD (WINAPI *wm_fn)(DWORD, const HANDLE *, BOOL, DWORD);
+typedef LONG (WINAPI *ii_fn)(LONG *);
+static ct_fn p_create; static wm_fn p_waitall; static ii_fn p_incr;
+static struct { long items; void (*work)(void *, long, int); void *ctx; LONG next, done; } PJ;
+static DWORD WINAPI par_worker(LPVOID slot)
+{
+    long it;
+    while (!data_cancel && (it = (long)p_incr(&PJ.next) - 1) < PJ.items) {
+        PJ.work(PJ.ctx, it, (int)(long)slot);
+        p_incr(&PJ.done);
+    }
+    return 0;
+}
+static int par_go(long items, void (*work)(void *, long, int), void *ctx, void (*progress)(void *, int, int), void *pctx, int base, int of)
+{
+    HANDLE h[64];
+    DWORD id;
+    int k, nt = 0;
+    PJ.items = items; PJ.work = work; PJ.ctx = ctx; PJ.next = 0; PJ.done = 0;
+    for (k = 0; k < data_threads && k < 64; k++) if ((h[nt] = p_create(NULL, 0, par_worker, (LPVOID)(long)k, 0, &id)) != 0) nt++;
+    if (!nt) return 0;                                   /* (none started: the caller counts on its own) */
+    while (p_waitall((DWORD)nt, h, TRUE, 40) == WAIT_TIMEOUT) if (progress) progress(pctx, base + (int)PJ.done, of);
+    for (k = 0; k < nt; k++) CloseHandle(h[k]);
+    if (progress) progress(pctx, base + (int)PJ.done, of);
+    return 1;
+}
+static int par_count(long items, void (*work)(void *, long, int), void *ctx, void (*progress)(void *, int, int), void *pctx, int base, int of)
+{
+    if (!par_go(items, work, ctx, progress, pctx, base, of)) {   /* (no threads after all: one after another) */
+        long it;
+        for (it = 0; it < items && !data_cancel; it++) { work(ctx, it, 0); if (progress) progress(pctx, base + (int)it + 1, of); }
+    }
+    return !data_cancel;
+}
+static int par_stat(long items, void (*work)(void *, long, int), void *ctx) { return par_go(items, work, ctx, 0, 0, 0, 0); }
+void star_count_progress(void)
+{
+    SYSTEM_INFO si;
+    HMODULE k32 = GetModuleHandle("KERNEL32.DLL");
+    data_progress = count_progress;
+    if ((GetVersion() & 0x80000000UL) || !k32) return;   /* (Win32s, Windows 95: one at a time, as ever) */
+    GetSystemInfo(&si);
+    p_create = (ct_fn)GetProcAddress(k32, "CreateThread");
+    p_waitall = (wm_fn)GetProcAddress(k32, "WaitForMultipleObjects");
+    p_incr = (ii_fn)GetProcAddress(k32, "InterlockedIncrement");
+    if (si.dwNumberOfProcessors < 2 || !p_create || !p_waitall || !p_incr) return;
+    data_threads = si.dwNumberOfProcessors > 64 ? 64 : (int)si.dwNumberOfProcessors;
+    if (getenv("STARTHREADS")) { int t = atoi(getenv("STARTHREADS")); if (t >= 1 && t < data_threads) data_threads = t; }
+    if (data_threads < 2) return;
+    data_parallel = par_count;
+    stat_parallel = par_stat;
+}
 void app_timing(void)
 {
     char t[80];
@@ -350,6 +409,7 @@ static void echo_menu(int id)
     case IDM_COFF: case IDM_KAMB: case IDM_PCT: case IDM_DIHEDRA: case IDM_CNEXT: case IDM_MKAMB: case IDM_KERNEL:
         if (L) sprintf(t, "contour %s", CN[L->contour >= 0 && L->contour < 6 ? L->contour : 0]); break;
     case IDM_CFILL: sprintf(t, "contour filled %s", cnt_fill ? "on" : "off"); break;
+    case IDM_CSPHERE: if (cnt_lattice) sprintf(t, "contour grid lattice %d", cnt_lattice); else strcpy(t, "contour grid square"); break;
     case IDM_SLIP: if (L) sprintf(t, "slip %s", L->faults & 1 ? "on" : "off"); break;
     case IDM_PTAXES: if (L) sprintf(t, "pt %s", L->faults & 2 ? "on" : "off"); break;
     case IDM_MOHR: sprintf(t, "mohr %s", show_mohr ? "on" : "off"); break;
@@ -425,6 +485,7 @@ static void command_(int id)
     case IDM_MKAMB: if (cur()) cur()->contour = cur()->contour == 4 ? 0 : 4; break;
     case IDM_KERNEL: if (cur()) cur()->contour = cur()->contour == 5 ? 0 : 5; break;
     case IDM_CFILL: cnt_fill = !cnt_fill; changed = 1; break;
+    case IDM_CSPHERE: cnt_lattice = cnt_lattice ? 0 : LAT_DEFAULT; cdirty = 1; doc_counts_stale(); changed = 1; break;   /* (the lattice, or the square grid: LATTICE.H) */
     case IDM_CLEVELS: tool_open(T_LEVELS); break;
     case IDM_SLIP: if (cur()) cur()->faults ^= 1; break;
     case IDM_PTAXES: if (cur()) cur()->faults ^= 2; break;
@@ -548,7 +609,7 @@ static void menu_state(void)
     check(IDM_ROSE, !show_mohr && res_chart() >= 0 && results[res_chart()].kind == RK_ROSE);
     check(IDM_HIST, !show_mohr && res_chart() >= 0 && results[res_chart()].kind == RK_HIST);
     check(IDM_DIHEDRA, cur() && cur()->contour == 3); check(IDM_MKAMB, cur() && cur()->contour == 4); check(IDM_KERNEL, cur() && cur()->contour == 5);
-    check(IDM_CFILL, cnt_fill); check(IDM_SLIP, cur() && (cur()->faults & 1)); check(IDM_PTAXES, cur() && (cur()->faults & 2));
+    check(IDM_CFILL, cnt_fill); check(IDM_CSPHERE, cnt_lattice != 0); check(IDM_SLIP, cur() && (cur()->faults & 1)); check(IDM_PTAXES, cur() && (cur()->faults & 2));
     check(IDM_OFPLANES, akind == 0); check(IDM_OFLINES, akind == 1);
     {   /* Undo and Redo say what they would do */
         char t[80];

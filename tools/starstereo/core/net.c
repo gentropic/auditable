@@ -8,7 +8,9 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "doc.h"
+#include "lattice.h"
 #ifndef FIELD_EDITION
 #include "fault.h"
 #ifndef FIELD_EDITION
@@ -173,6 +175,7 @@ static void level(canvas *c, const long *grid, s32 thr, int col, int frac)   /* 
 }
 
 #ifndef FIELD_EDITION
+int cnt_lattice = LAT_DEFAULT;
 int cnt_custom = 0, cnt_fill = 0;                        /* the levels typed (else each method's own), and filled bands */
 s32 cnt_lv[4];                                           /* ... in the method's units, Q16.16 */
 #endif
@@ -225,6 +228,67 @@ static void band(canvas *c, const long *grid, s32 thr, int col, int frac)
         if (e >= 3) band_poly(c, px, py, e, col);
     }
 }
+
+/* the lattice's counts (cnt_grid: LATTICE.H), each node where this projection puts it -- the counts the same in any --
+   then each triangle's part of a level: its crossing (two edges, the level met along each, linearly), or its band
+   filled (the corners in and the crossings between, as the square's but three corners: no saddles to settle). A
+   crossing is found from the edge's lower-numbered end, so the two triangles that share it agree to the last bit and
+   a line has no seams; on a smooth canvas it goes in 16ths of a pixel */
+static void lat_cross(const s32 *px, const s32 *py, const s32 *v, const long *a, int i, int j, s32 thr, s32 *x, s32 *y)
+{
+    s32 t;
+    if (a[i] > a[j]) { int k = i; i = j; j = k; }
+    t = divsh(thr - v[i], v[j] - v[i], 16);
+    *x = px[a[i]] + mulsh(px[a[j]] - px[a[i]], t, 16);
+    *y = py[a[i]] + mulsh(py[a[j]] - py[a[i]], t, 16);
+}
+static void lat_draw(canvas *c, int method, int fill)
+{
+    static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
+    long nn = lat_build(cnt_grid), nt = lat_ntri(), i, a[3];
+    const long *T = lat_tris();
+    s32 *px = (s32 *)malloc((size_t)nn * sizeof(s32)), *py = (s32 *)malloc((size_t)nn * sizeof(s32)), v[3], thr, x[4], y[4];
+    int frac = CNT_FRAC(method), lv, j, m, e;
+    if (px && py) for (i = 0; i < nn; i++) {
+        dvec d;
+        if (proj == ST_EQUAL_AREA && !st_turned) lat_disc(i, &px[i], &py[i]);
+        else if (lat_dir(i, &d)) st_project(&d, proj, &px[i], &py[i]);
+        else px[i] = py[i] = 0;
+    }
+    for (lv = 0; px && py && lv < 4; lv++) {
+        thr = net_threshold(method, lv);
+        for (i = 0; i < nt; i++) {
+            m = 0;
+            for (j = 0; j < 3; j++) { a[j] = T[3 * i + j]; v[j] = (s32)(counts[a[j]] << (16 - frac)); if (v[j] >= thr) m |= 1 << j; }
+            if (fill) {
+                if (!m) continue;
+                for (e = 0, j = 0; j < 3; j++) {             /* round the triangle: the corners in, the crossings between */
+                    int b = (j + 1) % 3;
+                    if (m >> j & 1) { x[e] = px[a[j]]; y[e] = py[a[j]]; e++; }
+                    if ((m >> j & 1) != (m >> b & 1)) { lat_cross(px, py, v, a, j, b, thr, &x[e], &y[e]); e++; }
+                }
+                if (e >= 3) band_poly(c, x, y, e, lc[lv]);
+                continue;
+            }
+            if (m == 0 || m == 7) continue;
+            for (e = 0, j = 0; j < 3 && e < 2; j++) {
+                int b = (j + 1) % 3;
+                if ((m >> j & 1) != (m >> b & 1)) { lat_cross(px, py, v, a, j, b, thr, &x[e], &y[e]); e++; }
+            }
+            if (e < 2) continue;
+            if (c->lineq) {
+                long ry = (c->ry ? c->ry : c->r) << 4;
+                c->lineq(c, ((long)c->cx << 4) + mulsh(x[0], c->r << 4, 30), ((long)c->cy << 4) - mulsh(y[0], ry, 30),
+                    ((long)c->cx << 4) + mulsh(x[1], c->r << 4, 30), ((long)c->cy << 4) - mulsh(y[1], ry, 30), lc[lv]);
+            } else {
+                int sx0, sy0, sx1, sy1;
+                net_at(c, x[0], y[0], &sx0, &sy0); net_at(c, x[1], y[1], &sx1, &sy1);
+                c->line(c, sx0, sy0, sx1, sy1, lc[lv]);
+            }
+        }
+    }
+    free(px); free(py);
+}
 #endif
 
 /* contour level k (0..3) in its method's units, Q16.16: sigma (Kamb, modified Kamb: 2 4 6 8), per cent (1 2 4 8), or
@@ -271,9 +335,13 @@ void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         if (c->clip) c->clip(c, c->cx, c->cy, c->r);     /* the rim's nodes reach a little past it (no clip: cut as geometry) */
 #ifndef FIELD_EDITION
+        if (cnt_grid) { if (cnt_fill && c->poly) lat_draw(c, method, 1); lat_draw(c, method, 0); } else {
         if (cnt_fill && c->poly) for (k = 0; k < 4; k++) band(c, counts, net_threshold(method, k), lc[k], CNT_FRAC(method));
 #endif
         for (k = 0; k < 4; k++) level(c, counts, net_threshold(method, k), lc[k], CNT_FRAC(method));
+#ifndef FIELD_EDITION
+        }
+#endif
         if (c->clip) c->clip(c, 0, 0, 0);
     }
     if (gc)

@@ -10,6 +10,10 @@
 #include "cmdline.h"
 #include "data.h"
 #include "net.h"
+#ifndef FIELD_EDITION
+#include "doc.h"
+#include "lattice.h"
+#endif
 #include "export.h"
 
 int cl_strict = 0;
@@ -178,10 +182,17 @@ int cl_common(const char *w, char **p, char *msg)
             if (!cl_onoff(cl_word(p), &cnt_fill, 0)) NO("contour filled on | off");
             return CL_DRAW;
         }
+        else if (a && cl_is(a, "grid")) {               /* contour grid lattice [NODES] | square: where the counts are made */
+            char *b = cl_word(p), *c2 = b ? cl_word(p) : 0;
+            if (b && cl_is(b, "square") && !c2) cnt_lattice = 0;
+            else if (b && cl_is(b, "lattice") && (!c2 || (atol(c2) >= LAT_MIN && atol(c2) <= LAT_MAX))) cnt_lattice = c2 ? (int)atol(c2) : LAT_DEFAULT;
+            else { NO("contour grid lattice [500..16000 nodes] | square"); return CL_DONE; }
+            cdirty = 1; doc_counts_stale(); return CL_DRAW;
+        }
 #endif
         else if (a && cl_is(a, "off")) contour = 0;
 #ifndef FIELD_EDITION
-        else { NO("contour kamb | modified | kernel | 1% | dihedra | off; contour levels ... | filled on|off"); return CL_DONE; }
+        else { NO("contour kamb | modified | kernel | 1% | dihedra | off; contour levels ... | filled on|off | grid lattice|square"); return CL_DONE; }
 #else
         else { NO("contour kamb | 1% | off"); return CL_DONE; }
 #endif

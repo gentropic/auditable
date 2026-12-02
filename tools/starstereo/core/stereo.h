@@ -79,6 +79,13 @@ void st_counts_row_w(const dvec *d, const s32 *q, long n, int proj, int g, s32 c
 extern long st_bins_min;
 int  st_bins_build(const dvec *d, long n);
 void st_bins_free(void);
+/* one node's count, at any direction (a grid's node, or the lattice's: LATTICE.H), so that counts can run on several
+   threads at once: vis is the caller's own scratch for the bins (st_bins_scratch, B.ncell longs, or null: no bins;
+   free after). q null: one each; else weights, Q16.16, totalling n */
+long *st_bins_scratch(void);
+int  st_grid_node(int proj, int g, int i, int j, dvec *node);   /* the square grid's node (i, j), or 0 past the rim */
+long st_count_cone(const dvec *d, const s32 *q, long n, const dvec *node, s32 cosc, long *vis);
+long st_count_exp(const dvec *d, const s32 *q, long n, const dvec *node, s32 f, int fsh, long *vis);   /* 1/256ths */
 #endif
 s32  st_kamb_sigma(long count, long n);                        /* (count - E) / sd, Q16.16 */
 

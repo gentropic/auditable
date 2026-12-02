@@ -24,6 +24,7 @@ char  data_hist[HIST] = "";
 int   data_wcol = -1;
 s32  *dw = 0;
 #include "stats.h"
+#include "lattice.h"
 #define HIST_TAKE(s) (memcpy((s)->hist, data_hist, HIST), data_hist[0] = 0, (s)->wcol = data_wcol, data_wcol = -1)
 #define HIST_GIVE(s) (memcpy(data_hist, (s)->hist, HIST), data_wcol = (s)->wcol)
 #define HIST_NEW() (data_hist[0] = 0, data_wcol = -1)
@@ -46,13 +47,14 @@ dvec mean;
 #ifdef FIELD_EDITION
 long *counts = 0;
 #else
-long counts[G * G];
+long counts[CNT_MAX];
 #endif
 int  dirty = 1, cdirty = 1;
 int  cnt_method = 0, cnt_proj = 0;               /* what the counts were last computed for */
 #ifndef FIELD_EDITION
 s32  cnt_kappa = 0;
 int  cnt_shift = 0;
+int  cnt_grid = 0;
 #endif
 
 void analyse(void)
@@ -85,7 +87,8 @@ int data_cancel = 0;
 static void (*kd_prog)(void *ctx, int done, int of);
 static void *kd_ctx;
 static void hooked(void *ctx, int done, int of) { (void)ctx; data_progress(done, of); }
-static int kd_tick(int step) { kd_prog(kd_ctx, step < KD_STEPS ? step + 1 : KD_STEPS, KD_STEPS + G); return data_cancel; }
+static int kd_of;
+static int kd_tick(int step) { kd_prog(kd_ctx, step < KD_STEPS ? step + 1 : KD_STEPS, kd_of); return data_cancel; }
 #define EVERY_ROW(j) 1
 #else
 #define EVERY_ROW(j) (((j) & 3) == 3)
@@ -108,80 +111,127 @@ void data_count(int method, int pj, void (*progress)(void *ctx, int done, int of
     busy = 0;
 #endif
 }
+#ifndef FIELD_EDITION
+/* a count's work, in items -- the square grid's rows, or the lattice's nodes in runs of LAT_RUN -- each the same
+   integer work whichever thread does it, and each writing only its own counts: the counts are the same however many
+   threads share them. data_parallel, where the program has threads (StarStereo 93 on Windows NT, more than one
+   processor): runs work(ctx, item, slot) for every item, slot 0..data_threads-1 the thread's own (its scratch),
+   telling progress as they go; returns when they are all done, or stopped (data_cancel) */
+int (*data_parallel)(long items, void (*work)(void *ctx, long item, int slot), void *ctx,
+                     void (*progress)(void *pctx, int done, int of), void *pctx, int base, int of) = 0;
+int data_threads = 1;
+#define LAT_RUN 64
+#define MAX_SLOTS 64
+typedef struct {
+    int exp, pj, fsh, lat;
+    s32 cosc, f;
+    const s32 *q;
+    dvec *nodes;                                         /* the lattice's directions, in the view as turned */
+    long nn;
+    long *vis[MAX_SLOTS];                                /* each thread's scratch for the bins */
+} cwork;
+static void count_item(void *ctx, long it, int slot)
+{
+    cwork *w = (cwork *)ctx;
+    long *vis = w->vis[slot];
+    if (!w->lat) {
+        dvec node;
+        long *row = counts + it * G;
+        int i;
+        for (i = 0; i < G; i++)
+            row[i] = !st_grid_node(w->pj, G, i, (int)it, &node) ? -1
+                : w->exp ? st_count_exp(dv, w->q, n, &node, w->f, w->fsh, vis) : st_count_cone(dv, w->q, n, &node, w->cosc, vis);
+    } else {
+        long k = it * LAT_RUN, k1 = k + LAT_RUN > w->nn ? w->nn : k + LAT_RUN;
+        for (; k < k1; k++)
+            counts[k] = w->exp ? st_count_exp(dv, w->q, n, &w->nodes[k], w->f, w->fsh, vis)
+                : st_count_cone(dv, w->q, n, &w->nodes[k], w->cosc, vis);
+    }
+}
+static int count_run(cwork *w, long items, void (*progress)(void *ctx, int done, int of), void *ctx, int base)
+{
+    long it;
+    int k, ok = 1, slots = data_parallel && data_threads > 1 ? (data_threads > MAX_SLOTS ? MAX_SLOTS : data_threads) : 1;
+    for (k = 0; k < slots; k++) w->vis[k] = st_bins_scratch();
+    if (slots > 1) ok = data_parallel(items, count_item, w, progress, ctx, base, base + (int)items) && !data_cancel;
+    else for (it = 0; it < items && ok; it++) {
+        count_item(w, it, 0);
+        if (progress) progress(ctx, base + (int)it + 1, base + (int)items);
+        if (data_cancel) ok = 0;
+    }
+    for (k = 0; k < slots; k++) free(w->vis[k]);
+    return ok;
+}
+#endif
+
 static void data_count_(int method, int pj, void (*progress)(void *ctx, int done, int of), void *ctx)
 {
-    s32 cosc, *q = 0;
+    s32 cosc;
+#ifdef FIELD_EDITION
     int j;
-#ifndef FIELD_EDITION
+    cosc = method == 1 ? st_kamb_cos(n) : st_percent_cos(1L << 16);
+    if (!counts && !(counts = (long *)malloc(COUNTS_SIZE))) return;   /* (no memory: no contours -- HAVE_COUNTS says so) */
+    for (j = 0; j < G; j++) {
+        st_counts_row(dv, n, pj, G, cosc, j, counts + (long)j * G);
+        if (progress && EVERY_ROW(j)) progress(ctx, j + 1, G);
+    }
+    cdirty = 0; cnt_method = method; cnt_proj = pj;
+#else
+    s32 *q = 0;
+    cwork w;
+    long items, i;
+    int lat = CNT_WANT(method), base = 0;
     if (method == 3) {                                    /* right dihedra: the faults, not the poles (FAULT.H) */
         fault_nd = fault_dihedra(pj, counts);
-        cdirty = 0; cnt_method = method; cnt_proj = pj;
+        cdirty = 0; cnt_method = method; cnt_proj = pj; cnt_grid = 0;
         return;
     }
-#endif
-    cosc = method == 1 ? st_kamb_cos(n) : st_percent_cos(1L << 16);
-#ifdef FIELD_EDITION
-    if (!counts && !(counts = (long *)malloc(COUNTS_SIZE))) return;   /* (no memory: no contours -- HAVE_COUNTS says so) */
-#else
+    memset(&w, 0, sizeof w);
+    w.pj = pj;
+    w.cosc = cosc = method == 1 ? st_kamb_cos(n) : st_percent_cos(1L << 16);
     if (dw && n > 0 && (q = (s32 *)malloc((size_t)n * sizeof *q)) != 0) {   /* weighted: each weight scaled so they total n */
         acc64 sw;
         s32 mean;
-        long i;
         acc_zero(&sw);
         for (i = 0; i < n; i++) acc_add(&sw, dw[i]);
         mean = acc_div(&sw, (s32)n);                       /* the mean weight, Q16.16 */
         for (i = 0; i < n; i++) q[i] = mean > 0 ? divsh(dw[i], mean, 16) : FIX(1);
     }
-#endif
-#ifndef FIELD_EDITION
-    st_bins_build(dv, n);                                /* (a large dataset: the directions in cells, the rows quicker) */
+    w.q = q;
+    if (lat && (!lat_build(lat) || (w.nodes = (dvec *)malloc((size_t)lat_count() * sizeof(dvec))) == 0)) lat = 0;   /* (no memory: the square grid) */
+    if (lat) { w.nn = lat_count(); for (i = 0; i < w.nn; i++) lat_dir(i, &w.nodes[i]); }
+    w.lat = lat;
+    items = lat ? (w.nn + LAT_RUN - 1) / LAT_RUN : G;
+    st_bins_build(dv, n);                                /* (a large dataset: the directions in cells, the nodes quicker) */
     if (method == 4 || method == 5) {                    /* modified Kamb (Vollmer 1995): f = 2 (1 + n / 9); kernel density: kappa cross-validated */
-        s32 f;
-        int fsh = 0, off = method == 5 ? KD_STEPS : 0;   /* (the kernel's cross-validation reported first) */
+        w.exp = 1;
         if (method == 4) {                               /* (past 147 000 directions f outgrows Q16.16: held shifted) */
-            while (fsh < 12 && 2 * n / 9 >= (32765L << fsh)) fsh++;   /* (fsh 0 just where 2 + 2n/9 fits, as ever) */
-            f = fsh ? (FIX(2) >> fsh) + divsh((s32)(2 * n), 9, 16 - fsh) : FIX(2) + divsh((s32)(2 * n), 9, 16);
+            while (w.fsh < 12 && 2 * n / 9 >= (32765L << w.fsh)) w.fsh++;   /* (fsh 0 just where 2 + 2n/9 fits, as ever) */
+            w.f = w.fsh ? (FIX(2) >> w.fsh) + divsh((s32)(2 * n), 9, 16 - w.fsh) : FIX(2) + divsh((s32)(2 * n), 9, 16);
         } else {
-            kd_prog = progress; kd_ctx = ctx; stat_tick = progress ? kd_tick : 0;
-            f = stat_kernel_kappa(dv, n);
+            base = KD_STEPS;                             /* (the kernel's cross-validation reported first) */
+            kd_prog = progress; kd_ctx = ctx; kd_of = KD_STEPS + (int)items; stat_tick = progress ? kd_tick : 0;
+            w.f = stat_kernel_kappa(dv, n);
             stat_tick = 0;
-            if (data_cancel) { free(q); st_bins_free(); return; }   /* (stopped: the counts stale, the kappa not kept) */
-            cnt_kappa = f;
+            if (data_cancel) goto stopped;               /* (the counts stale, the kappa not kept) */
+            cnt_kappa = w.f;
         }
-        for (j = 0; j < G; j++) {
-            st_counts_row_exp(dv, q, n, pj, G, f, fsh, j, counts + (long)j * G);
-            if (progress) progress(ctx, off + j + 1, off + G);
-            if (data_cancel) { free(q); st_bins_free(); return; }
-        }
-        {   /* a node's sum past 2^22 256ths (16 384 directions' worth, under the kernel's few degrees: a million planes
-               and more) would outgrow the tracing's Q16.16 (net.c): the grid shifted down until the largest fits,
-               the thresholds with it. Every dataset short of that: 0, the counts as they were */
-            long mx = 0, i;
-            for (i = 0; i < (long)G * G; i++) if (counts[i] > mx) mx = counts[i];
-            while (cnt_shift < 16 && (mx >> cnt_shift) >= (1L << 22)) cnt_shift++;
-            if (cnt_shift) for (i = 0; i < (long)G * G; i++) if (counts[i] > 0) counts[i] >>= cnt_shift;
-        }
-        free(q);
-        st_bins_free();
-        cdirty = 0; cnt_method = method; cnt_proj = pj;
-        return;
     }
-#endif
-    for (j = 0; j < G; j++) {
-#ifndef FIELD_EDITION
-        if (q) st_counts_row_w(dv, q, n, pj, G, cosc, j, counts + (long)j * G); else
-#endif
-        st_counts_row(dv, n, pj, G, cosc, j, counts + (long)j * G);
-        if (progress && EVERY_ROW(j)) progress(ctx, j + 1, G);
-#ifndef FIELD_EDITION
-        if (data_cancel) { free(q); st_bins_free(); return; }
-#endif
+    if (!count_run(&w, items, progress, ctx, base)) goto stopped;
+    if (w.exp) {    /* a node's sum past 2^22 256ths (16 384 directions' worth, under the kernel's few degrees: a million
+                       planes and more) would outgrow the tracing's Q16.16 (net.c): the counts shifted down until the
+                       largest fits, the thresholds with them. Every dataset short of that: 0, the counts as they were */
+        long mx = 0, nc = lat ? w.nn : (long)G * G;
+        for (i = 0; i < nc; i++) if (counts[i] > mx) mx = counts[i];
+        while (cnt_shift < 16 && (mx >> cnt_shift) >= (1L << 22)) cnt_shift++;
+        if (cnt_shift) for (i = 0; i < nc; i++) if (counts[i] > 0) counts[i] >>= cnt_shift;
     }
-    free(q);
-#ifndef FIELD_EDITION
-    st_bins_free();
+    free(w.nodes); free(q); st_bins_free();
+    cdirty = 0; cnt_method = method; cnt_proj = pj; cnt_grid = lat;
+    return;
+stopped:
+    free(w.nodes); free(q); st_bins_free();
 #endif
-    cdirty = 0; cnt_method = method; cnt_proj = pj;
 }
 
 /* ---- numbers without floating point ---- */
@@ -249,7 +299,7 @@ void data_give(const data_state *s)
     if (s->counts && s->cvalid && HAVE_COUNTS) {
         memcpy(counts, s->counts, COUNTS_SIZE); cdirty = 0; cnt_method = s->cmethod; cnt_proj = s->cproj;
 #ifndef FIELD_EDITION
-        cnt_kappa = s->ckappa; cnt_shift = s->cshift;
+        cnt_kappa = s->ckappa; cnt_shift = s->cshift; cnt_grid = s->cgrid;
 #endif
     }
 }
@@ -260,7 +310,7 @@ void data_keep_counts(data_state *s, int method, int pj)
     memcpy(s->counts, counts, COUNTS_SIZE);
     s->cmethod = method; s->cproj = pj; s->cvalid = 1;
 #ifndef FIELD_EDITION
-    s->ckappa = cnt_kappa; s->cshift = cnt_shift;
+    s->ckappa = cnt_kappa; s->cshift = cnt_shift; s->cgrid = cnt_grid;
 #endif
 }
 

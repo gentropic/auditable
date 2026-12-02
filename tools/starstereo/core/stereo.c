@@ -465,28 +465,131 @@ int st_bins_build(const dvec *d, long n)
     B.d = d; B.n = n;
     return 1;
 }
-/* the cells holding every direction within angle acos(c) of node (c > 0), into B.vis: how many; -1: no bins for these
+/* the cells holding every direction within angle acos(c) of node (c > 0), into vis -- B.ncell longs, the caller's own
+   (st_bins_scratch: counts may run on several threads at once, each with its own): how many; -1: no bins for these
    data, or a cut-off too wide to be worth them -- visit every direction */
-static long bin_cells(const dvec *d, long n, const dvec *node, s32 c)
+static long bin_cells(const dvec *d, long n, const dvec *node, s32 c, long *vis)
 {
     s32 s, thr;
     long m = 0, cl;
-    if (B.d != d || B.n != n || c < BIN_MINCOS) return -1;
+    if (!vis || B.d != d || B.n != n || c < BIN_MINCOS) return -1;
     s = frac_sqrt(ONE - m30(c, c)) + BIN_PAD; if (s > ONE) s = ONE;
     c -= BIN_PAD;
     for (cl = 0; cl < B.ncell; cl++) {
         if (B.start[cl] == B.start[cl + 1]) continue;
         thr = m30(c, B.cr[cl]) - m30(s, B.sr[cl]) - BIN_PAD;   /* cos(the cut-off + the cell's radius), padded */
-        if (st_dot(node, &B.cc[cl]) >= thr) B.vis[m++] = cl;
+        if (st_dot(node, &B.cc[cl]) >= thr) vis[m++] = cl;
     }
     return m;
 }
 /* each direction a node's cells hold, the end on the node's side: its index, and the dot (as the plain loop takes it) */
 #define BIN_EACH(node, mm, dot) \
-    for (bv = 0; bv < nv; bv++) for (be = B.start[B.vis[bv]]; be < B.start[B.vis[bv] + 1]; be++) \
+    for (bv = 0; bv < nv; bv++) for (be = B.start[vis[bv]]; be < B.start[vis[bv] + 1]; be++) \
         if ((mm = B.ent[be] >> 1), (dot = st_dot(node, &d[mm])), ((B.ent[be] & 1) ? dot >= 0 : dot <= 0)) continue; else
-#endif
+long *st_bins_scratch(void) { return B.ncell ? (long *)malloc((size_t)B.ncell * sizeof(long)) : 0; }
 
+/* the count at one node, any direction (a grid's node, or the lattice's: LATTICE.C): the directions within the cone,
+   each by its weight q (Q16.16, scaled by the caller so the weights total n: the sum to the nearest whole) or, q null,
+   one each -- so Kamb's expected count and sigma stand */
+long st_count_cone(const dvec *d, const s32 *q, long n, const dvec *node, s32 cosc, long *vis)
+{
+    long m, nv = bin_cells(d, n, node, cosc, vis), bv, be;
+    s32 dot;
+    if (!q) {
+        long c = 0;
+        if (nv >= 0) { BIN_EACH(node, m, dot) if (sabs(dot) >= cosc) c++; }
+        else for (m = 0; m < n; m++) if (sabs(st_dot(node, &d[m])) >= cosc) c++;
+        return c;
+    } else {
+        acc64 c;
+        acc_zero(&c);
+        acc_add(&c, 32768L);                                       /* (to the nearest) */
+        if (nv >= 0) { BIN_EACH(node, m, dot) if (sabs(dot) >= cosc) acc_add(&c, q[m]); }
+        else for (m = 0; m < n; m++) if (sabs(st_dot(node, &d[m])) >= cosc) acc_add(&c, q[m]);
+        return acc_div(&c, 65536L);
+    }
+}
+/* the exponential kernels (modified Kamb, kernel density) at one node: the sum over the data of exp(-f (1 - |cos|)),
+   each times its weight (q, Q16.16, if any) -- in 1/256ths of a count (a smooth sum is not a whole number). A term
+   under 2^-17 is left out (it can't move a 256th), which is also what keeps a large dataset quick: with f large only
+   the nearby data count. f is Q16.16 shifted right fsh places (f * 2^fsh the real one): a large dataset's modified
+   Kamb (n / 4.5 past 32 767) needs room Q16.16 hasn't -- with fsh 0 the arithmetic is what it always was */
+#define LOG2E_Q30 1549082005L                           /* log2(e), Q2.30 */
+long st_count_exp(const dvec *d, const s32 *q, long n, const dvec *node, s32 f, int fsh, long *vis)
+{
+    s32 cut, xlim, xx, t, w, dot;
+    long m, nv, bv, be;
+    acc64 c;
+    /* the cut-off: a term is left out once t >= 17, that is once 1 - |cos| >= 17 ln 2 / f -- so nothing with |cos|
+       below 1 - 17 ln 2 / f counts (17 ln 2 = 11.78350, Q16.16 rounded up: the cut-off a little wider, never narrower) */
+    cut = fsh ? ONE - divsh(772248L, f, 30 - fsh) : f > FIX(12) ? ONE - divsh(772248L, f, 30) : 0;
+    xlim = fsh ? divsh(FIX(12), f, 30 - fsh) : ONE + 1;   /* (1 - |cos| past 12 / f: t past 17, left out before it could overflow) */
+    acc_zero(&c);
+    acc_add(&c, 128);                                          /* (to the nearest 256th) */
+    nv = bin_cells(d, n, node, cut, vis);
+    if (nv >= 0) {
+        BIN_EACH(node, m, dot) {
+            if ((xx = ONE - sabs(dot)) >= xlim) continue;
+            t = mulsh(mulsh(f, xx, 30 - fsh), LOG2E_Q30, 30);
+            if (t >= FIX(17)) continue;
+            w = fix_exp2(-t);
+            if (q) w = mulsh(w, q[m], 16);
+            acc_add(&c, w);
+        }
+    } else for (m = 0; m < n; m++) {
+        if ((xx = ONE - sabs(st_dot(node, &d[m]))) >= xlim) continue;
+        t = mulsh(mulsh(f, xx, 30 - fsh), LOG2E_Q30, 30);       /* f (1 - |cos|) log2 e, Q16.16 */
+        if (t >= FIX(17)) continue;
+        w = fix_exp2(-t);
+        if (q) w = mulsh(w, q[m], 16);
+        acc_add(&c, w);
+    }
+    return acc_div(&c, 256);
+}
+
+/* a g x g grid over the net, row j: each node's direction, or 0 where the grid has none (past the net's rim) --
+   bearing's densityGrid nodes, and its mask (off past max(1.02, (1 + 1.5 step)^2)) */
+int st_grid_node(int proj, int g, int i, int j, dvec *node)
+{
+    s32 step = divsh(2, g - 1, 30), x = -ONE + i * step, y = ONE - j * step, h, lim, limh;
+    lim = ONE + step + step / 2;
+    limh = mulsh(lim, lim, 31);                                    /* (1 + 1.5 step)^2 / 2 */
+    if (limh < ONE / 2 + ONE / 100) limh = ONE / 2 + ONE / 100;    /* 1.02 / 2 */
+    if (sabs(x) > (9L << 27) || sabs(y) > (9L << 27)) return 0;
+    h = mulsh(x, x, 31) + mulsh(y, y, 31);
+    if (h > limh) return 0;
+    return st_inverse(x, y, proj, node);
+}
+/* counts in a cone round each node of row j of the grid. One row at a time (a season of 100 000 takes a while on a
+   386: the caller can show progress); -1 where the grid has no node */
+void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long *row)
+{
+    long *vis = st_bins_scratch();
+    dvec node;
+    int i;
+    for (i = 0; i < g; i++) row[i] = st_grid_node(proj, g, i, j, &node) ? st_count_cone(d, 0, n, &node, cosc, vis) : -1;
+    free(vis);
+}
+/* the same row, each direction counted by its weight q */
+void st_counts_row_w(const dvec *d, const s32 *q, long n, int proj, int g, s32 cosc, int j, long *row)
+{
+    long *vis = st_bins_scratch();
+    dvec node;
+    int i;
+    for (i = 0; i < g; i++) row[i] = st_grid_node(proj, g, i, j, &node) ? st_count_cone(d, q, n, &node, cosc, vis) : -1;
+    free(vis);
+}
+/* the exponential kernels, a row */
+void st_counts_row_exp(const dvec *d, const s32 *q, long n, int proj, int g, s32 f, int fsh, int j, long *row)
+{
+    long *vis = st_bins_scratch();
+    dvec node;
+    int i;
+    for (i = 0; i < g; i++) row[i] = st_grid_node(proj, g, i, j, &node) ? st_count_exp(d, q, n, &node, f, fsh, vis) : -1;
+    free(vis);
+}
+#endif
+#ifdef FIELD_EDITION
 /* counts in a cone round each node of a g x g grid over the net -- bearing's
    densityGrid nodes, and its mask (off past max(1.02, (1 + 1.5 step)^2)).
    One row at a time (a season of 100 000 takes a while on a 386: the caller
@@ -509,14 +612,6 @@ void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long
         if (h > limh) continue;
         if (!st_inverse(x, y, proj, &node)) continue;
         c = 0;
-#ifndef FIELD_EDITION
-        {   long nv = bin_cells(d, n, &node, cosc), bv, be;
-            if (nv >= 0) {                                 /* the bins: only the cells near the node */
-                BIN_EACH(&node, m, dot) if (sabs(dot) >= cosc) c++;
-                row[i] = c;
-                continue;
-            } }
-#endif
 #if defined(__WATCOMC__) && !defined(__386__)
         /* an 8086: most points are nowhere near the cone's edge, and three 16x16 IMULs on the directions cut to Q2.14
            settle them; only a dot within the error's margin (6 units of 2^-14 at most; margin 2^-11) takes the exact
@@ -542,90 +637,6 @@ void st_counts_row(const dvec *d, long n, int proj, int g, s32 cosc, int j, long
     }
 }
 
-#ifndef FIELD_EDITION
-/* the same row, each direction counted by its weight q (Q16.16, scaled by the caller so the weights total n): the
-   count is the sum of the weights in the cone, to the nearest whole -- so Kamb's expected count and sigma stand */
-void st_counts_row_w(const dvec *d, const s32 *q, long n, int proj, int g, s32 cosc, int j, long *row)
-{
-    s32 step = divsh(2, g - 1, 30), x, y, h, lim, limh;
-    dvec node;
-    int i;
-    long m;
-    acc64 c;
-    lim = ONE + step + step / 2;
-    limh = mulsh(lim, lim, 31);
-    if (limh < ONE / 2 + ONE / 100) limh = ONE / 2 + ONE / 100;
-    y = ONE - j * step;
-    for (i = 0; i < g; i++) {
-        x = -ONE + i * step;
-        row[i] = -1;
-        if (sabs(x) > (9L << 27) || sabs(y) > (9L << 27)) continue;
-        h = mulsh(x, x, 31) + mulsh(y, y, 31);
-        if (h > limh) continue;
-        if (!st_inverse(x, y, proj, &node)) continue;
-        acc_zero(&c);
-        acc_add(&c, 32768L);                                       /* (to the nearest) */
-        {   long nv = bin_cells(d, n, &node, cosc), bv, be;
-            s32 dot;
-            if (nv >= 0) { BIN_EACH(&node, m, dot) if (sabs(dot) >= cosc) acc_add(&c, q[m]); }
-            else for (m = 0; m < n; m++) if (sabs(st_dot(&node, &d[m])) >= cosc) acc_add(&c, q[m]); }
-        row[i] = acc_div(&c, 65536L);
-    }
-}
-#endif
-#ifndef FIELD_EDITION
-/* the exponential kernels (modified Kamb, kernel density): at each node the sum over the data of exp(-f (1 - |cos|)),
-   each times its weight (q, Q16.16, if any) -- in 1/256ths of a count (a smooth sum is not a whole number). A term
-   under 2^-17 is left out (it can't move a 256th), which is also what keeps a large dataset quick: with f large only
-   the nearby data count. f is Q16.16 shifted right fsh places (f * 2^fsh the real one): a large dataset's modified
-   Kamb (n / 4.5 past 32 767) needs room Q16.16 hasn't -- with fsh 0 the arithmetic is what it always was */
-#define LOG2E_Q30 1549082005L                           /* log2(e), Q2.30 */
-void st_counts_row_exp(const dvec *d, const s32 *q, long n, int proj, int g, s32 f, int fsh, int j, long *row)
-{
-    s32 step = divsh(2, g - 1, 30), x, y, h, lim, limh, t, w, cut, xlim, xx;
-    dvec node;
-    int i;
-    long m;
-    acc64 c;
-    /* the cut-off: a term is left out once t >= 17, that is once 1 - |cos| >= 17 ln 2 / f -- so nothing with |cos|
-       below 1 - 17 ln 2 / f counts (17 ln 2 = 11.78350, Q16.16 rounded up: the cut-off a little wider, never narrower) */
-    cut = fsh ? ONE - divsh(772248L, f, 30 - fsh) : f > FIX(12) ? ONE - divsh(772248L, f, 30) : 0;
-    xlim = fsh ? divsh(FIX(12), f, 30 - fsh) : ONE + 1;   /* (1 - |cos| past 12 / f: t past 17, left out before it could overflow) */
-    lim = ONE + step + step / 2;
-    limh = mulsh(lim, lim, 31);
-    if (limh < ONE / 2 + ONE / 100) limh = ONE / 2 + ONE / 100;
-    y = ONE - j * step;
-    for (i = 0; i < g; i++) {
-        x = -ONE + i * step;
-        row[i] = -1;
-        if (sabs(x) > (9L << 27) || sabs(y) > (9L << 27)) continue;
-        h = mulsh(x, x, 31) + mulsh(y, y, 31);
-        if (h > limh) continue;
-        if (!st_inverse(x, y, proj, &node)) continue;
-        acc_zero(&c);
-        acc_add(&c, 128);                                          /* (to the nearest 256th) */
-        {   long nv = bin_cells(d, n, &node, cut), bv, be;
-            s32 dot;
-            if (nv >= 0) {
-                BIN_EACH(&node, m, dot) {
-                    if ((xx = ONE - sabs(dot)) >= xlim) continue;
-                    t = mulsh(mulsh(f, xx, 30 - fsh), LOG2E_Q30, 30);
-                    if (t >= FIX(17)) continue;
-                    w = fix_exp2(-t);
-                    if (q) w = mulsh(w, q[m], 16);
-                    acc_add(&c, w);
-                }
-            } else for (m = 0; m < n; m++) {
-                if ((xx = ONE - sabs(st_dot(&node, &d[m]))) >= xlim) continue;
-                t = mulsh(mulsh(f, xx, 30 - fsh), LOG2E_Q30, 30);   /* f (1 - |cos|) log2 e, Q16.16 */
-                if (t >= FIX(17)) continue;
-                w = fix_exp2(-t);
-                if (q) w = mulsh(w, q[m], 16);
-                acc_add(&c, w);
-            } }
-        row[i] = acc_div(&c, 256);
-    }
-}
 #endif
 void st_counts(const dvec *d, long n, int proj, int g, s32 cosc, long *counts)
 {

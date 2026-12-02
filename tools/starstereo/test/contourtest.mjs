@@ -24,13 +24,13 @@ const bearing = await import(pathToFileURL(path.join(root, '..', '..', 'ext', 'b
 
 let fails = 0, n0 = 0;
 const check = (what, ok, detail) => { n0++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${!ok && detail ? '\n        | ' + detail : ''}`); if (!ok) fails++; };
-const run = (file, method, proj = 0) => {
-  const lines = execFileSync(exe, [file, String(method), String(proj)], { cwd: work, encoding: 'utf8' }).trim().split(/\r?\n/);
+const run = (file, method, proj = 0, grid = 0) => {
+  const lines = execFileSync(exe, [file, String(method), String(proj), String(grid)], { cwd: work, encoding: 'utf8' }).trim().split(/\r?\n/);
   const [n, kappa] = lines[0].split(' ').map(Number), thr = lines[1].trim().split(/\s+/).map(Number);
   const nodes = [], data = [];
   for (const l of lines.slice(2)) {
     const p = l.split(' ');
-    if (p[0] === 'd') data.push(p.slice(1).map(Number)); else nodes.push({ dir: p.slice(2, 5).map(Number), v: Number(p[5]) });
+    if (p[0] === 'd') data.push(p.slice(1).map(Number)); else nodes.push({ dir: p.slice(2, 5).map(Number), v: Number(p[5]) });   // ('L k ...' as 'i j ...': the same columns)
   }
   return { n, kappa, thr, nodes, data };
 };
@@ -89,5 +89,18 @@ for (const file of ['JOINTS.CSV', 'FOLD.CSV', 'FAULTS.CSV', 'SEASON.CSV']) {
   check(`${file}, kernel: kappa S / n is bearing's Fisher density (multiples of uniform), within 5% wherever above 0.5`, bad === 0, `${bad} nodes; e.g. ${worstB}`);
 }
 
+// on the sphere (core/lattice.c): the same sums at the lattice's own nodes -- every one, rim included -- and the same
+// counts whichever projection: counted once, the projection only moves the points
+for (const file of ['JOINTS.CSV', 'SEASON.CSV']) {
+  const m = run(file, 4, 0, 3000), f = 2 * (1 + m.n / 9);
+  const [w4, at4] = worst(m, f);
+  check(`${file}, on the lattice (3000 + its rim, ${m.nodes.length} nodes), modified Kamb: every node's sum within 1/50 + 0.1%`, m.nodes.length > 3000 && w4 <= 1, at4);
+  const k5 = run(file, 5, 0, 3000), [w5, at5] = worst(k5, k5.kappa);
+  check(`${file}, on the lattice, kernel: every node's sum at its kappa`, w5 <= 1, at5);
+  const w = run(file, 4, 1, 3000);
+  check(`${file}, on the lattice: Wulff's counts are Schmidt's, node for node`, w.nodes.length === m.nodes.length && w.nodes.every((nd, i) => nd.v === m.nodes[i].v));
+  const rim = m.nodes.filter((nd) => Math.abs(nd.dir[2]) < 1e-6).length;
+  check(`${file}, on the lattice: a ring of nodes on the rim (${rim})`, rim >= 150);
+}
 console.log(fails ? `${fails} of ${n0} FAILED` : `all ${n0} passed`);
 process.exit(fails ? 1 : 0);
