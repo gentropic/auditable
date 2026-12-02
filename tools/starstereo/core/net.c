@@ -822,7 +822,7 @@ int ov_add(int kind, const dvec *d, s32 half, int col, int dash, const char *lab
     if (novl >= MAXOV) return 0;
     o = &ovl[novl++];
     o->kind = (char)kind; o->col = (char)col; o->dash = (char)dash; o->d = *d; o->half = half;
-    strncpy(o->label, label ? label : "", sizeof o->label - 1); o->label[sizeof o->label - 1] = 0;
+    text_copy(o->label, label ? label : "", sizeof o->label);
     return 1;
 }
 int ov_ellipse(const dvec *d, const dvec *d2, s32 a, s32 b, int col, int dash)

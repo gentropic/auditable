@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "fileio.h"
 #include "app.h"
 #include "resource.h"
 
@@ -70,7 +71,7 @@ static int read_list(const char *dir)
     FILE *f;
     nfiles = 0; ndisks = 1;
     join(p, dir, "PACKING.LST");
-    if (!(f = fopen(p, "r"))) return 0;
+    if (!(f = file_open(p, "r"))) return 0;
     while (fgets(line, sizeof line, f)) {
         int n;
         if (line[0] == ';' || line[0] == '\n' || line[0] == '\r') continue;
@@ -111,6 +112,23 @@ static int progman(const char *cmd)
     HCONV conv;
     UINT e;
     int ok = 0;
+    if (wide_on() && wide_has_utf8(cmd)) {                 /* (NT, a path outside the code page: the command in Unicode --
+                                                              DDEML hands it on to an 8-bit server converted) */
+        wchar_t *w;
+        int n = (int)strlen(cmd) + 1;
+        if ((e = DdeInitializeW(&inst, (PFNCALLBACK)dde_cb, APPCMD_CLIENTONLY, 0)) != DMLERR_NO_ERROR) { sprintf(dde_why, "DDE didn't start (%04X)", e); return 0; }
+        s = DdeCreateStringHandleW(inst, L"PROGMAN", CP_WINUNICODE);
+        if ((conv = DdeConnect(inst, s, s, NULL)) != 0 && (w = (wchar_t *)malloc((size_t)n * sizeof(wchar_t))) != 0) {
+            n = uni_to_w(cmd, -1, w, n);
+            ok = DdeClientTransaction((LPBYTE)w, (DWORD)(n + 1) * sizeof(wchar_t), conv, 0, 0, XTYP_EXECUTE, 15000, NULL) != 0;
+            if (!ok) sprintf(dde_why, "Program Manager refused the group (%04X)", DdeGetLastError(inst));
+            free(w);
+        } else sprintf(dde_why, "Program Manager didn't answer (%04X)", DdeGetLastError(inst));
+        if (conv) DdeDisconnect(conv);
+        DdeFreeStringHandle(inst, s);
+        DdeUninitialize(inst);
+        return ok;
+    }
     if ((e = DdeInitialize(&inst, (PFNCALLBACK)dde_cb, APPCMD_CLIENTONLY, 0)) != DMLERR_NO_ERROR) { sprintf(dde_why, "DDE didn't start (%04X)", e); return 0; }
     s = DdeCreateStringHandle(inst, "PROGMAN", CP_WINANSI);
     if ((conv = DdeConnect(inst, s, s, NULL)) != 0) {

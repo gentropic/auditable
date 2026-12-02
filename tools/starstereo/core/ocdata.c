@@ -104,7 +104,7 @@ int sv_load(const char *path, char *msg)
                 if (!nt || !nd) { strcpy(msg, "no memory for the survey"); fclose(f); free(t); free(dip); return 0; }
                 cap = nc;
             }
-            strncpy(t[k].hole, fl[ch], LBL - 1); t[k].hole[LBL - 1] = 0;
+            text_copy(t[k].hole, fl[ch], LBL);
             t[k].depth = dep;
             t[k].d.e = deg_norm(az); t[k].d.n = dp;     /* (held as angles until the dips' sign is known) */
             dip[k] = dp;

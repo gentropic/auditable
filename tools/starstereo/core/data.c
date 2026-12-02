@@ -244,6 +244,22 @@ static void rows_clear(void)                         /* no rows, no columns, no 
     if (data_undo && data_undo_free) data_undo_free(data_undo);
     data_undo = 0;
 }
+#ifndef FIELD_EDITION
+void text_copy(char *dst, const char *src, unsigned size)
+{
+    unsigned n, b, want;
+    const unsigned char *u = (const unsigned char *)dst;
+    strncpy(dst, src, size - 1); dst[size - 1] = 0;
+    n = (unsigned)strlen(dst);
+    if (((const unsigned char *)src)[n] < 0x80 || (((const unsigned char *)src)[n] & 0xC0) != 0x80) return;   /* (nothing cut inside a character) */
+    b = n;
+    while (b > 0 && (u[b - 1] & 0xC0) == 0x80 && n - b < 3) b--;
+    if (b < 1 || u[b - 1] < 0xC2 || u[b - 1] > 0xF4) return;
+    want = u[b - 1] >= 0xF0 ? 4 : u[b - 1] >= 0xE0 ? 3 : 2;
+    if (want > n - b + 1) dst[b - 1] = 0;
+}
+#endif
+
 /* a dataset kept as a value, freed: its rows, their cells, its columns, its history, its counts */
 void data_free(data_state *s)
 {
@@ -715,7 +731,7 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
             if (!grow(nrows + 1) || !cells_new(&rows[nrows])) { sprintf(m, "out of memory at %ld rows", nrows); return 0; }
             rows[nrows].kind = 0; rows[nrows].flags = 0; rows[nrows].a1 = rows[nrows].a2 = NOVAL;
             rows[nrows].label[0] = 0;
-            if (cl >= 0 && nf > cl) { strncpy(rows[nrows].label, fld[cl], LBL - 1); rows[nrows].label[LBL - 1] = 0; }
+            if (cl >= 0 && nf > cl) { text_copy(rows[nrows].label, fld[cl], LBL); }
             for (k = 0; k < nf; k++) if (xmap[k] >= 0) cell_put(&rows[nrows], xmap[k], fld[k]);
             nrows++;
             continue;
@@ -730,7 +746,7 @@ int data_read(FILE *f, int want, const int *map, char *stop, char *m)
         rows[nrows].kind = (char)kd;
         rows[nrows].flags = 0;
         rows[nrows].label[0] = 0;
-        if (cl >= 0 && nf > cl) { strncpy(rows[nrows].label, fld[cl], LBL - 1); rows[nrows].label[LBL - 1] = 0; }
+        if (cl >= 0 && nf > cl) { text_copy(rows[nrows].label, fld[cl], LBL); }
         for (k = 0; k < nf; k++) if (xmap[k] >= 0) cell_put(&rows[nrows], xmap[k], fld[k]);
         data_set(nrows, x, y);
         nrows++;
@@ -764,7 +780,7 @@ int data_load_map(const char *path, int want, const int *map, char *m)
     ok = data_read(f, want, map, 0, t);
     fclose(f);
     if (!ok) { strcpy(m, t); return 0; }
-    strncpy(fname, path, sizeof fname - 1); fname[sizeof fname - 1] = 0;
+    text_copy(fname, path, sizeof fname);
     sprintf(m, "%s: %s", path, t);
     return 1;
 }
@@ -803,7 +819,7 @@ int data_header(const char *path, char names[][CNAME], int max)
         int nv = atoi(second);
         for (k = 0; k < nv && k < max && fgets(second, sizeof second, f); k++) {
             second[strcspn(second, "\r\n")] = 0;
-            strncpy(names[k], second, CNAME - 1); names[k][CNAME - 1] = 0;
+            text_copy(names[k], second, CNAME);
         }
         fclose(f);
         return k;
@@ -811,7 +827,7 @@ int data_header(const char *path, char names[][CNAME], int max)
     fclose(f);
     if (!has_letter(line) || (line[0] >= '0' && line[0] <= '9')) return 0;
     nf = split(line, fld, MAXF);
-    for (k = 0; k < nf && k < max; k++) { strncpy(names[k], fld[k], CNAME - 1); names[k][CNAME - 1] = 0; }
+    for (k = 0; k < nf && k < max; k++) { text_copy(names[k], fld[k], CNAME); }
     return k;
 }
 #endif
@@ -867,7 +883,7 @@ int data_save(const char *path, char *m)
     w = data_write(f);
     if (ferror(f)) { fclose(f); sprintf(m, "couldn't write %s", path); return 0; }
     fclose(f);
-    strncpy(fname, path, sizeof fname - 1); fname[sizeof fname - 1] = 0;
+    text_copy(fname, path, sizeof fname);
     changed = 0;
     sprintf(m, "saved %s: %ld rows", path, w);
     return 1;

@@ -28,7 +28,7 @@ HWND workwin = 0;
 rl_state ws;                                             /* the layout (saved with the document) */
 
 #define MAXP 40
-typedef struct { int tab; HWND w; char title[48]; int closable; } panel;
+typedef struct { int tab; HWND w; char title[96]; int closable; } panel;   /* (UTF-8: 3 bytes a CJK character) */
 static panel pn[MAXP];
 static int npn = 0;
 
@@ -56,13 +56,13 @@ void work_panel(int tab, HWND w, const char *title, int closable)
     panel *p = find_panel(tab);
     if (!p) { if (npn == MAXP) return; p = &pn[npn++]; }
     p->tab = tab; p->w = w; p->closable = closable;
-    strncpy(p->title, title, sizeof p->title - 1); p->title[sizeof p->title - 1] = 0; ui_text(p->title);
+    strncpy(p->title, title, sizeof p->title - 1); p->title[sizeof p->title - 1] = 0; ui_trunc(p->title); ui_text(p->title);
 }
 void work_title(int tab, const char *title)
 {
     panel *p = find_panel(tab);
     if (!p) return;
-    strncpy(p->title, title, sizeof p->title - 1); p->title[sizeof p->title - 1] = 0; ui_text(p->title);
+    strncpy(p->title, title, sizeof p->title - 1); p->title[sizeof p->title - 1] = 0; ui_trunc(p->title); ui_text(p->title);
     if (workwin) InvalidateRect(workwin, NULL, FALSE);
 }
 void work_close(int tab)                                 /* closed: an account's tab for good; the net, the table, the layers

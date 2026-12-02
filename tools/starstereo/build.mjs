@@ -223,7 +223,7 @@ let dosStub = null;
     if (hit) throw new Error(`${src} (Windows): an x87 instruction — ${hit.trim()}`);
     return obj;
   };
-  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/mdrtf.c', 'core/result.c', 'core/rails.c', 'core/cmdline.c', 'core/command.c', 'core/dec.c', 'core/gcs_val.c', 'core/gcs_parse.c', 'core/gcs_run.c', 'core/gcs_lib.c', 'core/gcs_ss.c', 'core/fileio.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/gdi.c', false), wcompile('win/layers.c', false), wcompile('win/netwin.c', false), wcompile('win/bar.c', false), wcompile('win/files.c', false), wcompile('win/figure.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false), wcompile('win/textab.c', false), wcompile('win/console.c', false), wcompile('win/chart.c', false), wcompile('win/props.c', false), wcompile('win/toolpan.c', false), wcompile('win/lprops.c', false), wcompile('win/assoc.c', false), wcompile('win/wide.c', false), wcompile('win/form.c', false), wcompile('win/install.c', false), wcompile('win/live.c', false)];
+  const objs = [...['core/fixmath.c', 'core/stereo.c', 'core/data.c', 'core/net.c', 'core/doc.c', 'core/export.c', 'core/edit.c', 'core/entry.c', 'core/select.c', 'core/expr.c', 'core/ssd.c', 'core/ocore.c', 'core/ocdata.c', 'core/geom.c', 'core/layerops.c', 'core/geotool.c', 'core/stats.c', 'core/sets.c', 'core/statdata.c', 'core/fault.c', 'core/kin.c', 'core/rose.c', 'core/unc.c', 'core/report.c', 'core/mdrtf.c', 'core/result.c', 'core/rails.c', 'core/cmdline.c', 'core/command.c', 'core/dec.c', 'core/gcs_val.c', 'core/gcs_parse.c', 'core/gcs_run.c', 'core/gcs_lib.c', 'core/gcs_ss.c', 'core/fileio.c'].map((s) => wcompile(s, true)), wcompile('win/main.c', false), wcompile('win/gdi.c', false), wcompile('win/layers.c', false), wcompile('win/netwin.c', false), wcompile('win/bar.c', false), wcompile('win/files.c', false), wcompile('win/figure.c', false), wcompile('win/table.c', false), wcompile('win/smooth.c', false), wcompile('win/settings.c', false), wcompile('win/tools.c', false), wcompile('win/look.c', false), wcompile('win/work.c', false), wcompile('win/textab.c', false), wcompile('win/console.c', false), wcompile('win/chart.c', false), wcompile('win/props.c', false), wcompile('win/toolpan.c', false), wcompile('win/lprops.c', false), wcompile('win/assoc.c', false), wcompile('win/wide.c', false), wcompile('win/uni.c', false), wcompile('win/form.c', false), wcompile('win/install.c', false), wcompile('win/live.c', false)];
   const { makeIcon } = await import('./win/icon.mjs');
   fs.writeFileSync(path.join(wout, 'star93.ico'), makeIcon());
   const res = path.join(wout, 'star93.res');
@@ -249,14 +249,14 @@ let dosStub = null;
   const STUBS = /^(CreateThread|ExitThread|TerminateThread|SuspendThread|ResumeThread|CreateEnhMetaFileA|CloseEnhMetaFile|PlayEnhMetaFile|SetEnhMetaFileBits|GetEnhMetaFileBits)$/;
   const stub = imports.find(([, f]) => STUBS.test(f));
   if (stub) throw new Error(`STAR93.EXE imports ${stub[1]}, which Win32s does not implement`);
-  const wide = imports.filter(([, f]) => /[a-z]W$/.test(f)).map(([, f]) => f);
+  const wide = imports.filter(([, f]) => /[a-z0-9]W$/.test(f)).map(([, f]) => f);
   const expFile = process.env.WIN32S_EXPORTS || path.join(os.homedir(), 'Documents', 'retro-pc', 'work', 'win32s', 'exports.txt');
   let note = 'imports not checked against Win32s (no export list on this machine)';
   if (fs.existsSync(expFile)) {
     const have = new Set(fs.readFileSync(expFile, 'utf8').split(/\r?\n/).map((l) => l.split(' ')[1]).filter(Boolean));
     const missing = imports.filter(([, f]) => !have.has(f));
     if (missing.length) throw new Error(`STAR93.EXE imports what Win32s 1.30c doesn't export: ${missing.map((x) => x.join(' ')).join(', ')}`);
-    note = `all ${imports.length} imports exported by Win32s 1.30c` + (wide.length ? ` (the C runtime's Unicode ones: ${wide.join(', ')})` : '');
+    note = `all ${imports.length} imports exported by Win32s 1.30c` + (wide.length ? ` (${wide.length} of them Unicode ones, called on NT only: UNI.C, WIDE.C)` : '');
   }
   if (!imports.length) throw new Error('STAR93.EXE: no imports read (did wdump change its format?)');
   console.log(`built ${path.relative(here, exe)} (${(fs.statSync(exe).size / 1024).toFixed(1)} KB) — no x87, no float runtime; ${note}`);

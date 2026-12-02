@@ -24,7 +24,7 @@ typedef struct {
     HDC dc;                              /* for measuring and, at the end, the text */
     HFONT font;
     int nt;
-    struct { int x, y, col; char s[48]; } t[MAXT];
+    struct { int x, y, col; char s[96]; } t[MAXT];   /* (UTF-8: a CJK name is 3 bytes a character) */
 } smooth;
 
 /* one pixel, a = 0..256 of the colour over what is there */
@@ -157,13 +157,14 @@ static void s_text(canvas *c, int x, int y, const char *str, int col, int tall)
     (void)tall;
     if (s->nt == MAXT) return;
     s->t[s->nt].x = x; s->t[s->nt].y = y; s->t[s->nt].col = col;
-    strncpy(s->t[s->nt].s, str, sizeof s->t[0].s - 1); s->t[s->nt].s[sizeof s->t[0].s - 1] = 0; ui_text(s->t[s->nt].s);
+    strncpy(s->t[s->nt].s, str, sizeof s->t[0].s - 1); s->t[s->nt].s[sizeof s->t[0].s - 1] = 0; ui_trunc(s->t[s->nt].s); ui_text(s->t[s->nt].s);
     s->nt++;
 }
 static int s_twidth(canvas *c, const char *str)
 {
     SIZE z;
     SelectObject(S_(c)->dc, S_(c)->font);
+    str = ui_copy(str);                                  /* (measured as it is drawn) */
     return GetTextExtentPoint(S_(c)->dc, str, (int)strlen(str), &z) ? z.cx : c->cw * (int)strlen(str);
 }
 

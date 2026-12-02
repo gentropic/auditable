@@ -4,6 +4,8 @@
 # A step is name:commandId (0 = no command, just the picture), or name:k:KEYS -- keys posted to whichever of
 # the program's windows has the keyboard focus (never typed into the desktop): plain characters, and {ENTER}
 # {ESC} {TAB} {UP} {DOWN} {LEFT} {RIGHT} {HOME} {END} {DEL} {INS} {F2}. (No commas in KEYS: they split steps.)
+# Or name:u:TEXT -- TEXT posted as Unicode characters (WM_CHAR through PostMessageW, one UTF-16 unit each, as an IME
+# hands them over) to the window with the focus: Chinese typed into the console or the table on NT.
 # Or name:l:X/Y -- a left click in the layer list (its client pixels: a row is 20 px at 96 dpi, the top one at 0).
 # Or name:m:X/Y;X/Y;... -- the left button pressed at the first point, dragged through the rest, released at the
 # last, posted to the net's window (client pixels); name:r:X/Y -- a right click there (menus can't be captured).
@@ -20,6 +22,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool repaint);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint c);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -61,6 +64,10 @@ foreach ($s in ($Steps -join ",").Split(",")) {
     $q = [IntPtr]::new(([int]$xy[1] -shl 16) -bor [int]$xy[0])
     [W]::PostMessage($lb, 0x0201, [IntPtr]::new(1), $q) | Out-Null; Start-Sleep -Milliseconds 60
     [W]::PostMessage($lb, 0x0202, [IntPtr]::Zero, $q) | Out-Null; Start-Sleep -Milliseconds 700
+  }
+  elseif ($cmd -eq "u") {
+    foreach ($c in $keys.ToCharArray()) { $f = [W]::Focus($h); [W]::PostMessageW($f, 0x0102, [IntPtr]::new([int]$c), [IntPtr]::Zero) | Out-Null; Start-Sleep -Milliseconds 60 }
+    Start-Sleep -Milliseconds 600
   }
   elseif ($cmd -eq "k") {
     $VK = @{ ENTER = 0x0D; ESC = 0x1B; TAB = 0x09; UP = 0x26; DOWN = 0x28; LEFT = 0x25; RIGHT = 0x27; HOME = 0x24; END = 0x23; DEL = 0x2E; INS = 0x2D; F2 = 0x71 }

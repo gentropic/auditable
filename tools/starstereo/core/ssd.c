@@ -198,7 +198,7 @@ int ssd_load(const char *path, char *msg)
         } else if (!strncmp(line, "[data ", 6) && in_set) {   /* its rows, to the next section */
             if (!doc_new(name[0] ? name : "data")) { sprintf(msg, "%s: more than 16 datasets", path); break; }
             data_read(f, -1, 0, line, t);
-            strncpy(fname, source, sizeof fname - 1); fname[sizeof fname - 1] = 0;
+            text_copy(fname, source, sizeof fname);
             data_conv = conv;
             strcpy(data_hist, hist);
             if (wname[0]) { for (k = 0; k < ncols; k++) if (lower_eq(cols[k].name, wname)) { data_wcol = k; data_refresh(); break; } }
@@ -209,9 +209,9 @@ int ssd_load(const char *path, char *msg)
             in_set = 0; sect = 3; n++;                   /* (keys after the rows, before a heading: nobody's) */
             continue;                                    /* (line now holds the next section, or nothing) */
         } else if (in_set) {
-            if ((v = val(line, "name"))) { strncpy(name, v, sizeof name - 1); name[sizeof name - 1] = 0; }
+            if ((v = val(line, "name"))) { text_copy(name, v, sizeof name); }
             else if ((v = val(line, "history"))) { strncpy(hist, v, HIST - 1); hist[HIST - 1] = 0; }
-            else if ((v = val(line, "weights"))) { strncpy(wname, v, CNAME - 1); wname[CNAME - 1] = 0; }
+            else if ((v = val(line, "weights"))) { text_copy(wname, v, CNAME); }
             else if ((v = val(line, "source"))) { strncpy(source, v, sizeof source - 1); source[sizeof source - 1] = 0; }
             else if ((v = val(line, "convention"))) conv = lower_eq(v, "strike");
             else if ((v = val(line, "statistics"))) of = lower_eq(v, "lines");
@@ -228,7 +228,7 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "net text"))) props.intext = atoi(v) != 0;   /* (checked by doc_tidy, at the end) */
             if (props.gcol == -1) props.gcol = props.pcol;
         } else if (sect == 2 && g >= 0) {
-            if ((v = val(line, "name"))) { strncpy(groups[g].name, v, sizeof groups[g].name - 1); groups[g].name[sizeof groups[g].name - 1] = 0; }
+            if ((v = val(line, "name"))) { text_copy(groups[g].name, v, sizeof groups[g].name); }
             else if ((v = val(line, "parent"))) groups[g].parent = atoi(v) - 1;
             else if ((v = val(line, "open"))) groups[g].open = atoi(v) != 0;
         } else if (sect == 4) {                           /* s1 s2 s3 as trend/plunge, phi, the magnitudes, what's contoured */

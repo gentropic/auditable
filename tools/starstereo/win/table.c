@@ -294,6 +294,7 @@ static LRESULT CALLBACK EditProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     if (m == WM_KILLFOCUS && !committing) { LRESULT r = CallWindowProc(editor_old, w, m, wp, lp); edit_end(1); return r; }
     return CallWindowProc(editor_old, w, m, wp, lp);
 }
+static unsigned hi_half;                                 /* (NT: a surrogate pair's first half, typed: the second to come) */
 /* start editing the current cell, from its text or (typed over) from one character */
 static void edit_begin(int ch)
 {
@@ -304,7 +305,14 @@ static void edit_begin(int ch)
     UpdateWindow(tablewin);
     cell_rect(crow, ccol, &b);
     if (b.left < 0) return;
-    if (ch) { t[0] = (char)ch; t[1] = 0; } else cell_show(t, sizeof t, crow, ccol);
+    if (ch && wide_on()) {                               /* (NT: a UTF-16 unit, a pair's second half after its first) */
+        wchar_t w[2];
+        int k = 0;
+        if (ch >= 0xDC00 && ch < 0xE000 && hi_half) w[k++] = (wchar_t)hi_half;
+        w[k++] = (wchar_t)ch;
+        uni_from_w(w, k, t, sizeof t);
+    } else if (ch) { t[0] = (char)ch; t[1] = 0; } else cell_show(t, sizeof t, crow, ccol);
+    hi_half = 0;
     erow = crow; ecol = ccol;
     editor = CreateWindow("EDIT", t, WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL | (col_right(ccol) && !ch ? ES_RIGHT : 0),
                           b.left, b.top, b.right - b.left, b.bottom - b.top + 1, tablewin, (HMENU)1, hinst, NULL);
@@ -312,7 +320,8 @@ static void edit_begin(int ch)
     SendMessage(editor, WM_SETFONT, (WPARAM)font, 0);
     editor_old = (WNDPROC)SetWindowLong(editor, GWL_WNDPROC, (LONG)EditProc);
     SetFocus(editor);
-    SendMessage(editor, EM_SETSEL, ch ? 1 : 0, ch ? 1 : -1);
+    {   int u = ch ? uni_units(t, -1) : 0;                /* (after the character typed: its units, NT counting) */
+        SendMessage(editor, EM_SETSEL, (WPARAM)u, ch ? (LPARAM)u : -1); }
 }
 HWND table_editor(void) { return editor; }
 
@@ -371,7 +380,7 @@ static void clip_put(const char *text)                    /* text (LF ends a lin
         ui_to_wide(p, w, (int)k + 1);
         GlobalUnlock(gw);
     }
-    ui_text(p);                                          /* (the code page's, for the plain text) */
+    ui_codepage(p);                                      /* (the code page's, for the plain text: CF_TEXT is 8-bit on NT too) */
     GlobalUnlock(g);
     if (!clip_open(tablewin)) { GlobalFree(g); if (gw) GlobalFree(gw); app_status("couldn't copy: another program has the clipboard"); return; }
     EmptyClipboard();
@@ -754,6 +763,7 @@ static LRESULT CALLBACK TableProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         break;
     }
     case WM_CHAR:
+        if (wide_on() && wp >= 0xD800 && wp < 0xDC00) { hi_half = (unsigned)wp; return 0; }   /* (a pair's first half: the second follows) */
         if (wp >= 32 && wp != 127 && !(wp == ' ' && GetKeyState(VK_SHIFT) < 0)) { edit_begin((int)wp); return 0; }
         return 0;
     case WM_COMMAND:

@@ -45,7 +45,7 @@ static void keep(overlay *ov, int *nov, int kind, const dvec *v, s32 half, const
     overlay *o = &ov[*nov];
     if (*nov >= 4) return;
     o->kind = (char)kind; o->d = *v; o->half = half; o->col = C_AXIS; o->dash = 0;
-    strncpy(o->label, label, sizeof o->label - 1); o->label[sizeof o->label - 1] = 0;
+    text_copy(o->label, label, sizeof o->label);
     (*nov)++;
 }
 

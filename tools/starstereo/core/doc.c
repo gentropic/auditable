@@ -63,7 +63,7 @@ static void adopt(const char *name)
     layer L;
     memset(&ds[k], 0, sizeof ds[k]);
     active = k;
-    strncpy(ds_name[k], name, sizeof ds_name[k] - 1); ds_name[k][sizeof ds_name[k] - 1] = 0;
+    text_copy(ds_name[k], name, sizeof ds_name[k]);
     memset(&L, 0, sizeof L);
     L.ds = k; L.visible = 1; L.points = 1; L.circles = -1; L.contour = 0; L.stats = nlayers == 0; L.faults = 1;
     L.pcol = next_colour(); L.gcol = nlayers == 0 ? C_GC : L.pcol;

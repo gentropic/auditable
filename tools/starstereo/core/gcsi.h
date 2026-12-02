@@ -134,6 +134,10 @@ void   gx_error(const gnode *at, const char *fmt, ...);  /* stops the script: wh
 void   gx_dec(const gnode *at, int code, const char *what);
 void   gx_eval(const gnode *e, gval *out);
 const char *gx_where_file(const gnode *at);
+/* an error's place in its line: bytes into it -> the column said (STAR93: characters, UTF-8 counted as such) and the
+   cells to the caret under it (a CJK character two of them in the console's font); elsewhere both the bytes, as the
+   DOS screen shows a UTF-8 file byte by byte */
+int gx_col(const char *line, int bytes, int *cells);
 int    gx_whole(const gnode *at, const gval *v, long *out);   /* a whole number, or an error */
 void   gx_need(const gnode *at, const gval *v, int t, const char *what);
 

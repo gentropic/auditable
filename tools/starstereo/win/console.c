@@ -40,6 +40,8 @@ static char cmsg[200];
 static int depth = 0;                      /* (scripts running scripts) */
 static int running = 0;                    /* (a line running: what it does isn't echoed as a menu's) */
 
+/* positions in the control are its own (NT: UTF-16 units); the text read back is UTF-8 -- uni_offset / uni_units
+   between the two (UNI.C; on 3.1 and 95 both are bytes) */
 static int tlen(void) { return GetWindowTextLength(ed); }
 static void sel(int a, int b) { SendMessage(ed, EM_SETSEL, (WPARAM)a, (LPARAM)b); }
 static int sel_start(void) { DWORD a = 0, b = 0; SendMessage(ed, EM_GETSEL, (WPARAM)&a, (LPARAM)&b); return (int)a; }
@@ -48,23 +50,25 @@ static int sel_end(void) { DWORD a = 0, b = 0; SendMessage(ed, EM_GETSEL, (WPARA
 /* the whole text (Windows 3.1's control: under 32 KB), malloc'd */
 static char *all_text(void)
 {
-    int n = tlen();
-    char *t = (char *)malloc((size_t)n + 1);
+    int n = 3 * tlen() + 1;                              /* (a unit: at most 3 bytes of UTF-8 -- a pair of them, 4) */
+    char *t = (char *)malloc((size_t)n);
     if (!t) return 0;
-    GetWindowText(ed, t, n + 1);
+    GetWindowText(ed, t, n);
     return t;
 }
 
 /* the record trimmed from the top, whole lines, when it grows past KEEP */
 static void trim(void)
 {
-    int n = tlen(), cut;
+    int n = tlen(), cut, b, nb;
     char *t;
     if (n <= KEEP) return;
     if (!(t = all_text())) return;
-    cut = n - KEEP * 3 / 4;
-    while (cut < n && t[cut] != '\n') cut++;
-    if (cut < n) cut++;
+    nb = (int)strlen(t);
+    b = uni_offset(t, n - KEEP * 3 / 4);
+    while (b < nb && t[b] != '\n') b++;
+    if (b < nb) b++;
+    cut = uni_units(t, b);
     free(t);
     sel(0, cut); SendMessage(ed, EM_REPLACESEL, FALSE, (LPARAM)"");
     inpos -= cut;
@@ -124,13 +128,13 @@ void con_print(const char *s)
     n = tlen();
     if (live) {
         ps = inpos - (int)strlen(PROMPT);
-        if ((t = all_text()) != 0) { in = (char *)malloc((size_t)(n - inpos) + 1); if (in) strcpy(in, t + inpos); free(t); }
+        if ((t = all_text()) != 0) { const char *tail = t + uni_offset(t, inpos); in = (char *)malloc(strlen(tail) + 1); if (in) strcpy(in, tail); free(t); }
         sel(ps, n);
         {   char *r = (char *)malloc(strlen(o) + strlen(PROMPT) + (in ? strlen(in) : 0) + 1);
             if (r) {
                 sprintf(r, "%s%s%s", o, PROMPT, in ? in : "");
                 SendMessage(ed, EM_REPLACESEL, FALSE, (LPARAM)r);
-                inpos = tlen() - (in ? (int)strlen(in) : 0);
+                inpos = tlen() - (in ? uni_units(in, -1) : 0);
                 free(r);
             }
         }
@@ -384,7 +388,7 @@ static void enter(void)
 {
     char *t = all_text(), *in, *p, *q;
     if (!t) return;
-    in = t + inpos;
+    in = t + uni_offset(t, inpos);
     { int n = tlen(); sel(n, n); SendMessage(ed, EM_REPLACESEL, FALSE, (LPARAM)"\r\n"); }
     live = 0;
     for (p = in; *p; p = q) {
@@ -393,6 +397,7 @@ static void enter(void)
         for (q = p; *q && *q != '\r' && *q != '\n'; q++) ;
         k = (size_t)(q - p); if (k > sizeof line - 1) k = sizeof line - 1;
         memcpy(line, p, k); line[k] = 0;
+        ui_trunc(line);                                  /* (a long line cut: never inside a character) */
         while (*q == '\r' || *q == '\n') q++;
         if (p != in) con_print(line);                    /* (a pasted line after the first: shown as it runs) */
         while (k && line[k - 1] == ' ') line[--k] = 0;

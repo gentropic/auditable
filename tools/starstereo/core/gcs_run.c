@@ -24,10 +24,12 @@ void gx_error(const gnode *at, const char *fmt, ...)
     if (!GR) { if (gcsh.print) gcsh.print(m); exit(1); }
     if (at) {
         gscript *g;
-        k = sprintf(GR->err, "%.60s line %d, col %d: %.300s\n", gx_where_file(at), at->line + 1, at->col + 1, m);
+        int col = at->col, cells = at->col;
         for (g = GR->scripts; g; g = g->next) if (g->file == at->file) break;
-        if (g && at->line < g->nlines && (int)strlen(g->lines[at->line]) + at->col + 8 < GR->errsz - k) {
-            int c = at->col;
+        if (g && at->line < g->nlines) col = gx_col(g->lines[at->line], at->col, &cells);
+        k = sprintf(GR->err, "%.60s line %d, col %d: %.300s\n", gx_where_file(at), at->line + 1, col + 1, m);
+        if (g && at->line < g->nlines && (int)strlen(g->lines[at->line]) + cells + 8 < GR->errsz - k) {
+            int c = cells;
             k += sprintf(GR->err + k, "  %s\n  ", g->lines[at->line]);
             while (c-- > 0) GR->err[k++] = ' ';
             GR->err[k++] = '^'; GR->err[k] = 0;

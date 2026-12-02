@@ -304,7 +304,7 @@ void paste_layer(void)
     if (!text || !*text) { free(text); set_status("the clipboard has no text to paste"); return; }
     if (!GetTempPath(sizeof dir, dir)) strcpy(dir, ".\\");
     sprintf(path, "%sPASTED%d.CSV", dir, ++n);
-    if (!(f = fopen(path, "wb"))) { free(text); set_status("couldn't paste: the temporary folder can't be written"); return; }
+    if (!(f = file_open(path, "wb"))) { free(text); set_status("couldn't paste: the temporary folder can't be written"); return; }
     fputs(text, f);
     if (text[strlen(text) - 1] != '\n') fputc('\n', f);
     fclose(f);

@@ -10,7 +10,11 @@
 #include "stereo.h"
 
 #define G         40                     /* the counting grid, as wuffle's */
-#define LBL       16                     /* a label's length */
+#ifdef STAR_WIDE                         /* STAR93: room for a name in UTF-8 (a CJK character is 3 bytes) */
+#define LBL       48                     /* a label's length */
+#else
+#define LBL       16
+#endif
 #define NOVAL     (-0x7FFFFFFFL - 1)     /* an attitude not filled in yet; a number cell empty -- its NaN (GCS 1).
                                             INT_MIN: the one s32 with no negative, as NaN has no order (C89: no
                                             -0x80000000L, which a 16-bit compiler reads as an unsigned long) */
@@ -22,7 +26,11 @@
    an integer counted in its column's decimals (a northing of 7 500 000.25 fits: no floating point, as everywhere
    here), a date is yyyymmdd, text is its own string ---- */
 enum { CT_TEXT, CT_NUM, CT_DATE };
+#ifdef STAR_WIDE
+#define CNAME     64
+#else
 #define CNAME     24
+#endif
 #define MAXCOL    32
 typedef struct { char name[CNAME]; char type, dec; } coldef;     /* dec: a number column's decimals (0..4) */
 typedef union { s32 v; char *s; } cell;                        /* number, date: v (NOVAL empty); text: s (0 empty) */
@@ -57,6 +65,13 @@ extern int   changed;                    /* edited since it was read or saved */
 extern int   data_conv;                  /* how a plain pair is typed in: 0 dip direction/dip, 1 strike (right-hand rule)/dip */
 extern void *data_undo;                  /* the active dataset's undo history (edit.c), carried along by take/give */
 
+/* src into dst (size bytes with its 0): a UTF-8 character the size cuts dropped whole -- half of one shows as junk in
+   STAR93; what isn't UTF-8 is cut where it falls, as ever (the Field Edition: always so, its bytes kept for its 64 KB) */
+#ifdef FIELD_EDITION
+#define text_copy(d, s, size) (strncpy((d), (s), (size) - 1), (d)[(size) - 1] = 0)
+#else
+void text_copy(char *dst, const char *src, unsigned size);
+#endif
 int  data_load(const char *path, int want, char *msg);
 int  data_load_map(const char *path, int want, const int *map, char *msg);   /* columns by hand: dd, dip, type, label, strike?, kind */
 int  data_read(FILE *f, int want, const int *map, char *stop, char *msg);  /* from an open file (stop: at a [section]) */

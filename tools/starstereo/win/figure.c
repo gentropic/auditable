@@ -79,10 +79,10 @@ void copy_rtf_too(HWND ed)
     if ((st & (ES_READONLY | ES_MULTILINE)) != (ES_READONLY | ES_MULTILINE)) return;
     SendMessage(ed, EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
     if (b <= a || !(fmt = RegisterClipboardFormat("Rich Text Format"))) return;
-    n = GetWindowTextLength(ed);
-    if (!(t = (char *)malloc((size_t)n + 1))) return;
-    GetWindowText(ed, t, (int)n + 1);
-    if ((long)b > n) b = (DWORD)n;
+    n = 3 * GetWindowTextLength(ed) + 1;                /* (NT: units of UTF-16 -- the text comes back UTF-8, up to 3 bytes each) */
+    if (!(t = (char *)malloc((size_t)n))) return;
+    GetWindowText(ed, t, (int)n);
+    a = (DWORD)uni_offset(t, (int)a); b = (DWORD)uni_offset(t, (int)b);   /* (the selection's ends, as bytes) */
     md = tmpfile(); rtf = tmpfile();
     if (md && rtf) {
         int bol = 1;

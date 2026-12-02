@@ -14,11 +14,17 @@
  *                                     the day did
  *
  * No registry: 3.1's holds only file associations.
+ *
+ * On Windows NT the INI is a Unicode one (UTF-16, as Notepad saves it): NT's profile calls keep its values whole
+ * then -- a path under a Chinese user name, a Polish town's folder. An 8-bit one from before is made Unicode the
+ * first time (its UTF-8 read as UTF-8, the rest as the code page's). 3.1 and 95 keep the 8-bit INI of their day.
  */
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "app.h"
 #include "settings.h"
+#include "fileio.h"
 
 static char ini[260];
 #define SECTION "StarStereo"
@@ -48,10 +54,73 @@ void ini_open(void)
     }
 }
 const char *ini_file(void) { return ini; }
-int ini_int(const char *key, int def) { return (int)GetPrivateProfileInt(SECTION, key, def, ini); }
-void ini_set_int(const char *key, int v) { char t[16]; sprintf(t, "%d", v); WritePrivateProfileString(SECTION, key, t, ini); }
-void ini_str(const char *key, char *out, int size) { GetPrivateProfileString(SECTION, key, "", out, size, ini); }
-void ini_set_str(const char *key, const char *v) { WritePrivateProfileString(SECTION, key, v, ini); }
+
+/* NT: the INI as Unicode (made so, or turned so, once) and every profile call the Unicode one -- its path too */
+void wide_to_8(const wchar_t *w, char *s, int size);
+static wchar_t wini[MAX_PATH];
+static int ini_wide(void)
+{
+    static int done;
+    FILE *f;
+    if (!wide_on()) return 0;
+    if (done) return 1;
+    done = 1;
+    uni_to_w(ini, -1, wini, MAX_PATH);
+    if ((f = file_open(ini, "rb")) != 0) {               /* there: Unicode already, or made so */
+        long n;
+        unsigned char *b;
+        fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+        if (n >= 2 && n < 65536L && (b = (unsigned char *)malloc((size_t)n + 1)) != 0) {
+            wchar_t *w;
+            size_t got = fread(b, 1, (size_t)n, f);
+            fclose(f); f = 0;
+            b[got] = 0;
+            if (!(b[0] == 0xFF && b[1] == 0xFE) && (w = (wchar_t *)malloc(((size_t)got + 2) * sizeof(wchar_t))) != 0) {
+                int k;
+                w[0] = 0xFEFF;
+                k = uni_to_w((const char *)(b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF ? b + 3 : b), -1, w + 1, (int)got + 1);
+                if ((f = file_open(ini, "wb")) != 0) { fwrite(w, sizeof(wchar_t), (size_t)k + 1, f); fclose(f); f = 0; }
+                free(w);
+            }
+            free(b);
+        }
+        if (f) fclose(f);
+        return 1;
+    }
+    if ((f = file_open(ini, "wb")) != 0) { static const wchar_t bom[] = { 0xFEFF, 0 }; fwrite(bom, sizeof(wchar_t), 1, f); fclose(f); }
+    return 1;
+}
+static void wkey(const char *k, wchar_t *w) { uni_to_w(k, -1, w, 64); }
+int ini_int(const char *key, int def)
+{
+    wchar_t k[64];
+    if (!ini_wide()) return (int)GetPrivateProfileInt(SECTION, key, def, ini);
+    wkey(key, k);
+    return (int)GetPrivateProfileIntW(L"StarStereo", k, def, wini);
+}
+void ini_set_int(const char *key, int v) { char t[16]; sprintf(t, "%d", v); ini_set_str(key, t); }
+void ini_str(const char *key, char *out, int size)
+{
+    wchar_t k[64], w[1024];
+    if (!ini_wide()) { GetPrivateProfileString(SECTION, key, "", out, size, ini); return; }
+    wkey(key, k);
+    w[0] = 0;
+    GetPrivateProfileStringW(L"StarStereo", k, L"", w, 1024, wini);
+    wide_to_8(w, out, size);                             /* (a path, mostly: the code page's where it holds it, else UTF-8) */
+}
+void ini_set_str(const char *key, const char *v)
+{
+    wchar_t k[64], *w;
+    size_t n;
+    if (!ini_wide()) { WritePrivateProfileString(SECTION, key, v, ini); return; }
+    wkey(key, k);
+    n = strlen(v) + 1;
+    if (!(w = (wchar_t *)malloc(n * sizeof(wchar_t)))) return;
+    if (wide_has_utf8(v)) uni_to_w(v, -1, w, (int)n);    /* (as a path is read: UTF-8, else the code page's) */
+    else { int m = MultiByteToWideChar(CP_ACP, 0, v, -1, w, (int)n); if (m < 1) w[0] = 0; }
+    WritePrivateProfileStringW(L"StarStereo", k, w, wini);
+    free(w);
+}
 
 /* the files opened last: Recent1..Recent4, newest first */
 void ini_recent(int k, char *out, int size) { char key[12]; sprintf(key, "Recent%d", k + 1); ini_str(key, out, size); }

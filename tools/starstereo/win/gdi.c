@@ -113,21 +113,26 @@ void g_text(canvas *c, int x, int y, const char *s, int col, int tall)
     SelectObject(g->dc, g->font);
     SetTextColor(g->dc, g->pal[col]);
     SetBkMode(g->dc, TRANSPARENT);
-    s = ui_copy(s);                                     /* (a name in UTF-8: the screen's code page) */
-    if (g->meta && strlen(s) <= 256) {                  /* each character's advance with it: Word then sets the text as drawn */
+    if (g->meta) {                                      /* a metafile (WMF): its lettering is 8-bit -- the code page's */
         static int dx[256];
-        helv_advances(s, g->th, dx);
-        ExtTextOut(g->dc, x, y, 0, NULL, s, (int)strlen(s), dx);
+        char m[300];
+        strncpy(m, s, sizeof m - 1); m[sizeof m - 1] = 0; ui_codepage(m);
+        if (strlen(m) <= 256) {                         /* each character's advance with it: Word then sets the text as drawn */
+            helv_advances(m, g->th, dx);
+            ExtTextOutA(g->dc, x, y, 0, NULL, m, (UINT)strlen(m), dx);
+        } else TextOutA(g->dc, x, y, m, (int)strlen(m));
         return;
     }
+    s = ui_copy(s);                                     /* (3.1, 95: the code page's; NT: as it is -- UNI.C) */
     TextOut(g->dc, x, y, s, (int)strlen(s));
 }
 int g_twidth(canvas *c, const char *s)       /* Arial is proportional: measured, not counted */
 {
     gdi *g = (gdi *)c->ctx;
     SIZE z;
-    if (g->meta) return (int)helv_advances(ui_copy(s), g->th, 0);   /* (a metafile has no metrics: Arial's own widths) */
+    if (g->meta) { char m[300]; strncpy(m, s, sizeof m - 1); m[sizeof m - 1] = 0; ui_codepage(m); return (int)helv_advances(m, g->th, 0); }   /* (a metafile has no metrics: Arial's own widths, of its 8-bit text) */
     SelectObject(g->dc, g->font);
+    s = ui_copy(s);                                     /* (measured as it is drawn) */
     return GetTextExtentPoint(g->dc, s, (int)strlen(s), &z) ? z.cx : c->cw * (int)strlen(s);
 }
 void g_clip(canvas *c, int cx, int cy, int r)

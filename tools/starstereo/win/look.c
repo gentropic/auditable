@@ -89,9 +89,11 @@ static void *with_font(const BYTE *t, DWORD size)
     memcpy(out, t, (const BYTE *)p - t);
     ((DLGTEMPLATE *)out)->style |= DS_3DLOOK;             /* (Windows 95's "new look": without it the text is bold) */
     o = out + ((const BYTE *)p - t);
-    *(WORD *)o = (WORD)face_pt; o += 2;                   /* the point size, then the face (ASCII names: no conversion) */
-    for (k = 0; face[k]; k++) { *(WORD *)o = (BYTE)face[k]; o += 2; }
-    *(WORD *)o = 0; o += 2;
+    *(WORD *)o = (WORD)face_pt; o += 2;                   /* the point size, then the face (the code page's name, as UTF-16:
+                                                             a Japanese Windows' font has a Japanese name) */
+    k = MultiByteToWideChar(CP_ACP, 0, face, -1, (LPWSTR)o, LF_FACESIZE);
+    if (k < 1) { *(WORD *)o = 0; k = 1; }
+    o += 2 * k;
     p++;                                                  /* (past the old point size, then its face) */
     while (*p++) ;
     items = ALIGN4(p);

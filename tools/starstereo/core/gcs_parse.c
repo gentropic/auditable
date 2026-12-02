@@ -28,13 +28,35 @@ static void where(int off, int *line, int *col)
     for (k = LL[li].npc - 1; k > 0 && p[k].off > off; k--) ;
     *line = p[k].line; *col = p[k].col + (off - p[k].off);
 }
+int gx_col(const char *line, int bytes, int *cells)
+{
+#ifdef STAR_WIDE
+    const unsigned char *s = (const unsigned char *)line;
+    int i, c = 0;
+    *cells = 0;
+    for (i = 0; i < bytes && s[i]; i++) {
+        unsigned long v;
+        if ((s[i] & 0xC0) == 0x80) continue;            /* (a character's later bytes) */
+        c++; (*cells)++;
+        if (s[i] < 0xE0 || !s[i + 1] || !s[i + 2]) continue;   /* (ASCII, and two-byte ones: Latin, Greek, Cyrillic -- one cell) */
+        v = s[i] >= 0xF0 ? 0x20000UL : ((unsigned long)(s[i] & 0x0F) << 12) | ((unsigned long)(s[i + 1] & 0x3F) << 6) | (s[i + 2] & 0x3F);
+        if ((v >= 0x1100 && v < 0x1160) || (v >= 0x2E80 && v < 0xA4D0) || (v >= 0xAC00 && v < 0xD7A4) || (v >= 0xF900 && v < 0xFB00) ||
+            (v >= 0xFE30 && v < 0xFE50) || (v >= 0xFF00 && v < 0xFF61) || (v >= 0xFFE0 && v < 0xFFE7) || v >= 0x20000UL) (*cells)++;
+    }
+    return c;
+#else
+    (void)line; *cells = bytes; return bytes;
+#endif
+}
 /* an error: "file line L, col C: what", the line, a point under the place -- then nothing more is read */
 static void err_lc(int line, int col, const char *m)
 {
-    int k = sprintf(ERR, "%.60s line %d, col %d: %.200s\n", FILE_, line + 1, col + 1, m);
-    if (line < NPL && (int)strlen(PL[line]) < ERRSZ - k - col - 8) {
+    int cells, k;
+    if (line < NPL) col = gx_col(PL[line], col, &cells); else cells = col;
+    k = sprintf(ERR, "%.60s line %d, col %d: %.200s\n", FILE_, line + 1, col + 1, m);
+    if (line < NPL && (int)strlen(PL[line]) < ERRSZ - k - cells - 8) {
         k += sprintf(ERR + k, "  %s\n  ", PL[line]);
-        while (col-- > 0 && k < ERRSZ - 4) ERR[k++] = ' ';
+        while (cells-- > 0 && k < ERRSZ - 4) ERR[k++] = ' ';
         ERR[k++] = '^'; ERR[k] = 0;
     }
     longjmp(PJ, 1);

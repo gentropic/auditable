@@ -164,7 +164,7 @@ void ed_label(long r, const char *s)
     op *o;
     if (r < 0 || r >= nrows) return;
     if ((o = add(O_LABEL, "edit label")) != 0) { o->r = r; o->t0 = dup(rows[r].label); o->t1 = dup(s); }
-    strncpy(rows[r].label, s, LBL - 1); rows[r].label[LBL - 1] = 0;
+    text_copy(rows[r].label, s, LBL);
     done();
 }
 int ed_cell(long r, int c, const char *text)
@@ -208,7 +208,7 @@ void ed_col_rename(int c, const char *name)
     op *o;
     if (c < 0 || c >= ncols) return;
     if ((o = add(O_COLNAME, "rename column")) != 0) { o->c = c; o->t0 = dup(cols[c].name); o->t1 = dup(name); }
-    strncpy(cols[c].name, name, CNAME - 1); cols[c].name[CNAME - 1] = 0;
+    text_copy(cols[c].name, name, CNAME);
     done();
 }
 
@@ -226,7 +226,7 @@ static void run(const op *o, int back)
         if (!back) { data_delete(o->r); break; }
         if ((r = data_insert(o->r - 1, o->k0)) < 0) break;
         rows[r].flags = (unsigned char)o->k1;
-        strncpy(rows[r].label, o->t0 ? o->t0 : "", LBL - 1); rows[r].label[LBL - 1] = 0;
+        text_copy(rows[r].label, o->t0 ? o->t0 : "", LBL);
         data_set(r, o->a0, o->b0);
         for (c = 0; c < o->ncells && c < ncols; c++) cell_from(&rows[r], c, o->cells[c]);
         break;
@@ -235,7 +235,7 @@ static void run(const op *o, int back)
         data_set(o->r, back ? o->a0 : o->a1, back ? o->b0 : o->b1);
         break;
     case O_LABEL:
-        strncpy(rows[o->r].label, t ? t : "", LBL - 1); rows[o->r].label[LBL - 1] = 0;
+        text_copy(rows[o->r].label, t ? t : "", LBL);
         break;
     case O_CELL:
         cell_from(&rows[o->r], o->c, t);
@@ -249,7 +249,7 @@ static void run(const op *o, int back)
         for (i = 0; i < nrows && i < o->ncells; i++) cell_from(&rows[i], o->c, o->cells[i]);
         break;
     case O_COLNAME:
-        strncpy(cols[o->c].name, t ? t : "", CNAME - 1); cols[o->c].name[CNAME - 1] = 0;
+        text_copy(cols[o->c].name, t ? t : "", CNAME);
         break;
     }
 }
