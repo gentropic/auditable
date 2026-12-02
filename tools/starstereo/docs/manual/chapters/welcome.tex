@@ -156,6 +156,22 @@ one in drive A: and switch on: the 1.44~MB disk asks whether to run StarStereo~3
 the Field Edition. What starts them is FreeDOS, a free DOS, whose files are on those disks too; otherwise they are the
 same disks. \typed{FREEDOS.TXT} says what FreeDOS's files are, and where its source is.
 
+To start a PC with your own DOS instead, make a startup disk of your own: DOS's system files come from your copy of
+DOS, and StarStereo's from these disks.
+\index{startup disk}\index{FORMAT /S@\typed{FORMAT /S}}\index{SYS@\typed{SYS}}% (index)
+
+\begin{procedure}{To make a startup disk with your own DOS}
+  \item Put a blank disk in drive A: and type \typed{FORMAT A: /S}. \typed{/S} puts DOS's system files on it, so it
+    starts the PC. (A disk that is formatted already: \typed{SYS A:} does the same, and keeps what is on it.)
+  \item Copy StarStereo onto it: \typed{COPY STAR30.EXE A:} and the samples you want, such as
+    \typed{COPY JOINTS.CSV A:}---or \typed{STAR19.EXE} and its three \typed{.MOD} files, for a PC older than a 386.
+  \item To have StarStereo start by itself, make an \typed{AUTOEXEC.BAT} on the disk with the one line
+    \typed{STAR30 JOINTS.CSV}. Without it, the PC stops at the \typed{A:\textbackslash>} prompt, and you type it.
+\end{procedure}
+
+A 1.44~MB or 720~KB disk holds DOS and StarStereo~3.0 with room for your data; a 360~KB disk holds DOS and the Field
+Edition.
+
 \subsection{What StarStereo remembers, and where}
 \index{STAR93.INI@\typed{STAR93.INI}}\index{portable use}\index{settings}% (index)
 
