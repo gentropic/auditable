@@ -222,11 +222,23 @@ await pdf3a.applyPdfA3(pdfLib, pdf, { iccProfile, xmp, attachments });
 
 ### 6.2 ICC profile
 
-The library bundles the standard sRGB IEC61966-2.1 v2 ICC profile (3008
-bytes, base64-embedded in `src/srgb-profile.js`) as the default. The
-profile is published by the International Color Consortium for free
-redistribution and is the same one bundled in LibreOffice, Inkscape,
-Ghostscript, and most other open-source PDF tooling.
+The library bundles the International Color Consortium's own sRGB profile,
+`sRGB2014.icc` (ICC v2, 3024 bytes, base64-embedded in
+`src/srgb-profile.js`), as the default -- byte for byte as the ICC
+publishes it at <https://registry.color.org/rgb-registry/srgbprofiles>.
+Its copyright tag reads "Copyright International Color Consortium, 2015",
+and the ICC's licence for its profiles
+(<https://registry.color.org/profile-library/#license>) is:
+
+> This profile is made available by the International Color Consortium,
+> and may be copied, distributed, embedded, made, used, and sold without
+> restriction. Altered versions of this profile shall have the original
+> identification and copyright information removed and shall not be
+> misrepresented as the original profile.
+
+So it is never altered here. (Versions before 0.1.1 bundled HP's 1998
+"sRGB IEC61966-2.1" profile and called it public domain; it is HP's, and
+was never published under such terms.)
 
 Consumers can override `input.iccProfile` with their own bytes if they
 need a different output intent (e.g. CMYK SWOP for print-proof PDFs).
@@ -239,7 +251,7 @@ documents in a batch with the same byte buffer):
 
 ```js
 import { srgbProfile } from '@gcu/pdf3a';
-const bytes = srgbProfile();   // Uint8Array, 3008 bytes
+const bytes = srgbProfile();   // Uint8Array, 3024 bytes (the ICC's sRGB2014.icc)
 ```
 
 Each call returns a fresh `Uint8Array` view; the underlying buffer is

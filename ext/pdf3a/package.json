@@ -1,6 +1,6 @@
 {
   "name": "@gcu/pdf3a",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "PDF/A-3B enrichment for pdf-lib documents: sRGB output intent, XMP metadata with custom-namespace support, /AF Associated Files table with per-attachment AFRelationship, trailer /ID. ISO 19005-3 level B. Zero dependencies (pdf-lib is a peer).",
   "type": "module",
   "main": "src/index.js",

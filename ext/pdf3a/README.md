@@ -18,7 +18,7 @@ const pdf = await pdfLib.PDFDocument.create();
 // ... draw your pages with pdf-lib ...
 
 await applyPdfA3(pdfLib, pdf, {
-  // iccProfile defaults to the bundled sRGB IEC61966-2.1 profile (3 KB).
+  // iccProfile defaults to the bundled sRGB profile (the ICC's sRGB2014.icc, 3 KB).
   // Override only if you need a different output intent.
   xmp: {
     title:   'Block-model report',
@@ -51,7 +51,7 @@ const bytes = await pdf.save({ useObjectStreams: false });
 | `applyPdfA3(pdfLib, pdf, input)` | `Promise<void>` | Mutate a pdf-lib document with the four PDF/A-3 enrichments |
 | `buildXmpMetadata(input)` | `string` | Get the XMP block that would be embedded — useful for tests |
 | `pdfDate(date)` | `string` | Format a JS `Date` as PDF date `D:YYYYMMDDHHmmSS+00'00'` |
-| `srgbProfile()` | `Uint8Array` | Get the bundled sRGB IEC61966-2.1 ICC profile (3008 bytes) |
+| `srgbProfile()` | `Uint8Array` | Get the bundled sRGB profile: the ICC's own `sRGB2014.icc` (3024 bytes; freely redistributable under the ICC's licence, unaltered) |
 | `VALID_RELATIONSHIPS` | `string[]` | The five legal `AFRelationship` values |
 
 ## pdf-lib is a peer dependency

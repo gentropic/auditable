@@ -34,7 +34,22 @@ test('pdfDate uses UTC fields, not local', () => {
 test('srgbProfile returns a Uint8Array of the expected size', () => {
   const bytes = srgbProfile();
   assert.ok(bytes instanceof Uint8Array);
-  assert.equal(bytes.length, 3008);                  // sRGB IEC61966-2.1 v2
+  assert.equal(bytes.length, 3024);                  // the ICC's sRGB2014.icc (v2)
+});
+
+test('srgbProfile is the ICC\'s own, unaltered: its copyright tag and its hash', async () => {
+  // The ICC's licence lets it be embedded without restriction -- unaltered (an altered one must lose the ICC's name).
+  const bytes = srgbProfile();
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const n = view.getUint32(128);
+  let cprt = '';
+  for (let i = 0; i < n; i++) {
+    const o = 132 + 12 * i, tag = String.fromCharCode(...bytes.subarray(o, o + 4));
+    if (tag === 'cprt') { const off = view.getUint32(o + 4), len = view.getUint32(o + 8); cprt = String.fromCharCode(...bytes.subarray(off + 8, off + len)).replace(/\0+$/, ''); }
+  }
+  assert.equal(cprt, 'Copyright International Color Consortium, 2015');
+  const { createHash } = await import('node:crypto');
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), '384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a');
 });
 
 test('srgbProfile bytes have the ICC profile signature ("acsp" at offset 36)', () => {
