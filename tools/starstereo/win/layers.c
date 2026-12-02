@@ -77,6 +77,41 @@ void list_fill(void)
     SendMessage(list, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(list, NULL, TRUE);
 }
+/* a check box in the list: st 0 off, 1 some (a group with some of its layers shown: the third state), 2 on. As the
+   Windows it runs on draws one -- the theme's (XP on: Windows 11's rounded tick, its accent, its dark mode); else
+   DrawFrameControl's tick (95, NT 4, 2000); else, on Windows 3.1 and in the classic look, as 3.1 drew it: a cross,
+   and a grey square for "some" */
+typedef BOOL (WINAPI *dfc_fn)(HDC, LPRECT, UINT, UINT);
+static void check_box(HWND w, HDC dc, RECT *b, int st, int light)
+{
+    static dfc_fn dfc;
+    static int tried;
+    HANDLE th = app_theme_open(w, L"BUTTON");
+    if (th) {
+        int part = st == 2 ? 5 : st == 1 ? 9 : 1, ok;     /* (CBS_CHECKED / MIXED / UNCHECKED, normal) */
+        RECT q = *b;
+        SIZE z;
+        if (app_theme_size(th, dc, 3, part, &z) && z.cx > 0 && z.cy > 0) {   /* (its own size, centred where ours was: squeezed, the tick thins) */
+            q.left = (b->left + b->right - z.cx) / 2; q.top = (b->top + b->bottom - z.cy) / 2; q.right = q.left + z.cx; q.bottom = q.top + z.cy;
+        }
+        ok = app_theme_draw(th, dc, 3 /* BP_CHECKBOX */, part, &q);
+        app_theme_close(th);
+        if (ok) return;
+    }
+    if (!tried) { HMODULE u = GetModuleHandle("USER32.DLL"); tried = 1; if (u && !app_classic()) dfc = (dfc_fn)GetProcAddress(u, "DrawFrameControl"); }
+    if (dfc) {
+        RECT q = *b;
+        if (dfc(dc, &q, 4 /* DFC_BUTTON */, (st == 1 ? 8 /* DFCS_BUTTON3STATE */ : 0 /* DFCS_BUTTONCHECK */) | (st ? 0x400 /* DFCS_CHECKED */ : 0) | 0x4000 /* DFCS_FLAT */)) return;
+    }
+    FillRect(dc, b, (HBRUSH)GetStockObject(WHITE_BRUSH));
+    FrameRect(dc, b, (HBRUSH)GetStockObject(light ? GRAY_BRUSH : BLACK_BRUSH));
+    if (st == 2) {
+        HPEN pen = CreatePen(PS_SOLID, 0, RGB(0, 0, 0)), old = (HPEN)SelectObject(dc, pen);
+        MoveToEx(dc, b->left + 2, b->top + 2, NULL); LineTo(dc, b->right - 2, b->bottom - 2);
+        MoveToEx(dc, b->right - 3, b->top + 2, NULL); LineTo(dc, b->left + 1, b->bottom - 2);
+        SelectObject(dc, old); DeleteObject(pen);
+    } else if (st == 1) { RECT q = *b; InflateRect(&q, -DPX(3), -DPX(3)); FillRect(dc, &q, (HBRUSH)GetStockObject(GRAY_BRUSH)); }
+}
 /* a group's row: its +/- box (open or shut), its check (all / some / none of its layers shown: a cross, a grey
    square, nothing), its name in bold, how many layers it holds */
 static void group_row(const DRAWITEMSTRUCT *di, int g, int x0, int sel)
@@ -95,12 +130,7 @@ static void group_row(const DRAWITEMSTRUCT *di, int g, int x0, int sel)
     MoveToEx(dc, b.left + 2, cy, NULL); LineTo(dc, b.right - 2, cy);
     if (!groups[g].open) { MoveToEx(dc, (b.left + b.right) / 2, b.top + 2, NULL); LineTo(dc, (b.left + b.right) / 2, b.bottom - 2); }
     b.left = x0 + DPX(17); b.top = cy - DPX(6); b.right = b.left + DPX(12); b.bottom = b.top + DPX(12);   /* the check */
-    FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
-    FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
-    if (st == 2) {
-        MoveToEx(dc, b.left + 2, b.top + 2, NULL); LineTo(dc, b.right - 2, b.bottom - 2);
-        MoveToEx(dc, b.right - 3, b.top + 2, NULL); LineTo(dc, b.left + 1, b.bottom - 2);
-    } else if (st == 1) { RECT q = b; InflateRect(&q, -DPX(3), -DPX(3)); FillRect(dc, &q, (HBRUSH)GetStockObject(GRAY_BRUSH)); }
+    check_box(di->hwndItem, dc, &b, st, 0);
     SelectObject(dc, old); DeleteObject(pen); DeleteObject(ink);
     for (i = 0; i < nlayers; i++) if (doc_in_group(i, g)) k++;
     f = CreateFont(-DPX(12), 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
@@ -126,14 +156,7 @@ static void result_row(const DRAWITEMSTRUCT *di, int ri, int x0, int sel)
     int cy = (r.top + r.bottom) / 2, stale = res_stale(ri);
     if (R->pay) {
         b.left = x0 + DPX(5); b.top = cy - DPX(5); b.right = b.left + DPX(10); b.bottom = b.top + DPX(10);
-        FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
-        FrameRect(dc, &b, (HBRUSH)GetStockObject(GRAY_BRUSH));
-        if (R->shown) {
-            HPEN pen = CreatePen(PS_SOLID, 0, RGB(0, 0, 0)), old = (HPEN)SelectObject(dc, pen);
-            MoveToEx(dc, b.left + 2, b.top + 2, NULL); LineTo(dc, b.right - 2, b.bottom - 2);
-            MoveToEx(dc, b.right - 3, b.top + 2, NULL); LineTo(dc, b.left + 1, b.bottom - 2);
-            SelectObject(dc, old); DeleteObject(pen);
-        }
+        check_box(di->hwndItem, dc, &b, R->shown ? 2 : 0, 1);
     }
     f = CreateFont(-DPX(11), 0, 0, 0, FW_NORMAL, stale, 0, R->omit, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
     of = (HFONT)SelectObject(dc, f);
@@ -155,7 +178,6 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     RECT r = di->rcItem, b;
     HDC dc = di->hDC;
     HBRUSH br;
-    HPEN pen, old;
     HFONT f, of;
     char t[64];
     long pl, ln;
@@ -163,20 +185,21 @@ static void list_draw(const DRAWITEMSTRUCT *di)
     if (di->itemID == (UINT)-1 || (int)di->itemID >= ntrow) return;
     x0 = r.left + trow[di->itemID].depth * TREE_IN;
     /* (a real brush: "COLOR_x + 1" passed as a brush works on 95 and NT, but on 3.1 only as a window class's) */
-    br = CreateSolidBrush(GetSysColor(sel ? COLOR_HIGHLIGHT : COLOR_WINDOW)); FillRect(dc, &r, br); DeleteObject(br);
+    {   HANDLE lv = app_theme_open(di->hwndItem, L"Explorer::ListView");   /* the theme's selection, where there is one: a light
+                                                                              tint, the text as it was -- Windows 11's lists */
+        br = CreateSolidBrush(GetSysColor(sel && !lv ? COLOR_HIGHLIGHT : COLOR_WINDOW)); FillRect(dc, &r, br); DeleteObject(br);
+        if (lv) {
+            if (sel) app_theme_draw(lv, dc, 1 /* LVP_LISTITEM */, (di->itemState & ODS_FOCUS) || GetFocus() == di->hwndItem ? 3 : 5 /* LISS_SELECTED, _SELECTEDNOTFOCUS */, &r);
+            app_theme_close(lv);
+            sel = 0;                                     /* (the text in its own colour, over the tint) */
+        }
+    }
     if (trow[di->itemID].isgroup == 1) { group_row(di, trow[di->itemID].index, x0, sel); return; }
     if (trow[di->itemID].isgroup == 2) { result_row(di, trow[di->itemID].index, x0, sel); return; }
     L = &layers[trow[di->itemID].index];
     /* the checkbox: is it shown */
     b.left = x0 + DPX(5); b.top = cy - DPX(6); b.right = b.left + DPX(12); b.bottom = b.top + DPX(12);
-    FillRect(dc, &b, (HBRUSH)GetStockObject(WHITE_BRUSH));
-    FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
-    if (L->visible) {
-        pen = CreatePen(PS_SOLID, 0, RGB(0, 0, 0)); old = (HPEN)SelectObject(dc, pen);
-        MoveToEx(dc, b.left + 2, b.top + 2, NULL); LineTo(dc, b.right - 2, b.bottom - 2);
-        MoveToEx(dc, b.right - 3, b.top + 2, NULL); LineTo(dc, b.left + 1, b.bottom - 2);
-        SelectObject(dc, old); DeleteObject(pen);
-    }
+    check_box(di->hwndItem, dc, &b, L->visible ? 2 : 0, 0);
     /* the swatch: its colour */
     b.left = x0 + DPX(23); b.right = b.left + DPX(12);
     br = CreateSolidBrush(pal_of(dc)[L->pcol]); FillRect(dc, &b, br); DeleteObject(br);

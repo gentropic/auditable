@@ -163,6 +163,8 @@ static th_open_fn th_open;
 static th_close_fn th_close;
 static th_draw_fn th_draw;
 static th_on_fn th_active, th_app;
+typedef HRESULT (WINAPI *th_size_fn)(HANDLE, HDC, int, int, const RECT *, int, SIZE *);
+static th_size_fn th_size;
 static int th_tried;
 static void th_init(void)
 {
@@ -175,6 +177,7 @@ static void th_init(void)
             th_draw = (th_draw_fn)GetProcAddress(ux, "DrawThemeBackground");
             th_active = (th_on_fn)GetProcAddress(ux, "IsThemeActive");
             th_app = (th_on_fn)GetProcAddress(ux, "IsAppThemed");
+            th_size = (th_size_fn)GetProcAddress(ux, "GetThemePartSize");
             if (!th_close || !th_draw || !th_active || !th_app) th_open = NULL;
         }
     }
@@ -187,6 +190,8 @@ HANDLE app_theme_open(HWND w, const WCHAR *cls)
     return th_open(w, cls);
 }
 void app_theme_close(HANDLE t) { if (t && th_close) th_close(t); }
+/* a part's own size, as the theme draws it (TS_DRAW): 0 if it can't say */
+int app_theme_size(HANDLE t, HDC dc, int part, int state, SIZE *z) { return t && th_size && th_size(t, dc, part, state, NULL, 2 /* TS_DRAW */, z) == S_OK; }
 int app_theme_draw(HANDLE t, HDC dc, int part, int state, const RECT *r) { return t && th_draw && th_draw(t, dc, part, state, r, NULL) == S_OK; }
 /* a WM_MOUSELEAVE when the mouse leaves w (for a hover highlight to go out): TrackMouseEvent, NT 4 / 98 on */
 void app_track_leave(HWND w)
