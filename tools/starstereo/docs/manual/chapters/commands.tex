@@ -38,8 +38,9 @@ The console is one page of text. What is above the prompt is the record, and sta
 end of the line, and \key{Backspace} stops at the prompt. \key{Enter} runs the line; lines pasted in run one after
 another. \key{$\uparrow$} and \key{$\downarrow$} bring back the last fifty. An account a command gives---a report, the
 sets, a slope---is written into the record, as StarStereo~3.0 prints it, and the result is under its layer as well. The
-record keeps its last twenty thousand characters, or so; \typed{diary FILE} writes it to a file, and \typed{cls}
-wipes it.
+record keeps its last twenty thousand characters, or so; \typed{diary FILE} writes it to a file and goes on writing
+there what follows, line by line, until \typed{diary off}---a session kept whole, however long; \typed{cls} wipes the
+record.
 
 \section{The commands}
 \index{commands!list}% (index)
@@ -126,7 +127,7 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \typed{open FILE} & a document (\typed{.SSD}) or a file of measurements, as \cmd{Open} does \\
 \typed{save FILE.SSD}, \typed{save} & the document (with no name: the one open); another name saves the data \\
 \typed{list}, \typed{table} & the table brought forward \\
-\typed{diary FILE} & the console's record, written to a file \\
+\typed{diary FILE}, \typed{diary off} & the console's record, written to a file, and what follows until \typed{off} \\
 \typed{cls} & the record wiped \\
 \bottomrule
 \end{tabularx}}

@@ -96,10 +96,23 @@ static char *crlf(const char *s)
 static int piping = 0, script_failed = 0;
 static char script_err[160];
 static HANDLE pipe_out;
+/* diary FILE: the record so far written there, and what follows too, as it comes -- MATLAB's diary -- until diary off.
+   A line at a time, flushed: a session that ends badly is in it to the last line */
+static FILE *diary_f;
+static void diary_put(const char *s)
+{
+    size_t n;
+    if (!diary_f || !*s) return;
+    for (n = 0; s[n]; n++) { if (s[n] == '\r') continue; if (s[n] == '\n') fputs("\r\n", diary_f); else fputc(s[n], diary_f); }
+    if (s[n - 1] != '\n') fputs("\r\n", diary_f);
+    fflush(diary_f);
+}
+static void diary_cmd(const char *line) { char t[160]; if (diary_f) { sprintf(t, "%s%.150s", PROMPT, line); diary_put(t); } }
 static void pipe_write(const char *s)
 {
     int start = 1;
     DWORD w;
+    diary_put(s);                                        /* (a pipe's or a live session's: kept in the diary here) */
     for (; *s; s++) {
         if (*s == '\r') continue;
         if (start && cl_pipe_dot(s)) WriteFile(pipe_out, ".", 1, &w, NULL);   /* (a line that could be taken for the end) */
@@ -124,6 +137,7 @@ void con_print(const char *s)
     char *o, *t, *in = 0;
     int n, ps;
     if (piping) { pipe_write(s); if (piping == 1) return; }   /* (live: in the record too) */
+    else diary_put(s);                                   /* (a pipe's went to the diary through pipe_write) */
     if (!ed || !(o = crlf(s))) return;
     n = tlen();
     if (live) {
@@ -331,13 +345,26 @@ static int host_verb(int stage, const char *w, char **pp)
         return run_script(a, pv, np);
     }
     if (cl_is(w, "cls")) { SetWindowText(ed, ""); live = 0; inpos = 0; return 0; }
-    if (cl_is(w, "diary")) {                             /* the record to a file (MATLAB's word for it) */
+    if (cl_is(w, "diary")) {                             /* the record to a file, and what follows (MATLAB's diary) */
         FILE *f;
         char *t;
-        if (!(a = cl_word(&p))) { cmd_say("diary FILE: the console's record, written to a file"); return 0; }
-        if (!(f = file_open(a, "wb")) || !(t = all_text())) { if (f) fclose(f); sprintf(cmsg, "can't write %.60s", a); return 0; }
-        fwrite(t, 1, strlen(t), f); fclose(f); free(t);
-        sprintf(cmsg, "the record written to %.60s", a);
+        if (!(a = cl_word(&p))) { cmd_say(diary_f ? "diary FILE: the record there, and what follows (diary off: no more)" : "diary FILE: the console's record written to a file, and what follows until diary off"); return 0; }
+        if (lower_eq(a, "off")) {
+            if (!diary_f) { cmd_say("no diary is being kept"); return 0; }
+            fclose(diary_f); diary_f = 0;
+            strcpy(cmsg, "the diary closed");
+            return 0;
+        }
+        if (diary_f) { fclose(diary_f); diary_f = 0; }   /* (another file: the one before closed) */
+        if (!(f = file_open(a, "wb"))) { sprintf(cmsg, "can't write %.60s", a); cmd_failed = 1; return 0; }
+        if ((t = all_text()) != 0) {                     /* (the record so far -- an empty prompt at its end left off) */
+            size_t n = strlen(t), pl = strlen(PROMPT);
+            if (n >= pl && !strcmp(t + n - pl, PROMPT)) n -= pl;
+            fwrite(t, 1, n, f); free(t);
+        }
+        fflush(f);
+        diary_f = f;
+        sprintf(cmsg, "the record written to %.60s, and what follows (diary off: no more)", a);
         return 0;
     }
     if (cl_is(w, "help") || !strcmp(w, "?")) {           /* help: the commands; help NAME: GCS's function or keyword */
@@ -400,6 +427,7 @@ static void enter(void)
         ui_trunc(line);                                  /* (a long line cut: never inside a character) */
         while (*q == '\r' || *q == '\n') q++;
         if (p != in) con_print(line);                    /* (a pasted line after the first: shown as it runs) */
+        else diary_cmd(line);                            /* (the line typed: in the window already, in the diary now) */
         while (k && line[k - 1] == ' ') line[--k] = 0;
         if (!line[0]) continue;
         if (!nhist || strcmp(hist[(nhist - 1) % NHIST], line)) { strcpy(hist[nhist % NHIST], line); nhist++; }
@@ -503,6 +531,8 @@ static int pipe_line(char *line)
     cmdh.batch = 1;                                      /* (nothing asked: no one to answer) */
     cmsg[0] = 0; cmd_failed = 0; cl_refused = 0; script_failed = 0;
     while (*q == ' ') q++;
+    if (piping == 1) diary_cmd(q);                       /* (a /PIPE line, with its prompt; a live one's echo reaches the
+                                                            diary through pipe_write) */
     if (q[0] == '?' && q[1] && q[1] != '?') {            /* ? EXPR */
         char out[600];
         if (gcs_query(q + 1, out, sizeof out)) { pipe_write(out); pipe_status(0); }

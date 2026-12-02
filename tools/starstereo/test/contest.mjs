@@ -78,7 +78,9 @@ while (!fs.existsSync(out) && Date.now() - t0 < 30000) await new Promise((r) => 
 await new Promise((r) => setTimeout(r, 300));
 w.kill();                                         // (the one this test started)
 if (!fs.existsSync(out)) { console.log('FAIL  STAR93 wrote no diary in 30 s'); process.exit(1); }
-const rec = fs.readFileSync(out, 'latin1').replace(/\r\n/g, '\n').split('\n');
+// (the diary goes on after it is asked for -- MATLAB's: the record compared is the one it found, up to its own line)
+const upto = (ls) => { const k = ls.findIndex((l) => l.startsWith('> diary')); return k >= 0 ? ls.slice(0, k) : ls; };
+const rec = upto(fs.readFileSync(out, 'utf8').replace(/\r\n/g, '\n').split('\n'));
 // the answers: the record's lines that aren't a prompt's, the banner, or the script's own echo
 const win = rec.slice(1).filter((l) => l.trim() && !l.startsWith('> '));
 
@@ -92,7 +94,7 @@ for (let i = 0; i < n; i++) {
 if (dos.length < 20) { console.log(`FAIL  only ${dos.length} answers: the script isn't saying much`); fails++; }
 
 // ---- GCS 1: one script, both programs -- the language's own scripts (test/gcs), then the commands' twins, which
-// answer in values. STAR93's record is Windows' code page (what it lacks: ?), so STAR30's UTF-8 is compared so too ----
+// answer in values. STAR93's record is UTF-8 on NT, as STAR30 writes it: compared letter for letter ----
 const G = path.join(here, 'gcs');
 const body = (f) => fs.readFileSync(path.join(G, f), 'utf8').split(/\r?\n/).filter((l) => !/^\s*gcs 1\s*$/.test(l)).join('\n');
 const GSCRIPT = ['gcs 1', body('values.gcs'), body('control.gcs'), body('geology.gcs'), body('random.gcs'),
@@ -105,11 +107,8 @@ const GSCRIPT = ['gcs 1', body('values.gcs'), body('control.gcs'), body('geology
   'select dip > {50 + 10}', 'contour kamb', 'net wulff'].join('\n');
 fs.writeFileSync(path.join(work, 'G.GCS'), GSCRIPT + '\n');
 fs.writeFileSync(path.join(work, 'H.GCS'), GSCRIPT + '\ndiary "OUT2.TXT"\n');
-const cp = new TextDecoder('windows-1252');
-// (letters compared without their accents: Windows writes what its code page lacks by best fit, L for L-stroke)
-const to1252 = (s) => s.replace(/[Łł]/g, (c) => (c === 'Ł' ? 'L' : 'l')).normalize('NFD').replace(/[̀-ͯ]/g, '');
 // (the run's warnings come after its last line, so after STAR93's diary: left out here, compared in the /PIPE session below)
-const gdos = to1252(execFileSync(exe, ['JOINTS.CSV', '/RUN', 'G.GCS', '/BATCH'], { cwd: work, encoding: 'utf8' }))
+const gdos = execFileSync(exe, ['JOINTS.CSV', '/RUN', 'G.GCS', '/BATCH'], { cwd: work, encoding: 'utf8' })
   .replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() && !l.startsWith('warning: '));
 const w2 = spawn(star93, ['JOINTS.CSV', '/RUN', 'H.GCS'], { cwd: work, env: { ...process.env, APPDATA: path.join(work, 'appdata2') }, stdio: 'ignore' });
 fs.mkdirSync(path.join(work, 'appdata2'), { recursive: true });
@@ -119,7 +118,7 @@ while (!fs.existsSync(out2) && Date.now() - t1 < 60000) await new Promise((r) =>
 await new Promise((r) => setTimeout(r, 300));
 w2.kill();
 if (!fs.existsSync(out2)) { console.log('FAIL  STAR93 wrote no diary for the GCS script in 60 s'); process.exit(1); }
-const gwin = to1252(cp.decode(fs.readFileSync(out2))).replace(/\r\n/g, '\n').split('\n').slice(1).filter((l) => l.trim() && !l.startsWith('> '));
+const gwin = upto(fs.readFileSync(out2, 'utf8').replace(/\r\n/g, '\n').split('\n')).slice(1).filter((l) => l.trim() && !l.startsWith('> '));
 const gn = Math.max(gdos.length, gwin.length);
 let gf = 0;
 for (let i = 0; i < gn; i++) {
