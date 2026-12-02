@@ -7,11 +7,17 @@
 #define EXPORT_H
 
 #include "net.h"
+#include "ttf.h"
 
 enum { EXP_EPS = 1, EXP_PDF, EXP_DXF, EXP_HPGL, EXP_WMF };
 
 /* the figure of what is shown now, into path; 1 if written. name: the title (the data file's name) */
 int net_export(const char *path, int fmt, const char *name, char *msg);
 long helv_advances(const char *s, int th, int *dx);   /* Arial's (= Helvetica's) advances at em th, each into dx (0: just the sum) */
+/* fonts for the letters Helvetica hasn't -- Chinese, Greek, an emoji: the k-th of them (k from 0) into src, 1; 0 when
+   there are no more; called with -1 - k when the figure is done with font k (its source let go). STAR93 sets it
+   (Windows' fonts, through GetFontData); 0: none -- those letters are a ? */
+#define EXP_NFONT 10
+extern int (*exp_font)(int k, ttf_src *src);
 
 #endif

@@ -31,6 +31,7 @@
 #else
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "export.h"
 #include "fileio.h"
 #endif
@@ -57,11 +58,20 @@ struct vx {
     int col, th;                     /* the colour now set; the text's height */
     long len;                        /* PDF: the content stream's length, as it goes */
     int instream;
+#ifdef EXPORT_MODULE
     long off[7];                     /* PDF: where each object starts */
+#else
+    long off[7 + 5 * EXP_NFONT], W;  /* PDF: where each object starts (an embedded font: five); the page's width */
+#endif
 #ifndef EXPORT_MODULE
     unsigned char used[16];          /* WMF: the object table's slots taken (Windows gives a new object the lowest free) */
     int nobj, pen, pw;               /* ... the most slots ever taken; the pen's slot; its width */
     long words, maxrec;              /* ... the metafile's size so far, its largest record (in 16-bit words) */
+    void *real;                      /* PDF: the file, while the page's stream goes to a scratch one (0: straight through) */
+    int fstate[EXP_NFONT];           /* the fonts for what Helvetica hasn't (exp_font): 0 not tried, 1 open, -1 none */
+    ttf font[EXP_NFONT];
+    int fused[EXP_NFONT];            /* ... embedded in this figure (PDF) */
+    int actual;                      /* PDF: letters drawn as outlines, their text kept (/ActualText: PDF 1.5) */
 #endif
     void (*out)(vx *v, const char *s, unsigned n);   /* the file: written to ... */
     long (*tell)(vx *v);                              /* ... and where it is */
@@ -407,6 +417,256 @@ static const char *w_bytes(vx *v, const char *s)  /* ... the WMF's: its bytes, f
     *o = 0;
     return t;
 }
+
+/* ---- the letters Helvetica hasn't: from fonts (exp_font) -- in a PDF embedded, cut to the glyphs used (TTF.C), as
+   real text; drawn as their outlines where a font may not be embedded (its maker says so) or the format can't carry
+   one (EPS here) ---- */
+int (*exp_font)(int k, ttf_src *src) = 0;
+static int font_for(vx *v, unsigned long c)       /* the font that has c, opened when first wanted; -1: none has it */
+{
+    int k;
+    for (k = 0; k < EXP_NFONT; k++) {
+        if (!v->fstate[k]) {
+            ttf_src src;
+            if (!exp_font || !exp_font(k, &src)) { for (; k < EXP_NFONT; k++) if (!v->fstate[k]) v->fstate[k] = -1; return -1; }
+            v->fstate[k] = ttf_open(&v->font[k], &src) ? 1 : -1;
+        }
+        if (v->fstate[k] == 1 && ttf_glyph(&v->font[k], c)) return k;
+    }
+    return -1;
+}
+static long fscale(long g, int th, unsigned em) { long p = g * th; return (p >= 0 ? p + (long)(em / 2) : p - (long)(em / 2)) / (long)em; }
+/* a glyph's outline, through PDF's path operators or PostScript's: the font's units scaled to the figure's, TrueType's
+   quadratic curves made cubic (exactly: the control points a third and two thirds of the way) */
+typedef struct { vx *v; long ox, oy; int th; unsigned em; long cx, cy; } gpen;
+static void gp_move(void *c, long x, long y)
+{
+    gpen *p = (gpen *)c;
+    p->cx = x; p->cy = y;
+    put(p->v, p->v->fmt == EXP_PDF ? "%ld %ld m\n" : "%ld %ld moveto\n", p->ox + fscale(x, p->th, p->em), p->oy + fscale(y, p->th, p->em));
+}
+static void gp_line(void *c, long x, long y)
+{
+    gpen *p = (gpen *)c;
+    p->cx = x; p->cy = y;
+    put(p->v, p->v->fmt == EXP_PDF ? "%ld %ld l\n" : "%ld %ld lineto\n", p->ox + fscale(x, p->th, p->em), p->oy + fscale(y, p->th, p->em));
+}
+static void gp_quad(void *c, long qx, long qy, long x, long y)
+{
+    gpen *p = (gpen *)c;
+    long x1 = p->cx + 2 * (qx - p->cx) / 3, y1 = p->cy + 2 * (qy - p->cy) / 3, x2 = x + 2 * (qx - x) / 3, y2 = y + 2 * (qy - y) / 3;
+    char a[16], b[16];
+    sput(a, "%ld %ld", p->ox + fscale(x1, p->th, p->em), p->oy + fscale(y1, p->th, p->em));
+    sput(b, "%ld %ld", p->ox + fscale(x2, p->th, p->em), p->oy + fscale(y2, p->th, p->em));
+    put(p->v, p->v->fmt == EXP_PDF ? "%s %s %ld %ld c\n" : "%s %s %ld %ld curveto\n", a, b, p->ox + fscale(x, p->th, p->em), p->oy + fscale(y, p->th, p->em));
+    p->cx = x; p->cy = y;
+}
+static void gp_close(void *c) { gpen *p = (gpen *)c; put(p->v, p->v->fmt == EXP_PDF ? "h\n" : "closepath\n"); }
+
+/* how a character goes: 0 Helvetica (*b its byte: WinAnsi in a PDF, Latin-1 in an EPS; '?' when none has it), 1 an
+   embedded font's glyph (PDF; *k the font), 2 an outline from font *k */
+static int how(vx *v, unsigned long c, int u8, int *b, int *k)
+{
+    int e;
+    *k = -1;
+#ifndef STAR_WIDE
+    if (!u8 && c >= 0x80) { *b = (int)c; return 0; }    /* (the DOS editions: their own bytes, as before) */
+#else
+    (void)u8;
+#endif
+    *b = v->fmt == EXP_EPS ? (c < 0x80 || (c >= 0xA0 && c <= 0xFF) ? (int)c : -1) : to_1252(c);
+    if (*b >= 0) return 0;
+    if ((*k = font_for(v, c)) < 0) { *b = '?'; return 0; }
+    e = ttf_embed(&v->font[*k]);
+    if (e == TTF_SUBSET && getenv("STAR93_OUTLINES")) e = TTF_NO;   /* (a test switch: every font as one its maker keeps from
+                                                            embedding -- the outlines and their /ActualText, which Windows' own never ask for) */
+    return v->fmt == EXP_PDF && e == TTF_SUBSET ? 1 : 2;
+}
+/* a label in a PDF or an EPS, at x and its baseline: runs of Helvetica, of an embedded font (PDF: the glyphs' numbers,
+   Identity-H), of outlines (a PDF keeps their text: /ActualText) */
+static void w_runs(vx *v, long x, long base, const char *s)
+{
+    static char t[300];
+    const unsigned char *p = (const unsigned char *)s, *q;
+    int u8 = all_u8(s), b, k, cls, k0;
+    unsigned long c;
+    while (*p) {
+        char *o = t;
+        long w = 0;
+        int one = 0;                                     /* (a subset full: this one glyph as its outline) */
+        q = p; c = next_char(&q, u8); cls = how(v, c, u8, &b, &k0);
+        if (cls == 0) {                                  /* Helvetica: a string */
+            *o++ = '(';
+            while (*p && o < t + sizeof t - 8) {
+                q = p; c = next_char(&q, u8);
+                if (how(v, c, u8, &b, &k) != 0) break;
+                if (b == '(' || b == ')' || b == '\\') { *o++ = '\\'; *o++ = (char)b; }
+                else if (b >= 0x80) { *o++ = '\\'; *o++ = (char)('0' + (b >> 6)); *o++ = (char)('0' + ((b >> 3) & 7)); *o++ = (char)('0' + (b & 7)); }
+                else *o++ = (char)b;
+                w += helv_w((unsigned)b);
+                p = q;
+            }
+            *o++ = ')'; *o = 0;
+            if (v->fmt == EXP_PDF) { put(v, "BT /F1 %d Tf %ld %ld Td ", v->th, x, base); put(v, "%s", t); put(v, " Tj ET\n"); }
+            else { put(v, "%ld %ld moveto ", x, base); put(v, "%s", t); put(v, " show\n"); }
+            x += (w * v->th + 500) / 1000;
+        } else if (cls == 1) {                           /* an embedded font: its glyphs' new numbers, in hex */
+            ttf *f = &v->font[k0];
+            *o++ = '<';
+            while (*p && o < t + sizeof t - 8) {
+                unsigned g;
+                q = p; c = next_char(&q, u8);
+                if (how(v, c, u8, &b, &k) != 1 || k != k0 || !(g = ttf_use(f, c))) break;
+                { static const char H[] = "0123456789ABCDEF"; o[0] = H[g >> 12 & 15]; o[1] = H[g >> 8 & 15]; o[2] = H[g >> 4 & 15]; o[3] = H[g & 15]; }
+                o += 4;
+                w += ttf_advance(f, ttf_glyph(f, c));
+                p = q;
+            }
+            if (o == t + 1) { cls = 2; one = 1; }         /* (the subset full: its outline instead) */
+            else {
+                *o++ = '>'; *o = 0;
+                v->fused[k0] = 1;
+                put(v, "BT /F%d %d Tf %ld %ld Td ", k0 + 2, v->th, x, base); put(v, "%s", t); put(v, " Tj ET\n");
+                x += fscale(w, v->th, f->em);
+            }
+        }
+        if (cls == 2) {                                  /* outlines: the glyphs drawn, filled (nonzero, as TrueType's) */
+            ttf *f = &v->font[k0];
+            gpen gp;
+            ttf_pen pen;
+            const unsigned char *r = p;
+            if (v->fmt == EXP_PDF) {                     /* (their text kept, UTF-16 with its mark: found, copied) */
+                static const char H[] = "0123456789ABCDEF";
+                put(v, "/Span << /ActualText <FEFF");
+                while (*r) {
+                    unsigned long u;
+                    char h8[12];
+                    q = r; u = next_char(&q, u8);
+                    if (k = -1, (how(v, u, u8, &b, &k) != 2 && !one) || k != k0) break;
+                    if (u >= 0x10000UL) { unsigned long hi = 0xD800 + ((u - 0x10000UL) >> 10), lo = 0xDC00 + ((u - 0x10000UL) & 0x3FF);
+                        sput(h8, "%c%c%c%c%c%c%c%c", H[hi >> 12 & 15], H[hi >> 8 & 15], H[hi >> 4 & 15], H[hi & 15], H[lo >> 12 & 15], H[lo >> 8 & 15], H[lo >> 4 & 15], H[lo & 15]); }
+                    else sput(h8, "%c%c%c%c", H[u >> 12 & 15], H[u >> 8 & 15], H[u >> 4 & 15], H[u & 15]);
+                    put(v, "%s", h8);
+                    r = q;
+                    if (one) break;
+                }
+                put(v, "> >> BDC\n");
+                v->actual = 1;
+            }
+            gp.v = v; gp.th = v->th; gp.em = f->em; gp.oy = base;
+            pen.ctx = &gp; pen.move = gp_move; pen.line = gp_line; pen.quad = gp_quad; pen.close = gp_close;
+            while (*p) {
+                unsigned g;
+                q = p; c = next_char(&q, u8);
+                if (k = -1, (how(v, c, u8, &b, &k) != 2 && !one) || k != k0) break;
+                g = ttf_glyph(f, c);
+                gp.ox = x;
+                ttf_outline(f, g, &pen);
+                put(v, v->fmt == EXP_PDF ? "f\n" : "fill\n");
+                x += fscale((long)ttf_advance(f, g), v->th, f->em);
+                p = q;
+                if (one) break;
+            }
+            if (v->fmt == EXP_PDF) put(v, "EMC\n");
+        }
+    }
+}
+
+/* ---- a PDF that embeds fonts: its page's stream went to a scratch file; now the objects, the stream, the fonts.
+   With none embedded the file is what it always was, byte for byte (PDF 1.0); with fonts PDF 1.2 (Type0, CIDFontType2,
+   ToUnicode: 1996); with /ActualText 1.5 ---- */
+static unsigned scat(char *o, const char *s) { unsigned n = (unsigned)strlen(s); memcpy(o, s, n); return n; }
+static void pdf_bytes(vx *v, const char *b, unsigned long n) { while (n) { unsigned m = n > 30000UL ? 30000U : (unsigned)n; v->out(v, b, m); b += m; n -= m; } }
+static void pdf_font(vx *v, int k, int obj)
+{
+    ttf *f = &v->font[k];
+    char tag[96], *cm;
+    unsigned char *sub;
+    unsigned long len, cl = 0;
+    unsigned i, n;
+    sput(tag, "STARS%c+%s", 'A' + k, f->src.name[0] ? f->src.name : "Font");
+    sub = ttf_subset(f, &len);
+    v->off[obj] = v->tell(v);
+    put(v, "%d 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>\nendobj\n", obj, tag, obj + 1, obj + 4);
+    v->off[obj + 1] = v->tell(v);
+    put(v, "%d 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /%s\n", obj + 1, tag);
+    put(v, "   /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R /CIDToGIDMap /Identity\n   /W [0 [", obj + 2);
+    for (i = 0; i < f->nsub; i++) put(v, i % 16 == 15 ? "%ld\n" : "%ld ", (long)ttf_advance(f, f->sub_old[i]) * 1000L / (long)f->em);
+    put(v, "]] >>\nendobj\n");
+    v->off[obj + 2] = v->tell(v);
+    put(v, "%d 0 obj\n<< /Type /FontDescriptor /FontName /%s /Flags 4 /FontBBox [%ld %ld %ld %ld]\n", obj + 2, tag,
+        (long)f->xmin * 1000L / (long)f->em, (long)f->ymin * 1000L / (long)f->em, (long)f->xmax * 1000L / (long)f->em, (long)f->ymax * 1000L / (long)f->em);
+    put(v, "   /ItalicAngle 0 /Ascent %ld /Descent %ld /CapHeight %ld /StemV 80", (long)f->ascent * 1000L / (long)f->em, (long)f->descent * 1000L / (long)f->em, (long)f->cap * 1000L / (long)f->em);
+    if (sub) put(v, " /FontFile2 %d 0 R", obj + 3);
+    put(v, " >>\nendobj\n");
+    v->off[obj + 3] = v->tell(v);                         /* the subset (written even if empty: the numbers stay in step) */
+    put(v, "%d 0 obj\n<< /Length %ld /Length1 %ld >>\nstream\n", obj + 3, (long)(sub ? len : 0), (long)(sub ? len : 0));
+    if (sub) pdf_bytes(v, (const char *)sub, len);
+    put(v, "\nendstream\nendobj\n");
+    free(sub);
+    /* ToUnicode: each glyph's character, so the text is found and copied as itself */
+    for (i = 0, n = 0; i < f->nsub; i++) if (f->sub_cp[i]) n++;
+    cm = (char *)malloc(400 + (size_t)n * 40);
+    if (cm) {
+        char *o = cm;
+        static const char H[] = "0123456789ABCDEF";
+        o += scat(o, "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+                      "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+        for (i = 0; i < f->nsub; ) {                     /* (a hundred to a block, as the format wants) */
+            unsigned j, m = 0;
+            for (j = i; j < f->nsub && m < 100; j++) if (f->sub_cp[j]) m++;
+            if (m) {
+                sput(o, "%u beginbfchar\n", m); o += strlen(o);
+                for (; i < j; i++) {
+                    unsigned long u = f->sub_cp[i];
+                    if (!u) continue;
+                    *o++ = '<'; *o++ = H[i >> 12 & 15]; *o++ = H[i >> 8 & 15]; *o++ = H[i >> 4 & 15]; *o++ = H[i & 15]; *o++ = '>'; *o++ = ' '; *o++ = '<';
+                    if (u >= 0x10000UL) { unsigned long hi = 0xD800 + ((u - 0x10000UL) >> 10), lo = 0xDC00 + ((u - 0x10000UL) & 0x3FF);
+                        *o++ = H[hi >> 12 & 15]; *o++ = H[hi >> 8 & 15]; *o++ = H[hi >> 4 & 15]; *o++ = H[hi & 15]; u = lo; }
+                    *o++ = H[u >> 12 & 15]; *o++ = H[u >> 8 & 15]; *o++ = H[u >> 4 & 15]; *o++ = H[u & 15]; *o++ = '>'; *o++ = '\n';
+                }
+                o += scat(o, "endbfchar\n");
+            } else i = j;
+        }
+        o += scat(o, "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+        cl = (unsigned long)(o - cm);
+    }
+    v->off[obj + 4] = v->tell(v);
+    put(v, "%d 0 obj\n<< /Length %ld >>\nstream\n", obj + 4, (long)cl);
+    if (cm) pdf_bytes(v, cm, cl);
+    put(v, "\nendstream\nendobj\n");
+    free(cm);
+}
+static void pdf_finish(vx *v)
+{
+    FILE *tmp = (FILE *)v->f;
+    long xref;
+    int k, nf = 0, obj, last;
+    static char b[4096];
+    size_t n;
+    for (k = 0; k < EXP_NFONT; k++) if (v->fused[k]) nf++;
+    v->f = v->real; v->real = 0; v->instream = 0;
+    put(v, v->actual ? "%%PDF-1.5\n" : nf ? "%%PDF-1.2\n" : "%%PDF-1.0\n");
+    v->off[1] = v->tell(v); put(v, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    v->off[2] = v->tell(v); put(v, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    v->off[3] = v->tell(v);
+    put(v, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %ld %ld] /Contents 4 0 R\n   /Resources << /Font << /F1 5 0 R", v->W / 10, v->H / 10);
+    for (k = 0, obj = 7; k < EXP_NFONT; k++) if (v->fused[k]) { put(v, " /F%d %d 0 R", k + 2, obj); obj += 5; }
+    put(v, " >> /ProcSet [/PDF /Text] >> >>\nendobj\n");
+    v->off[4] = v->tell(v); put(v, "4 0 obj\n<< /Length 6 0 R >>\nstream\n");
+    rewind(tmp);
+    while ((n = fread(b, 1, sizeof b, tmp)) > 0) v->out(v, b, (unsigned)n);
+    fclose(tmp);
+    put(v, "\nendstream\nendobj\n");
+    v->off[5] = v->tell(v); put(v, "5 0 obj\n<< /Type /Font /Subtype /Type1 /Name /F1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n");
+    v->off[6] = v->tell(v); put(v, "6 0 obj\n%ld\nendobj\n", v->len);
+    for (k = 0, obj = 7; k < EXP_NFONT; k++) if (v->fused[k]) { pdf_font(v, k, obj); obj += 5; }
+    last = obj - 1;
+    xref = v->tell(v);
+    put(v, "xref\n0 %d\n0000000000 65535 f \n", last + 1);
+    for (k = 1; k <= last; k++) put(v, "%010ld 00000 n \n", v->off[k]);
+    put(v, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", last + 1, xref);
+}
 #endif
 static void w_text(vx *v, int x, int y, const char *s, int col)
 {
@@ -423,8 +683,7 @@ static void w_text(vx *v, int x, int y, const char *s, int col)
         put(v, "0\nTEXT\n8\n%s\n10\n%s\n20\n%s\n30\n0.0\n40\n%s\n1\n%s\n", col == C_INK ? "LABELS" : LAYER[col], a, b, d, s);
         break;
 #else
-    case EXP_EPS: put(v, "%d %ld moveto ", x, base); w_str(v, s); put(v, " show\n"); break;
-    case EXP_PDF: put(v, "BT /F1 %d Tf %d %ld Td ", v->th, x, base); w_str(v, s); put(v, " Tj ET\n"); break;
+    case EXP_EPS: case EXP_PDF: w_runs(v, x, base, s); break;   /* (Helvetica, an embedded font, outlines: in runs) */
     case EXP_HPGL: put(v, "PU%d,%ld;LB", x, base); w_str(v, s); put(v, "\003\n"); break;
     case EXP_WMF: {                                     /* EXTTEXTOUT: y, x (the top left), the count, no options, the bytes (to a
                                                            whole word), then each character's advance -- Arial's own widths
@@ -480,6 +739,16 @@ static void head(vx *v, long W, long H, int u, const char *name)
 #endif
         break;
     case EXP_PDF:                                        /* catalogue, pages, the page; then the stream, as drawn */
+#ifndef EXPORT_MODULE
+        if (exp_font && (v->real = tmpfile()) != 0) {    /* (fonts to be had: the stream first, to a scratch file -- the
+                                                            objects, the version, the fonts written when it is done) */
+            void *t = v->real;
+            v->real = v->f; v->f = t; v->W = W;
+            v->instream = 1; v->len = 0;
+            put(v, "0.1 0 0 0.1 0 0 cm 1 J 1 j %d w\n", u * 6 / 10 > 0 ? u * 6 / 10 : 1);
+            break;
+        }
+#endif
         put(v, "%%PDF-1.0\n");
         v->off[1] = v->tell(v); put(v, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
         v->off[2] = v->tell(v); put(v, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
@@ -544,6 +813,9 @@ static void tail(vx *v)
     case EXP_WMF: wrec(v, 0, 0); break;                 /* the end-of-file record */
 #endif
     case EXP_PDF:                                        /* the stream closed; its length, the font, the offsets */
+#ifndef EXPORT_MODULE
+        if (v->real) { pdf_finish(v); break; }
+#endif
         v->instream = 0;
         put(v, "\nendstream\nendobj\n");
         v->off[5] = v->tell(v); put(v, "5 0 obj\n<< /Type /Font /Subtype /Type1 /Name /F1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n");
@@ -643,6 +915,8 @@ int net_export(const char *path, int fmt, const char *name, char *msg)
         fseek((FILE *)v.f, 22L + 6, SEEK_SET);
         fwrite(h, 1, 10, (FILE *)v.f);
     }
+    for (k = 0; k < EXP_NFONT; k++)                      /* (each font let go: its source too -- exp_font(-1 - k)) */
+        if (v.fstate[k] == 1) { ttf_src src = v.font[k].src; ttf_close(&v.font[k]); if (exp_font) exp_font(-1 - k, &src); }
     k = !ferror((FILE *)v.f);
     fclose((FILE *)v.f);
     if (!k) { sprintf(msg, "couldn't write %s", path); return 0; }

@@ -612,6 +612,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     if ((cmd[0] == '/' || cmd[0] == '-') && (cmd[1] == 'T' || cmd[1] == 't')) { stop_at = cmd[2] - '0'; cmd += 3; }
 #endif
     STAGE(7, "WinMain");
+    fonts_init();                                        /* (the figure files' letters past Helvetica: Windows' fonts) */
     cmd = (LPSTR)wide_cmdline(cmd);                      /* (NT: the Unicode command line, as UTF-8 -- each argument quoted) */
     {   /* /RTF IN [OUT]: Markdown (a saved report, notes) made into RTF, and done -- no window; a box only if it failed */
         char *c = cmd, in[260], o[260];

@@ -123,6 +123,7 @@ enum { T_GEOM, T_BLIND, T_ROT, T_WEIGHTS, T_TEND, T_SETS, T_SPLIT, T_COMPARE, T_
 #define TAB_LPROP0 70                           /* a layer's properties window: + its slot (LPROPS.C) */
 #define NLPROP 8
 int  lprops_register(void);
+void fonts_init(void);                   /* FONTS.C: Windows' fonts for the figure files' letters (EXPORT.H's exp_font) */
 int  wide_on(void);                      /* WIDE.C: Unicode file names (NT) -- FILEIO.H */
 void ui_text(char *s);                   /* s readied for a window, in place: the code page's on 3.1 and 95; on NT as it is */
 const char *ui_copy(const char *s);      /* ... a copy of s, so (four of them in turn) */
