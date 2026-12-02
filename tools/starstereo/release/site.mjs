@@ -20,7 +20,8 @@ const FILES = [
   ['starstereo-manual.pdf', "The User's Guide"],
   ['starstereo-manual-a5.pdf', "The User's Guide, the A5 print edition: the same book, laid out to print and bind"],
   ['starstereo-1440k.img', '3½-inch 1.44 MB disk: everything'],
-  ['starstereo-1440k-boot.img', 'The same disk, which also starts a PC (FreeDOS): a menu of 3.0 and 1.9'],
+  ['starstereo-1440k-boot93.img', 'A disk that starts a PC (FreeDOS) with StarStereo 93: booted, it runs as 1.9; in Windows, the full program'],
+  ['starstereo-1440k-boot30.img', 'A disk that starts a PC (FreeDOS) into StarStereo 3.0'],
   ['starstereo-2880k.img', '3½-inch 2.88 MB disk: everything'],
   ['starstereo-1200k-disk1.img', '5¼-inch 1.2 MB, disk 1 of 2: Windows'],
   ['starstereo-1200k-disk2.img', '5¼-inch 1.2 MB, disk 2 of 2: DOS'],
@@ -29,7 +30,6 @@ const FILES = [
   ['starstereo-360k-boot.img', 'The same disk, which also starts a PC (FreeDOS) into the Field Edition'],
   ['freedos-kernel.zip', 'FreeDOS 1.3 kernel, with its source (GPLv2): on the disks that start a PC'],
   ['freedos-freecom.zip', 'FreeDOS 1.3 FreeCOM (COMMAND.COM), with its source (GPLv2)'],
-  ['freedos-choice.zip', 'FreeDOS 1.3 CHOICE, with its source (GPLv2)'],
 ];
 const SHOTS = ['star93-welcome.png', 'star93-kin-planar.png', 'star19-welcome.png'];
 

@@ -1,0 +1,9 @@
+@ECHO OFF
+REM StarStereo 3.0 for DOS, started from its disk. (The disk starts the PC with FreeDOS: see FREEDOS.TXT.)
+PROMPT $P$G
+PATH A:\
+STAR30 JOINTS.CSV
+ECHO.
+ECHO   STAR30 and the samples are here: STAR30 FOLD.CSV, STAR30 /? ...
+ECHO   INSTALL C:\STEREO copies them to the hard disk.
+ECHO.

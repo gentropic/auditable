@@ -42,11 +42,10 @@ const scripts = fs.readdirSync(path.join(root, 'docs', 'manual', 'scripts')).fil
 const F = (name, data) => ({ name, data });
 
 // FreeDOS, for the disks that start a PC (release/freedos/README.md): the 1.3 packages, fetched once into
-// build/freedos and checked; the kernel, FreeCOM and CHOICE from them; the boot sector SYS wrote
+// build/freedos and checked; the kernel and FreeCOM from them; the boot sector SYS wrote
 const FREEDOS = {
   'kernel.zip': '1efdba830a473891bf4c5c81e1858d86c247a0c2a03f00d69b5f40969c442905',
   'freecom.zip': '25fef0309e94e87b88b634452b780bd2821fb6d94b0d0e149ad97633ea7d6be7',
-  'choice.zip': '862c65735b82c3d429476afbd9545ed6321cb648d597315e7fa353720c65f693',
 };
 const fdDir = path.join(root, 'build', 'freedos');
 fs.mkdirSync(fdDir, { recursive: true });
@@ -123,7 +122,8 @@ async function packCom(plain) {
 const BOOT = fs.readFileSync(path.join(here, 'freedos', 'BOOTFD.BIN'));
 const FD = [F('KERNEL.SYS', unzip1('kernel.zip', 'BIN/KERNL86.SYS')), F('COMMAND.COM', await packCom(unzip1('freecom.zip', 'BIN/COMMAND.COM'))),
   F('FREEDOS.TXT', text('release/freedos/FREEDOS.TXT'))];
-const FDMENU = [F('CHOICE.EXE', unzip1('choice.zip', 'BIN/CHOICE.EXE')), F('AUTOEXEC.BAT', text('release/freedos/AUTOEXEC.144'))];
+const FD93 = [F('AUTOEXEC.BAT', text('release/freedos/AUTOEXEC.B93'))];
+const FD30 = [F('AUTOEXEC.BAT', text('release/freedos/AUTOEXEC.B30'))];
 const FDFIELD = [F('AUTOEXEC.BAT', text('release/freedos/AUTOEXEC.360'))];
 const WIN = [F('SETUP.EXE', bin('build/win/SETUP.EXE')), F('STAR93.EXE', bin('build/win/STAR93.EXE')), F('STAR93.INI', Buffer.alloc(0))];
 const DOS = [F('STAR30.EXE', bin('build/dos/STAR30.EXE')), F('STAR19.EXE', bin('build/field/STAR19.EXE')),
@@ -144,10 +144,15 @@ function packing(disks) {
   }));
   return crlf(lines.join('\n') + '\n');
 }
-const dosNames = new Set(DOS.map((f) => f.name));
+const dosNames = new Set(DOS.map((f) => f.name)), winNames = new Set(WIN.map((f) => f.name));
 
 const SETS = [
-  { id: '1440', label: '3½-inch 1.44 MB', boot: [...FD, ...FDMENU], disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
+  { id: '1440', label: '3½-inch 1.44 MB', boots: [
+    // (a disk that starts a PC carries one program: STAR93 -- booted, its DOS part, 1.9; in Windows, the full program --
+    // or STAR30, for the one who lives in DOS)
+    { tag: '93', files: [...FD, ...FD93], keep: (f) => !dosNames.has(f.name) && f.name !== 'INSTALL.BAT' || f.name === 'README19.TXT', note: 'StarStereo 93 (booted, it runs as 1.9)' },
+    { tag: '30', files: [...FD, ...FD30], keep: (f) => !winNames.has(f.name) && !['STAR19.EXE', 'HELP.MOD', 'COM.MOD', 'EXPORT.MOD', 'README19.TXT'].includes(f.name), note: 'StarStereo 3.0' }],
+  disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
   { id: '2880', label: '3½-inch 2.88 MB', disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
   { id: '1200', label: '5¼-inch 1.2 MB', disks: [
     { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
@@ -156,7 +161,7 @@ const SETS = [
   // drive; the 720 KB drive is the older PC's and the laptop's -- 3.0's and 1.9's)
   { id: '720', label: '3½-inch 720 KB, the DOS editions', disks: [
     { what: 'StarStereo 3.0 and 1.9, for DOS', files: [...DOCS, ...DOS, INSTALL, ...samples, ...scripts] }] },
-  { id: '360', label: '5¼-inch 360 KB, the Field Edition', field: true, boot: [...FD, ...FDFIELD], disks: [
+  { id: '360', label: '5¼-inch 360 KB, the Field Edition', field: true, boots: [{ tag: '', files: [...FD, ...FDFIELD], keep: () => true, note: '' }], disks: [
     { what: 'StarStereo 1.9, the Field Edition', files: [F('README.TXT', text('field/README.TXT')), F('NOTE2026.TXT', text('release/NOTE2026.TXT')),
       F('LICENSE.TXT', text('release/LICENSE.TXT')), ...DOS.filter((f) => f.name !== 'STAR30.EXE' && f.name !== 'README19.TXT'), ...samples] }] },
 ];
@@ -167,10 +172,13 @@ for (const set of SETS) {
   const list = set.field ? null : packing(set.disks);
   set.disks.forEach((d, i) => for_each_kind(set, d, i, list));
 }
-// each disk plain; a set with set.boot also as a disk that starts a PC (-boot: FreeDOS's files first, as SYS puts them)
+// each disk plain; a set with set.boots also as disks that start a PC (-bootTAG: FreeDOS's files first, as SYS puts
+// them, then the disk's files that boot keeps)
 function for_each_kind(set, d, i, list) {
-  for (const boot of set.boot ? [false, true] : [false]) {
-    const files = [...(boot ? set.boot : []), ...d.files, ...(list ? [F('PACKING.LST', list)] : [])];
+  for (const boot of [null, ...(set.boots || [])]) {
+    const own = boot ? d.files.filter(boot.keep) : d.files;
+    const lst = boot && list ? packing([{ ...d, files: own }]) : list;
+    const files = [...(boot ? boot.files : []), ...own, ...(lst ? [F('PACKING.LST', lst)] : [])];
     const names = files.map((f) => f.name);
     const dup = names.find((n, k) => names.indexOf(n) !== k);
     if (dup) throw new Error(`${set.id} disk ${i + 1}: ${dup} twice`);
@@ -178,9 +186,9 @@ function for_each_kind(set, d, i, list) {
     if (u > cap) throw new Error(`${set.id} disk ${i + 1}${boot ? ' (boot)' : ''} doesn't fit: ${u} of ${cap} bytes`);
     const label = set.field ? 'STARSTER 19' : set.disks.length > 1 ? `STARSTEREO${i + 1}` : 'STARSTEREO';
     const img = makeFloppy(set.id, files, { label, date, boot: boot ? BOOT : null });
-    const name = `starstereo-${set.id}k${set.disks.length > 1 ? `-disk${i + 1}` : ''}${boot ? '-boot' : ''}.img`;
+    const name = `starstereo-${set.id}k${set.disks.length > 1 ? `-disk${i + 1}` : ''}${boot ? `-boot${boot.tag}` : ''}.img`;
     fs.writeFileSync(path.join(out, name), img);
-    made.push({ name, note: `${set.label}${set.disks.length > 1 ? `, disk ${i + 1} of ${set.disks.length} (${d.what})` : ''}${boot ? ', starts a PC (FreeDOS)' : ''}`, free: cap - u });
+    made.push({ name, note: `${set.label}${set.disks.length > 1 ? `, disk ${i + 1} of ${set.disks.length} (${d.what})` : ''}${boot ? `, starts a PC (FreeDOS)${boot.note ? ': ' + boot.note : ''}` : ''}`, free: cap - u });
   }
 }
 

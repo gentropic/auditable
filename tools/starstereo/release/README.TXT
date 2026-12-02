@@ -32,12 +32,14 @@
   720 KB disk holds the DOS editions alone -- 3.0 and 1.9, without STAR93.EXE
   and SETUP.EXE: StarStereo 93 comes on the 1.44 MB, 2.88 MB and 1.2 MB disks.
 
-  The 1.44 MB disk and the Field Edition's 360 KB disk also come as disks
-  that start a PC: put one in drive A: and start the machine (or an
-  emulator) from it, and StarStereo runs, with no DOS needed on the machine.
-  What starts it is FreeDOS, whose files -- KERNEL.SYS, COMMAND.COM,
-  CHOICE.EXE, AUTOEXEC.BAT -- are on those disks too; everything else on
-  them is as here. FREEDOS.TXT says what it is, and where its source is.
+  There are also disks that start a PC: put one in drive A: and start the
+  machine (or an emulator) from it, and StarStereo runs, with no DOS needed
+  on the machine. Each carries one program: a 1.44 MB disk with StarStereo
+  93 (started from the disk it runs as 1.9 -- there is no Windows -- and in
+  Windows the same disk is the full program), a 1.44 MB disk with
+  StarStereo 3.0, and the Field Edition's 360 KB disk. What starts them is
+  FreeDOS, whose files -- KERNEL.SYS, COMMAND.COM, AUTOEXEC.BAT -- are on
+  them too. FREEDOS.TXT says what FreeDOS is, and where its source is.
 
 
   WHAT IT NEEDS

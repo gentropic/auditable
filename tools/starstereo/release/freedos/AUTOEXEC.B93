@@ -1,0 +1,10 @@
+@ECHO OFF
+REM StarStereo 93, started from its disk. (The disk starts the PC with FreeDOS: see FREEDOS.TXT.)
+REM With no Windows, STAR93.EXE runs as it does under DOS: StarStereo 1.9, the Field Edition.
+PROMPT $P$G
+PATH A:\
+STAR93 JOINTS.CSV
+ECHO.
+ECHO   Started from this disk, STAR93 is StarStereo 1.9: STAR93 FOLD.CSV, STAR93 /? ...
+ECHO   In Windows, the same disk is StarStereo 93 itself: run A:\SETUP, or A:\STAR93.
+ECHO.

@@ -151,10 +151,11 @@ Windows with Win32s. Windows~95 and every Windows since run StarStereo~93 as it 
 \margin{A 5\(\frac14\)-inch drive}{The Field Edition comes on a 360~KB disk of its own, with the samples: the disk for a
 PC that has only the older drives.}
 
-The 1.44~MB disk and the Field Edition's 360~KB disk also come as disks that start a PC with no DOS of its own. Put
-one in drive A: and switch on: the 1.44~MB disk asks whether to run StarStereo~3.0 or~1.9, and the 360~KB disk runs
-the Field Edition. What starts them is FreeDOS, a free DOS, whose files are on those disks too; otherwise they are the
-same disks. \typed{FREEDOS.TXT} says what FreeDOS's files are, and where its source is.
+Three disks also start a PC with no DOS of its own, each with one program. Put one in drive A: and switch on. The
+1.44~MB disk with StarStereo~93 runs it as it runs without Windows---as StarStereo~1.9---and in a Windows PC the same
+disk is StarStereo~93 itself, Setup and all; the 1.44~MB disk with StarStereo~3.0 runs 3.0; and the Field Edition's
+360~KB disk runs the Field Edition. What starts them is FreeDOS, a free DOS, whose files are on those disks too.
+\typed{FREEDOS.TXT} says what FreeDOS's files are, and where its source is.
 
 To start a PC with your own DOS instead, make a startup disk of your own: DOS's system files come from your copy of
 DOS, and StarStereo's from these disks.
@@ -163,14 +164,21 @@ DOS, and StarStereo's from these disks.
 \begin{procedure}{To make a startup disk with your own DOS}
   \item Put a blank disk in drive A: and type \typed{FORMAT A: /S}. \typed{/S} puts DOS's system files on it, so it
     starts the PC. (A disk that is formatted already: \typed{SYS A:} does the same, and keeps what is on it.)
-  \item Copy StarStereo onto it: \typed{COPY STAR30.EXE A:} and the samples you want, such as
-    \typed{COPY JOINTS.CSV A:}---or \typed{STAR19.EXE} and its three \typed{.MOD} files, for a PC older than a 386.
-  \item To have StarStereo start by itself, make an \typed{AUTOEXEC.BAT} on the disk with the one line
-    \typed{STAR30 JOINTS.CSV}. Without it, the PC stops at the \typed{A:\textbackslash>} prompt, and you type it.
+  \item Copy one of these programs onto it, with the samples you want (\typed{COPY JOINTS.CSV A:}, say):
+    \begin{itemize}[leftmargin=1.2em, itemsep=1pt, label=\textbullet]
+      \item \typed{STAR93.EXE}: started from the disk it runs as StarStereo~1.9, and in Windows the same disk is
+        StarStereo~93---a disk that runs something anywhere, and the whole program where it can;
+      \item \typed{STAR30.EXE}: StarStereo~3.0, for a 386 kept for DOS;
+      \item \typed{STAR19.EXE} and its three \typed{.MOD} files: the Field Edition alone, for the oldest PCs and the
+        smallest disks.
+    \end{itemize}
+  \item To have StarStereo start by itself, make an \typed{AUTOEXEC.BAT} on the disk with the one line that starts
+    it, such as \typed{STAR30 JOINTS.CSV}. Without it, the PC stops at the \typed{A:\textbackslash>} prompt, and you
+    type it.
 \end{procedure}
 
-A 1.44~MB or 720~KB disk holds DOS and StarStereo~3.0 with room for your data; a 360~KB disk holds DOS and the Field
-Edition.
+With DOS on it, a 1.44~MB or 1.2~MB disk holds any of the three; a 720~KB disk, StarStereo~3.0 or the Field Edition
+(\typed{STAR93.EXE} is too big for one); a 360~KB disk, the Field Edition.
 
 \subsection{What StarStereo remembers, and where}
 \index{STAR93.INI@\typed{STAR93.INI}}\index{portable use}\index{settings}% (index)
