@@ -32,6 +32,13 @@
   the MCP adapter that lets an AI assistant drive it, and the disks that
   start a PC with FreeDOS (FREEDOS.TXT).
 
+  StarStereo is heavily inspired by OpenStereo, the open-source stereonet
+  program begun by Carlos Grohmann and Ginaldo Campanha (Grohmann & Campanha
+  2010), and rewritten as OpenStereo 2 by Arthur Endlein for his master's;
+  its current development is at https://github.com/spamlab-usp/openstereo.
+  StarStereo shares no code with OpenStereo: it was written from scratch in
+  C, its methods taken from the papers cited in the guide.
+
   Win32s, MS-DOS, Windows and Word are Microsoft's; Win32s is not on these
   disks. Other programs named in the guide belong to their makers. Nothing
   here is endorsed by any of them.
