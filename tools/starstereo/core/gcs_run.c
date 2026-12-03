@@ -270,6 +270,69 @@ static long index_of(const gnode *at, const gval *iv, long n, const char *what)
     if (i < 0 || i >= n) gx_error(at, "%ld is past the end of %s of %ld (its items are 0 to %ld)", i, what, n, n - 1);
     return i;
 }
+/* a comprehension, [item for each x in xs if test] or [item for i = a to b step s if test]: the item for each x that
+   passes the test, as a list. The loop's name is the comprehension's own: a value it had before is given back after,
+   and a name it made is taken away again -- nothing leaks out. A list, a table (its rows) or a text (its letters), as
+   for each; a range counted as for counts */
+static gval comp_one(const gnode *e, gval x, glist *l)   /* x given to the loop's name, tested, the item kept */
+{
+    gval *v = var_make(e->name), c, it;
+    gv_drop(v); *v = x;
+    if (e->body) {
+        gx_eval(e->body, &c);
+        gx_need(e->body, &c, T_BOOL, "true or false (the if of a [... for ...])");
+        if (!c.u.b) return G_NOTHING;
+    }
+    gx_eval(e->c, &it);
+    gl_push(l, it);
+    return G_NOTHING;
+}
+static gval comp(const gnode *e)
+{
+    glist *l = gl_new(8);
+    gval *had = var_in(GR->fr, e->name), saved = G_NOTHING;
+    int existed = had != 0, i0;
+    long i, n;
+    if (existed) { saved = *had; gv_ref(&saved); }
+    if (e->op == 0) {
+        gval coll;
+        gx_eval(e->a, &coll);
+        if (coll.t == T_LIST) n = ((glist *)coll.u.o)->n;
+        else if (coll.t == T_TABLE) n = ((gtable *)coll.u.o)->nr;
+        else if (coll.t == T_TEXT) n = u8_count(gv_s(&coll), gv_len(&coll));
+        else { gx_error(e->a, "[... for each ...] goes through a list, a table or a text, not %s", gv_type(&coll)); n = 0; }
+        for (i = 0; i < n; i++) {
+            gval x;
+            if (coll.t == T_LIST) { x = ((glist *)coll.u.o)->v[i]; gv_ref(&x); }
+            else if (coll.t == T_TABLE) x = gt_row((gtable *)coll.u.o, i);
+            else { long p = u8_offset(gv_s(&coll), gv_len(&coll), i), q = u8_offset(gv_s(&coll), gv_len(&coll), i + 1); x = gv_text(gv_s(&coll) + p, q - p); }
+            comp_one(e, x, l);
+        }
+        gv_drop(&coll);
+    } else {
+        gval a, b, st;
+        dec k, step;
+        int up, r;
+        gx_eval(e->a, &a); gx_need(e->a, &a, T_NUM, "a number to start from");
+        gx_eval(e->b, &b); gx_need(e->b, &b, T_NUM, "a number to go to");
+        if (e->els) { gx_eval(e->els, &st); gx_need(e->els, &st, T_NUM, "a number for the step"); step = st.u.n; }
+        else dec_int(&step, 1);
+        if (dec_is_zero(&step)) gx_error(e->els, "a step of 0 goes nowhere");
+        if (!dec_isfinite(&a.u.n) || !dec_isfinite(&b.u.n) || !dec_isfinite(&step)) gx_error(e, "a range counts from one number to another: not inf or nan");
+        up = dec_sign(&step) > 0;
+        for (k = a.u.n; up ? dec_cmp(&k, &b.u.n) <= 0 : dec_cmp(&k, &b.u.n) >= 0; ) {
+            comp_one(e, gv_num(&k), l);
+            if ((r = dec_add(&k, &step, &k)) != DEC_OK) gx_dec(e, r, "the range's count");
+        }
+    }
+    for (i0 = 0; i0 < GR->fr->n; i0++) if (name_eq(GR->fr->v[i0].name, e->name)) break;   /* (the loop's name: as it was) */
+    if (i0 < GR->fr->n) {
+        gv_drop(&GR->fr->v[i0].v);
+        if (existed) GR->fr->v[i0].v = saved;
+        else { GR->fr->v[i0] = GR->fr->v[GR->fr->n - 1]; GR->fr->n--; }
+    }
+    return gv_list(l);
+}
 void gx_eval(const gnode *e, gval *out)
 {
     gval a, b;
@@ -287,6 +350,7 @@ void gx_eval(const gnode *e, gval *out)
         for (x = e->a; x; x = x->next) { gx_eval(x, &a); gl_push(l, a); }
         *out = gv_list(l);
         return; }
+    case N_COMP: *out = comp(e); return;
     case N_REC: {
         grec *r = gr_new(4);
         const gnode *x;

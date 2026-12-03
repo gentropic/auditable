@@ -7,10 +7,7 @@ param mean = plane"120/50" label "Their mean"
 
 seed 1993
 for each kappa in [5, 20, 100]
-  ps = []
-  for i = 1 to n
-    append ps, random.fisher(mean, kappa)
-  next
+  ps = [random.fisher(mean, kappa) for i = 1 to n]
   name = "kappa " & kappa
   new_layer(name, ps)
   contour kamb

@@ -54,3 +54,11 @@ end function
 outer = 100
 b = 5
 print local_test(1), b
+# comprehensions: map, filter, a range and its step, a text, nested; the loop's name its own
+ps = [plane"010/20", plane"120/50", plane"200/70", plane"300/35"]
+print [dip(p) for each p in ps], [fmt(p, 0) for each p in ps if dip(p) > 40]
+print [i * i for i = 1 to 5], [i for i = 10 to 1 step -4], [w for each w in "xyz"], [v for each v in []]
+print [[i + j for j = 1 to 2] for i = 1 to 3]
+p = "before"
+q = [p for each p in [1, 2]]
+print p, q

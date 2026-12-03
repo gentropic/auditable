@@ -73,7 +73,9 @@ int    gv_equal(const gval *a, const gval *b);       /* = (deep; planes and line
 enum {
     N_LIT, N_VAR, N_LIST, N_REC, N_UNARY, N_BIN, N_FIELD, N_INDEX, N_SLICE, N_CALL, N_INTERP, N_ARG,
     S_ASSIGN, S_PARAM, S_IF, S_FOR, S_EACH, S_WHILE, S_BREAK, S_CONTINUE, S_WITH, S_SUB, S_FUNC, S_RETURN,
-    S_PRINT, S_ASSERT, S_USE, S_STOP, S_CMD, S_CALL, S_SEED, S_NOP, S_EMIT, S_STRICT
+    S_PRINT, S_ASSERT, S_USE, S_STOP, S_CMD, S_CALL, S_SEED, S_NOP, S_EMIT, S_STRICT,
+    N_COMP                                /* [x for each x in xs if ...], [i for i = 1 to n]: c the item, name the loop's, a the
+                                             list (op 0) or the start (op 1), b the end, els the step, body the if */
 };
 enum { O_OR = 1, O_AND, O_NOT, O_EQ, O_NE, O_LT, O_LE, O_GT, O_GE, O_CAT, O_ADD, O_SUB, O_MUL, O_DIV, O_MOD, O_IDIV, O_NEG, O_POW };
 typedef struct gnode gnode;

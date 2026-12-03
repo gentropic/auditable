@@ -258,6 +258,14 @@ Nothing turns into anything else by itself: \typed{"1" + 2} is an error (\typed{
 \typed{if n then} with a number is one too (\typed{if n <> 0 then}). A list and a number, or two lists of one length,
 work item by item: \typed{t.dip + 5}, \typed{mean(t.dip)}.
 
+\index{comprehensions}\index{lists!comprehensions}% (index)
+A list can be written as what it holds: \typed{[dip(p) for each p in ps]} is each plane's dip,
+\typed{[p for each p in ps if dip(p) > 40]} the steep ones, \typed{[i * i for i = 1 to 10]} the first ten squares
+(\typed{step}, as in a \typed{for}). It goes through a list, a table's rows or a text's letters, as \typed{for each}
+does; the \typed{if} is a test, true or false. Its loop's name is its own: a name of the script's called the same keeps
+its value. (Comprehensions came to StarStereo~93 in its 2007 release, from Miranda and Haskell by way of a
+geologist who read Turner.)
+
 \section{Statements}
 \index{GCS!statements}\index{sub@\typed{sub}}\index{function@\typed{function}}% (index)
 
@@ -436,14 +444,8 @@ they were drawn with?
 
 \begin{center}\small
 \begin{tabular}{@{}l@{}}
-\typed{ks = []}\\
-\typed{for r = 1 to 200}\\
-\typed{\ \ s = []}\\
-\typed{\ \ for i = 1 to 20}\\
-\typed{\ \ \ \ append s, random.fisher(plane"120/50", 25)}\\
-\typed{\ \ next}\\
-\typed{\ \ append ks, fisher(s).kappa}\\
-\typed{next}\\
+\typed{ks = [fisher([random.fisher(plane"120/50", 25) for i = 1 to 20]).kappa \_}\\
+\typed{\ \ \ \ \ \ for r = 1 to 200]}\\
 \typed{print median(ks), min(ks), max(ks)}
 \end{tabular}
 \end{center}

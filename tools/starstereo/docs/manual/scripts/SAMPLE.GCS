@@ -8,10 +8,7 @@ param kappa = 30 label "The set's concentration (kappa)" range 2 to 1000
 seed 1953
 mean = plane"300/60"
 for each n in [10, 40, 160, 640]
-  ps = []
-  for i = 1 to n
-    append ps, random.fisher(mean, kappa)
-  next
+  ps = [random.fisher(mean, kappa) for i = 1 to n]
   new_layer("n " & n, ps)
   cone
   f = fisher()

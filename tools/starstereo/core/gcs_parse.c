@@ -301,7 +301,30 @@ static gnode *primary(void)
     if (*P == '[') {
         P++;
         n = mk(N_LIST, s);
-        if (!op("]")) { gnode **t = &n->a; do { *t = expr(); t = &(*t)->next; } while (op(",")); need("]", "a , or a ]"); }
+        if (!op("]")) {
+            gnode **t = &n->a, *first = expr();
+            if (kw("for")) {                          /* a comprehension: [item for each x in list if test], [item for i = a to b] */
+                n->k = N_COMP; n->c = first;
+                if (kw("each")) {
+                    n->op = 0; n->name = name("the loop's name ([x for each x in xs])");
+                    if (!kw("in")) perr("in expected here ([x for each x in xs])");
+                    n->a = expr();
+                } else {
+                    n->op = 1; n->name = name("the loop's name ([i for i = 1 to 10])");
+                    need("=", "= ([i for i = 1 to 10])");
+                    n->a = expr();
+                    if (!kw("to")) perr("to expected here ([i for i = 1 to 10])");
+                    n->b = expr();
+                    if (kw("step")) n->els = expr();
+                }
+                if (kw("if")) n->body = expr();
+                need("]", "a ] (or an if, before it)");
+                return n;
+            }
+            *t = first; t = &first->next;
+            while (op(",")) { *t = expr(); t = &(*t)->next; }
+            need("]", "a , or a ]");
+        }
         return n;
     }
     if (*P == '{') {
@@ -839,6 +862,7 @@ static void chk(const gnode *n, nset *s)          /* one node (its own chain lef
         { const gnode *a; for (a = n->b; a; a = a->next) chk(a->k == N_ARG ? a->a : a, s); }
         break;
     case N_LIST: case N_INTERP: case S_PRINT: case S_CMD: chks(n->a, s); break;
+    case N_COMP: chk(n->a, s); chk(n->b, s); chk(n->els, s); ns_add(s, n->name); chk(n->c, s); chk(n->body, s); break;   /* (its loop's name given a value) */
     case N_REC: { const gnode *a; for (a = n->a; a; a = a->next) chk(a->a, s); } break;
     case N_UNARY: case N_FIELD: case S_RETURN: case S_SEED: chk(n->a, s); break;
     case S_PARAM: chk(n->a, s); chk(n->b, s); chk(n->c, s); chks(n->body, s); break;
