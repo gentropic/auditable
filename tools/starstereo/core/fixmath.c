@@ -5,8 +5,11 @@
  * angle is ever converted to radians on the way in. The angle register runs in
  * Q9.22 (a Q16.16 table would carry up to eight LSBs of rounding through the
  * sixteen steps). Sixteen steps leave at most 0.0018 degrees, and one
- * first-order step on the residue (sin z = z this close to 0) takes the result
- * to the last bit.
+ * first-order step on the residue (sin z = z this close to 0) takes cos and sin
+ * to within 24 LSBs of Q2.30 (2e-8; each step's shift truncates) -- tested over
+ * every angle, and far finer than the Q16.16 angle it was given. The axes
+ * themselves are exact (cordic_rot): a horizontal line's sin 0 of -5 LSBs put
+ * it above the horizon, and the lower hemisphere turned it round.
  */
 #include <stdlib.h>
 #include "fixmath.h"
@@ -138,6 +141,11 @@ void cordic_rot(s32 deg, s32 *cosv, s32 *sinv)
     if (z > DEG180) z -= DEG360;                   /* (-180, 180] */
     if (z > DEG90) { z -= DEG180; flip = 1; }      /* CORDIC converges within +-99.9 degrees */
     else if (z < -DEG90) { z += DEG180; flip = 1; }
+    if (z == 0 || z == DEG90 || z == -DEG90) {     /* the axes exactly: CORDIC's truncations leave sin 0 = -5 LSB */
+        c = z ? 0 : FRAC_ONE; s = z == 0 ? 0 : z > 0 ? FRAC_ONE : -FRAC_ONE;
+        if (flip) { c = -c; s = -s; }
+        *cosv = c; *sinv = s; return;
+    }
     z <<= 6;                                       /* Q16.16 -> Q9.22 */
     for (i = 0; i < CORDIC_N; i++) {
         t = x;
@@ -156,6 +164,7 @@ s32 cordic_atan2(s32 y, s32 x)
     s32 z = 0, t, add = 0;
     int i;
     if (x == 0 && y == 0) return 0;
+    if (x == (s32)(-0x7FFFFFFFL - 1) || y == (s32)(-0x7FFFFFFFL - 1)) { x >>= 1; y >>= 1; }   /* (-x of INT_MIN overflows) */
     if (x < 0) { x = -x; y = -y; add = DEG180; }   /* now in the right half-plane */
     /* scale so the larger is in [2^27, 2^28): headroom for CORDIC's growth (x1.65), and precision */
     while (uabs(x) >= (1UL << 28) || uabs(y) >= (1UL << 28)) { x >>= 1; y >>= 1; }

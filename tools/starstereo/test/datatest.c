@@ -673,6 +673,28 @@ int main(int argc, char **argv)
         doc_clear();
     }
 
+    {   /* a horizontal line and a vertical plane keep their way round: CORDIC's sin 0 was -5 LSBs, which put 030/00
+           above the horizon, and the lower hemisphere turned it to 210/00 (and 000/90 to 180/90) */
+        int t, badl = 0, badp = 0;
+        s32 c, s;
+        for (t = 0; t < 360; t++) {
+            dvec d;
+            s32 a, b;
+            st_line((s32)t << 16, 0, &d); st_to_line(&d, &a, &b);
+            if (((a + 32768) >> 16) % 360 != t || b != 0) badl++;
+            st_line((s32)((t + 180) % 360) << 16, 0, &d); st_to_plane(&d, &a, &b);   /* (a vertical plane's pole) */
+            if (((a + 32768) >> 16) % 360 != t || b != FIX(90)) badp++;
+        }
+        check(!badl, "every whole trend at plunge 00 comes back as it went (not its other end)");
+        check(!badp, "every vertical plane comes back with its own dip direction");
+        cordic_rot(0, &c, &s); check(c == FRAC_ONE && s == 0, "cos 0 and sin 0 exact");
+        cordic_rot(FIX(90), &c, &s); check(c == 0 && s == FRAC_ONE, "cos 90 and sin 90 exact");
+        cordic_rot(FIX(180), &c, &s); check(c == -FRAC_ONE && s == 0, "cos 180 and sin 180 exact");
+        cordic_rot(FIX(270), &c, &s); check(c == 0 && s == -FRAC_ONE, "cos 270 and sin 270 exact");
+        check(cordic_atan2(0, (s32)(-0x7FFFFFFFL - 1)) == FIX(180) && cordic_atan2((s32)(-0x7FFFFFFFL - 1), -1) == -FIX(90),
+              "atan2 with an input of -2^31: right (its negation would overflow)");
+    }
+
     printf("%s\n", fails ? "SOME FAILED" : "all passed");
     return fails ? 1 : 0;
 }

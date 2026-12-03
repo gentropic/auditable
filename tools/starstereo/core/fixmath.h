@@ -44,7 +44,8 @@ s32  frac_acos(s32 c);                             /* Q2.30 -> Q16.16 deg in [0,
 s32  log2_frac(s32 x);                             /* Q2.30, x > 0 -> log2 x in Q16.16 */
 s32  deg_norm(s32 deg);                            /* Q16.16 deg -> [0, 360) */
 #ifndef FIELD_EDITION
-s32  fix_exp2(s32 x);                           /* 2^x: Q16.16 in, Q16.16 out (x below 15) */
+s32  fix_exp2(s32 x);                           /* 2^x: Q16.16 in, Q16.16 out (x above -17, below 15:
+                                                    past -17 its last shift would be 32 or more, which C leaves undefined) */
 #endif
 
 #endif
