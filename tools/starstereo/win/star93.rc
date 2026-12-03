@@ -26,7 +26,6 @@ BEGIN
         MENUITEM "&Export the net (EPS, PDF, DXF, HP-GL, WMF)...", IDM_EXPORT
         MENUITEM "Save the &report (text, RTF)...", IDM_SAVEREP
         MENUITEM "Report te&mplate...",             IDM_REPTPL
-        MENUITEM "Run a scrip&t...",                IDM_RUNSCRIPT
         MENUITEM "&Print the net...\tCtrl+P",       IDM_PRINT
         MENUITEM SEPARATOR
         MENUITEM "&Install StarStereo on this computer...", IDM_INSTALL
@@ -138,6 +137,21 @@ BEGIN
         MENUITEM "&Uncertainty (the readings' error)...", IDM_UNC
         MENUITEM SEPARATOR
         MENUITEM "Stat&istics",                     IDM_REPORT
+    END
+    POPUP "&Scripts"
+    BEGIN
+        MENUITEM "&Run a script...",                IDM_RUNSCRIPT
+        MENUITEM SEPARATOR
+        POPUP "&My scripts"
+        BEGIN
+            MENUITEM "(the folder)",                IDM_SCRMY, GRAYED
+        END
+        POPUP "&Examples"
+        BEGIN
+            MENUITEM "(beside the program)",        IDM_SCREX, GRAYED
+        END
+        MENUITEM SEPARATOR
+        MENUITEM "&Open my scripts folder",         IDM_SCRDIR
     END
     POPUP "&Window"
     BEGIN

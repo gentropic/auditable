@@ -54,8 +54,8 @@ script's output: it is kept, as the menus keep it, among the results, and the re
 \section{Running one}
 \index{scripts!running}\index{run@\typed{run}}\index{/RUN@\typed{/RUN}}\index{parameters (scripts)}\index{undo!a script}% (index)
 
-\cmd{Run a script} on the \cmd{File} menu picks one and runs it. At the console (in StarStereo~3.0, \key{:} on the
-net) it is
+In StarStereo~93, \cmd{Run a script} on the \cmd{Scripts} menu picks one and runs it, and the menu below it holds the
+ones you keep (\emph{The Scripts menu}, below). At the console (in StarStereo~3.0, \key{:} on the net) it is
 
 \begin{center}\small\typed{run SETS.GCS}\qquad\typed{run SETS.GCS minimum=30}\end{center}
 
@@ -82,6 +82,24 @@ as if typed, with their answers, so the record reads as the session would have.
 
 \margin{Help}{\typed{help functions} lists every function, \typed{help sets} says one---the same table
 Appendix~\ref{ap:commands} is printed from.}
+
+\subsection{The Scripts menu}
+\index{Scripts menu}\index{My scripts}\index{ScriptsDir@\typed{ScriptsDir}}\index{menu@\typed{menu} (a script's line)}% (index)
+
+StarStereo~93's \cmd{Scripts} menu holds \cmd{Run a script}, the last five run, and two lists. \cmd{My scripts} are
+the \typed{.GCS} files in a folder of your own: \typed{Documents\textbackslash StarStereo\textbackslash Scripts}
+(\cmd{Open my scripts folder} makes it and shows it), or on Windows~3.1 \typed{SCRIPTS} beside the program.
+\cmd{Examples} are the ones beside the program---the four that make their own data, and the guide's. Each is listed by
+its own line, \typed{menu "Joint sets by layer"}, if it has one (\typed{menu "Field/The ridge"} puts it in a submenu
+\cmd{Field}, so a lab's scripts can come in groups); else by the title of its first remark
+(\typed{\# KAPPA.GCS -- what kappa looks like.}~is \cmd{What kappa looks like}); else by its name---the file's name
+beside it either way. The \typed{menu} line does nothing when the script runs: StarStereo~3.0 reads it and passes on.
+
+A script writes only in its own folder, and the disk or a program's folder may not be written to; so an example there
+is first copied into \typed{My scripts\textbackslash Examples} and runs from the copy---a copy already there is yours,
+and stays as it is. \typed{ScriptsDir=} in \typed{STAR93.INI} puts My scripts anywhere: a whole path, or a folder beside
+the program---\typed{ScriptsDir=SCRIPTS}---so that a copy on a stick, with its \typed{STAR93.INI} beside it, keeps its
+scripts with it.
 
 \subsection{The form}
 \index{scripts!the form}\index{parameters (scripts)!the form}\index{label@\typed{label}}\index{range@\typed{range}}\index{choose@\typed{choose}}\index{group@\typed{group}}% (index)

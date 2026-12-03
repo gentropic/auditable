@@ -729,6 +729,19 @@ static gnode *statement(void)
         if (!top_level || in_func) perr("use is for the script's top");
         return n;
     }
+    {   const char *at0 = P;                     /* menu "label": its line in STAR93's Scripts menu ("Group/label": in a
+                                                    submenu) -- read from the file by the menu, nothing here; a name
+                                                    menu (menu = 3) is still a name */
+        if (kw("menu")) {
+            sp();
+            if (*P == '"') {
+                if (!top_level || in_func) perr("menu \"label\" is for the script's top");
+                P = str_end(P);
+                return mk(S_NOP, s);
+            }
+            P = at0;
+        }
+    }
     if (kw("stop")) return mk(S_STOP, s);
     if (kw("seed")) { n = mk(S_SEED, s); n->a = expr(); return n; }
     if (kw("strict")) {                            /* strict | strict off: an inf or nan made from numbers an error */

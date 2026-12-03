@@ -35,7 +35,11 @@ HANDLE app_theme_open(HWND w, const WCHAR *cls);
 int    app_theme_size(HANDLE t, HDC dc, int part, int state, SIZE *z);   /* a part's own size (LOOK.C) */
 void   app_taskbar_progress(HWND w, int done, int of);   /* a long count on the taskbar button (VISTA.C: Windows 7 on) */
 void   app_taskbar_end(HWND w, int stopped);
-void   app_jumplist_soon(HWND w);                          /* the recent files changed: the jump list made again */
+void   app_jumplist_soon(HWND w);
+void   scripts_menu(HMENU sm);                             /* SCRIPTS.C: the Scripts menu, as it opens */
+int    scripts_command(int id);                           /* one of its commands: 1 if it was */
+void   scripts_ran(const char *path);                     /* a script run: first in the last five */
+void   scripts_mine(char *dir);                           /* My scripts' folder */                          /* the recent files changed: the jump list made again */
 int    app_themed(void);                  /* the theme in use: the toolbar drawn for it (LOOK.C) */
 int    app_bar_h(void);                   /* the toolbar's height (BAR.C) */
 void app_theme_close(HANDLE t);

@@ -242,7 +242,14 @@
 #define IDM_PROPS     1201
 #define IDM_FLOATTOG  1202
 #define IDM_ASSOC     1203
-#define IDM_INSTALL   1206                /* File > Install StarStereo on this computer (a copy not installed) */
+#define IDM_INSTALL   1206
+#define IDM_SCRRUN0   1600                /* Scripts: the last five run (1600-1604, SCRIPTS.C) */
+#define IDM_SCRRUNSEP 1605
+#define IDM_SCRIPT0   1610                /* Scripts: My scripts and Examples, one each (1610-1689) */
+#define IDM_SCRMY     1690
+#define IDM_SCREX     1691
+#define IDM_SCRNONE   1692
+#define IDM_SCRDIR    1693                /* File > Install StarStereo on this computer (a copy not installed) */
 #define IDD_PKIN      460
 #define IDD_PROSE     461
 #define IDD_PHIST     462

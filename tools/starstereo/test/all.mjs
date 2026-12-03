@@ -8,7 +8,7 @@
 //   node tools/starstereo/test/all.mjs --no-build      without building first
 //   node tools/starstereo/test/all.mjs --quick         without the slow ones (DOS emulation, the decimal oracle)
 //   node tools/starstereo/test/all.mjs cmdtest gcstest only these (names without .mjs)
-//   node tools/starstereo/test/all.mjs --gui           also the checks that open windows (countcancel, tableclip.ps1)
+//   node tools/starstereo/test/all.mjs --gui           also the checks that open windows (countcancel, tableclip.ps1, scriptsmenu.ps1)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -75,6 +75,8 @@ for (const name of suites) {
 if (flag('--gui')) {
   if (!win) line('tableclip', 'skip', 0, 'drives the Windows desktop');
   else run('tableclip', 'pwsh', ['-NoProfile', '-File', path.join(here, 'tableclip.ps1'), '-Exe', star93, '-Dir', path.join(root, 'build', 'cmdtest')]);
+  if (!win) line('scriptsmenu', 'skip', 0, 'drives the Windows desktop');
+  else run('scriptsmenu', 'pwsh', ['-NoProfile', '-File', path.join(here, 'scriptsmenu.ps1'), '-Exe', star93, '-Repo', root, '-Work', path.join(root, 'build', 'scriptsmenu')]);
 }
 
 // the summary, and each failure's output in full

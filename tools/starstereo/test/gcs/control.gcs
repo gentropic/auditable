@@ -1,5 +1,8 @@
 ; control.gcs -- blocks, loops, subs, functions (a ; line is a comment, as in old scripts)
 gcs 1
+menu "Tests/Control"            # (a line for STAR93's Scripts menu: nothing when run)
+menu = 3                          # (and menu is still a name)
+print "menu", menu
 function fact(n)
   if n <= 1 then
     return 1

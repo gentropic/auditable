@@ -438,6 +438,7 @@ static void command_(int id);
 static void command(int id) { command_(id); echo_menu(id); }
 static void command_(int id)
 {
+    if (scripts_command(id)) return;                     /* (the Scripts menu's scripts, the last five, its folder) */
     switch (id) {
     case IDM_OPEN: do_open(); break;
     case IDM_NEW: if (keep_changes()) { doc_clear(); ssd_path[0] = 0; frame_title(); set_status("a new document: F2 opens a file, F8 adds one"); } break;
@@ -680,7 +681,10 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         return 0;
     }
     case WM_DROPFILES: drop_files((HDROP)wp); return 0;
-    case WM_INITMENUPOPUP: menu_state(); break;
+    case WM_INITMENUPOPUP:
+        menu_state();
+        if (GetMenuState((HMENU)wp, IDM_SCRDIR, MF_BYCOMMAND) != (UINT)-1) scripts_menu((HMENU)wp);   /* (Scripts: looked through as it opens) */
+        break;
     case WM_MENUSELECT: hover_text[0] = 0; break;
     case WM_COMMAND:
         if (LOWORD(wp) >= IDM_OPEN && LOWORD(wp) < IDM_FIRSTCHILD) { command(LOWORD(wp)); return 0; }

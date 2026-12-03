@@ -226,6 +226,7 @@ void do_runscript(void)
     of.lpstrTitle = "Run a script";
     of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
     if (!file_dialog(&of, 0)) return;
+    scripts_ran(p);
     sprintf(line, "\"%.280s\"", p);
     con_run(line);
 }
