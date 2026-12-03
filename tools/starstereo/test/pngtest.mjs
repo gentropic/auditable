@@ -182,5 +182,21 @@ for (const [name, w, h, fn, ctype] of [
   run('rgb', 'rgb.bin', String(w), String(h), '1', '1', 'pic.png', '24');
   check("png_write_rgb: rows padded to 4 bytes, as a bitmap's are (the padding not read)", 'pic.png', w, h, rgb, 3);
 }
+// STAR93 itself (Windows, /PIPE: no window shown): png FILE, the net as File > Save picture saves it -- the PNG's
+// pixels the very bitmap's, which the same command writes with .bmp; no type typed: a PNG
+const s93 = path.join(root, 'build', 'win', 'STAR93.EXE');
+if (process.platform === 'win32' && fs.existsSync(s93)) {
+  const pw = path.join(work, 'star93');
+  fs.rmSync(pw, { recursive: true, force: true }); fs.mkdirSync(pw, { recursive: true });
+  const said = execFileSync(s93, ['/PIPE'], { cwd: pw, encoding: 'latin1', timeout: 60000,
+    input: '? new_layer("t", [plane"120/35", plane"200/60", line"30->120"])\npng NET.PNG\npng NET.BMP\npng NET2\n' });
+  ok(/^\{name: "t"[^\n]*\nok\r?\nok\r?\nok\r?\nok\r?\n?$/.test(said.replace(/\r\n/g, '\n')), 'STAR93 /PIPE: png FILE answered ok, three times', JSON.stringify(said));
+  const bmp = fs.readFileSync(path.join(pw, 'NET.BMP')), w = bmp.readInt32LE(18), h = bmp.readInt32LE(22), off = bmp.readUInt32LE(10), stride = (w * 3 + 3) & ~3;
+  const rgb = Buffer.alloc(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = off + (h - 1 - y) * stride + x * 3, d = (y * w + x) * 3; rgb[d] = bmp[s + 2]; rgb[d + 1] = bmp[s + 1]; rgb[d + 2] = bmp[s]; }
+  fs.copyFileSync(path.join(pw, 'NET.PNG'), f('star93.png'));
+  check(`STAR93's net (${w} x ${h}, the bitmap ${bmp.length} bytes) as PNG: the bitmap's pixels`, 'star93.png', w, h, rgb, 3);
+  ok(fs.existsSync(path.join(pw, 'NET2.png')) && Buffer.compare(fs.readFileSync(path.join(pw, 'NET2.png')), fs.readFileSync(path.join(pw, 'NET.PNG'))) === 0, 'png NET2 (no type): NET2.png, the same bytes');
+} else console.log('skip  STAR93 png FILE (Windows, and build/win/STAR93.EXE: node build.mjs)');
 console.log(fails ? `pngtest: ${fails} FAILED` : 'pngtest: all passed');
 process.exit(fails ? 1 : 0);

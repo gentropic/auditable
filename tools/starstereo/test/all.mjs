@@ -8,7 +8,7 @@
 //   node tools/starstereo/test/all.mjs --no-build      without building first
 //   node tools/starstereo/test/all.mjs --quick         without the slow ones (DOS emulation, the decimal oracle)
 //   node tools/starstereo/test/all.mjs cmdtest gcstest only these (names without .mjs)
-//   node tools/starstereo/test/all.mjs --gui           also the checks that open windows (countcancel, tableclip.ps1, scriptsmenu.ps1, turnlive.ps1, tablewheel.ps1, dpichange.ps1)
+//   node tools/starstereo/test/all.mjs --gui           also the checks that open windows (countcancel, tableclip.ps1, scriptsmenu.ps1, turnlive.ps1, tablewheel.ps1, dpichange.ps1, savepic.ps1: its dialog takes the focus)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -83,6 +83,8 @@ if (flag('--gui')) {
   else run('dpichange', 'pwsh', ['-NoProfile', '-File', path.join(here, 'dpichange.ps1'), '-Exe', star93, '-Dir', path.join(root, 'build', 'cmdtest')]);
   if (!win) line('turnlive', 'skip', 0, 'drives the Windows desktop');
   else run('turnlive', 'pwsh', ['-NoProfile', '-File', path.join(here, 'turnlive.ps1'), '-Exe', star93, '-Data', path.join(root, 'build', 'cmdtest', 'JOINTS.CSV'), '-Work', path.join(root, 'build', 'turnlive')]);
+  if (!win) line('savepic', 'skip', 0, 'drives the Windows desktop');
+  else run('savepic', 'pwsh', ['-NoProfile', '-File', path.join(here, 'savepic.ps1'), '-Exe', star93, '-Data', path.join(root, 'build', 'cmdtest', 'JOINTS.CSV'), '-Work', path.join(root, 'build', 'savepic')]);
 }
 
 // the summary, and each failure's output in full

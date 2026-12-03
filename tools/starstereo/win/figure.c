@@ -209,6 +209,11 @@ void do_savebmp(void)
     of.lpstrTitle = "Save the net as a picture";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     if (!file_dialog(&of, 1)) return;
+    {   char *b = p, *s;                            /* the name's start (not nFileOffset: WIDE.C's and VISTA.C's dialogs
+                                                       leave it unset), so a dot in a folder's name isn't a type */
+        for (s = p; *s; s++) if (*s == '\\' || *s == '/' || *s == ':') b = s + 1;
+        of.nFileOffset = (WORD)(b - p);
+    }
     if (!strrchr(p + of.nFileOffset, '.') && strlen(p) + 4 < sizeof p) {   /* no type typed: the one chosen -- and the
                                                                               dialog asked about the name without it */
         FILE *f;
