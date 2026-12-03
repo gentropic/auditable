@@ -58,6 +58,8 @@ void app_refresh(void);                  /* the data or a setting changed: the n
 int  app_save_doc(const char *p, char *m);   /* the document saved as p (an .SSD); m: what happened */
 int  app_open(const char *path);         /* 1 opened */
 const char *app_status_text(void);       /* what the status line says */
+int  save_picture(const char *path);     /* the net, 1000 x 700: PNG when the name ends .png, else BMP; 1 written (FIGURE.C) */
+int  is_png(const char *path);           /* the name ends .png, any case */
 int  con_piping(void);                   /* STAR93 /PIPE running (or a live line): no one to ask */
 int  con_live(char *line, HANDLE out);   /* CONSOLE.C: a line from a program driving this window, answered to out */
 int  con_live_running(void);             /* ... one is running now */

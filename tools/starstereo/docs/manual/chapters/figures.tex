@@ -92,10 +92,12 @@ program's, scaled to fit this page.}
 \end{figure}
 
 \section{Pictures}
-\index{BMP}% (index)
+\index{BMP}\index{PNG}% (index)
 
-\cmd{Save the net as a picture} writes a bitmap (\typed{.bmp}), 1000 by 700 pixels in full colour, for programs that
-take only pictures: a slide, a web page. For print, a figure file is better at any size.
+\cmd{Save the net as a picture} writes a PNG (\typed{.png}), 1000 by 700 pixels, for programs that take only
+pictures: a slide, a web page. A net has a handful of colours, so the file keeps a palette of them and comes to a few
+tens of kilobytes, where the same picture as a bitmap (\typed{.bmp}, still offered) is two megabytes. StarStereo
+writes the PNG itself, compression and all. For print, a figure file is better at any size.
 
 \section{Copying}
 \index{copying!the net}\index{clipboard!the net}% (index)

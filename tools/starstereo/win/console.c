@@ -218,6 +218,7 @@ static const char HELP[] =
     "rake PLANE RAKE   rakeof PLANE LINE   cone3 L M N   points E,N,H x3\n"
     "clear                                        the constructions off\n"
     "eps|pdf|dxf|hpgl FILE                        the picture (the net)\n"
+    "png FILE                                     ... as a picture, 1000 x 700 (FILE.bmp: a bitmap)\n"
     "figures   eps|pdf|dxf|hpgl FILE figure N     the figures, numbered; one\n"
     "undo   redo   table   run SCRIPT [name=value]   diary FILE   cls   quit\n"
     "help [NAME | functions]   ? EXPR (a value: ? sqrt(2))\n"
@@ -362,7 +363,16 @@ static int host_verb(int stage, const char *w, char **pp)
             cmd_say(app_status_text());
             return 0;
         }
-        if (cl_is(w, "pcx")) { cmd_say("pcx is STAR30's: here eps, pdf, dxf or hpgl -- or File > Save picture"); return 0; }
+        if (cl_is(w, "png")) {                       /* png FILE: the net as File > Save picture saves it (FILE.bmp: a bitmap) */
+            char q[264], *dot;
+            if (!(a = cl_word(&p))) { cmd_no("png FILE"); return 0; }
+            strncpy(q, a, sizeof q - 5); q[sizeof q - 5] = 0;
+            dot = strrchr(q, '.');
+            if (!dot || strchr(dot, '\\') || strchr(dot, '/')) strcat(q, ".png");   /* (no type: a PNG) */
+            if (!save_picture(q)) { sprintf(cmsg, "couldn't write %.60s", q); cmd_failed = 1; }
+            return 0;
+        }
+        if (cl_is(w, "pcx")) { cmd_say("pcx is STAR30's: here png FILE (or eps, pdf, dxf, hpgl) -- or File > Save picture"); return 0; }
         return CMD_NOT;
     }
     if (cl_is(w, "screen")) { cmd_say("screen is STAR30's (its video modes): a window is any size"); return 0; }

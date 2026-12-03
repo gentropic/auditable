@@ -33,6 +33,7 @@ int wide_dropped(HDROP h, UINT k, char *p, int size);
 #include "geom.h"
 #include "command.h"
 #include "star93.h"
+#include "png.h"
 
 /* the net as a picture: a bitmap of w x h, drawn as the window draws it */
 static HBITMAP net_bitmap(int w, int h)
@@ -156,6 +157,13 @@ void do_copy(void)
     CloseClipboard();
     set_status("the net is on the clipboard (a picture, and a bitmap)");
 }
+int is_png(const char *path)                        /* the name ends .png (any case) */
+{
+    size_t n = strlen(path);
+    return n >= 4 && path[n - 4] == '.' && (path[n - 3] | 32) == 'p' && (path[n - 2] | 32) == 'n' && (path[n - 1] | 32) == 'g';
+}
+/* the bitmap into a file: PNG (core/png.c: a palette when it has 256 colours or fewer, as a net has) when the name
+   ends .png, else a 24-bit BMP */
 static int write_bmp(const char *path, HBITMAP bm, int w, int h)
 {
     BITMAPINFO bi;
@@ -172,29 +180,47 @@ static int write_bmp(const char *path, HBITMAP bm, int w, int h)
     sc = GetDC(NULL);
     GetDIBits(sc, bm, 0, (UINT)h, px, &bi, DIB_RGB_COLORS);
     ReleaseDC(NULL, sc);
-    memset(&fh, 0, sizeof fh);
-    fh.bfType = 0x4D42; fh.bfOffBits = sizeof fh + sizeof bi.bmiHeader; fh.bfSize = fh.bfOffBits + (DWORD)size;
     f = file_open(path, "wb");
-    ok = f && fwrite(&fh, sizeof fh, 1, f) == 1 && fwrite(&bi.bmiHeader, sizeof bi.bmiHeader, 1, f) == 1 && fwrite(px, 1, (size_t)size, f) == (size_t)size;
-    if (f) fclose(f);
+    if (is_png(path)) ok = f && png_write_rgb(f, w, h, px, stride, 1, 1);   /* (a DIB: blue first, the bottom row first) */
+    else {
+        memset(&fh, 0, sizeof fh);
+        fh.bfType = 0x4D42; fh.bfOffBits = sizeof fh + sizeof bi.bmiHeader; fh.bfSize = fh.bfOffBits + (DWORD)size;
+        ok = f && fwrite(&fh, sizeof fh, 1, f) == 1 && fwrite(&bi.bmiHeader, sizeof bi.bmiHeader, 1, f) == 1 && fwrite(px, 1, (size_t)size, f) == (size_t)size;
+    }
+    if (f && fclose(f)) ok = 0;
     GlobalFree((HGLOBAL)px);
+    return ok;
+}
+int save_picture(const char *p)                     /* the net, 1000 x 700, PNG or BMP by the name; 1 written */
+{
+    HBITMAP bm = net_bitmap(1000, 700);
+    int ok = write_bmp(p, bm, 1000, 700);
+    DeleteObject(bm);
     return ok;
 }
 void do_savebmp(void)
 {
     OPENFILENAME of;
-    char p[260] = "NET.BMP";
-    HBITMAP bm;
+    char p[260] = "NET.PNG";
     memset(&of, 0, sizeof of);
     of.lStructSize = sizeof of; of.hwndOwner = frame;
-    of.lpstrFilter = "Bitmap (*.bmp)\0*.bmp\0";
-    of.lpstrFile = p; of.nMaxFile = sizeof p; of.lpstrDefExt = "bmp";
+    of.lpstrFilter = "PNG picture (*.png)\0*.png\0Bitmap (*.bmp)\0*.bmp\0";
+    of.lpstrFile = p; of.nMaxFile = sizeof p;       /* (no lpstrDefExt: the dialogs differ in which they'd add) */
     of.lpstrTitle = "Save the net as a picture";
     of.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     if (!file_dialog(&of, 1)) return;
-    bm = net_bitmap(1000, 700);
-    set_status(write_bmp(p, bm, 1000, 700) ? "the net is saved as a bitmap" : "couldn't write the picture");
-    DeleteObject(bm);
+    if (!strrchr(p + of.nFileOffset, '.') && strlen(p) + 4 < sizeof p) {   /* no type typed: the one chosen -- and the
+                                                                              dialog asked about the name without it */
+        FILE *f;
+        strcat(p, of.nFilterIndex == 2 ? ".bmp" : ".png");
+        if ((f = file_open(p, "rb")) != 0) {
+            char q[300];
+            fclose(f);
+            sprintf(q, "%s is there already. Replace it?", p + of.nFileOffset);
+            if (MessageBox(frame, q, "Save the net as a picture", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+        }
+    }
+    set_status(save_picture(p) ? (is_png(p) ? "the net is saved as a PNG picture" : "the net is saved as a bitmap") : "couldn't write the picture");
 }
 /* the report: everything computed, with the methods and their references (core/report.c); RTF or text by the type */
 void do_saverep(void)
