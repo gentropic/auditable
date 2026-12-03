@@ -30,6 +30,16 @@ function rng(seed) { let s = seed >>> 0; return () => (s = (Math.imul(s, 1664525
 const noise = (n, seed) => { const r = rng(seed), b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] = r(); return b; };
 const repeat = (period, n, seed) => { const p = noise(period, seed), b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] = p[i % period]; return b; };
 
+// ---- Huffman's code lengths, directly (test/hufftest.c): capped, and complete ----
+{
+  const hx = path.join(work, 'hufftest' + (process.platform === 'win32' ? '.exe' : ''));
+  execFileSync('clang', ['-std=c89', '-O2', '-Wno-unused-function', '-I' + core, '-o', hx, path.join(here, 'hufftest.c')], { stdio: 'inherit' });
+  let out = '', good = true;
+  try { out = execFileSync(hx, { encoding: 'utf8' }); } catch (e) { out = (e.stdout || '') + (e.stderr || ''); good = false; }
+  for (const l of out.trim().split(/\r?\n/)) console.log(l);
+  if (!good) fails++;
+}
+
 // ---- deflate ----
 const inputs = [
   ['nothing', Buffer.alloc(0)],
@@ -46,6 +56,14 @@ const inputs = [
   ['65 537 bytes', repeat(1000, 65537, 6)],
   ['a megabyte, runs and noise and repeats (the window slid 30 times)', Buffer.concat(Array.from({ length: 40 }, (_, i) => i % 3 === 0 ? noise(20000 + i * 37, i) : i % 3 === 1 ? Buffer.alloc(30000 - i, i) : repeat(97 + i, 25000, i)))],
   ['text: core/gcs_run.c', fs.readFileSync(path.join(core, 'gcs_run.c'))],
+  // a byte i as often as the i-th Fibonacci number: Huffman would want codes 25 bits long, deflate allows 15
+  ['bytes counted as Fibonacci numbers (codes past 15 bits, cut down)', (() => {
+    const fib = [1, 1]; while (fib.length < 25) fib.push(fib[fib.length - 1] + fib[fib.length - 2]);
+    const r = rng(9), parts = fib.flatMap((n, i) => Array(Math.min(n, 60000)).fill(i));
+    for (let i = parts.length - 1; i > 0; i--) { const j = (r() * 256 + r()) % (i + 1); [parts[i], parts[j]] = [parts[j], parts[i]]; }
+    return Buffer.from(parts);
+  })()],
+  ['300 000 bytes of four values (blocks ended by 16 K symbols, not the window)', (() => { const r = rng(10), b = Buffer.alloc(300000); for (let i = 0; i < b.length; i++) b[i] = 65 + (r() & 3); return b; })()],
 ];
 for (const [name, data] of inputs) {
   fs.writeFileSync(f('in.bin'), data);
