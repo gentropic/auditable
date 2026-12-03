@@ -683,6 +683,35 @@ static LRESULT CALLBACK TableProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         top = t; scrollbars(); InvalidateRect(w, NULL, FALSE);
         return 0;
     }
+    case 0x020A: case 0x020E: {                          /* WM_MOUSEWHEEL, WM_MOUSEHWHEEL (Windows 98 / NT 4 on, the tilt
+                                                            Vista on; Win32s never sends them): the rows -- Windows' own
+                                                            lines a notch, or a page -- or, tilted or with Shift, the
+                                                            columns. A smooth wheel or a touchpad sends less than a notch
+                                                            at a time: kept until it adds up to one */
+        static int acc_v, acc_h;
+        int d = (short)HIWORD(wp), side = m == 0x020E || (LOWORD(wp) & MK_SHIFT), n;
+        if (editor) edit_end(1);
+        if (side) {
+            int l;
+            acc_h += m == 0x020E ? d : -d;                   /* (the tilt: right is more; Shift+wheel: down is right) */
+            n = acc_h / 120; acc_h -= n * 120;
+            l = left + n;
+            if (l > ncol() - 1) l = ncol() - 1;
+            if (l < 0) l = 0;
+            if (l != left) { left = l; scrollbars(); InvalidateRect(w, NULL, FALSE); }
+        } else {
+            UINT lines = 3;
+            long t, page = rows_shown();
+            SystemParametersInfo(104 /* SPI_GETWHEELSCROLLLINES */, 0, &lines, 0);
+            acc_v += d;
+            n = acc_v / 120; acc_v -= n * 120;
+            t = top - (lines == (UINT)-1 ? n * page : n * (long)lines);   /* (up the wheel: up the table) */
+            if (t > nline() - page) t = nline() - page;
+            if (t < 0) t = 0;
+            if (t != top) { top = t; scrollbars(); InvalidateRect(w, NULL, FALSE); }
+        }
+        return 0;
+    }
     case WM_HSCROLL: {
         int l = left;
         switch (LOWORD(wp)) {

@@ -8,7 +8,7 @@
 //   node tools/starstereo/test/all.mjs --no-build      without building first
 //   node tools/starstereo/test/all.mjs --quick         without the slow ones (DOS emulation, the decimal oracle)
 //   node tools/starstereo/test/all.mjs cmdtest gcstest only these (names without .mjs)
-//   node tools/starstereo/test/all.mjs --gui           also the checks that open windows (countcancel, tableclip.ps1, scriptsmenu.ps1, turnlive.ps1)
+//   node tools/starstereo/test/all.mjs --gui           also the checks that open windows (countcancel, tableclip.ps1, scriptsmenu.ps1, turnlive.ps1, tablewheel.ps1)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -77,6 +77,8 @@ if (flag('--gui')) {
   else run('tableclip', 'pwsh', ['-NoProfile', '-File', path.join(here, 'tableclip.ps1'), '-Exe', star93, '-Dir', path.join(root, 'build', 'cmdtest')]);
   if (!win) line('scriptsmenu', 'skip', 0, 'drives the Windows desktop');
   else run('scriptsmenu', 'pwsh', ['-NoProfile', '-File', path.join(here, 'scriptsmenu.ps1'), '-Exe', star93, '-Repo', root, '-Work', path.join(root, 'build', 'scriptsmenu')]);
+  if (!win) line('tablewheel', 'skip', 0, 'drives the Windows desktop');
+  else run('tablewheel', 'pwsh', ['-NoProfile', '-File', path.join(here, 'tablewheel.ps1'), '-Exe', star93, '-Data', path.join(root, 'build', 'cmdtest', 'JOINTS.CSV')]);
   if (!win) line('turnlive', 'skip', 0, 'drives the Windows desktop');
   else run('turnlive', 'pwsh', ['-NoProfile', '-File', path.join(here, 'turnlive.ps1'), '-Exe', star93, '-Data', path.join(root, 'build', 'cmdtest', 'JOINTS.CSV'), '-Work', path.join(root, 'build', 'turnlive')]);
 }
