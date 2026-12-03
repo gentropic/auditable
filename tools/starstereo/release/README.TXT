@@ -21,7 +21,8 @@
     INSTALL.BAT   the same, for DOS
     STAR93.INI    StarStereo 93's settings, empty (see SETTINGS, below)
     *.CSV         the sample data the guide works through
-    *.GCS *.GCT   the guide's scripts and its report template
+    *.GCS *.GCT   the guide's scripts and its report template; KAPPA, FOLDAXIS,
+                  MIXSETS and SAMPLE make their own data (Chapter 14)
     PACKING.LST   what is on which disk (Setup reads it)
     README.TXT    this
     README19.TXT  the Field Edition's own

@@ -1,0 +1,37 @@
+gcs 1
+# KAPPA.GCS -- what kappa looks like. Three sets of planes drawn at random about one pole, from Fisher's
+# distribution (1953) at three concentrations; each written as a CSV, opened as a layer, contoured -- and Fisher's
+# statistics, counted from the planes, set beside the kappa they were drawn with.
+param n = 150 label "Planes in each set" range 10 to 5000
+param mean = plane"120/50" label "Their mean"
+
+# a pole drawn from Fisher's distribution about m: its angle from m by the inverse of the distribution's
+# cumulative (Fisher, Lewis & Embleton 1987, 3.6), its way round at random -- drawn about the vertical,
+# then turned onto m
+function fisher_line(m, kappa)
+  u = random()
+  t = acos(1 + ln(u + (1 - u) * exp(-2 * kappa)) / kappa)
+  az = 360 * random()
+  if t > 90 then                # past the horizontal: the same axis, pointing down the other way
+    t = 180 - t
+    az = az + 180
+  end if
+  v = line(90 - t, az - 360 * floor(az / 360))
+  return rotate(v, line(0, trend(m) + 90), 90 - plunge(m))
+end function
+
+seed 1993
+for each kappa in [5, 20, 100]
+  rows_ = []
+  for i = 1 to n
+    p = plane_of(fisher_line(pole(mean), kappa))
+    append rows_, {dipdir: round(dd(p)), dip: round(dip(p))}
+  next
+  name = "KAPPA" & kappa & ".CSV"
+  csv.write(name, rows_)
+  open {name}
+  contour kamb
+  f = fisher()
+  print name & ": drawn with kappa " & kappa & ", counted " & fmt(f.kappa, 1) & _
+        "; the mean " & fmt(dd(f.mean), 0) & "/" & fmt(dip(f.mean), 0) & ", a95 " & fmt(f.a95, 1)
+next

@@ -1,0 +1,34 @@
+gcs 1
+# SAMPLE.GCS -- how many measurements? One set, drawn at random (Fisher's distribution) again and again, more
+# planes each time: the 95% cone round its mean, a95, shrinks as one over the square root of their number --
+# about 140 / sqrt(kappa n) degrees (Fisher, Lewis & Embleton 1987, 5.21) -- so four times the planes buy half
+# the cone.
+param kappa = 30 label "The set's concentration (kappa)" range 2 to 1000
+
+function fisher_line(m, k)
+  u = random()
+  t = acos(1 + ln(u + (1 - u) * exp(-2 * k)) / k)
+  az = 360 * random()
+  if t > 90 then
+    t = 180 - t
+    az = az + 180
+  end if
+  v = line(90 - t, az - 360 * floor(az / 360))
+  return rotate(v, line(0, trend(m) + 90), 90 - plunge(m))
+end function
+
+seed 1953
+mean = plane"300/60"
+for each n in [10, 40, 160, 640]
+  rows_ = []
+  for i = 1 to n
+    p = plane_of(fisher_line(pole(mean), kappa))
+    append rows_, {dipdir: round(dd(p)), dip: round(dip(p))}
+  next
+  name = "SAMP" & n & ".CSV"           # (SAMP640.CSV: a name DOS can hold)
+  csv.write(name, rows_)
+  open {name}
+  cone
+  f = fisher()
+  print n, "planes: a95 " & fmt(f.a95, 1) & " degrees (140 / sqrt(kappa n): " & fmt(140 / sqrt(kappa * n), 1) & ")"
+next

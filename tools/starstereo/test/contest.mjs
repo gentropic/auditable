@@ -152,5 +152,31 @@ fails += gf;
     console.log(`FAIL  /PIPE: first difference at line ${k + 1}\n        STAR30: ${a[k]}\n        STAR93: ${b[k]}`);
   } else console.log(`ok    /PIPE: a session of ${input.split('\n').length - 1} lines, ${p30.split('\n').length - 1} lines back, the same from STAR30 and STAR93`);
 }
+// ---- the examples that make their own data (docs/manual/scripts): one seed, the same planes -- each run in both, in a
+// folder of its own, the same lines printed and the same CSVs written byte for byte; and each finds again what it made ----
+{
+  const { spawnSync } = await import('node:child_process');
+  const EX = [
+    { f: 'KAPPA.GCS', args: 'n=150 mean=120/50', found: (o) => [...o.matchAll(/kappa (\d+), counted ([\d.]+)/g)].every((m) => Math.abs(m[2] / m[1] - 1) < 0.25) },
+    { f: 'FOLDAXIS.GCS', args: 'axis=15->075 limbs=50 n=120 kappa=60', found: (o) => { const m = o.match(/-- ([\d.]+) degrees apart/); return m && +m[1] < 5; } },
+    { f: 'MIXSETS.GCS', args: 'kappa=40', found: (o) => (o.match(/^found: J\d/gm) || []).length === 3 },
+    { f: 'SAMPLE.GCS', args: 'kappa=30', found: (o) => { const a = [...o.matchAll(/planes: a95 ([\d.]+)/g)].map((m) => +m[1]); return a.length === 4 && a.every((x, i) => !i || x < a[i - 1]); } },
+  ];
+  for (const e of EX) {
+    const outs = [];
+    for (const [who, prog] of [['30', exe], ['93', star93]]) {
+      const d = path.join(work, 'ex' + who + '-' + e.f.replace('.GCS', ''));
+      fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(path.join(d, 'appdata'), { recursive: true });
+      fs.copyFileSync(path.join(here, '..', 'docs', 'manual', 'scripts', e.f), path.join(d, e.f));
+      const r = spawnSync(prog, ['/PIPE'], { cwd: d, input: `run ${e.f} ${e.args}\r\nquit\r\n`, encoding: 'utf8', timeout: 120000, env: { ...process.env, APPDATA: path.join(d, 'appdata') } });
+      const csv = fs.readdirSync(d).filter((x) => /\.CSV$/i.test(x)).sort().map((x) => x + ':' + fs.readFileSync(path.join(d, x)).toString('base64')).join('|');
+      outs.push({ out: (r.stdout || '').replace(/\r\n/g, '\n'), csv });
+    }
+    const same = outs[0].out === outs[1].out && outs[0].csv === outs[1].csv && outs[0].csv;
+    const ok = same && !/^error: /m.test(outs[0].out) && e.found(outs[0].out);
+    if (!ok) { fails++; console.log(`FAIL  ${e.f}: ${!same ? 'STAR30 and STAR93 differ' : 'ran, but didn\'t find again what it made'}\n${outs[0].out.split('\n').slice(0, 8).map((l) => '        ' + l).join('\n')}`); }
+    else console.log(`ok    ${e.f}: the same planes and lines from both (${outs[0].csv.split("|").length} CSV${outs[0].csv.split("|").length > 1 ? "s" : ""}), and what it made found again`);
+  }
+}
 console.log(fails ? `contest: ${fails} difference(s)` : `contest: all ${n} answers, and the GCS script's ${gn} lines, the same in STAR30 and STAR93`);
 process.exit(fails ? 1 : 0);

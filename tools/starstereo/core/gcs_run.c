@@ -92,8 +92,10 @@ void gx_need(const gnode *at, const gval *v, int t, const char *what)
 {
     static const char *const T[] = { "nothing", "a number", "a text", "true or false", "a plane", "a line", "a list", "a record", "a table" };
     if (v->t != t) {
-        if (v->t == T_NOTHING) gx_error(at, "%s is needed here, and this is nothing (a function with no answer, or an empty cell?)", what ? what : T[t]);
-        gx_error(at, "%s is needed here, not %s", what ? what : T[t], gv_type(v));
+        /* what: a thing ("a whole number": "... is needed here") or already a sentence ("plane_of takes a line": ", not") */
+        const char *w = what ? what : T[t], *need = strstr(w, " takes ") ? "" : " is needed here";
+        if (v->t == T_NOTHING) gx_error(at, "%s%s, and this is nothing (a function with no answer, or an empty cell?)", w, need);
+        gx_error(at, "%s%s, not %s", w, need, gv_type(v));
     }
 }
 int gx_whole(const gnode *at, const gval *v, long *out)
