@@ -31,3 +31,6 @@ print true and false, true or false, not true, (1 < 2) and (2 < 3)
 # the special values: inf and nan made (the warnings at the end of the run), compared, skipped
 print 1 / 0, -1 / 0, 0 / 0, 1e384 * 10, sqrt(-1), inf - inf, nan == nan, nan <> nan
 print sort([nan, inf, -inf, 1]), mean([1, nan, 2]), nanmean([1, nan, 2]), count([1, nan, ""]), ismissing(""), flags().divzero
+# round and fmt on attitudes and lists: both angles; each item (an azimuth rounded to 360: 0)
+print round(plane"359.96/40.04", 1), round(line"12.5->359.5"), round([1.25, plane"10.26/5", [2.675]], 1)
+print fmt([1, 2.5, line"5->7"], 1), fmt([], 2)

@@ -16,3 +16,18 @@ f = fisher(ps) : s = stats(ps)
 new_layer("ps", ps)
 print f.kappa == fisher().kappa, f.mean == fisher().mean, s.s3.axis == stats().s3.axis, fmt(f.kappa, 2), fmt(f.mean, 0)
 print kent(ps).kappa == kent().kappa, bingham(ps).k2 == bingham().k2
+# records: an attitude, a label, its other fields columns (numbers, texts, dates as rows() writes them); a plain
+# plane among them has none. A table (rows()): the layer copied
+R = new_layer("st", [{attitude: plane"120/35", label: "S1", depth: 12.5, note: "fresh", day: "2026-11-28"}, {attitude: line"20->300", label: "L1", depth: 3, note: "", day: "2026-12-01"}, plane"200/10", {attitude: plane"5/5", depth: 1E-7, note: "tiny"}])
+print R.planes, R.lines
+for each r in rows()
+  print r.kind, r.attitude, "[" & r.label & "]", r.depth, "[" & r.note & "]", "[" & r.day & "]"
+next
+C = new_layer("copy", rows())
+for each r in rows()
+  print r.kind, r.attitude, "[" & r.label & "]", r.depth, "[" & r.note & "]", "[" & r.day & "]"
+next
+big = new_layer("big", [{attitude: plane"1/1", n: 1234567.5}, {attitude: plane"2/2", n: 0.0001}, {attitude: plane"3/3", n: 0.0006}])
+for each r in rows()
+  print r.n
+next

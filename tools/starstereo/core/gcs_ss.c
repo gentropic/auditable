@@ -214,6 +214,100 @@ static gval rows_table(void)
     return gv_table(t);
 }
 
+/* ---- new_layer's items: a plane or a line; or a record with an attitude, perhaps a label and other fields; or a
+   table's row (rows(), so new_layer("copy", rows()) copies a layer). A field but these is a column of the layer:
+   numbers a number column (the decimals the most a value has, 4 at most -- fewer if the values are too big for
+   them), texts a text column, texts every one a date as rows() writes it (2026-11-28) a date column. kind, dipdir,
+   dip and row are rows()' own, read from the attitude: let go ---- */
+typedef struct { int n; const char *const *k; const gval *v; const gval *one; } nl_item;
+typedef struct { const char *name; int type, nd, isdate; dec big; } nl_col;
+static long nl_count(const gval *src) { return src->t == T_TABLE ? ((gtable *)src->u.o)->nr : ((glist *)src->u.o)->n; }
+static void nl_item_of(const gval *src, long i, nl_item *it)
+{
+    it->n = 0; it->k = 0; it->v = 0; it->one = 0;
+    if (src->t == T_TABLE) { gtable *t = (gtable *)src->u.o; it->n = t->nc; it->k = t->names; it->v = &t->c[i * t->nc]; return; }
+    {   const gval *g = &((glist *)src->u.o)->v[i];
+        if (g->t == T_REC) { grec *r = (grec *)g->u.o; it->n = r->n; it->k = r->k; it->v = r->v; } else it->one = g; }
+}
+static const gval *nl_field(const nl_item *it, const char *name)
+{
+    int f;
+    for (f = 0; f < it->n; f++) if (name_eq(it->k[f], name)) return &it->v[f];
+    return 0;
+}
+static int nl_own(const char *k)                 /* the fields that aren't columns */
+{
+    return name_eq(k, "attitude") || name_eq(k, "label") || name_eq(k, "kind") || name_eq(k, "dipdir") || name_eq(k, "dip") || name_eq(k, "row");
+}
+static int nl_iso_date(const char *s)            /* 2026-11-28, as rows() writes a date */
+{
+    int i;
+    s32 v;
+    if (strlen(s) != 10 || s[4] != '-' || s[7] != '-') return 0;
+    for (i = 0; i < 10; i++) if (i != 4 && i != 7 && (s[i] < '0' || s[i] > '9')) return 0;
+    return parse_date(s, &v);
+}
+static int nl_empty(const gval *v)               /* an empty cell: nothing, "", nan */
+{
+    return v->t == T_NOTHING || (v->t == T_TEXT && !gv_len(v)) || (v->t == T_NUM && dec_isnan(&v->u.n));
+}
+/* the columns the items' fields make, in the order first seen; checked: one type a column */
+static int nl_columns(const gnode *at, const gval *src, nl_col *c)
+{
+    long i, nn = nl_count(src);
+    int nc = 0, f, j;
+    char t[DEC_TEXT];
+    for (i = 0; i < nn; i++) {
+        nl_item it;
+        nl_item_of(src, i, &it);
+        for (f = 0; f < it.n; f++) {
+            const gval *v = &it.v[f];
+            int type;
+            if (nl_own(it.k[f])) continue;
+            for (j = 0; j < nc && !name_eq(c[j].name, it.k[f]); j++) ;
+            if (j == nc) {
+                if (nc == MAXCOL) gx_error(at, "new_layer: more than %d columns (a field each, but attitude and label)", MAXCOL);
+                c[nc].name = it.k[f]; c[nc].type = -1; c[nc].nd = 0; c[nc].isdate = 1; dec_int(&c[nc].big, 0); nc++;
+            }
+            if (nl_empty(v)) continue;
+            if (v->t == T_NUM) type = CT_NUM;
+            else if (v->t == T_TEXT) type = CT_TEXT;
+            else gx_error(at, "new_layer: item %ld's %s is %s -- a column holds numbers or texts", i, it.k[f], gv_type(v));
+            if (c[j].type >= 0 && c[j].type != type)
+                gx_error(at, "new_layer: %s is numbers and texts both (item %ld's is %s) -- a column holds one or the other", it.k[f], i, gv_type(v));
+            c[j].type = type;
+            if (type == CT_TEXT) { if (!nl_iso_date(gv_s(v))) c[j].isdate = 0; continue; }
+            if (dec_isfinite(&v->u.n)) {
+                dec a;
+                int d;
+                dec_text(&v->u.n, t);
+                d = num_decimals(t);
+                if (d < 0 || d > 4) d = 4;           /* (1E-7, 0.123456: to 4, a number column's most) */
+                if (d > c[j].nd) c[j].nd = d;
+                dec_abs(&v->u.n, &a);
+                if (dec_cmp(&a, &c[j].big) > 0) c[j].big = a;
+            }
+        }
+    }
+    for (j = 0; j < nc; j++) {
+        if (c[j].type < 0) c[j].type = CT_TEXT;     /* (every cell empty) */
+        else if (c[j].type == CT_TEXT && c[j].isdate) c[j].type = CT_DATE;
+        if (c[j].type == CT_NUM) {                   /* fewer decimals for big values: a cell counts in them, to 2147483646 */
+            dec lim, ten;
+            dec_int(&ten, 10);
+            for (;;) {
+                int d;
+                dec_int(&lim, 2147483646L);
+                for (d = 0; d < c[j].nd; d++) dec_div(&lim, &ten, &lim);
+                if (dec_cmp(&c[j].big, &lim) <= 0) break;
+                if (!c[j].nd) gx_error(at, "new_layer: %s has a number too big for a column (%s)", c[j].name, (dec_text(&c[j].big, t), t));
+                c[j].nd--;
+            }
+        }
+    }
+    return nc;
+}
+
 /* ---- a report template's own: the report's facts, its results and references, and the report's Markdown pieces
    (REPORT.H) -- only while a template is making a report ---- */
 static gval textv(char *m) { gval v = gv_text(m ? m : "", -1); free(m); return v; }
@@ -342,28 +436,54 @@ int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
         for (i = 0; i < nlayers; i++) { long p, q; doc_count(layers[i].ds, &p, &q); gl_push(l, layer_rec(ds_name[layers[i].ds], p, q, layers[i].visible)); }
         *out = gv_list(l); return 1;
     }
-    if (name_eq(name, "new_layer")) {          /* new_layer(name, list): a layer of the script's own planes and lines, added on
-                                                    top and made active -- no file between (csv.write and open, if one is wanted) */
-        glist *l;
-        long i, p = 0, q = 0;
-        char nm[32], t[DEC_TEXT];
+    if (name_eq(name, "new_layer")) {          /* new_layer(name, list): a layer of the script's own planes and lines -- or
+                                                    records of them with a label and columns, or a table (rows()) -- added
+                                                    on top and made active; no file between (csv.write and open, if one is wanted) */
+        static nl_col C[MAXCOL];               /* (static: not on every call's stack; new_layer calls no script) */
+        long i, nn, p = 0, q = 0;
+        int nc, c;
+        char nm[32], t[DEC_TEXT + 8];
         s32 v1, v2;
-        if (na != 2) gx_error(at, "new_layer(name, list): a name, and a list of planes and lines");
+        if (na != 2) gx_error(at, "new_layer(name, list): a name, and a list of planes and lines (or of records, or a table)");
         gx_need(at, &a[0], T_TEXT, "new_layer's name: a text");
-        gx_need(at, &a[1], T_LIST, "new_layer takes a list of planes and lines");
-        l = (glist *)a[1].u.o;
-        for (i = 0; i < l->n; i++) if (l->v[i].t != T_PLANE && l->v[i].t != T_LINE) gx_error(at, "new_layer: item %ld is %s, not a plane or a line", i, gv_type(&l->v[i]));
+        if (a[1].t != T_LIST && a[1].t != T_TABLE) gx_error(at, "new_layer takes a list of planes and lines (or of records with an attitude, or a table), not %s", gv_type(&a[1]));
+        nn = nl_count(&a[1]);
+        for (i = 0; i < nn; i++) {             /* (all checked before the layer is made: an error leaves none half made) */
+            nl_item it;
+            const gval *g, *lb;
+            nl_item_of(&a[1], i, &it);
+            if (it.one) { if (it.one->t != T_PLANE && it.one->t != T_LINE) gx_error(at, "new_layer: item %ld is %s, not a plane, a line or a record", i, gv_type(it.one)); continue; }
+            if (!(g = nl_field(&it, "attitude"))) gx_error(at, "new_layer: item %ld has no attitude (a record's plane or line: {attitude: p, label: \"S1\"})", i);
+            if (g->t != T_PLANE && g->t != T_LINE) gx_error(at, "new_layer: item %ld's attitude is %s, not a plane or a line", i, gv_type(g));
+            if ((lb = nl_field(&it, "label")) && !nl_empty(lb) && lb->t != T_TEXT) gx_error(at, "new_layer: item %ld's label is %s, not a text", i, gv_type(lb));
+        }
+        nc = nl_columns(at, &a[1], C);
         strncpy(nm, gv_s(&a[0]), sizeof nm - 1); nm[sizeof nm - 1] = 0;
         if (!nm[0]) gx_error(at, "new_layer: the layer needs a name");
         if (!doc_new(nm)) gx_error(at, "new_layer: no room for another layer (%d at most)", MAXDS);
-        for (i = 0; i < l->n; i++) {
-            int kind = l->v[i].t == T_LINE;
+        for (c = 0; c < nc; c++) if (!col_add(ncols, C[c].name, C[c].type, C[c].nd)) gx_error(at, "new_layer: no room for the column %s", C[c].name);
+        for (i = 0; i < nn; i++) {
+            nl_item it;
+            const gval *g, *lb;
+            int kind;
             long r;
-            dec_fmt(&l->v[i].u.att.a1, 6, t, sizeof t); if (!st_parse_deg(t, &v1)) continue;   /* (as typed: the same digits) */
-            dec_fmt(&l->v[i].u.att.a2, 6, t, sizeof t); if (!st_parse_deg(t, &v2)) continue;
+            nl_item_of(&a[1], i, &it);
+            g = it.one ? it.one : nl_field(&it, "attitude");
+            kind = g->t == T_LINE;
+            dec_fmt(&g->u.att.a1, 6, t, sizeof t); if (!st_parse_deg(t, &v1)) continue;   /* (as typed: the same digits) */
+            dec_fmt(&g->u.att.a2, 6, t, sizeof t); if (!st_parse_deg(t, &v2)) continue;
             if ((r = data_insert(nrows - 1, kind)) < 0) gx_error(at, "new_layer: no room for more rows");
             data_set(r, v1, v2);
             if (kind) q++; else p++;
+            if (it.one) continue;
+            if ((lb = nl_field(&it, "label")) && lb->t == T_TEXT) text_copy(rows[r].label, gv_s(lb), LBL);
+            for (c = 0; c < nc; c++) {
+                const gval *v = nl_field(&it, C[c].name);
+                if (!v || nl_empty(v)) continue;
+                if (v->t == T_TEXT) { if (!cell_put(&rows[r], c, gv_s(v))) gx_error(at, "new_layer: no memory for item %ld's %s", i, C[c].name); continue; }
+                if (dec_isfinite(&v->u.n)) dec_fmt(&v->u.n, C[c].nd, t, sizeof t); else dec_text(&v->u.n, t);   /* (inf, -inf) */
+                if (!cell_put(&rows[r], c, t)) gx_error(at, "new_layer: item %ld's %s (%s) doesn't fit its column", i, C[c].name, t);
+            }
         }
         data_refresh(); changed = 1;
         if (gcsh.replaced) gcsh.replaced();      /* (as a turned or a cored layer is: STAR93 shows it beside the others,

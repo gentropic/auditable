@@ -16,7 +16,7 @@ const ghelp gcs_helps[] = {
     { "exp", "exp(x)", "e to the x", "exp(1)  -> 2.718281828" },
     { "ln", "ln(x)", "the natural logarithm (x above 0)", "ln(10)  -> 2.302585093" },
     { "log10", "log10(x)", "the logarithm to base 10", "log10(1000)  -> 3" },
-    { "round", "round(x[, n])", "to n decimals (0 if left out), half to even; n below 0 to tens, hundreds", "round(2.675, 2)  -> 2.68" },
+    { "round", "round(x[, n])", "to n decimals (0 if left out), half to even; n below 0 to tens, hundreds; a plane or a line: both its angles; a list: each", "round(2.675, 2)  -> 2.68" },
     { "floor", "floor(x)", "the whole number at or below x", "floor(-2.5)  -> -3" },
     { "ceil", "ceil(x)", "the whole number at or above x", "ceil(-2.5)  -> -2" },
     { "min", "min(list) | min(a, b, ...)", "the least", "min([3, 1, 2])  -> 1" },
@@ -51,7 +51,7 @@ const ghelp gcs_helps[] = {
     { "join", "join(list, sep)", "the items as text, sep between", "join([1, 2], \", \")  -> \"1, 2\"" },
     { "lines", "lines(text)", "its lines, as a list (at any line end: CR LF, LF or CR)", "for each l in lines(file.read(\"notes.txt\"))" },
     { "newline", "newline", "a line's end, as text (CR LF): \"a\" & newline & \"b\" is two lines", "file.write(\"x.txt\", \"one\" & newline & \"two\")" },
-    { "fmt", "fmt(x, n)", "x with exactly n decimals, as text; a plane or a line: both its angles (fmt(p, 0): 120/35)", "fmt(2.5, 2)  -> \"2.50\"" },
+    { "fmt", "fmt(x, n)", "x with exactly n decimals, as text; a plane or a line: both its angles (fmt(p, 0): 120/35); a list: each", "fmt(2.5, 2)  -> \"2.50\"" },
     { "num", "num(text)", "the number written in it (nan if it isn't one: a missing number)", "num(\"35.5\")  -> 35.5" },
     { "text", "text(x)", "x as text, exactly (a number: the shortest form that reads back)", "text(0.1 + 0.2)  -> \"0.3\"" },
     { "append", "append(list, x)", "a new list, x at the end. As a statement, append xs, x changes xs itself", "append xs, 5" },
@@ -102,7 +102,7 @@ const ghelp gcs_helps[] = {
     { "rose", "rose(width)", "the active layer's strikes in bins of width: from, to, count", "rose(10)" },
     { "stress", "stress()", "the stress held (stress, on faults): s1 s2 s3 (lines), phi, misfit", "stress().phi" },
     { "layers", "layers", "the layers: name, planes, lines, shown", "for each L in layers" },
-    { "new_layer", "new_layer(name, list)", "a layer of a list of planes and lines, on top and active (no file): its record", "new_layer(\"drawn\", ps)" },
+    { "new_layer", "new_layer(name, list)", "a layer of a list of planes and lines -- or of records {attitude, label, columns...}, or a table (rows()) -- on top and active (no file): its record", "new_layer(\"drawn\", ps)" },
     { "rows", "rows()", "the active layer's data as a table: kind, dipdir, dip, label, and its own columns", "t = rows()" },
     { "figures", "figures()", "the figures, numbered: number, name", "figures()" },
     { 0, 0, 0, 0 }
@@ -221,8 +221,53 @@ static gval map1(const gnode *at, const char *fn, dfun f, const gval *v)
     {   dec d; ck(at, f(num_of(at, v, fn), &d), fn); return num(&d); }
 }
 static int f_abs(const dec *a, dec *r) { dec_abs(a, r); return DEC_OK; }
-static int f_round0(const dec *a, dec *r) { return dec_round(a, 0, r); }
 static dec D(long n) { dec d; dec_int(&d, n); return d; }
+/* round and fmt: a number, or a plane or a line (both its angles); a list, item by item (a list in it too) */
+typedef gval (*onefun)(const gnode *at, const gval *v, int d);
+static const dec *num_or_att(const gnode *at, const gval *v, const char *fn)
+{
+    if (v->t != T_NUM) { char t[80]; sprintf(t, "%s takes a number, a plane or a line (or a list of them)", fn); gx_need(at, v, T_NUM, t); }
+    return &v->u.n;
+}
+static gval each(const gnode *at, const gval *v, onefun f, int d)
+{
+    if (v->t == T_LIST) {
+        glist *l = (glist *)v->u.o, *r = gl_new(l->n);
+        long i;
+        for (i = 0; i < l->n; i++) gl_push(r, each(at, &l->v[i], f, d));
+        return gv_list(r);
+    }
+    return f(at, v, d);
+}
+static gval round_one(const gnode *at, const gval *v, int d)
+{
+    dec x, y;
+    if (v->t == T_PLANE || v->t == T_LINE) {    /* (an azimuth of 359.96 to one decimal: 000.0, not 360) */
+        ck(at, dec_round(&v->u.att.a1, d, &x), "round"); ck(at, dec_round(&v->u.att.a2, d, &y), "round");
+        return gv_att(v->t == T_LINE, &x, &y);
+    }
+    ck(at, dec_round(num_or_att(at, v, "round"), d, &x), "round");
+    return num(&x);
+}
+static gval fmt_one(const gnode *at, const gval *v, int d)
+{
+    char t[480];
+    if (v->t == T_PLANE || v->t == T_LINE) {    /* an attitude: both its angles to d decimals, 120/35 or 35->120 */
+        dec az, an, k360 = D(360);
+        char sa[DEC_TEXT + 4], sb[DEC_TEXT], *o = sa;
+        int ip;
+        dec_round(&v->u.att.a1, d, &az); dec_round(&v->u.att.a2, d, &an);
+        if (dec_cmp(&az, &k360) >= 0) dec_sub(&az, &k360, &az);   /* (359.6 to no decimals: 000, not 360) */
+        dec_fmt(&an, d, sb, sizeof sb); dec_fmt(&az, d, t, sizeof sa - 4);
+        ip = (int)strcspn(t, ".");
+        while (ip++ < 3) *o++ = '0';                /* (the azimuth in three figures: 045) */
+        strcpy(o, t);
+        if (v->t == T_PLANE) sprintf(t, "%s/%s", sa, sb); else sprintf(t, "%s->%s", sb, sa);
+        return mktext(t, -1);
+    }
+    if (!dec_fmt(num_or_att(at, v, "fmt"), d, t, sizeof t)) gx_error(at, "fmt: too long to write out (try text(x))");
+    return mktext(t, -1);
+}
 static int cmp_items(const gnode *at, const gval *a, const gval *b)
 {
     if (a->t == T_NUM && b->t == T_NUM) return dec_cmp(&a->u.n, &b->u.n);
@@ -653,8 +698,7 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         nargs(at, name, n, 1, 2);
         if (n == 2) gx_whole(at, &a[1], &d);
         if (d < -400 || d > 400) gx_error(at, "round to %ld decimals?", d);
-        if (n == 1) { *out = map1(at, name, f_round0, &a[0]); return 1; }
-        ck(at, dec_round(num_of(at, &a[0], name), (int)d, &r), name); *out = num(&r); return 1;
+        *out = each(at, &a[0], round_one, (int)d); return 1;
     }
     if (is(name, "atan2")) { nargs(at, name, n, 2, 2); ck(at, dec_atan2(num_of(at, &a[0], name), num_of(at, &a[1], name), &r), name); *out = num(&r); return 1; }
     if (is(name, "random.fisher")) {
@@ -854,25 +898,11 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         *out = mktext(b.s, b.n); sb_free(&b); return 1;
     }
     if (is(name, "fmt")) {
-        long d; char t[480];
+        long d;
         nargs(at, name, n, 2, 2);
         gx_whole(at, &a[1], &d);
         if (d < 0 || d > 30) gx_error(at, "fmt: 0 to 30 decimals");
-        if (a[0].t == T_PLANE || a[0].t == T_LINE) {   /* an attitude: both its angles to d decimals, 120/35 or 35->120 */
-            dec az, an, k360 = D(360);
-            char sa[DEC_TEXT + 4], sb[DEC_TEXT], *o = sa;
-            int ip;
-            dec_round(&a[0].u.att.a1, (int)d, &az); dec_round(&a[0].u.att.a2, (int)d, &an);
-            if (dec_cmp(&az, &k360) >= 0) dec_sub(&az, &k360, &az);   /* (359.6 to no decimals: 000, not 360) */
-            dec_fmt(&an, (int)d, sb, sizeof sb); dec_fmt(&az, (int)d, t, sizeof sa - 4);
-            ip = (int)strcspn(t, ".");
-            while (ip++ < 3) *o++ = '0';               /* (the azimuth in three figures: 045) */
-            strcpy(o, t);
-            if (a[0].t == T_PLANE) sprintf(t, "%s/%s", sa, sb); else sprintf(t, "%s->%s", sb, sa);
-            *out = mktext(t, -1); return 1;
-        }
-        if (!dec_fmt(num_of(at, &a[0], name), (int)d, t, sizeof t)) gx_error(at, "fmt: too long to write out (try text(x))");
-        *out = mktext(t, -1); return 1;
+        *out = each(at, &a[0], fmt_one, (int)d); return 1;
     }
     if (is(name, "num")) {
         const char *s; int u; long k;

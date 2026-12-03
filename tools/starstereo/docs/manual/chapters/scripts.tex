@@ -437,8 +437,16 @@ its way round at random, a pole drawn past the horizontal taken as the same axis
 gives a normal deviate (Box \& Muller 1958), \typed{random.normal(mean, sd)} one about a mean. \typed{new\_layer(name,
 list)} makes a layer of a list of planes and lines, on top and active, and gives back its record (\typed{name},
 \typed{planes}, \typed{lines})---in StarStereo~93 beside the others; StarStereo~3.0, which shows one set of data,
-puts it in place of what was in view, as it does a turned layer. And \typed{fmt} takes an attitude as it takes a number: \typed{fmt(p, 0)} is
-\typed{120/35}, both angles to the decimals asked for, the azimuth in three figures.
+puts it in place of what was in view, as it does a turned layer. The list may hold records instead, an attitude
+each with what goes beside it: \typed{\{attitude: p, label: "S1", depth: 12.5\}} gives the row its label, and
+every other field a column of the layer---numbers a number column, texts a text column, texts that are all dates
+as \typed{rows()} writes them (\typed{2026-11-28}) a date column. A table will do as well, so
+\typed{new\_layer("copy", rows())} copies the active layer, columns and all. Everything is checked before the layer
+is made: a record without an attitude, or a field that is a number in one record and a text in another, is
+refused, and no layer is left half made. And \typed{fmt} takes an attitude as it takes a number: \typed{fmt(p, 0)} is
+\typed{120/35}, both angles to the decimals asked for, the azimuth in three figures. \typed{round(p, 1)} rounds
+both angles of a plane or a line, an azimuth of 359.96 coming to 0 rather than 360; and both \typed{round} and
+\typed{fmt} take a list, item by item.
 
 \index{Monte Carlo}\index{bootstrap}\index{random.direction@\typed{random.direction}}\index{random.choice@\typed{random.choice}}% (index)
 The statistics take a list as well as the active layer: \typed{fisher(ps)}, \typed{stats(ps)}, \typed{kent(ps)},
