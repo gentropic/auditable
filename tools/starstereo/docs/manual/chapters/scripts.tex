@@ -72,7 +72,8 @@ as if typed, with their answers, so the record reads as the session would have.
   \item[Parameters] A script run with someone there to answer asks for its parameters first, in a form
     (below). \typed{name=value} after the script's name gives one instead, read as its default is: a number for a
     number, a plane for a plane (\typed{face=140/55}), \typed{true} or \typed{false}---and a script given its values
-    so, or run with \typed{/BATCH}, asks nothing. A batch run missing one stops, saying what to type.
+    so, run with \typed{/BATCH}, or run through a pipe (\typed{/PIPE}: no one there to answer a form), asks nothing
+    and takes the defaults for the rest. A parameter with no default stops it, saying what to type.
   \item[One undo] \cmd{Undo} after a script takes back its changes to the data in one step---not its last command
     only.
   \item[The report] Each account a script makes says so: \typed{*Made by the script SETS.GCS (minimum=30).*} sits

@@ -12,7 +12,7 @@ function fisher_line(m, k)
     t = 180 - t
     az = az + 180
   end if
-  v = line(90 - t, az - 360 * floor(az / 360))
+  v = line(90 - t, az mod 360)
   return rotate(v, line(0, trend(m) + 90), 90 - plunge(m))
 end function
 function att(p)                 # a plane as dip direction/dip, in whole degrees

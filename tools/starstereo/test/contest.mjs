@@ -159,7 +159,8 @@ fails += gf;
   const EX = [
     { f: 'KAPPA.GCS', args: 'n=150 mean=120/50', found: (o) => [...o.matchAll(/kappa (\d+), counted ([\d.]+)/g)].every((m) => Math.abs(m[2] / m[1] - 1) < 0.25) },
     { f: 'FOLDAXIS.GCS', args: 'axis=15->075 limbs=50 n=120 kappa=60', found: (o) => { const m = o.match(/-- ([\d.]+) degrees apart/); return m && +m[1] < 5; } },
-    { f: 'MIXSETS.GCS', args: 'kappa=40', found: (o) => (o.match(/^found: J\d/gm) || []).length === 3 },
+    { f: 'MIXSETS.GCS', args: '',   // (no values: a pipe runs it on its defaults, never a form no one answers)
+      found: (o) => (o.match(/^found: J\d/gm) || []).length === 3 },
     { f: 'SAMPLE.GCS', args: 'kappa=30', found: (o) => { const a = [...o.matchAll(/planes: a95 ([\d.]+)/g)].map((m) => +m[1]); return a.length === 4 && a.every((x, i) => !i || x < a[i - 1]); } },
   ];
   for (const e of EX) {

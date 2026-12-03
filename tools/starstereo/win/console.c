@@ -276,8 +276,9 @@ static int run_script(const char *path, const char *const *params, int np)
         if (in_gcs) { free(text); cmd_no("a script is running: another is used (use \"x.gcs\" as x), not run"); return 0; }
         gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = 0; gcsh.changed = gcs_changed; gcsh.form = win_form;
         in_gcs = 1;
-        r = gcs_run(text, path, params, np, !np && !getenv("STAR93_NOFORM"), err, sizeof err);   /* (nothing given: the form;
-                                                    STAR93_NOFORM for the tests, which run it unattended) */
+        r = gcs_run(text, path, params, np, !np && !cmdh.batch && !getenv("STAR93_NOFORM"), err, sizeof err);   /* (nothing
+                                                    given: the form -- not in a pipe, which has no one to answer it
+                                                    (its defaults, as /BATCH); STAR93_NOFORM for the tests) */
         in_gcs = 0;
         free(text);
         if (r == 1) {
