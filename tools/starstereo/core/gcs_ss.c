@@ -25,7 +25,7 @@ static const char *const VERBS[] = {
     "of", "select", "undo", "redo", "sets", "compare", "spacing", "cone", "kent", "bingham", "fold", "faults", "figures",
     "stress", "tendency", "results", "result", "kinematic", "uncertainty", "rose", "histogram", "phases", "mohr", "slip",
     "pt", "report", "rtf", "rotate", "weights", "core", "blind", "clear",
-    "angle", "meet", "plane", "truedip", "apparent", "rake", "rakeof", "cone3", "points", 0 };
+    "angle", "meet", "plane", "truedip", "apparent", "rake", "rakeof", "cone3", "points", "look", 0 };
 int gcs_is_command(const char *w) { int i; for (i = 0; VERBS[i]; i++) if (name_eq(VERBS[i], w)) return 1; return 0; }
 
 char gcs_box_refused[80];

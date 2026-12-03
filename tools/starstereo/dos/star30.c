@@ -588,6 +588,7 @@ static int host_verb(int stage, const char *w, char **pp)
             return 0;
         }
         if (cl_is(w, "list")) { if (in_batch) list_rows(); else view_table = 1; return 0; }
+        if (cl_is(w, "look")) { cmd_no("look is StarStereo 93's: this net is always seen from above, north up"); return 0; }
         return CMD_NOT;
     }
     if (stage == 1) {

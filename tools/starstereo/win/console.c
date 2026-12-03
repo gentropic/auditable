@@ -24,6 +24,8 @@
 #include "ssd.h"
 #include "gcs.h"
 
+void net_look(const dvec *d);                            /* NETWIN.C: the view turned to look down d (0: north up) */
+
 #define PROMPT "> "
 #define KEEP   20000
 #define NHIST  50
@@ -347,6 +349,19 @@ static int host_verb(int stage, const char *w, char **pp)
     if (stage == 1) {
         if (cl_is(w, "new")) { SendMessage(frame, WM_COMMAND, IDM_NEW, 0); return 0; }
         if (cl_is(w, "table")) { table_open(); return 0; }
+        if (cl_is(w, "look")) {                          /* look 30->120 | look 120/40 (its pole) | look home: the view turned */
+            s32 a1, a2;
+            dvec d;
+            char *sl;
+            if (!(a = cl_word(&p))) { cmd_say("look 30->120 (down a line), look 120/40 (down a plane's pole), look home (north up)"); return 0; }
+            if (lower_eq(a, "home")) { net_look(0); cmd_say("the view: north up, the centre straight down"); return 0; }
+            if ((sl = strstr(a, "->")) != 0) { *sl = 0; if (!st_parse_deg(a, &a2) || !st_parse_deg(sl + 2, &a1)) { cmd_no("look PLUNGE->TREND, e.g. look 30->120"); return 0; } st_line(a1, a2, &d); }
+            else if ((sl = strchr(a, '/')) != 0) { *sl = 0; if (!st_parse_deg(a, &a1) || !st_parse_deg(sl + 1, &a2)) { cmd_no("look DIPDIR/DIP, e.g. look 120/40"); return 0; } st_pole(a1, a2, &d); }
+            else { cmd_no("look 30->120, look 120/40, or look home"); return 0; }
+            net_look(&d);
+            cmd_say(app_status_text());
+            return 0;
+        }
         if (cl_is(w, "pcx")) { cmd_say("pcx is STAR30's: here eps, pdf, dxf or hpgl -- or File > Save picture"); return 0; }
         return CMD_NOT;
     }

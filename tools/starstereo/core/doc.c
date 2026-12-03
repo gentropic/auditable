@@ -194,22 +194,29 @@ void doc_move(int li, int to)
 }
 
 void doc_counts_stale(void) { int i; for (i = 0; i < MAXDS; i++) ds[i].cvalid = 0; cdirty = 1; }
+/* the view turned: the square grid's counts are of the view, and stale; the lattice's are of the world, and stand */
+void doc_counts_view_stale(void) { int i; for (i = 0; i < MAXDS; i++) if (ds[i].cvalid && !ds[i].cgrid) ds[i].cvalid = 0; if (!cnt_grid) cdirty = 1; }
 
 void doc_draw_layers(canvas *c)
 {
     int keep = active, i, gc;
     for (i = 0; i < nlayers; i++) {
         const layer *L = &layers[i];
+        int need, quick;
         if (!L->visible) continue;
         doc_select(L->ds);
-        if (n && L->contour && !net_quick && (cdirty || cnt_method != L->contour || cnt_grid != CNT_WANT(L->contour) || (!cnt_grid && cnt_proj != proj))) {
+        need = n && L->contour && (cdirty || cnt_method != L->contour || cnt_grid != CNT_WANT(L->contour) || (!cnt_grid && cnt_proj != proj));
+        quick = net_quick || (net_turning && (need || !cnt_grid));   /* (turning: nothing counted; the lattice's contours
+                                                    drawn as they are -- the world's, turned -- the square grid's not: its
+                                                    counts are of the view as it was) */
+        if (need && !quick) {
             data_count(L->contour, proj, 0, 0);
 #ifndef FIELD_EDITION
             if (data_cancel && cdirty) layers[i].contour = 0;   /* (counting stopped: its contours off, not counted again) */
 #endif
         }
         gc = L->circles > 0 || (L->circles < 0 && nplanes && nplanes <= 60);
-        net_data(c, net_quick || cdirty ? 0 : L->contour, gc, L->gcol, L->points, L->pcol, L->pcol, L->stats);   /* (counts not made -- one already running -- not drawn) */
+        net_data(c, quick || cdirty ? 0 : L->contour, gc, L->gcol, L->points, L->pcol, L->pcol, L->stats);   /* (counts not made -- one already running -- not drawn) */
         net_faults(c, L->faults, C_INK);
     }
     doc_select(keep);

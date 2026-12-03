@@ -31,7 +31,14 @@ long lat_count(void) { return L_nn; }
 long lat_ntri(void) { return L_nt; }
 const long *lat_tris(void) { return L_t; }
 void lat_disc(long k, s32 *x, s32 *y) { *x = L_x[k]; *y = L_y[k]; }
-int lat_dir(long k, dvec *d) { return st_inverse(L_x[k], L_y[k], ST_EQUAL_AREA, d); }
+int lat_dir(long k, dvec *d)                             /* (the world's, never the turned view's: the counts the same however it's turned) */
+{
+    int r, h = st_hold;
+    st_hold = 1; r = st_inverse(L_x[k], L_y[k], ST_EQUAL_AREA, d); st_hold = h;
+    return r;
+}
+long lat_inner(void) { return L_n; }
+int  lat_rim(void) { return (int)(L_nn - L_n); }
 
 /* ---- exact arithmetic for the triangles ---- */
 typedef struct { u32 lo; u32 hi; } w64;                   /* two's complement */
@@ -141,6 +148,8 @@ int lat_build(int n)
     free(L_x); free(L_y); free(L_t); L_x = L_y = 0; L_t = 0; L_n = 0; L_nn = L_nt = 0;
     m = (long)isqrt32((u32)(4L * 355L * n / 113L));      /* 2 sqrt(pi n) */
     if (m < 16) m = 16;
+    m += m & 1;                                          /* (even: each rim node's opposite is a rim node too -- the whole
+                                                            sphere's lattice is the hemisphere's and its mirror, met at the rim) */
     nn = n + m;
     L_x = (s32 *)malloc((size_t)nn * sizeof(s32)); L_y = (s32 *)malloc((size_t)nn * sizeof(s32));
     L_t = (long *)malloc((size_t)(2 * nn) * 3 * sizeof(long));

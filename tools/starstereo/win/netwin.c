@@ -82,10 +82,13 @@ static void turned_say(void)
     sprintf(t, "the view turned: its centre looks at %s (Home: north up again)", a);
     set_status(t);
 }
+static int net_slow;                                     /* the last whole picture took long: turning, the data alone */
 static void view_changed(int quick)
 {
-    net_quick = quick;
-    if (!quick) doc_counts_stale();                      /* (the contours counted again, in the view as it is now) */
+    net_turning = quick;                                 /* (a drag: the lattice's contours turn with it, live) */
+    net_quick = quick && net_slow;
+    if (!quick) doc_counts_view_stale();                 /* (let go: the square grid's counted again in the view as it is;
+                                                            the lattice's are the world's, and stand) */
     net_dirty = 1;
     if (netwin) InvalidateRect(netwin, NULL, FALSE);
 }
@@ -166,6 +169,13 @@ static void look_down(const dvec *d)
     v = *d; st_lower(&v); fatt(a, &v, 0);
     sprintf(t, "looking down %s (Home: north up again)", a);
     set_status(t);
+}
+/* the console's look: north up first, then down d (0: north up, the centre straight down) -- the same view from any
+   view before it, so a script's figure comes out the same */
+void net_look(const dvec *d)
+{
+    st_view_reset();
+    if (d) look_down(d); else view_reset();
 }
 static void meas_overlay(HDC dc)                         /* the measurement over the net's picture, on the screen only */
 {
@@ -296,7 +306,11 @@ LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             if (!smooth_on(mem) || !smooth_picture(mem, &rc, KS, base_name(), "File > Open (F2)", PAL, &last)) picture(mem, &rc, KS, 1, &last);
             net_dirty = 0;
             star_log("net", 0, '>');
-            if (measure) { t_net = (long)(GetTickCount() - t0); app_timing(); }
+            {   long ms = (long)(GetTickCount() - t0);
+                if (!net_turning) net_slow = ms > 150;   /* (a slow machine: the next drag shows the data alone) */
+                else if (ms > 150) net_quick = 1;      /* (a frame of a drag too slow: the rest of it the data alone) */
+                if (measure) { t_net = ms; app_timing(); }
+            }
         }
         BitBlt(dc, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);
         SelectObject(mem, old); DeleteDC(mem);

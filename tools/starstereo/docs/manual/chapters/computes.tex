@@ -164,8 +164,8 @@ golden angle, \(360^\circ\,(1 - 1/\varphi) \approx 137.5^\circ\). The equal-area
 \(r^2\) are equal areas of the sphere, and the golden angle, the most irrational of turns, never lets the nodes line up:
 they spread as evenly as points can. The turn is kept as a fraction of a whole turn in 32 bits,
 \(1\,640\,531\,527 / 2^{32}\), so that adding it is an integer addition that wraps round by itself, exact however many
-nodes. A ring of \(2\sqrt{\pi n}\) more lies on the rim, and the rest are drawn in by half a spacing so that none comes
-near the ring's chords.
+nodes. A ring of \(2\sqrt{\pi n}\) more lies on the rim---made even, so that each rim node's opposite is a rim node
+too---and the rest are drawn in by half a spacing so that none comes near the ring's chords.
 
 The nodes are joined into triangles, Delaunay's: no node inside any triangle's circumscribed circle, which gives the
 fattest triangles the points allow. StarStereo makes them as Lawson (1977) did: the rim's ring first, as a fan from one
@@ -181,6 +181,15 @@ is. Each crossing is found from the edge's lower-numbered end, so the two triang
 bit and the line has no seams. A band is the part of each triangle above its level, the corners in and the crossings
 between.
 
+The nodes are the world's: their directions in the lower hemisphere, north up, however the view is turned. A turned
+view (Chapter~\ref{ch:net}) looks partly into the upper hemisphere, where the lattice has no nodes; but the counts are
+of axes, the count at a direction the count at its opposite, so the whole sphere's lattice is the hemisphere's and its
+mirror through the centre, the two met at the rim---the even ring's opposite nodes its own, so a line crossing the rim
+from one to the other finds the same crossing from both. Each triangle is taken twice, as it is and mirrored. A
+crossing is found along the edge's chord (the straight line between its two nodes) and then made a direction again; the
+piece of a line above the view's horizon is cut off where it meets the horizon's plane, and a band's polygon is cut by
+that plane (Sutherland \& Hodgman 1974); what is left is projected. Turning then moves the contours and counts nothing.
+On the square grid it can't: its nodes are points of the net, and the net is the view's.
 \section{Counting on several processors}
 \index{threads}% (index)
 On Windows NT and since, with more than one processor, StarStereo~93 starts a thread for each. The work is cut into

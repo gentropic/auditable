@@ -23,7 +23,7 @@
 #endif
 
 int proj = ST_EQUAL_AREA, show_data = 1, show_gc = -1, contour = 0, show_stats = 1;
-int net_quick = 0;
+int net_quick = 0, net_turning = 0;
 
 void net_at(const canvas *c, s32 x, s32 y, int *sx, int *sy)
 {
@@ -265,10 +265,38 @@ static void lat_seg(canvas *c, s32 x0, s32 y0, s32 x1, s32 y1, int col)
         c->line(c, sx0, sy0, sx1, sy1, col);
     }
 }
+/* a level's segments, ns of them (each two ends, Q2.30, and the edge each end lies on), drawn as their lines: the
+   lines that meet the rim (or the horizon: an end alone on its edge) walked from that end, then the loops */
+static void lat_walk(canvas *c, long ns, const s32 *sx, const s32 *sy, const long *skey, lat_end *ends, char *done, int col)
+{
+    long k, at, s;
+    int j;
+    for (k = 0; k < 2 * ns; k++) { ends[k].key = skey[k]; ends[k].seg = k; }
+    qsort(ends, (size_t)(2 * ns), sizeof *ends, lat_cmp);
+    for (k = 0; k < ns; k++) done[k] = 0;
+    for (j = 0; j < 2; j++)
+        for (k = 0; k < 2 * ns; k++) {
+            long end = ends[k].seg, prevkey;
+            int alone = (k == 0 || ends[k - 1].key != ends[k].key) && (k + 1 == 2 * ns || ends[k + 1].key != ends[k].key);
+            if (done[end / 2] || (j == 0 && !alone)) continue;
+            at = end;                                    /* walk: in at this end, out at the segment's other */
+            for (;;) {
+                long out = at ^ 1, lo = 0, hi = 2 * ns - 1, mid, nb = -1;
+                s = at / 2;
+                done[s] = 1;
+                lat_seg(c, sx[at], sy[at], sx[out], sy[out], col);
+                prevkey = skey[out];
+                while (lo < hi) { mid = (lo + hi) / 2; if (ends[mid].key < prevkey) lo = mid + 1; else hi = mid; }   /* (the first end on that edge) */
+                for (; lo < 2 * ns && ends[lo].key == prevkey; lo++) if (!done[ends[lo].seg / 2]) { nb = ends[lo].seg; break; }
+                if (nb < 0) break;
+                at = nb;
+            }
+        }
+}
 static void lat_draw(canvas *c, int method, int fill)
 {
     static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
-    long nn = lat_build(cnt_grid), nt = lat_ntri(), i, a[3], ns, k, s, at;
+    long nn = lat_build(cnt_grid), nt = lat_ntri(), i, a[3], ns;
     const long *T = lat_tris();
     s32 *px = (s32 *)malloc((size_t)nn * sizeof(s32)), *py = (s32 *)malloc((size_t)nn * sizeof(s32)), v[3], thr, x[4], y[4];
     s32 *sx = 0, *sy = 0;                                /* each segment's two ends (Q2.30) */
@@ -315,29 +343,121 @@ static void lat_draw(canvas *c, int method, int fill)
             if (e == 2) ns++;
         }
         if (fill || !ns) continue;
-        for (k = 0; k < 2 * ns; k++) { ends[k].key = skey[k]; ends[k].seg = k; }
-        qsort(ends, (size_t)(2 * ns), sizeof *ends, lat_cmp);
-        for (k = 0; k < ns; k++) done[k] = 0;
-        for (j = 0; j < 2; j++)                          /* the lines to the rim first (an end alone on its edge), then loops */
-            for (k = 0; k < 2 * ns; k++) {
-                long end = ends[k].seg, prevkey;
-                int alone = (k == 0 || ends[k - 1].key != ends[k].key) && (k + 1 == 2 * ns || ends[k + 1].key != ends[k].key);
-                if (done[end / 2] || (j == 0 && !alone)) continue;
-                at = end;                                /* walk: in at this end, out at the segment's other */
-                for (;;) {
-                    long out = at ^ 1, lo = 0, hi = 2 * ns - 1, mid, nb = -1;
-                    s = at / 2;
-                    done[s] = 1;
-                    lat_seg(c, sx[at], sy[at], sx[out], sy[out], lc[lv]);
-                    prevkey = skey[out];
-                    while (lo < hi) { mid = (lo + hi) / 2; if (ends[mid].key < prevkey) lo = mid + 1; else hi = mid; }   /* (the first end on that edge) */
-                    for (; lo < 2 * ns && ends[lo].key == prevkey; lo++) if (!done[ends[lo].seg / 2]) { nb = ends[lo].seg; break; }
-                    if (nb < 0) break;
-                    at = nb;
-                }
-            }
+        lat_walk(c, ns, sx, sy, skey, ends, done, lc[lv]);
     }
     free(px); free(py); free(sx); free(sy); free(skey); free(ends); free(done);
+}
+
+/* ---- the lattice on a turned view (Rotate on the net): the counts were made at the world's nodes, so turning moves
+   the contours and counts nothing. The view's lower hemisphere is partly the world's upper one, where the lattice has
+   no nodes -- but the counts are axial, the count at -d the count at d: the whole sphere's lattice is the hemisphere's
+   and its mirror through the centre (its rim's opposite nodes its own: the rim is even), met at the rim. Each triangle
+   is taken twice, as it is and mirrored; its crossings found on the sphere (along the chord, from the lower-numbered
+   end as above, so neighbours agree); a line's piece above the view's horizon cut off there, a band's polygon cut by
+   the horizon's plane (Sutherland & Hodgman 1974); what is left projected. An end cut at the horizon ends its line ---- */
+static long lt_nn, lt_in;
+static int lt_m;
+static dvec *lt_v;                                         /* each node's direction in the view */
+static long lt_idx(long a, int mir)                        /* a node of a triangle's copy: itself; mirrored, the rim's
+                                                              opposite node, else a node of the mirror (a + nn) */
+{
+    if (!mir) return a;
+    if (a >= lt_in) return lt_in + (a - lt_in + lt_m / 2) % lt_m;
+    return a + lt_nn;
+}
+static void lt_dir(long i, dvec *d)                        /* node i (as lt_idx gives it) in the view */
+{
+    if (i < lt_nn) { *d = lt_v[i]; return; }
+    d->e = -lt_v[i - lt_nn].e; d->n = -lt_v[i - lt_nn].n; d->u = -lt_v[i - lt_nn].u;
+}
+static void lt_mix(const dvec *a, const dvec *b, s32 t, int sh, dvec *r)   /* a + (b - a) t (t: 2^sh is 1) */
+{
+    r->e = a->e + mulsh(b->e - a->e, t, sh); r->n = a->n + mulsh(b->n - a->n, t, sh); r->u = a->u + mulsh(b->u - a->u, t, sh);
+}
+static void lt_xy(dvec d, s32 *x, s32 *y)                   /* a direction of the view, on the net (no turn: it is turned) */
+{
+    int h = st_hold;
+    st_unit(&d);
+    st_hold = 1; st_project(&d, proj, x, y); st_hold = h;
+}
+static void lt_horizon(const dvec *p, const dvec *q, dvec *r)   /* where the chord p (below) to q (above) meets the horizon */
+{
+    lt_mix(p, q, divsh(-p->u, q->u - p->u, 30), 30, r);
+    r->u = 0;
+}
+static void lat_turned(canvas *c, int method, int fill)
+{
+    static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
+    long nt = lat_ntri(), i, a[3], ns = 0;
+    const long *T = lat_tris();
+    s32 *sx = 0, *sy = 0, v[3], thr;
+    long *skey = 0;
+    lat_end *ends = 0;
+    char *done = 0;
+    int frac = CNT_FRAC(method), lv, j, m, e, mir, k;
+    dvec d[3], pt[8], q[8];
+    lt_nn = lat_build(cnt_grid); lt_in = lat_inner(); lt_m = lat_rim();
+    if (!(lt_v = (dvec *)malloc((size_t)lt_nn * sizeof(dvec)))) return;
+    for (i = 0; i < lt_nn; i++) { if (!lat_dir(i, &lt_v[i])) lt_v[i].e = lt_v[i].n = 0, lt_v[i].u = -FRAC_ONE; st_to_view(&lt_v[i], &lt_v[i]); }
+    if (!fill) {
+        sx = (s32 *)malloc((size_t)nt * 4 * sizeof(s32)); sy = (s32 *)malloc((size_t)nt * 4 * sizeof(s32));
+        skey = (long *)malloc((size_t)nt * 4 * sizeof(long)); ends = (lat_end *)malloc((size_t)nt * 4 * sizeof(lat_end));
+        done = (char *)malloc((size_t)nt * 2);
+        if (!sx || !sy || !skey || !ends || !done) goto out;
+    }
+    for (lv = 0; lv < 4; lv++) {
+        thr = net_threshold(method, lv);
+        ns = 0;
+        for (mir = 0; mir < 2; mir++) for (i = 0; i < nt; i++) {
+            m = 0;
+            for (j = 0; j < 3; j++) {
+                long t0 = T[3 * i + j];
+                a[j] = lt_idx(t0, mir); lt_dir(a[j], &d[j]);
+                v[j] = (s32)(counts[t0 >= lt_in && mir ? a[j] : t0] << (16 - frac));   /* (a rim node mirrored: its opposite's own count) */
+                if (v[j] >= thr) m |= 1 << j;
+            }
+            if (d[0].u > 0 && d[1].u > 0 && d[2].u > 0) continue;   /* (wholly above the horizon: the other copy shows it) */
+            if (fill) {
+                int nq = 0;
+                if (!m) continue;
+                for (e = 0, j = 0; j < 3; j++) {             /* the corners in and the crossings, on the sphere */
+                    int b = (j + 1) % 3, lo = a[j] < a[b] ? j : b, hi = lo == j ? b : j;
+                    if (m >> j & 1) pt[e++] = d[j];
+                    if ((m >> j & 1) != (m >> b & 1)) lt_mix(&d[lo], &d[hi], divsh(thr - v[lo], v[hi] - v[lo], 16), 16, &pt[e++]);
+                }
+                for (j = 0; j < e; j++) {                    /* cut by the horizon: what is below it */
+                    const dvec *p = &pt[j], *n2 = &pt[(j + 1) % e];
+                    if (p->u <= 0) q[nq++] = *p;
+                    if ((p->u <= 0) != (n2->u <= 0)) { if (p->u <= 0) lt_horizon(p, n2, &q[nq]); else lt_horizon(n2, p, &q[nq]); nq++; }
+                }
+                if (nq >= 3) {
+                    s32 x[8], y[8];
+                    for (k = 0; k < nq; k++) lt_xy(q[k], &x[k], &y[k]);
+                    band_poly(c, x, y, nq, lc[lv]);
+                }
+                continue;
+            }
+            if (m == 0 || m == 7) continue;
+            for (e = 0, j = 0; j < 3 && e < 2; j++) {
+                int b = (j + 1) % 3, lo, hi;
+                if ((m >> j & 1) == (m >> b & 1)) continue;
+                lo = a[j] < a[b] ? j : b; hi = lo == j ? b : j;
+                lt_mix(&d[lo], &d[hi], divsh(thr - v[lo], v[hi] - v[lo], 16), 16, &pt[e]);
+                skey[2 * ns + e] = a[lo] * (2 * lt_nn) + a[hi];
+                e++;
+            }
+            if (e < 2 || (pt[0].u > 0 && pt[1].u > 0)) continue;
+            for (k = 0; k < 2; k++) if (pt[k].u > 0) {       /* the piece above the horizon cut off: that end ends its line */
+                lt_horizon(&pt[1 - k], &pt[k], &pt[k]);
+                skey[2 * ns + k] = -1 - (2 * ns + k);
+            }
+            lt_xy(pt[0], &sx[2 * ns], &sy[2 * ns]); lt_xy(pt[1], &sx[2 * ns + 1], &sy[2 * ns + 1]);
+            ns++;
+        }
+        if (!fill && ns) lat_walk(c, ns, sx, sy, skey, ends, done, lc[lv]);
+    }
+out:
+    free(lt_v); lt_v = 0; free(sx); free(sy); free(skey); free(ends); free(done);
 }
 #endif
 
@@ -385,7 +505,9 @@ void net_data(canvas *c, int method, int gc, int gcol, int points, int pcol, int
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         if (c->clip) c->clip(c, c->cx, c->cy, c->r);     /* the rim's nodes reach a little past it (no clip: cut as geometry) */
 #ifndef FIELD_EDITION
-        if (cnt_grid) { if (cnt_fill && c->poly) lat_draw(c, method, 1); lat_draw(c, method, 0); } else {
+        if (cnt_grid && st_turned) { if (cnt_fill && c->poly) lat_turned(c, method, 1); lat_turned(c, method, 0); }   /* (the view
+                                                    turned: the world's counts, the whole sphere's lattice -- above) */
+        else if (cnt_grid) { if (cnt_fill && c->poly) lat_draw(c, method, 1); lat_draw(c, method, 0); } else {
         if (cnt_fill && c->poly) for (k = 0; k < 4; k++) band(c, counts, net_threshold(method, k), lc[k], CNT_FRAC(method));
 #endif
         for (k = 0; k < 4; k++) level(c, counts, net_threshold(method, k), lc[k], CNT_FRAC(method));

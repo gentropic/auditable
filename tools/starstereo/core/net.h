@@ -21,7 +21,8 @@ enum { C_BG, C_INK, C_GRID, C_POLE, C_LINE, C_GC, C_AXIS, C_BAR, C_BARTXT, C_KEY
 
 /* what the net shows (both editions' settings) */
 extern int proj, show_data, show_gc, contour, show_stats;
-extern int net_quick;                    /* drawn quick, without the contours (the view being turned) */
+extern int net_quick;                    /* drawn quick, without the contours (the view being turned, on a slow machine) */
+extern int net_turning;                  /* the view being turned: nothing counted, only the lattice's contours drawn */
 #ifndef FIELD_EDITION
 extern int show_faults;                  /* with no layers: 1 the slip arrows, 2 the P and T axes (bits) */
 extern int show_tend;                    /* the stress's tendency contoured beneath the data: 0 off, 1 slip, 2 dilation */

@@ -19,7 +19,10 @@ int  lat_build(int n);                     /* the lattice of n nodes inside the 
                                               nodes, rim included; 0 if there is no memory for it */
 long lat_count(void);                      /* the lattice built: its nodes, rim included */
 void lat_disc(long k, s32 *x, s32 *y);     /* node k in the equal-area disc, Q2.30 (the rim's at radius 1) */
-int  lat_dir(long k, dvec *d);             /* node k's direction, in the view as it is turned now */
+int  lat_dir(long k, dvec *d);             /* node k's direction in the world (the lower hemisphere), however the view
+                                              is turned: counted there, the counts are the same in any view */
+long lat_inner(void);                      /* the nodes inside the rim (0 .. lat_inner()-1; the rim after them) */
+int  lat_rim(void);                        /* the rim's nodes: even -- node k's opposite is the rim node m/2 on */
 long lat_ntri(void);                       /* its triangles: 3 node indices each, counterclockwise in the disc */
 const long *lat_tris(void);
 
