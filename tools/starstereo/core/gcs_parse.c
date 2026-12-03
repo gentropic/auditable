@@ -266,21 +266,29 @@ static gnode *attlit(int line, const char *at)
     P = e;
     return lit(gv_att(line, &d1, &d2), at);
 }
-static gnode *args(gnode *call)                    /* ( was read: arguments to ) -- "name: value" a named one */
+/* one value given to a call: x, name = x (a named one: N_ARG, its name), or x... (a list spread into values in order,
+   a record into named ones: N_ARG with no name, op 1) */
+static gnode *one_arg(int parens)
+{
+    gnode *a;
+    const char *s;
+    sp(); s = P;
+    if (word_len(P)) {
+        const char *nm = name("a name");
+        sp();
+        if (*P == '=' && P[1] != '=') { P++; a = mk(N_ARG, s); a->name = nm; a->a = expr(); return a; }
+        if (parens && *P == ':') perr("name = value names a value (a : is a record's, {dip: 40})");
+        P = s;
+    }
+    a = expr();
+    if (op("...")) { gnode *x = mk(N_ARG, s); x->op = 1; x->a = a; return x; }
+    return a;
+}
+static gnode *args(gnode *call)                    /* ( was read: arguments to ) */
 {
     gnode **tail = &call->b;
     if (op(")")) return call;
-    do {
-        gnode *a;
-        const char *s;
-        sp(); s = P;
-        if (word_len(P)) {
-            const char *nm = name("a name");
-            if (op(":")) { a = mk(N_ARG, s); a->name = nm; a->a = expr(); *tail = a; tail = &a->next; continue; }
-            P = s;
-        }
-        a = expr(); *tail = a; tail = &a->next;
-    } while (op(","));
+    do { *tail = one_arg(1); tail = &(*tail)->next; } while (op(","));
     need(")", "a , or a )");
     return call;
 }
@@ -807,7 +815,7 @@ static gnode *statement(void)
                 P += k + 1 + word_len(P + k + 1);
                 n = mk(S_CALL, s); n->name = intern(q);
                 t = &n->b;
-                if (!at_eol() && *P != ':') do { *t = expr(); t = &(*t)->next; } while (op(","));
+                if (!at_eol() && *P != ':') do { *t = one_arg(0); t = &(*t)->next; } while (op(","));
                 return n;
             }
         }
@@ -818,7 +826,7 @@ static gnode *statement(void)
                 gnode **t;
                 n = mk(S_CALL, s); n->name = name("a sub's name");
                 t = &n->b;
-                if (!at_eol() && *P != ':') do { *t = expr(); t = &(*t)->next; } while (op(","));
+                if (!at_eol() && *P != ':') do { *t = one_arg(0); t = &(*t)->next; } while (op(","));
                 return n;
             }
         }

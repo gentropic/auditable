@@ -8,7 +8,7 @@ for each r in t
   append rows_, {station: r.row, twice: r.row * 2, name: "J" & r.row}
 next
 csv.write("OUT.CSV", rows_)
-csv.write("OUTX.CSV", [{a: 1.5, b: "x;y"}], excel: true)
+csv.write("OUTX.CSV", [{a: 1.5, b: "x;y"}], excel = true)
 print lines(file.read("OUT.CSV"))
 print lines(file.read("OUTX.CSV"))
 print file.exists("OUT.CSV"), file.exists("NOPE.CSV")

@@ -216,16 +216,55 @@ static gdef *def_of(const char *name)
     return 0;
 }
 static void exec(const gnode *s);
-/* the values given to a sub or function: in order, then by name (b: 2), then the defaults of those not given (in
-   order, in the call's own frame, so a default may use the ones before it); rest... the ones left over, a list */
-static void call_def(const gnode *at, gdef *d, gval *args, int n, gval *named, const char *const *names, int nn, gval *out)
+/* a call's values, worked out in the caller's frame: in order (x... a list's items), then named (name = x, x... a
+   record's fields) */
+static void gather(const gnode *at, gval *args, int *pn, gval *named, const char **names, int *pnn)
 {
-    gframe f, *up = GR->fr;
+    int n = 0, nn = 0;
+    const gnode *a;
+    for (a = at->b; a; a = a->next) {
+        if (a->k == N_ARG && a->op) {                  /* x...: a list's items in order, a record's fields by name */
+            gval v; long k;
+            gx_eval(a->a, &v);
+            if (v.t == T_LIST) {
+                glist *l = (glist *)v.u.o;
+                if (nn) gx_error(a, "values in order go before the named ones");
+                for (k = 0; k < l->n; k++) { if (n == 24) gx_error(a, "24 values at most"); args[n] = l->v[k]; gv_ref(&args[n]); n++; }
+            } else if (v.t == T_REC) {
+                grec *r = (grec *)v.u.o;
+                for (k = 0; k < r->n; k++) { if (nn == 8) gx_error(a, "8 named values at most"); names[nn] = r->k[k]; named[nn] = r->v[k]; gv_ref(&named[nn]); nn++; }
+            } else gx_error(a, "... spreads a list (its items, in order) or a record (its fields, by name), not %s", gv_type(&v));
+            gv_drop(&v);
+        }
+        else if (a->k == N_ARG) { if (nn == 8) gx_error(a, "8 named values at most"); names[nn] = a->name; gx_eval(a->a, &named[nn++]); }
+        else {
+            if (nn) gx_error(a, "values in order go before the named ones");
+            if (n == 24) gx_error(a, "24 values at most");
+            gx_eval(a, &args[n++]);
+        }
+    }
+    *pn = n; *pnn = nn;
+}
+static void no_such_value(const gnode *at, const gdef *d, const char *name)
+{
+    char t[160]; int k = 0; const gnode *q;
+    t[0] = 0;
+    for (q = d->params; q && k < 140; q = q->next) k += sprintf(t + k, "%s%s%s", q == d->params ? "" : ", ", q->name, q->op ? "..." : "");
+    gx_error(at, "%s %s has no value called %s (its are %s)", d->func ? "function" : "sub", d->name, name, d->params ? t : "none");
+}
+/* the values given to a sub or function, into its new frame f (made the current one): in order, then by name
+   (b = 2), then the defaults of those not given (in order, in f, so a default may use the ones before it); rest...
+   the ones left over, a list. Its own frame, with the values, is gone before the body runs: a call 200 deep keeps
+   only what user_call keeps */
+static void bind(const gnode *at, gdef *d, gframe *f)
+{
+    gval args[24], named[8];
+    const char *names[8];
     gnode *p, *rest = 0;
-    int i, j, np = 0, nreq = 0;
-    int loops = GR->loops;
-    char given[32];
+    int n, nn, i, j, np = 0, nreq = 0;
+    char given[24];
     const char *what = d->func ? "function" : "sub";
+    gather(at, args, &n, named, names, &nn);
     for (p = d->params; p; p = p->next) { if (p->op) rest = p; else { np++; if (!p->a) nreq++; } }
     if ((n > np && !rest) || (!nn && n < nreq)) {        /* (a value too few with names given: which one, below) */
         if (n < nreq && (nreq < np || rest)) gx_error(at, "%s %s takes %d value%s at least, not %d", what, d->name, nreq, nreq == 1 ? "" : "s", n);
@@ -234,25 +273,20 @@ static void call_def(const gnode *at, gdef *d, gval *args, int n, gval *named, c
     }
     if (GR->depth >= 200) gx_error(at, "calls 200 deep: a sub or function calling itself without end?");
     memset(given, 0, sizeof given);
-    f.v = 0; f.n = f.cap = 0; f.up = up;
-    GR->fr = &f; GR->depth++; GR->loops = 0;
-    for (p = d->params, i = 0; p && i < n && !p->op; p = p->next, i++) { gval *v = var_make(p->name); *v = args[i]; args[i] = G_NOTHING; given[i] = 1; }
+    f->v = 0; f->n = f->cap = 0; f->up = GR->fr;
+    GR->fr = f;
+    for (p = d->params, i = 0; p && i < n && !p->op; p = p->next, i++) { *var_make(p->name) = args[i]; given[i] = 1; }
     if (rest) {
         glist *l = gl_new(n > np ? n - np : 0);
-        for (i = np; i < n; i++) { gl_push(l, args[i]); args[i] = G_NOTHING; }
+        for (i = np; i < n; i++) gl_push(l, args[i]);
         *var_make(rest->name) = gv_list(l);
     }
     for (j = 0; j < nn; j++) {
         for (p = d->params, i = 0; p && !name_eq(p->name, names[j]); p = p->next) i++;
-        if (!p) {
-            char t[160]; int k = 0; gnode *q;
-            t[0] = 0;
-            for (q = d->params; q && k < 140; q = q->next) k += sprintf(t + k, "%s%s%s", q == d->params ? "" : ", ", q->name, q->op ? "..." : "");
-            gx_error(at, "%s %s has no value called %s (its are %s)", what, d->name, names[j], d->params ? t : "none");
-        }
+        if (!p) no_such_value(at, d, names[j]);
         if (p->op) gx_error(at, "%s... is the values left over, not one to name", p->name);
         if (given[i]) gx_error(at, "%s is given twice", p->name);
-        *var_make(p->name) = named[j]; named[j] = G_NOTHING; given[i] = 1;
+        *var_make(p->name) = named[j]; given[i] = 1;
     }
     for (p = d->params, i = 0; p && !p->op; p = p->next, i++) if (!given[i]) {
         gval v;
@@ -260,6 +294,14 @@ static void call_def(const gnode *at, gdef *d, gval *args, int n, gval *named, c
         gx_eval(p->a, &v);
         *var_make(p->name) = v;
     }
+}
+static void user_call(const gnode *at, gdef *d, gval *out)
+{
+    gframe f, *up = GR->fr;
+    int loops = GR->loops;
+    if (!d->func && at->k == N_CALL) gx_error(at, "%s is a sub: it gives no value (a function does)", d->name);
+    bind(at, d, &f);
+    GR->depth++; GR->loops = 0;
     exec(d->body);
     GR->fr = up; GR->depth--; GR->loops = loops;
     GR->brk = GR->cont = 0;
@@ -267,31 +309,25 @@ static void call_def(const gnode *at, gdef *d, gval *args, int n, gval *named, c
     else *out = G_NOTHING;
     frame_free(&f);
 }
-static void call(const gnode *at, gval *out)
+static void lib_path(const gnode *at, gval *out)       /* a function of the program's: csv.read, dip, stats ... */
 {
     gval args[24], named[8];
     const char *names[8];
-    int n = 0, nn = 0, i;
-    const gnode *a;
-    gdef *d;
-    for (a = at->b; a; a = a->next) {
-        if (a->k == N_ARG) { if (nn == 8) gx_error(a, "8 named values at most"); names[nn] = a->name; gx_eval(a->a, &named[nn++]); }
-        else { if (n == 24) gx_error(a, "24 values at most"); gx_eval(a, &args[n++]); }
+    int n, nn, i;
+    gnamed nm;
+    gather(at, args, &n, named, names, &nn);
+    nm.named = named; nm.names = names; nm.nnamed = nn;
+    if (!lib_call(at, at->name, args, n, &nm, out) && !ss_call(at, at->name, args, n, out)) {
+        if (strchr(at->name, '.')) gx_error(at, "no function \"%s\" (a use'd script's, or csv.read, file.read ...)", at->name);
+        gx_error(at, "no function or sub is called \"%s\"", at->name);
     }
-    if ((d = def_of(at->name)) != 0) {
-        if (!d->func && at->k == N_CALL) gx_error(at, "%s is a sub: it gives no value (a function does)", d->name);
-        call_def(at, d, args, n, named, names, nn, out);
-        for (i = 0; i < n; i++) gv_drop(&args[i]);
-        for (i = 0; i < nn; i++) gv_drop(&named[i]);
-        return;
-    }
-    {   gnamed nm; nm.named = named; nm.names = names; nm.nnamed = nn;
-        if (!lib_call(at, at->name, args, n, &nm, out) && !ss_call(at, at->name, args, n, out)) {
-            if (strchr(at->name, '.')) gx_error(at, "no function \"%s\" (a use'd script's, or csv.read, file.read ...)", at->name);
-            gx_error(at, "no function or sub is called \"%s\"", at->name);
-        } }
     for (i = 0; i < n; i++) gv_drop(&args[i]);
     for (i = 0; i < nn; i++) gv_drop(&named[i]);
+}
+static void call(const gnode *at, gval *out)
+{
+    gdef *d = def_of(at->name);
+    if (d) user_call(at, d, out); else lib_path(at, out);
 }
 
 /* ---- expressions ---- */
@@ -365,45 +401,128 @@ static gval comp(const gnode *e)
     }
     return gv_list(l);
 }
-void gx_eval(const gnode *e, gval *out)
+/* An expression's value. gx_eval keeps no more than it must on the stack while a part of it is worked out -- a call in
+   it may go 200 deep, each level through here twice -- so every case with locals of its own is a function of its own,
+   and what a binary operator does after its two sides are known (arith, &, a comparison) is another (bin_apply). On
+   DOS a level of calls took near 3 KB before; Watcom's frames: see build.mjs, the stack */
+static void ev_list(const gnode *e, gval *out)
 {
-    gval a, b;
-    switch (e->k) {
-    case N_LIT: *out = e->v; gv_ref(out); return;
-    case N_VAR: {
-        gval *v = var_find(e->name);
-        if (v) { *out = *v; gv_ref(out); return; }
-        if (lib_call(e, e->name, 0, 0, 0, out) || ss_call(e, e->name, 0, 0, out)) return;   /* (layers: a function, called bare) */
-        gx_error(e, "\"%s\" has no value yet", e->name);
-        return; }
-    case N_LIST: {
-        glist *l = gl_new(4);
-        const gnode *x;
-        for (x = e->a; x; x = x->next) { gx_eval(x, &a); gl_push(l, a); }
-        *out = gv_list(l);
-        return; }
-    case N_COMP: *out = comp(e); return;
-    case N_REC: {
-        grec *r = gr_new(4);
-        const gnode *x;
-        for (x = e->a; x; x = x->next) { gx_eval(x->a, &a); gr_set(r, x->name, a); }
-        *out = gv_rec(r);
-        return; }
-    case N_INTERP: {
+    glist *l = gl_new(4);
+    const gnode *x;
+    gval a;
+    for (x = e->a; x; x = x->next) { gx_eval(x, &a); gl_push(l, a); }
+    *out = gv_list(l);
+}
+static void ev_rec(const gnode *e, gval *out)
+{
+    grec *r = gr_new(4);
+    const gnode *x;
+    gval a;
+    for (x = e->a; x; x = x->next) { gx_eval(x->a, &a); gr_set(r, x->name, a); }
+    *out = gv_rec(r);
+}
+static void ev_interp(const gnode *e, gval *out)
+{
+    sbuf sb;
+    const gnode *x;
+    gval a;
+    sb.s = 0; sb.n = sb.cap = 0; sb_add(&sb, "", 0);
+    for (x = e->a; x; x = x->next) { gx_eval(x, &a); gv_show(&sb, &a, 0, 0); gv_drop(&a); }
+    *out = gv_text(sb.s, sb.n);
+    sb_free(&sb);
+}
+static void ev_var(const gnode *e, gval *out)
+{
+    gval *v = var_find(e->name);
+    if (v) { *out = *v; gv_ref(out); return; }
+    if (lib_call(e, e->name, 0, 0, 0, out) || ss_call(e, e->name, 0, 0, out)) return;   /* (layers: a function, called bare) */
+    gx_error(e, "\"%s\" has no value yet", e->name);
+}
+static void un_apply(const gnode *e, gval *a, gval *out)        /* -a, not a: a known */
+{
+    if (e->op == O_NOT) { *out = gv_bool(!truth(e, a)); return; }
+    if (a->t == T_NUM) { dec r; dec_neg(&a->u.n, &r); *out = gv_num(&r); return; }
+    if (a->t == T_LIST) { gval m = gv_int(-1); *out = arith(e, O_MUL, &m, a); gv_drop(a); return; }
+    gx_error(e, "- needs a number, not %s", gv_type(a));
+}
+static void bin_apply(const gnode *e, gval *a, gval *b, gval *out)   /* a op b, both known (not and, or) */
+{
+    if (e->op >= O_EQ && e->op <= O_GE) *out = gv_bool(compare(e, e->op, a, b));
+    else if (e->op == O_CAT) {
         sbuf sb;
-        const gnode *x;
+        const gval *v[2];
+        int i;
+        v[0] = a; v[1] = b;
         sb.s = 0; sb.n = sb.cap = 0; sb_add(&sb, "", 0);
-        for (x = e->a; x; x = x->next) { gx_eval(x, &a); gv_show(&sb, &a, 0, 0); gv_drop(&a); }
+        for (i = 0; i < 2; i++) {
+            if (v[i]->t == T_LIST || v[i]->t == T_REC || v[i]->t == T_TABLE) gx_error(e, "& joins texts (and numbers, planes, lines), not %s", gv_type(v[i]));
+            if (v[i]->t == T_NOTHING) gx_error(e, "& joins texts, and this is nothing");
+            gv_show(&sb, v[i], 1, 0);
+        }
         *out = gv_text(sb.s, sb.n);
         sb_free(&sb);
-        return; }
-    case N_UNARY:
-        gx_eval(e->a, &a);
-        if (e->op == O_NOT) { *out = gv_bool(!truth(e, &a)); return; }
-        if (a.t == T_NUM) { dec r; dec_neg(&a.u.n, &r); *out = gv_num(&r); return; }
-        if (a.t == T_LIST) { gval m = gv_int(-1); *out = arith(e, O_MUL, &m, &a); gv_drop(&a); return; }
-        gx_error(e, "- needs a number, not %s", gv_type(&a));
-        return;
+    }
+    else *out = arith(e, e->op, a, b);
+    gv_drop(a); gv_drop(b);
+}
+static void field_apply(const gnode *e, gval *a, gval *out)      /* a.name, a known */
+{
+    if (a->t == T_REC) {
+        gval *f = gr_get((grec *)a->u.o, e->name);
+        if (!f) {
+            sbuf sb; grec *r = (grec *)a->u.o; int i;
+            sb.s = 0; sb.n = sb.cap = 0; sb_add(&sb, "", 0);
+            for (i = 0; i < r->n && i < 12; i++) { if (i) sb_add(&sb, ", ", 2); sb_add(&sb, r->k[i], -1); }
+            gx_error(e, "this record has no field \"%s\" (it has %s)", e->name, sb.n ? sb.s : "none");
+        }
+        *out = *f; gv_ref(out);
+    } else if (a->t == T_TABLE) {
+        int c = gt_colof((gtable *)a->u.o, e->name);
+        if (c < 0) gx_error(e, "this table has no column \"%s\"", e->name);
+        *out = gt_col((gtable *)a->u.o, c);
+    } else gx_error(e, ".%s: a record or a table's, and this is %s", e->name, gv_type(a));
+    gv_drop(a);
+}
+static void index_apply(const gnode *e, gval *a, gval *b, gval *out)   /* a[b], both known */
+{
+    if (a->t == T_LIST) { glist *l = (glist *)a->u.o; long i = index_of(e, b, l->n, "a list"); *out = l->v[i]; gv_ref(out); }
+    else if (a->t == T_TEXT) {
+        long n = u8_count(gv_s(a), gv_len(a)), i = index_of(e, b, n, "a text"), s = u8_offset(gv_s(a), gv_len(a), i), t = u8_offset(gv_s(a), gv_len(a), i + 1);
+        *out = gv_text(gv_s(a) + s, t - s);
+    } else if (a->t == T_TABLE) { gtable *t = (gtable *)a->u.o; long i = index_of(e, b, t->nr, "a table"); *out = gt_row(t, i); }
+    else gx_error(e, "[ ] picks from a list, a text or a table, not %s", gv_type(a));
+    gv_drop(a); gv_drop(b);
+}
+static void slice_apply(const gnode *e, gval *a, gval *b, gval *c, gval *out)   /* a[b to c], all known */
+{
+    long i, j, n;
+    n = a->t == T_LIST ? ((glist *)a->u.o)->n : a->t == T_TEXT ? u8_count(gv_s(a), gv_len(a)) : -1;
+    if (n < 0) gx_error(e, "[a to b] is a list's or a text's, not %s", gv_type(a));
+    gx_whole(e->b, b, &i); gx_whole(e->c, c, &j);
+    if (i < 0 || i > n) gx_error(e->b, "%ld is past the end (0 to %ld)", i, n - 1);
+    if (j < i - 1 || j >= n) gx_error(e->c, "%ld is past the end (0 to %ld)", j, n - 1);
+    if (a->t == T_LIST) {
+        glist *l = (glist *)a->u.o, *r = gl_new(j - i + 1);
+        long k;
+        for (k = i; k <= j; k++) { gv_ref(&l->v[k]); gl_push(r, l->v[k]); }
+        *out = gv_list(r);
+    } else {
+        long s = u8_offset(gv_s(a), gv_len(a), i), t = u8_offset(gv_s(a), gv_len(a), j + 1);
+        *out = gv_text(gv_s(a) + s, t - s);
+    }
+    gv_drop(a);
+}
+void gx_eval(const gnode *e, gval *out)
+{
+    gval a, b, c;
+    switch (e->k) {
+    case N_LIT: *out = e->v; gv_ref(out); return;
+    case N_VAR: ev_var(e, out); return;
+    case N_LIST: ev_list(e, out); return;
+    case N_COMP: *out = comp(e); return;
+    case N_REC: ev_rec(e, out); return;
+    case N_INTERP: ev_interp(e, out); return;
+    case N_UNARY: gx_eval(e->a, &a); un_apply(e, &a, out); return;
     case N_BIN:
         if (e->op == O_AND || e->op == O_OR) {
             gx_eval(e->a, &a);
@@ -413,72 +532,11 @@ void gx_eval(const gnode *e, gval *out)
             return;
         }
         gx_eval(e->a, &a); gx_eval(e->b, &b);
-        if (e->op >= O_EQ && e->op <= O_GE) *out = gv_bool(compare(e, e->op, &a, &b));
-        else if (e->op == O_CAT) {
-            sbuf sb;
-            const gval *v[2];
-            int i;
-            v[0] = &a; v[1] = &b;
-            sb.s = 0; sb.n = sb.cap = 0; sb_add(&sb, "", 0);
-            for (i = 0; i < 2; i++) {
-                if (v[i]->t == T_LIST || v[i]->t == T_REC || v[i]->t == T_TABLE) gx_error(e, "& joins texts (and numbers, planes, lines), not %s", gv_type(v[i]));
-                if (v[i]->t == T_NOTHING) gx_error(e, "& joins texts, and this is nothing");
-                gv_show(&sb, v[i], 1, 0);
-            }
-            *out = gv_text(sb.s, sb.n);
-            sb_free(&sb);
-        }
-        else *out = arith(e, e->op, &a, &b);
-        gv_drop(&a); gv_drop(&b);
+        bin_apply(e, &a, &b, out);
         return;
-    case N_FIELD:
-        gx_eval(e->a, &a);
-        if (a.t == T_REC) {
-            gval *f = gr_get((grec *)a.u.o, e->name);
-            if (!f) {
-                sbuf sb; grec *r = (grec *)a.u.o; int i;
-                sb.s = 0; sb.n = sb.cap = 0; sb_add(&sb, "", 0);
-                for (i = 0; i < r->n && i < 12; i++) { if (i) sb_add(&sb, ", ", 2); sb_add(&sb, r->k[i], -1); }
-                gx_error(e, "this record has no field \"%s\" (it has %s)", e->name, sb.n ? sb.s : "none");
-            }
-            *out = *f; gv_ref(out);
-        } else if (a.t == T_TABLE) {
-            int c = gt_colof((gtable *)a.u.o, e->name);
-            if (c < 0) gx_error(e, "this table has no column \"%s\"", e->name);
-            *out = gt_col((gtable *)a.u.o, c);
-        } else gx_error(e, ".%s: a record or a table's, and this is %s", e->name, gv_type(&a));
-        gv_drop(&a);
-        return;
-    case N_INDEX:
-        gx_eval(e->a, &a); gx_eval(e->b, &b);
-        if (a.t == T_LIST) { glist *l = (glist *)a.u.o; long i = index_of(e, &b, l->n, "a list"); *out = l->v[i]; gv_ref(out); }
-        else if (a.t == T_TEXT) {
-            long n = u8_count(gv_s(&a), gv_len(&a)), i = index_of(e, &b, n, "a text"), s = u8_offset(gv_s(&a), gv_len(&a), i), t = u8_offset(gv_s(&a), gv_len(&a), i + 1);
-            *out = gv_text(gv_s(&a) + s, t - s);
-        } else if (a.t == T_TABLE) { gtable *t = (gtable *)a.u.o; long i = index_of(e, &b, t->nr, "a table"); *out = gt_row(t, i); }
-        else gx_error(e, "[ ] picks from a list, a text or a table, not %s", gv_type(&a));
-        gv_drop(&a); gv_drop(&b);
-        return;
-    case N_SLICE: {
-        gval c;
-        long i, j, n;
-        gx_eval(e->a, &a); gx_eval(e->b, &b); gx_eval(e->c, &c);
-        n = a.t == T_LIST ? ((glist *)a.u.o)->n : a.t == T_TEXT ? u8_count(gv_s(&a), gv_len(&a)) : -1;
-        if (n < 0) gx_error(e, "[a to b] is a list's or a text's, not %s", gv_type(&a));
-        gx_whole(e->b, &b, &i); gx_whole(e->c, &c, &j);
-        if (i < 0 || i > n) gx_error(e->b, "%ld is past the end (0 to %ld)", i, n - 1);
-        if (j < i - 1 || j >= n) gx_error(e->c, "%ld is past the end (0 to %ld)", j, n - 1);
-        if (a.t == T_LIST) {
-            glist *l = (glist *)a.u.o, *r = gl_new(j - i + 1);
-            long k;
-            for (k = i; k <= j; k++) { gv_ref(&l->v[k]); gl_push(r, l->v[k]); }
-            *out = gv_list(r);
-        } else {
-            long s = u8_offset(gv_s(&a), gv_len(&a), i), t = u8_offset(gv_s(&a), gv_len(&a), j + 1);
-            *out = gv_text(gv_s(&a) + s, t - s);
-        }
-        gv_drop(&a);
-        return; }
+    case N_FIELD: gx_eval(e->a, &a); field_apply(e, &a, out); return;
+    case N_INDEX: gx_eval(e->a, &a); gx_eval(e->b, &b); index_apply(e, &a, &b, out); return;
+    case N_SLICE: gx_eval(e->a, &a); gx_eval(e->b, &b); gx_eval(e->c, &c); slice_apply(e, &a, &b, &c, out); return;
     case N_CALL: call(e, out); return;
     }
     gx_error(e, "(this can't be worked out)");

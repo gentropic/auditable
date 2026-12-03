@@ -89,7 +89,7 @@ const ghelp gcs_helps[] = {
     { "strike", "strike(plane)", "the strike and dip by the right-hand rule, as text", "strike(plane\"120/35\")  -> \"030/35\"" },
     { "quadrant", "quadrant(x)", "a plane or line in quadrant bearings, as text", "quadrant(plane\"120/35\")  -> \"N30E 35SE\"" },
     { "csv.read", "csv.read(path[, encoding])", "a table from a CSV file: the header's names, a number where a cell is one (; separators: decimal commas)", "t = csv.read(\"joints.csv\")" },
-    { "csv.write", "csv.write(path, table[, excel: true])", "a table (or a list of records) to a CSV file; excel: ; and decimal commas", "csv.write(\"out.csv\", t)" },
+    { "csv.write", "csv.write(path, table[, excel = true])", "a table (or a list of records) to a CSV file; excel = true writes ; and decimal commas", "csv.write(\"out.csv\", t)" },
     { "file.read", "file.read(path)", "a file's text", "s = file.read(\"notes.txt\")" },
     { "file.write", "file.write(path, text | list)", "text into a file (made, or written over); a list: its items, a line each", "file.write(\"x.txt\", [\"one\", \"two\"])" },
     { "file.exists", "file.exists(path)", "is there such a file?", "if file.exists(\"x.csv\") then ..." },
@@ -512,8 +512,8 @@ static gval csv_write(const gnode *at, gval *a, const gnamed *nm)
     gtable *tb = 0;
     glist *rl = 0;
     for (i = 0; nm && i < nm->nnamed; i++) {
-        if (name_eq(nm->names[i], "excel")) { if (nm->named[i].t != T_BOOL) gx_error(at, "excel: true or false"); excel = nm->named[i].u.b; }
-        else gx_error(at, "csv.write knows excel: true, not %s:", nm->names[i]);
+        if (name_eq(nm->names[i], "excel")) { if (nm->named[i].t != T_BOOL) gx_error(at, "excel = true or false"); excel = nm->named[i].u.b; }
+        else gx_error(at, "csv.write knows excel = true, not %s =", nm->names[i]);
     }
     boxpath(at, &a[0], path, sizeof path, "csv.write");
     if (a[1].t == T_TABLE) { tb = (gtable *)a[1].u.o; names = tb->names; nc = tb->nc; nr = tb->nr; }

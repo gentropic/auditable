@@ -166,7 +166,7 @@ digits, up to \(9.999\ldots \times 10^{384}\); past that is infinity (below). (H
 \typed{print} shows ten significant digits, so a third prints as \typed{0.3333333333}; \typed{text(x)} gives
 all of them, and \typed{fmt(x, 2)} exactly two decimals, rounded half to even (\typed{fmt(2.675, 2)} is
 \typed{2.68}, \typed{fmt(2.5, 0)} is \typed{2}). A decimal comma is never written, except where a spreadsheet wants
-one (\typed{csv.write(\ldots, excel: true)}).
+one (\typed{csv.write(\ldots, excel = true)}).
 
 Numbers the program computes---a tensor's values, a kappa, an angle from the statistics---come as it holds them, to
 four decimals.
@@ -285,8 +285,10 @@ remark; a line starting with \typed{;} is one too.
     return x \ldots{} end function} gives a value. Names made inside one are its own; it reads the script's.
   \item[\typed{function cone(axis, angle = 30, rest\ldots)}] A default for the ones that may be left out, worked
     out at each call (\typed{n = angle / 5} uses the one before it); \typed{rest\ldots}, the last, is the values
-    left over, as a list (\typed{[]} if none). A call may name its values, \typed{cone(axis, n: 4)}, in any order
-    after the ones it gives in order---as \typed{csv.write}'s \typed{excel: true} is.
+    left over, as a list (\typed{[]} if none). A call may name its values, \typed{cone(axis, n = 4)}, in any order
+    after the ones it gives in order---as \typed{csv.write}'s \typed{excel = true} is. And \typed{x\ldots} in a call
+    spreads: a list into values in order, a record into named ones. With \typed{wide = \{angle: 50, n: 2\}},
+    \typed{cone(axis, wide\ldots)} is \typed{cone(axis, angle = 50, n = 2)}.
   \item[\typed{print a, b}] A line out, the values a space apart.
   \item[\typed{assert n > 5, "too few: \{n\}"}] A check: false stops the script with the message.
   \item[\typed{use "stereo.gcs" as st}] Another script's subs and functions, as \typed{st.name}.

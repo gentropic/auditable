@@ -40,7 +40,11 @@ function compile(src) {
 }
 function link(name, objs) {
   const exe = path.join(out, name), map = exe.replace(/\.EXE$/i, '.map');
-  run('wlink', ['op', 'q', 'op', 'el', 'system', 'dos32a', 'name', exe, 'op', `map=${map}`, ...objs.flatMap((o) => ['file', o])]);
+  // a stack for a script's subs and functions 200 calls deep (GCS refuses the 201st). A level of
+  // "return 1 + down(n - 1)" took 2948 bytes, and Watcom's 64 KB default fell over near 20 deep instead of saying so;
+  // gx_eval and call keep little now (gcs_run.c), 544 bytes a level, 200 in about 110 KB. 256 KB: room on top for
+  // what each call works out (a comprehension inside, a long expression)
+  run('wlink', ['op', 'q', 'op', 'el', 'system', 'dos32a', 'name', exe, 'op', `map=${map}`, 'op', 'stack=256k', ...objs.flatMap((o) => ['file', o])]);
   const bad = floatRuntime(map);
   if (bad) throw new Error(`${name}: the floating-point runtime was linked — ${bad}`);
   return exe;

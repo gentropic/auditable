@@ -66,7 +66,7 @@ print p, q
 function cone(axis, angle = 30, n = angle / 5)
   return "{fmt(axis, 0)} {angle} {n}"
 end function
-print cone(line"40->090"), cone(line"40->090", 10), cone(line"40->090", n: 2), cone(angle: 60, axis: line"90->000")
+print cone(line"40->090"), cone(line"40->090", 10), cone(line"40->090", n = 2), cone(angle = 60, axis = line"90->000")
 function total(first, rest...)
   s = first
   for each r in rest
@@ -74,9 +74,20 @@ function total(first, rest...)
   next
   return [s, len(rest)]
 end function
-print total(1), total(1, 2, 3), total(first: 5)
+print total(1), total(1, 2, 3), total(first = 5)
 sub shown(label, xs...)
   print label, xs
 end sub
 shown "none"
 shown "three", 1, 2, 3
+# x... spreads: a list into values in order, a record into named ones; a sub called without brackets too
+base = {axis: line"40->090", angle: 50}
+print cone(base...), total([1, 2, 3]...), total(0, [4, 5]...), cone(line"40->090", {n: 1}...)
+shown "spread", [7, 8]...
+shown label = "named"
+# deep: 191 calls (the 201st is refused) -- on DOS, the stack holds them
+function down(n)
+  if n == 0 then return 0
+  return 1 + down(n - 1)
+end function
+print "deep", down(190)
