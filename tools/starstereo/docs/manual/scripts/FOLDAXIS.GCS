@@ -8,20 +8,6 @@ param limbs = 50 label "Each limb's dip from the axial plane" range 5 to 90
 param n = 120 label "Planes measured" range 10 to 5000
 param kappa = 60 label "Their scatter (kappa)" range 2 to 1000
 
-function fisher_line(m, k)
-  u = random()
-  t = acos(1 + ln(u + (1 - u) * exp(-2 * k)) / k)
-  az = 360 * random()
-  if t > 90 then
-    t = 180 - t
-    az = az + 180
-  end if
-  v = line(90 - t, az mod 360)
-  return rotate(v, line(0, trend(m) + 90), 90 - plunge(m))
-end function
-function att(l)                 # a line as plunge->trend, in whole degrees
-  return fmt(plunge(l), 0) & "->" & fmt(trend(l), 0)
-end function
 
 seed 1967
 axial = plane_through(axis, line(0, trend(axis) + 90))   # a plane holding the axis
@@ -30,12 +16,12 @@ for i = 1 to n
   side = 1
   if random() < 0.5 then side = -1
   limb = rotate(axial, axis, side * limbs)
-  p = plane_of(fisher_line(pole(limb), kappa))
+  p = random.fisher(limb, kappa)
   append rows_, {dipdir: round(dd(p)), dip: round(dip(p))}
 next
 csv.write("FOLDAXIS.CSV", rows_)
 open FOLDAXIS.CSV
 contour kamb
 s = stats()
-print "made about " & att(axis) & "; S3, from the poles: " & att(s.s3.axis) & _
+print "made about " & fmt(axis, 0) & "; S3, from the poles: " & fmt(s.s3.axis, 0) & _
       " -- " & fmt(angle(axis, s.s3.axis), 1) & " degrees apart"

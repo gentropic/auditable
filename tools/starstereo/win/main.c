@@ -879,7 +879,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     star_mark("work_reset");
     /* the command line: files to open, the first as the document, the rest as layers on it (quotes allowed) */
     {   int first = 1, want_run = 0, want_listen = 0;
-        static char script[260];
+        static char script[600];                      /* (the script's path and its parameters) */
         for (;;) {
             size_t k = 0;
             while (*cmd == ' ') cmd++;

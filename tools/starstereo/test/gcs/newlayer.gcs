@@ -1,0 +1,8 @@
+gcs 1
+# new_layer: a layer of the script's own planes and lines, on top and active; its record; the refusals
+seed 7
+L = new_layer("drawn", [plane"010/20", line"30->120", random.fisher(plane"200/70", 50)])
+print L.name, L.planes, L.lines, len(rows())
+print len(layers), layers[0].name
+f = fisher()
+print f.n

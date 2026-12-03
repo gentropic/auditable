@@ -120,7 +120,8 @@ static gval infv(void) { dec d; dec_inf(&d, 0); return gv_num(&d); }
 static gval texts(const char *s) { return gv_text(s, -1); }
 
 static const char *const TWINS[] = { "stats", "fisher", "kent", "bingham", "sets", "kinematic", "rose", "stress", "layers", "rows", "figures",
-    "report", "results", "references", "md", "head", "code", "figure", "account", 0 };   /* (the last eight: a report template's) */
+    "report", "results", "references", "md", "head", "code", "figure", "account", "new_layer", 0 };   /* (report ... account: a
+                                                     report template's) */
 int ss_has(const char *name) { int i; for (i = 0; TWINS[i]; i++) if (name_eq(TWINS[i], name)) return 1; return 0; }
 
 static gval layer_rec(const char *name, long planes, long lines, int shown)
@@ -299,6 +300,35 @@ int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
         if (!nlayers) gl_push(l, layer_rec(fname[0] ? base(fname) : "(untitled)", nplanes, nlines, 1));
         for (i = 0; i < nlayers; i++) { long p, q; doc_count(layers[i].ds, &p, &q); gl_push(l, layer_rec(ds_name[layers[i].ds], p, q, layers[i].visible)); }
         *out = gv_list(l); return 1;
+    }
+    if (name_eq(name, "new_layer")) {          /* new_layer(name, list): a layer of the script's own planes and lines, added on
+                                                    top and made active -- no file between (csv.write and open, if one is wanted) */
+        glist *l;
+        long i, p = 0, q = 0;
+        char nm[32], t[DEC_TEXT];
+        s32 v1, v2;
+        if (na != 2) gx_error(at, "new_layer(name, list): a name, and a list of planes and lines");
+        gx_need(at, &a[0], T_TEXT, "new_layer's name: a text");
+        gx_need(at, &a[1], T_LIST, "new_layer takes a list of planes and lines");
+        l = (glist *)a[1].u.o;
+        for (i = 0; i < l->n; i++) if (l->v[i].t != T_PLANE && l->v[i].t != T_LINE) gx_error(at, "new_layer: item %ld is %s, not a plane or a line", i, gv_type(&l->v[i]));
+        strncpy(nm, gv_s(&a[0]), sizeof nm - 1); nm[sizeof nm - 1] = 0;
+        if (!nm[0]) gx_error(at, "new_layer: the layer needs a name");
+        if (!doc_new(nm)) gx_error(at, "new_layer: no room for another layer (%d at most)", MAXDS);
+        for (i = 0; i < l->n; i++) {
+            int kind = l->v[i].t == T_LINE;
+            long r;
+            dec_fmt(&l->v[i].u.att.a1, 6, t, sizeof t); if (!st_parse_deg(t, &v1)) continue;   /* (as typed: the same digits) */
+            dec_fmt(&l->v[i].u.att.a2, 6, t, sizeof t); if (!st_parse_deg(t, &v2)) continue;
+            if ((r = data_insert(nrows - 1, kind)) < 0) gx_error(at, "new_layer: no room for more rows");
+            data_set(r, v1, v2);
+            if (kind) q++; else p++;
+        }
+        data_refresh(); changed = 1;
+        if (gcsh.replaced) gcsh.replaced();      /* (as a turned or a cored layer is: STAR93 shows it beside the others,
+                                                    STAR30 the one in view) */
+        else if (gcsh.changed) gcsh.changed();
+        *out = layer_rec(nm, p, q, 1); return 1;
     }
     if (name_eq(name, "rows")) { if (na) gx_error(at, "rows() takes nothing"); *out = rows_table(); return 1; }
     if (name_eq(name, "figures")) {

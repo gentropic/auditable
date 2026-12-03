@@ -173,10 +173,10 @@ fails += gf;
       const csv = fs.readdirSync(d).filter((x) => /\.CSV$/i.test(x)).sort().map((x) => x + ':' + fs.readFileSync(path.join(d, x)).toString('base64')).join('|');
       outs.push({ out: (r.stdout || '').replace(/\r\n/g, '\n'), csv });
     }
-    const same = outs[0].out === outs[1].out && outs[0].csv === outs[1].csv && outs[0].csv;
+    const same = outs[0].out === outs[1].out && outs[0].csv === outs[1].csv;   // (a script may write no CSV: new_layer)
     const ok = same && !/^error: /m.test(outs[0].out) && e.found(outs[0].out);
     if (!ok) { fails++; console.log(`FAIL  ${e.f}: ${!same ? 'STAR30 and STAR93 differ' : 'ran, but didn\'t find again what it made'}\n${outs[0].out.split('\n').slice(0, 8).map((l) => '        ' + l).join('\n')}`); }
-    else console.log(`ok    ${e.f}: the same planes and lines from both (${outs[0].csv.split("|").length} CSV${outs[0].csv.split("|").length > 1 ? "s" : ""}), and what it made found again`);
+    else console.log(`ok    ${e.f}: the same planes and lines from both (${outs[0].csv ? outs[0].csv.split("|").length + " CSV" + (outs[0].csv.split("|").length > 1 ? "s" : "") : "no CSV: new_layer"}), and what it made found again`);
   }
 }
 console.log(fails ? `contest: ${fails} difference(s)` : `contest: all ${n} answers, and the GCS script's ${gn} lines, the same in STAR30 and STAR93`);

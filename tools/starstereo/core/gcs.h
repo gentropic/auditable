@@ -40,6 +40,7 @@ typedef struct {
     int  (*ask)(const char *name, char *val, int size);   /* a parameter's value from the user (0: none -- cancelled, or
                                              no one to ask: a batch run) */
     void (*changed)(void);                /* the layers or the data changed under it (STAR93: the tree, the net) */
+    void (*replaced)(void);               /* a new layer made (new_layer): STAR93 shows it with the others, STAR30 the one in view */
     int  (*form)(const char *title, gcs_field *f, int n);   /* the parameters asked, all at once: 1 OK (the values
                                              filled in, each passed gcs_field_check), 0 cancelled. 0: no form here */
 } gcs_host;

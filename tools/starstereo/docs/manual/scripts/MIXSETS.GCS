@@ -4,28 +4,14 @@ gcs 1
 # nothing of how they were made, has to pull them apart. Lower kappa, and watch them merge.
 param kappa = 40 label "Each set's concentration (kappa)" range 2 to 1000
 
-function fisher_line(m, k)
-  u = random()
-  t = acos(1 + ln(u + (1 - u) * exp(-2 * k)) / k)
-  az = 360 * random()
-  if t > 90 then
-    t = 180 - t
-    az = az + 180
-  end if
-  v = line(90 - t, az mod 360)
-  return rotate(v, line(0, trend(m) + 90), 90 - plunge(m))
-end function
-function att(p)                 # a plane as dip direction/dip, in whole degrees
-  return fmt(dd(p), 0) & "/" & fmt(dip(p), 0)
-end function
 
 seed 2026
 made = [{plane: plane"040/80", count: 120}, {plane: plane"130/70", count: 80}, {plane: plane"250/15", count: 40}]
 rows_ = []
 for each m in made
-  print "made: " & att(m.plane), m.count, "planes"
+  print "made: " & fmt(m.plane, 0), m.count, "planes"
   for i = 1 to m.count
-    p = plane_of(fisher_line(pole(m.plane), kappa))
+    p = random.fisher(m.plane, kappa)
     append rows_, {dipdir: round(dd(p)), dip: round(dip(p)), r: random()}
   next
 next
@@ -33,5 +19,5 @@ csv.write("MIXSETS.CSV", sort(rows_, "r"))   # (shuffled: in the order of a numb
 open MIXSETS.CSV
 sets auto
 for each s in sets()
-  print "found: J" & s.number & " " & att(s.plane), s.count, "planes, kappa " & fmt(s.kappa, 1)
+  print "found: J" & s.number & " " & fmt(s.plane, 0), s.count, "planes, kappa " & fmt(s.kappa, 1)
 next

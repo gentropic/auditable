@@ -362,21 +362,19 @@ and by StarStereo~93, and give the same answers.
 
 Because the same seed gives the same planes everywhere, a script can make its data instead of carrying it. Four on
 the disk do: each draws planes at random from a distribution it knows---Fisher's (1953), about a pole of its
-choosing---writes them as a CSV, opens it as a layer, and then asks StarStereo to find again what it made, knowing
-nothing of how. They are a few hundred bytes each, and the place to see what a statistic means before trusting it on
-an outcrop.
+choosing---makes them a layer, and then asks StarStereo to find again what it made, knowing nothing of how. They are
+a few hundred bytes each, and the place to see what a statistic means before trusting it on an outcrop.
 
 \script{KAPPA.GCS}{\typed{KAPPA.GCS}: three sets about one pole, at three concentrations, each contoured, and the
 kappa counted from the planes beside the kappa they were drawn with.}
 
-The function draws one pole: its angle from the mean by the inverse of the distribution's cumulative (Fisher, Lewis
-\& Embleton 1987), its way round at random, about the vertical; then \typed{rotate} turns it onto the mean. A pole
-drawn past the horizontal is the same axis pointing the other way, and is taken so. What it printed:
+Each set is a list of planes, each one drawn by \typed{random.fisher}, made a layer by \typed{new\_layer}---no file
+between, and the three layers side by side in the list. What it printed:
 
 \begin{center}\small
-\typed{KAPPA5.CSV: drawn with kappa 5, counted 5.1; the mean 120/49, a95 5.6}\\[1pt]
-\typed{KAPPA20.CSV: drawn with kappa 20, counted 18.1; the mean 121/50, a95 2.8}\\[1pt]
-\typed{KAPPA100.CSV: drawn with kappa 100, counted 106.2; the mean 121/51, a95 1.1}
+\typed{kappa 5: drawn with kappa 5, counted 5.1; the mean 120/49, a95 5.6}\\[1pt]
+\typed{kappa 20: drawn with kappa 20, counted 18.2; the mean 121/50, a95 2.8}\\[1pt]
+\typed{kappa 100: drawn with kappa 100, counted 105.3; the mean 121/51, a95 1.1}
 \end{center}
 
 The other three, built the same way:
@@ -384,20 +382,30 @@ The other three, built the same way:
 \begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=1pt]
   \item[FOLDAXIS.GCS] A cylindrical fold: its limbs are planes holding the axis, turned about it, each measurement a
     limb's pole moved by the beds' roughness. The poles fall on a girdle, and S3, the least eigenvector, is the axis
-    found again (\typed{made about 15->75; S3, from the poles: 15->76 -- 1.1 degrees apart}). The \typed{fold}
+    found again (\typed{made about 15->075; S3, from the poles: 15->076 -- 1.1 degrees apart}). The \typed{fold}
     command then draws the girdle and the axis.
   \item[MIXSETS.GCS] Three joint sets, 120, 80 and 40 planes, written into one file shuffled, as an outcrop gives
-    them; \typed{sets auto} pulls them apart again, the same counts and means within a degree. Lower the
+    them (\typed{csv.write} then \typed{open}: a file to look at afterwards); \typed{sets auto} pulls them apart again, the same counts and means within a degree. Lower the
     concentration and watch it fail: at \typed{kappa=10} it still finds all three, at 6 the small flat set is lost
     in the scatter of the others, and at 4 it finds none.
   \item[SAMPLE.GCS] How many measurements? One set drawn with more planes each time---10, 40, 160, 640---and its
-    95\% cone: a95 is 9.1, 4.8, 2.1 and 1.0 degrees, beside the $140/\sqrt{\kappa n}$ that the theory gives. Four
+    95\% cone: a95 is 9.1, 4.7, 2.1 and 1.0 degrees, beside the $140/\sqrt{\kappa n}$ that the theory gives. Four
     times the planes buy half the cone.
 \end{description}
 
 Each asks for its parameters (the form, or \typed{name=value} on the run line), so the same script draws a tighter
 set, a flatter fold, or more planes. \typed{contest}, the test that holds StarStereo~3.0 and StarStereo~93 to the same
-answers, runs all four in both and compares the planes they write, byte for byte.
+answers, runs all four in both and compares what they print and write, byte for byte.
+
+\index{random.fisher@\typed{random.fisher}}\index{random.normal@\typed{random.normal}}\index{new_layer@\typed{new\_layer}}% (index)
+Three functions make it short. \typed{random.fisher(mean, kappa)} draws a plane about a plane's pole (or a line about
+a line): its angle from the mean by the inverse of the distribution's cumulative (Fisher, Lewis \& Embleton 1987),
+its way round at random, a pole drawn past the horizontal taken as the same axis pointing down. \typed{random.normal}
+gives a normal deviate (Box \& Muller 1958), \typed{random.normal(mean, sd)} one about a mean. \typed{new\_layer(name,
+list)} makes a layer of a list of planes and lines, on top and active, and gives back its record (\typed{name},
+\typed{planes}, \typed{lines})---in StarStereo~93 beside the others; StarStereo~3.0, which shows one set of data,
+puts it in place of what was in view, as it does a turned layer. And \typed{fmt} takes an attitude as it takes a number: \typed{fmt(p, 0)} is
+\typed{120/35}, both angles to the decimals asked for, the azimuth in three figures.
 
 \section{The console as a calculator}
 \index{console!calculator}\index{?@\typed{?}}% (index)

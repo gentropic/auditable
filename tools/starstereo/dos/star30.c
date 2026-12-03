@@ -629,7 +629,7 @@ static void host_init(void)                      /* (COMMAND.H: lent once at the
     cmdh.msg = msg; cmdh.msgsz = sizeof msg;
     cmdh.text = host_text; cmdh.columns = host_columns; cmdh.replaced = host_replaced; cmdh.verb = host_verb;
     cmdh.product = PRODUCT; cmdh.engine = ENGINE; cmdh.who = PRODUCT " " ENGINE;
-    gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = gcs_ask; gcsh.changed = 0; gcsh.form = gcs_form;
+    gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = gcs_ask; gcsh.changed = 0; gcsh.replaced = host_replaced; gcsh.form = gcs_form;
     cmdh.batch = in_batch;
 }
 static int command(char *line)

@@ -10,3 +10,14 @@ for i = 1 to 5
   append xs, floor(random() * 100)
 next
 print xs
+# random.fisher (a plane about its pole, a line about itself), random.normal, fmt of attitudes
+seed 7
+print random.fisher(plane"120/50", 30), random.fisher(line"40->200", 5)
+print fmt(random.fisher(plane"120/50", 1000), 0), fmt(random.fisher(line"88->010", 1000), 1)
+print fmt(random.normal(), 6), fmt(random.normal(10, 2), 6)
+print fmt(plane"359.6/40.4", 0), fmt(line"5->7", 0), fmt(plane"10.25/9", 1)
+zs = []
+for i = 1 to 2000
+  append zs, random.normal(5, 3)
+next
+print fmt(mean(zs), 1), fmt(sd(zs), 1)

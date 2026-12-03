@@ -34,7 +34,8 @@ static WNDPROC edit_proc;
 static HFONT mono;
 static int inpos;                          /* where the line being typed starts (after the prompt) */
 static int live;                           /* a prompt is showing (not while a line runs) */
-static char hist[NHIST][128];
+static char hist[NHIST][512];                     /* (a line as long as a pipe's: a deep folder's path and its
+                                                     script's parameters -- at 128 a /RUN in OneDrive's Documents lost them) */
 static int nhist = 0, hpos = -1;
 static char cmsg[200];
 static int depth = 0;                      /* (scripts running scripts) */
@@ -274,7 +275,7 @@ static int run_script(const char *path, const char *const *params, int np)
     if (g < 0) { free(text); cmd_no(err); return 0; }
     if (g) {
         if (in_gcs) { free(text); cmd_no("a script is running: another is used (use \"x.gcs\" as x), not run"); return 0; }
-        gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = 0; gcsh.changed = gcs_changed; gcsh.form = win_form;
+        gcsh.command = gcs_command; gcsh.print = gcs_print; gcsh.ask = 0; gcsh.changed = gcs_changed; gcsh.replaced = host_replaced; gcsh.form = win_form;
         in_gcs = 1;
         r = gcs_run(text, path, params, np, !np && !cmdh.batch && !getenv("STAR93_NOFORM"), err, sizeof err);   /* (nothing
                                                     given: the form -- not in a pipe, which has no one to answer it
@@ -433,7 +434,7 @@ static void enter(void)
     { int n = tlen(); sel(n, n); SendMessage(ed, EM_REPLACESEL, FALSE, (LPARAM)"\r\n"); }
     live = 0;
     for (p = in; *p; p = q) {
-        char line[128];
+        char line[512];
         size_t k;
         for (q = p; *q && *q != '\r' && *q != '\n'; q++) ;
         k = (size_t)(q - p); if (k > sizeof line - 1) k = sizeof line - 1;
@@ -605,10 +606,10 @@ int con_live_running(void) { return piping == 2; }
    script's name, quoted, and its parameters */
 void con_run(const char *args)
 {
-    char line[300];
+    char line[600];
     con_open();
     if (!ed) return;
-    sprintf(line, "run %.280s", args);
+    sprintf(line, "run %.580s", args);
     sel(inpos, tlen()); SendMessage(ed, EM_REPLACESEL, FALSE, (LPARAM)line);
     enter();
 }

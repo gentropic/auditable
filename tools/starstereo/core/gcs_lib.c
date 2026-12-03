@@ -32,6 +32,8 @@ const ghelp gcs_helps[] = {
     { "acos", "acos(x)", "the angle, in degrees, whose cosine is x", "acos(0)  -> 90" },
     { "atan2", "atan2(y, x)", "the angle of the point (x, y), in degrees, -180 to 180", "atan2(1, 1)  -> 45" },
     { "random", "random()", "a number from 0 up to 1 (PCG32: `seed n` makes the same ones every time)", "random()" },
+    { "random.fisher", "random.fisher(mean, kappa)", "a plane or line drawn at random from Fisher's distribution about mean (a plane: about its pole)", "random.fisher(plane\"120/50\", 30)" },
+    { "random.normal", "random.normal([mean[, sd]])", "a number from the normal distribution (0 and 1 if left out): Box & Muller", "random.normal(0, 2)" },
     { "seed", "seed n", "a statement: random() starts over from n (a script starts from seed 0)", "seed 1993" },
     { "len", "len(x)", "a text's characters, a list's items, a table's rows, a record's fields", "len(\"Lodz\")  -> 4" },
     { "upper", "upper(text)", "in capitals (lower: in small letters)", "upper(\"n30e\")  -> \"N30E\"" },
@@ -46,7 +48,7 @@ const ghelp gcs_helps[] = {
     { "join", "join(list, sep)", "the items as text, sep between", "join([1, 2], \", \")  -> \"1, 2\"" },
     { "lines", "lines(text)", "its lines, as a list (at any line end: CR LF, LF or CR)", "for each l in lines(file.read(\"notes.txt\"))" },
     { "newline", "newline", "a line's end, as text (CR LF): \"a\" & newline & \"b\" is two lines", "file.write(\"x.txt\", \"one\" & newline & \"two\")" },
-    { "fmt", "fmt(x, n)", "x with exactly n decimals, as text", "fmt(2.5, 2)  -> \"2.50\"" },
+    { "fmt", "fmt(x, n)", "x with exactly n decimals, as text; a plane or a line: both its angles (fmt(p, 0): 120/35)", "fmt(2.5, 2)  -> \"2.50\"" },
     { "num", "num(text)", "the number written in it (nan if it isn't one: a missing number)", "num(\"35.5\")  -> 35.5" },
     { "text", "text(x)", "x as text, exactly (a number: the shortest form that reads back)", "text(0.1 + 0.2)  -> \"0.3\"" },
     { "append", "append(list, x)", "a new list, x at the end. As a statement, append xs, x changes xs itself", "append xs, 5" },
@@ -97,6 +99,7 @@ const ghelp gcs_helps[] = {
     { "rose", "rose(width)", "the active layer's strikes in bins of width: from, to, count", "rose(10)" },
     { "stress", "stress()", "the stress held (stress, on faults): s1 s2 s3 (lines), phi, misfit", "stress().phi" },
     { "layers", "layers", "the layers: name, planes, lines, shown", "for each L in layers" },
+    { "new_layer", "new_layer(name, list)", "a layer of a list of planes and lines, on top and active (no file): its record", "new_layer(\"drawn\", ps)" },
     { "rows", "rows()", "the active layer's data as a table: kind, dipdir, dip, label, and its own columns", "t = rows()" },
     { "figures", "figures()", "the figures, numbered: number, name", "figures()" },
     { 0, 0, 0, 0 }
@@ -538,7 +541,7 @@ static gval csv_write(const gnode *at, gval *a, const gnamed *nm)
 
 /* ---- the table of functions ---- */
 static const char *const NAMES[] = { "abs", "sqrt", "exp", "ln", "log10", "round", "floor", "ceil", "min", "max", "sum", "mean",
-    "median", "sd", "sin", "cos", "tan", "asin", "acos", "atan2", "random", "len", "upper", "lower", "trim", "left", "right",
+    "median", "sd", "sin", "cos", "tan", "asin", "acos", "atan2", "random", "random.fisher", "random.normal", "len", "upper", "lower", "trim", "left", "right",
     "mid", "find", "replace", "split", "join", "fmt", "num", "text", "append", "insert", "remove", "sort", "reverse", "unique",
     "isnan", "isinf", "isfinite", "ismissing", "nanmin", "nanmax", "nansum", "nanmean", "nanmedian", "nansd", "flags",
     "count", "plane", "line", "angle", "pole", "plane_of", "meet", "plane_through", "rake", "apparent", "rotate", "dd", "dip",
@@ -550,6 +553,60 @@ int lib_has(const char *name)
     return ss_has(name);
 }
 static int is(const char *a, const char *b) { return name_eq(a, b); }
+
+/* random(): the next PCG32 number, 0 up to 1 (a 32-bit integer over 2^32, exactly) */
+static void rnd(dec *r)
+{
+    u32 v = pcg_next();
+    dec hi, lo, t, k;
+    int u;
+    dec_int(&hi, (long)(v >> 16)); dec_int(&lo, (long)(v & 0xFFFF)); dec_int(&k, 65536L);
+    dec_mul(&hi, &k, &t); dec_add(&t, &lo, &t);
+    dec_parse("4294967296", &u, &k);
+    dec_div(&t, &k, r);
+}
+/* v turned about the unit axis k by ang degrees, right-handed: Rodrigues -- v cos + (k x v) sin + k (k.v)(1 - cos) */
+static dv3 turn(dv3 v, dv3 k, const dec *ang)
+{
+    dv3 kv, o;
+    dec c, s, kd, w, one = D(1), t;
+    dcos(ang, &c); dsin(ang, &s);
+    kv = cross(k, v); dot(k, v, &kd);
+    dec_sub(&one, &c, &w); dec_mul(&kd, &w, &w);
+    dec_mul(&v.x, &c, &o.x); dec_mul(&kv.x, &s, &t); dec_add(&o.x, &t, &o.x); dec_mul(&k.x, &w, &t); dec_add(&o.x, &t, &o.x);
+    dec_mul(&v.y, &c, &o.y); dec_mul(&kv.y, &s, &t); dec_add(&o.y, &t, &o.y); dec_mul(&k.y, &w, &t); dec_add(&o.y, &t, &o.y);
+    dec_mul(&v.z, &c, &o.z); dec_mul(&kv.z, &s, &t); dec_add(&o.z, &t, &o.z); dec_mul(&k.z, &w, &t); dec_add(&o.z, &t, &o.z);
+    return o;
+}
+/* random.fisher(mean, kappa): an axis drawn from Fisher's distribution (1953) about mean -- a line, or a plane (about
+   its pole, and a plane back). Its angle from the mean by the inverse of the distribution's cumulative,
+   acos(1 + ln(u + (1 - u) e^-2k) / k) (Fisher, Lewis & Embleton 1987, 3.6), its way round at random; drawn about the
+   vertical, then turned onto the mean -- a pole past the horizontal is the same axis, and taken so. Step for step the
+   script the guide's KAPPA.GCS once carried, so it draws the same planes from the same seed */
+static gval rand_fisher(const gnode *at, const char *fn, const gval *m, const dec *kappa)
+{
+    gval ml, v, ax, res;
+    dec u, x, y, t, az, pl, ang, a1, a2, one = D(1), m2 = D(-2), k90 = D(90), k180 = D(180), k360 = D(360), zero = D(0);
+    int plane = m->t == T_PLANE;
+    if (m->t != T_PLANE && m->t != T_LINE) gx_error(at, "%s(mean, kappa): the mean a plane or a line, not %s", fn, gv_type(m));
+    if (dec_sign(kappa) <= 0) gx_error(at, "%s(mean, kappa): kappa above 0 (the larger, the closer to the mean)", fn);
+    if (plane) { dec_add(&m->u.att.a1, &k180, &a1); dec_sub(&k90, &m->u.att.a2, &a2); ml = gv_att(1, &a1, &a2); }
+    else ml = *m;
+    rnd(&u);
+    ck(at, dec_mul(&m2, kappa, &x), fn); ck(at, dec_exp(&x, &x), fn);
+    dec_sub(&one, &u, &y); ck(at, dec_mul(&y, &x, &y), fn); ck(at, dec_add(&u, &y, &y), fn);
+    ck(at, dec_ln(&y, &y), fn); ck(at, dec_div(&y, kappa, &y), fn); ck(at, dec_add(&one, &y, &y), fn);
+    ck(at, dec_acos(&y, &t), fn);
+    rnd(&u); dec_mul(&k360, &u, &az);
+    if (dec_cmp(&t, &k90) > 0) { dec_sub(&k180, &t, &t); dec_add(&az, &k180, &az); }   /* (the same axis, pointing down) */
+    dec_sub(&k90, &t, &pl); dec_mod(&az, &k360, &az);
+    v = gv_att(1, &az, &pl);
+    dec_add(&ml.u.att.a1, &k90, &a1); ax = gv_att(1, &a1, &zero);
+    dec_sub(&k90, &ml.u.att.a2, &ang);
+    res = line_of(at, turn(vec_of(at, &v), vec_of(at, &ax), &ang), 0);
+    if (plane) { dec_add(&res.u.att.a1, &k180, &a1); dec_sub(&k90, &res.u.att.a2, &a2); res = gv_att(0, &a1, &a2); }
+    return res;
+}
 
 int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm, gval *out)
 {
@@ -597,16 +654,24 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         ck(at, dec_round(num_of(at, &a[0], name), (int)d, &r), name); *out = num(&r); return 1;
     }
     if (is(name, "atan2")) { nargs(at, name, n, 2, 2); ck(at, dec_atan2(num_of(at, &a[0], name), num_of(at, &a[1], name), &r), name); *out = num(&r); return 1; }
+    if (is(name, "random.fisher")) {
+        nargs(at, name, n, 2, 2);
+        *out = rand_fisher(at, name, &a[0], num_of(at, &a[1], name)); return 1;
+    }
+    if (is(name, "random.normal")) {             /* a normal deviate, Box & Muller (1958): sqrt(-2 ln u1) cos(360 u2) */
+        dec u1, u2, z, c, one = D(1), m2 = D(-2), k360 = D(360);
+        nargs(at, name, n, 0, 2);
+        rnd(&u1); dec_sub(&one, &u1, &u1);       /* (0 up to 1 made above 0 up to 1: ln of it) */
+        rnd(&u2);
+        ck(at, dec_ln(&u1, &z), name); ck(at, dec_mul(&m2, &z, &z), name); ck(at, dec_sqrt(&z, &z), name);
+        dec_mul(&k360, &u2, &u2); dcos(&u2, &c); dec_mul(&z, &c, &r);
+        if (n >= 2) ck(at, dec_mul(&r, num_of(at, &a[1], name), &r), name);   /* (its sd) */
+        if (n >= 1) ck(at, dec_add(&r, num_of(at, &a[0], name), &r), name);   /* (its mean) */
+        *out = num(&r); return 1;
+    }
     if (is(name, "random")) {
-        u32 v;
-        dec hi, lo, t, k;
-        int u;
         nargs(at, name, n, 0, 0);
-        v = pcg_next();
-        dec_int(&hi, (long)(v >> 16)); dec_int(&lo, (long)(v & 0xFFFF)); dec_int(&k, 65536L);
-        dec_mul(&hi, &k, &t); dec_add(&t, &lo, &t);
-        dec_parse("4294967296", &u, &k);
-        dec_div(&t, &k, &r);
+        rnd(&r);
         *out = num(&r); return 1;
     }
     if (is(name, "nanmin") || is(name, "nanmax") || is(name, "nansum") || is(name, "nanmean") || is(name, "nanmedian") || is(name, "nansd")) {
@@ -755,6 +820,19 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         nargs(at, name, n, 2, 2);
         gx_whole(at, &a[1], &d);
         if (d < 0 || d > 30) gx_error(at, "fmt: 0 to 30 decimals");
+        if (a[0].t == T_PLANE || a[0].t == T_LINE) {   /* an attitude: both its angles to d decimals, 120/35 or 35->120 */
+            dec az, an, k360 = D(360);
+            char sa[DEC_TEXT + 4], sb[DEC_TEXT], *o = sa;
+            int ip;
+            dec_round(&a[0].u.att.a1, (int)d, &az); dec_round(&a[0].u.att.a2, (int)d, &an);
+            if (dec_cmp(&az, &k360) >= 0) dec_sub(&az, &k360, &az);   /* (359.6 to no decimals: 000, not 360) */
+            dec_fmt(&an, (int)d, sb, sizeof sb); dec_fmt(&az, (int)d, t, sizeof sa - 4);
+            ip = (int)strcspn(t, ".");
+            while (ip++ < 3) *o++ = '0';               /* (the azimuth in three figures: 045) */
+            strcpy(o, t);
+            if (a[0].t == T_PLANE) sprintf(t, "%s/%s", sa, sb); else sprintf(t, "%s->%s", sb, sa);
+            *out = mktext(t, -1); return 1;
+        }
         if (!dec_fmt(num_of(at, &a[0], name), (int)d, t, sizeof t)) gx_error(at, "fmt: too long to write out (try text(x))");
         *out = mktext(t, -1); return 1;
     }
@@ -882,19 +960,11 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         *out = gv_att(1, &tr, &p); return 1;
     }
     if (is(name, "rotate")) {
-        dv3 v, k, kv, o;
-        dec ang, c, s, kd, w, one = D(1), t;
+        dec ang;
         nargs(at, name, n, 3, 3);
         need_att(at, &a[1], T_LINE, name);
-        v = vec_of(at, &a[0]); k = vec_of(at, &a[1]); ang = *num_of(at, &a[2], name);
-        dcos(&ang, &c); dsin(&ang, &s);
-        kv = cross(k, v); dot(k, v, &kd);
-        dec_sub(&one, &c, &w); dec_mul(&kd, &w, &w);
-        /* v cos + (k x v) sin + k (k.v)(1 - cos): Rodrigues, right-handed about the axis */
-        dec_mul(&v.x, &c, &o.x); dec_mul(&kv.x, &s, &t); dec_add(&o.x, &t, &o.x); dec_mul(&k.x, &w, &t); dec_add(&o.x, &t, &o.x);
-        dec_mul(&v.y, &c, &o.y); dec_mul(&kv.y, &s, &t); dec_add(&o.y, &t, &o.y); dec_mul(&k.y, &w, &t); dec_add(&o.y, &t, &o.y);
-        dec_mul(&v.z, &c, &o.z); dec_mul(&kv.z, &s, &t); dec_add(&o.z, &t, &o.z); dec_mul(&k.z, &w, &t); dec_add(&o.z, &t, &o.z);
-        *out = line_of(at, o, a[0].t == T_PLANE); return 1;
+        ang = *num_of(at, &a[2], name);
+        *out = line_of(at, turn(vec_of(at, &a[0]), vec_of(at, &a[1]), &ang), a[0].t == T_PLANE); return 1;
     }
     if (is(name, "dd") || is(name, "dip") || is(name, "trend") || is(name, "plunge")) {
         int pl = is(name, "dd") || is(name, "dip");

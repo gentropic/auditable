@@ -30,7 +30,7 @@ const star = (args, cwd = work) => { const r = spawnSync(exe, args, { cwd, encod
 const runText = (text, data = null, extra = [], name = 'T.GCS') => { fs.writeFileSync(path.join(work, name), text); return star([...(data ? [data] : []), '/RUN', name, ...extra, '/BATCH']); };
 
 // ---- the golden transcripts ----
-const GOLD = { values: null, control: null, geology: null, random: null, engine: 'JOINTS.CSV', files: null };
+const GOLD = { values: null, control: null, geology: null, random: null, engine: 'JOINTS.CSV', files: null, newlayer: 'JOINTS.CSV' };
 for (const [name, data] of Object.entries(GOLD)) {
   const out = star([...(data ? [data] : []), '/RUN', name.toUpperCase() + '.GCS', '/BATCH']);
   const gold = path.join(G, name + '.out');
