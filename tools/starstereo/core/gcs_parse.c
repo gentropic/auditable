@@ -593,11 +593,23 @@ static gnode *command(void)
     P = P0 + LL[li].len;
     return n;
 }
-static gnode *names_list(int parens)               /* (a, b) of a sub's or function's */
+/* (a, b) of a sub's or function's: b = 2 a default (worked out at each call, after the ones before it, so it may
+   use them), rest... the values left over as a list (the last only). A default's a, the rest's op 1 */
+static gnode *names_list(int parens)
 {
-    gnode *h = 0, **t = &h;
+    gnode *h = 0, **t = &h, *rest = 0;
+    int dflt = 0, k = 0;
     if (parens && op(")")) return 0;
-    do { gnode *v = mk(N_VAR, P); v->name = name("a parameter's name"); *t = v; t = &v->next; } while (op(","));
+    do {
+        gnode *v = mk(N_VAR, P);
+        if (++k > 24) perr("24 parameters at most");
+        if (rest) perr("%s... gathers the values left over: it is the last", rest->name);
+        v->name = name("a parameter's name");
+        if (op("...")) { v->op = 1; rest = v; if (op("=")) perr("%s... has no default: it is a list, empty if nothing is left over", v->name); }
+        else if (op("=")) { v->a = expr(); dflt = 1; }
+        else if (dflt) perr("%s needs a default: the ones after a default have one too (or go before it)", v->name);
+        *t = v; t = &v->next;
+    } while (op(","));
     if (parens) need(")", "a , or a )");
     return h;
 }
@@ -872,7 +884,7 @@ static void chk(const gnode *n, nset *s)          /* one node (its own chain lef
     case S_IF: chk(n->a, s); chks(n->body, s); chks(n->els, s); break;
     case S_FOR: chk(n->a, s); chk(n->b, s); chk(n->c, s); chks(n->body, s); break;
     case S_EACH: case S_WHILE: case S_WITH: chk(n->a, s); chks(n->body, s); break;
-    case S_SUB: case S_FUNC: chks(n->body, s); break;
+    case S_SUB: case S_FUNC: { const gnode *p; for (p = n->a; p; p = p->next) chk(p->a, s); } chks(n->body, s); break;   /* (defaults) */
     case S_EMIT: chk(n->a, s); break;
     default: break;
     }

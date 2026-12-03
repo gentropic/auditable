@@ -62,3 +62,21 @@ print [[i + j for j = 1 to 2] for i = 1 to 3]
 p = "before"
 q = [p for each p in [1, 2]]
 print p, q
+# a function's own: defaults (worked out per call, may use the ones before), values by name, the rest as a list
+function cone(axis, angle = 30, n = angle / 5)
+  return "{fmt(axis, 0)} {angle} {n}"
+end function
+print cone(line"40->090"), cone(line"40->090", 10), cone(line"40->090", n: 2), cone(angle: 60, axis: line"90->000")
+function total(first, rest...)
+  s = first
+  for each r in rest
+    s = s + r
+  next
+  return [s, len(rest)]
+end function
+print total(1), total(1, 2, 3), total(first: 5)
+sub shown(label, xs...)
+  print label, xs
+end sub
+shown "none"
+shown "three", 1, 2, 3

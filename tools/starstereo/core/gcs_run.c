@@ -216,18 +216,50 @@ static gdef *def_of(const char *name)
     return 0;
 }
 static void exec(const gnode *s);
-static void call_def(const gnode *at, gdef *d, gval *args, int n, gval *out)
+/* the values given to a sub or function: in order, then by name (b: 2), then the defaults of those not given (in
+   order, in the call's own frame, so a default may use the ones before it); rest... the ones left over, a list */
+static void call_def(const gnode *at, gdef *d, gval *args, int n, gval *named, const char *const *names, int nn, gval *out)
 {
     gframe f, *up = GR->fr;
-    gnode *p;
-    int i, np = 0;
+    gnode *p, *rest = 0;
+    int i, j, np = 0, nreq = 0;
     int loops = GR->loops;
-    for (p = d->params; p; p = p->next) np++;
-    if (n != np) gx_error(at, "%s %s takes %d value%s, not %d", d->func ? "function" : "sub", d->name, np, np == 1 ? "" : "s", n);
+    char given[32];
+    const char *what = d->func ? "function" : "sub";
+    for (p = d->params; p; p = p->next) { if (p->op) rest = p; else { np++; if (!p->a) nreq++; } }
+    if ((n > np && !rest) || (!nn && n < nreq)) {        /* (a value too few with names given: which one, below) */
+        if (n < nreq && (nreq < np || rest)) gx_error(at, "%s %s takes %d value%s at least, not %d", what, d->name, nreq, nreq == 1 ? "" : "s", n);
+        if (nreq == np) gx_error(at, "%s %s takes %d value%s, not %d", what, d->name, np, np == 1 ? "" : "s", n);
+        gx_error(at, "%s %s takes %d to %d values, not %d", what, d->name, nreq, np, n);
+    }
     if (GR->depth >= 200) gx_error(at, "calls 200 deep: a sub or function calling itself without end?");
+    memset(given, 0, sizeof given);
     f.v = 0; f.n = f.cap = 0; f.up = up;
     GR->fr = &f; GR->depth++; GR->loops = 0;
-    for (p = d->params, i = 0; p; p = p->next, i++) { gval *v = var_make(p->name); *v = args[i]; args[i] = G_NOTHING; }
+    for (p = d->params, i = 0; p && i < n && !p->op; p = p->next, i++) { gval *v = var_make(p->name); *v = args[i]; args[i] = G_NOTHING; given[i] = 1; }
+    if (rest) {
+        glist *l = gl_new(n > np ? n - np : 0);
+        for (i = np; i < n; i++) { gl_push(l, args[i]); args[i] = G_NOTHING; }
+        *var_make(rest->name) = gv_list(l);
+    }
+    for (j = 0; j < nn; j++) {
+        for (p = d->params, i = 0; p && !name_eq(p->name, names[j]); p = p->next) i++;
+        if (!p) {
+            char t[160]; int k = 0; gnode *q;
+            t[0] = 0;
+            for (q = d->params; q && k < 140; q = q->next) k += sprintf(t + k, "%s%s%s", q == d->params ? "" : ", ", q->name, q->op ? "..." : "");
+            gx_error(at, "%s %s has no value called %s (its are %s)", what, d->name, names[j], d->params ? t : "none");
+        }
+        if (p->op) gx_error(at, "%s... is the values left over, not one to name", p->name);
+        if (given[i]) gx_error(at, "%s is given twice", p->name);
+        *var_make(p->name) = named[j]; named[j] = G_NOTHING; given[i] = 1;
+    }
+    for (p = d->params, i = 0; p && !p->op; p = p->next, i++) if (!given[i]) {
+        gval v;
+        if (!p->a) gx_error(at, "%s %s needs %s: it has no default", what, d->name, p->name);
+        gx_eval(p->a, &v);
+        *var_make(p->name) = v;
+    }
     exec(d->body);
     GR->fr = up; GR->depth--; GR->loops = loops;
     GR->brk = GR->cont = 0;
@@ -247,10 +279,10 @@ static void call(const gnode *at, gval *out)
         else { if (n == 24) gx_error(a, "24 values at most"); gx_eval(a, &args[n++]); }
     }
     if ((d = def_of(at->name)) != 0) {
-        if (nn) gx_error(at, "%s takes no named values", d->name);
         if (!d->func && at->k == N_CALL) gx_error(at, "%s is a sub: it gives no value (a function does)", d->name);
-        call_def(at, d, args, n, out);
+        call_def(at, d, args, n, named, names, nn, out);
         for (i = 0; i < n; i++) gv_drop(&args[i]);
+        for (i = 0; i < nn; i++) gv_drop(&named[i]);
         return;
     }
     {   gnamed nm; nm.named = named; nm.names = names; nm.nnamed = nn;
