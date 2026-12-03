@@ -36,6 +36,7 @@
 #include "data.h"
 #include "export.h"
 #include "fileio.h"
+#include "deflate.h"
 #endif
 
 /* which program made the file (an EPS's Creator, an archival PDF's metadata) */
@@ -95,11 +96,27 @@ struct vx {
     unsigned long nattach;
     long nicc;
     char title[200];
+    defl *z;                         /* PDF: the page's stream going through deflate (FlateDecode), while it is written */
+    void (*zout)(vx *v, const char *s, unsigned n);   /* ... the file's own out, meanwhile */
+    int zip;                         /* ... and it was: the stream's /Filter, PDF 1.2 */
 #endif
     void (*out)(vx *v, const char *s, unsigned n);   /* the file: written to ... */
     long (*tell)(vx *v);                              /* ... and where it is */
     void *f;
 };
+
+#ifdef EXPORT_MODULE
+#define ZON(v) 0                         /* (1.9's module: no deflate -- its PDF as it always was) */
+#else
+#define ZON(v) ((v)->z != 0)             /* the stream compressed: its length counted as it comes out (z_sink), not here */
+/* the page's stream through deflate (core/deflate.c): z_new before the PDF's head is written (no memory: the stream
+   plain, as before), z_on where the stream starts, z_end where it ends */
+static void z_sink(void *ctx, const unsigned char *p, unsigned n) { vx *v = (vx *)ctx; v->zout(v, (const char *)p, n); v->len += (long)n; }
+static void z_out(vx *v, const char *s, unsigned n) { defl_write(v->z, (const unsigned char *)s, n); }
+static void z_new(vx *v) { v->z = defl_new(z_sink, v); v->zip = v->z != 0; }
+static void z_on(vx *v) { if (v->z) { v->zout = v->out; v->out = z_out; } }
+static void z_end(vx *v) { if (v->z) { defl_end(v->z); v->z = 0; v->out = v->zout; } }
+#endif
 
 /* ---- numbers as text, without the C library: %d %ld %u %s %c %%, a width, 0 to pad with zeros ---- */
 static char *num(char *o, long x, int width, int zero)
@@ -147,7 +164,7 @@ static void put(vx *v, const char *f, ...)
     n = fmt(t, f, ap);
     va_end(ap);
     v->out(v, t, n);
-    if (v->instream) v->len += n;
+    if (v->instream && !ZON(v)) v->len += n;
 }
 /* "1.000" from 0..255, "12.34" from 1234 hundredths (signed): numbers as text without floating point */
 static void sput(char *s, const char *f, ...) { va_list ap; va_start(ap, f); fmt(s, f, ap); va_end(ap); }
@@ -442,7 +459,7 @@ static void w_str(vx *v, const char *s)          /* the text of a label as the f
     if (v->fmt == EXP_EPS || v->fmt == EXP_PDF) *o++ = ')';
     *o = 0;
     v->out(v, t, (unsigned)(o - t));
-    if (v->instream) v->len += (long)(o - t);
+    if (v->instream && !ZON(v)) v->len += (long)(o - t);
 }
 
 /* ---- the letters Helvetica hasn't: from fonts (exp_font) -- in a PDF embedded, cut to the glyphs used (TTF.C), as
@@ -615,6 +632,32 @@ static void w_runs(vx *v, long x, long base, const char *s)
    ToUnicode: 1996) -- the outlines' invisible text too ---- */
 static unsigned scat(char *o, const char *s) { unsigned n = (unsigned)strlen(s); memcpy(o, s, n); return n; }
 static void pdf_bytes(vx *v, const char *b, unsigned long n) { while (n) { unsigned m = n > 30000UL ? 30000U : (unsigned)n; v->out(v, b, m); b += m; n -= m; } }
+/* a stream from memory, compressed (FlateDecode) when that comes out smaller: "N 0 obj << `more`/Length ... >>", the
+   bytes, its end. `more`: the dictionary's other entries, each followed by a space */
+typedef struct { unsigned char *p; unsigned long n, cap; } zbuf;
+static void zbuf_sink(void *ctx, const unsigned char *p, unsigned n)
+{
+    zbuf *b = (zbuf *)ctx;
+    if (!b->p) return;
+    if (b->n + n > b->cap) {
+        unsigned char *q = (unsigned char *)realloc(b->p, (size_t)(b->cap = (b->n + n) * 2));
+        if (!q) { free(b->p); b->p = 0; return; }
+        b->p = q;
+    }
+    memcpy(b->p + b->n, p, n); b->n += n;
+}
+static void pdf_mstream(vx *v, int obj, const char *more, const char *p, unsigned long n)
+{
+    zbuf b;
+    defl *z;
+    b.n = 0; b.cap = n / 2 + 64; b.p = n ? (unsigned char *)malloc((size_t)b.cap) : 0;
+    if (b.p && (z = defl_new(zbuf_sink, &b)) != 0) { defl_write(z, (const unsigned char *)p, n); defl_end(z); }
+    else { free(b.p); b.p = 0; }
+    if (b.p && b.n < n) { put(v, "%d 0 obj\n<< %s/Length %ld /Filter /FlateDecode >>\nstream\n", obj, more, (long)b.n); pdf_bytes(v, (const char *)b.p, b.n); }
+    else { put(v, "%d 0 obj\n<< %s/Length %ld >>\nstream\n", obj, more, (long)n); if (n) pdf_bytes(v, p, n); }
+    put(v, "\nendstream\nendobj\n");
+    free(b.p);
+}
 static void pdf_font(vx *v, int k, int obj)
 {
     ttf *f = &v->font[k];
@@ -638,9 +681,9 @@ static void pdf_font(vx *v, int k, int obj)
     if (sub) put(v, " /FontFile2 %d 0 R", obj + 3);
     put(v, " >>\nendobj\n");
     v->off[obj + 3] = v->tell(v);                         /* the subset (written even if empty: the numbers stay in step) */
-    put(v, "%d 0 obj\n<< /Length %ld /Length1 %ld >>\nstream\n", obj + 3, (long)(sub ? len : 0), (long)(sub ? len : 0));
-    if (sub) pdf_bytes(v, (const char *)sub, len);
-    put(v, "\nendstream\nendobj\n");
+    {   char m[40];
+        sput(m, "/Length1 %ld ", (long)(sub ? len : 0));     /* (Length1: the font's own length, as it comes out) */
+        pdf_mstream(v, obj + 3, m, (const char *)sub, sub ? len : 0); }
     free(sub);
     /* ToUnicode: each glyph's character, so the text is found and copied as itself */
     for (i = 0, n = 0; i < f->nsub; i++) if (f->sub_cp[i]) n++;
@@ -670,9 +713,7 @@ static void pdf_font(vx *v, int k, int obj)
         cl = (unsigned long)(o - cm);
     }
     v->off[obj + 4] = v->tell(v);
-    put(v, "%d 0 obj\n<< /Length %ld >>\nstream\n", obj + 4, (long)cl);
-    if (cm) pdf_bytes(v, cm, cl);
-    put(v, "\nendstream\nendobj\n");
+    pdf_mstream(v, obj + 4, "", cm, cm ? cl : 0);
     free(cm);
 }
 /* the outlines' invisible text: a Type 3 font (PDF 1.0) whose glyphs draw nothing, each code its character's width (the
@@ -720,9 +761,7 @@ static int pdf_invisible(vx *v, int obj)
         cl = (long)(o - cm);
     }
     v->off[obj + 1] = v->tell(v);
-    put(v, "%d 0 obj\n<< /Length %ld >>\nstream\n", obj + 1, cl);
-    if (cm) pdf_bytes(v, cm, (unsigned long)cl);
-    put(v, "\nendstream\nendobj\n");
+    pdf_mstream(v, obj + 1, "", cm, cm ? (unsigned long)cl : 0);
     free(cm);
     for (w = 0; w < nw; w++) {                           /* each width's procedure: d0, nothing drawn */
         char p[24];
@@ -828,9 +867,7 @@ static void pdfa_objects(vx *v)
     put(v, "8 0 obj\n<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB IEC61966-2.1) /Info (sRGB IEC61966-2.1)\n"
            "   /RegistryName (http://www.color.org) /DestOutputProfile 9 0 R >>\nendobj\n");
     v->off[9] = v->tell(v);
-    put(v, "9 0 obj\n<< /N 3 /Length %ld >>\nstream\n", v->nicc);
-    pdf_bytes(v, (const char *)v->icc, (unsigned long)v->nicc);
-    put(v, "\nendstream\nendobj\n");
+    pdf_mstream(v, 9, "/N 3 ", (const char *)v->icc, (unsigned long)v->nicc);
     /* 10, 11: the data, as the figure's source (its name in ASCII too: what isn't ASCII a _) */
     {   char a[210];
         const char *q = pdfa_csv_name(v);
@@ -843,10 +880,9 @@ static void pdfa_objects(vx *v)
         put(v, "   /Desc (The data this figure was drawn from, as " PRODUCT " had it) /EF << /F 11 0 R /UF 11 0 R >> >>\nendobj\n");
     }
     v->off[11] = v->tell(v);
-    put(v, "11 0 obj\n<< /Type /EmbeddedFile /Subtype /text#2Fcsv /Params << /Size %ld /ModDate (%s) >> /Length %ld >>\nstream\n",
-        (long)v->nattach, pd, (long)v->nattach);
-    pdf_bytes(v, (const char *)v->attach, v->nattach);
-    put(v, "\nendstream\nendobj\n");
+    {   char m[160];
+        sput(m, "/Type /EmbeddedFile /Subtype /text#2Fcsv /Params << /Size %ld /ModDate (%s) >> ", (long)v->nattach, pd);
+        pdf_mstream(v, 11, m, (const char *)v->attach, v->nattach); }
 }
 static void pdfa_id(vx *v, char *id)                    /* a fingerprint of the file's data, the time and its name (FNV-1a, 2 x 64 bits) */
 {
@@ -870,7 +906,7 @@ static void pdf_finish(vx *v)
     for (k = 0; k < EXP_NFONT; k++) if (v->fused[k]) nf++;
     v->f = v->real; v->real = 0; v->instream = 0;
     if (v->pdfa) put(v, "%%PDF-1.7\n%%\342\343\317\323\n");   /* (PDF/A-3: ISO 32000-1; the line of high bytes it asks for) */
-    else put(v, nf || v->ninv ? "%%PDF-1.2\n" : "%%PDF-1.0\n");
+    else put(v, nf || v->ninv || v->zip ? "%%PDF-1.2\n" : "%%PDF-1.0\n");
     v->off[1] = v->tell(v);
     if (v->pdfa) { const char *hx = pdfa_hex_name(v);   /* (the name written as it is: put's line is short) */
         put(v, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Metadata 7 0 R /OutputIntents [8 0 R] /AF [10 0 R]\n   /Names << /EmbeddedFiles << /Names [<");
@@ -882,7 +918,7 @@ static void pdf_finish(vx *v)
     for (k = 0, obj = v->pdfa ? 12 : 7; k < EXP_NFONT; k++) if (v->fused[k]) { put(v, " /F%d %d 0 R", k + 2, obj); obj += 5; }
     if (v->ninv) put(v, " /FI %d 0 R", obj);
     put(v, " >> /ProcSet [/PDF /Text] >> >>\nendobj\n");
-    v->off[4] = v->tell(v); put(v, "4 0 obj\n<< /Length 6 0 R >>\nstream\n");
+    v->off[4] = v->tell(v); put(v, v->zip ? "4 0 obj\n<< /Length 6 0 R /Filter /FlateDecode >>\nstream\n" : "4 0 obj\n<< /Length 6 0 R >>\nstream\n");
     rewind(tmp);
     while ((n = fread(b, 1, sizeof b, tmp)) > 0) v->out(v, b, (unsigned)n);
     fclose(tmp);
@@ -1065,18 +1101,30 @@ static void head(vx *v, long W, long H, int u, const char *name)
             void *t = v->real;
             v->real = v->f; v->f = t; v->W = W;
             v->instream = 1; v->len = 0;
+            z_new(v); z_on(v);                           /* (compressed into the scratch file as it is drawn) */
             put(v, "0.1 0 0 0.1 0 0 cm 1 J 1 j %d w\n", u * 6 / 10 > 0 ? u * 6 / 10 : 1);
             break;
         }
 #endif
+#ifndef EXPORT_MODULE
+        z_new(v);                                        /* (FlateDecode: PDF 1.2's) */
+        put(v, v->zip ? "%%PDF-1.2\n" : "%%PDF-1.0\n");
+#else
         put(v, "%%PDF-1.0\n");
+#endif
         v->off[1] = v->tell(v); put(v, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
         v->off[2] = v->tell(v); put(v, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
         v->off[3] = v->tell(v);
         put(v, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %ld %ld] /Contents 4 0 R\n"
                "   /Resources << /Font << /F1 5 0 R >> /ProcSet [/PDF /Text] >> >>\nendobj\n", W / 10, H / 10);
+#ifndef EXPORT_MODULE
+        v->off[4] = v->tell(v); put(v, v->zip ? "4 0 obj\n<< /Length 6 0 R /Filter /FlateDecode >>\nstream\n" : "4 0 obj\n<< /Length 6 0 R >>\nstream\n");
+        v->instream = 1; v->len = 0;
+        z_on(v);
+#else
         v->off[4] = v->tell(v); put(v, "4 0 obj\n<< /Length 6 0 R >>\nstream\n");
         v->instream = 1; v->len = 0;
+#endif
         put(v, "0.1 0 0 0.1 0 0 cm 1 J 1 j %d w\n", u * 6 / 10 > 0 ? u * 6 / 10 : 1);
         break;
     case EXP_DXF:
@@ -1135,6 +1183,7 @@ static void tail(vx *v)
 #endif
     case EXP_PDF:                                        /* the stream closed; its length, the font, the offsets */
 #ifndef EXPORT_MODULE
+        z_end(v);                                        /* (the compressed stream's last bytes, and its length) */
         if (v->real) { pdf_finish(v); break; }
 #endif
         v->instream = 0;

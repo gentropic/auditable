@@ -262,7 +262,7 @@ static int nl_columns(const gnode *at, const gval *src, nl_col *c)
         nl_item_of(src, i, &it);
         for (f = 0; f < it.n; f++) {
             const gval *v = &it.v[f];
-            int type;
+            int type = CT_TEXT;
             if (nl_own(it.k[f])) continue;
             for (j = 0; j < nc && !name_eq(c[j].name, it.k[f]); j++) ;
             if (j == nc) {
