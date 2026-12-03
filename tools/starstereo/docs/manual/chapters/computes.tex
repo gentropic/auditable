@@ -227,3 +227,29 @@ digits and a power of ten, as a calculator's does, the international standard fo
     only 32-bit number with no negative, as NaN has no sign and no order. Everything between is finite and symmetric:
     a number negated is a number, and $\infty$ negated is $-\infty$. An attitude never holds them.
 \end{description}
+
+\section{Pictures as PNG}
+\index{PNG!how it is written}\index{deflate}\index{Huffman coding}\index{LZ77}% (index)
+A PNG picture is its rows of pixels, compressed with \emph{deflate}: Phil Katz's method, from PKZIP~2.0 (1993), which
+zip files use too. StarStereo writes it itself, in five kilobytes or so of program, with integers only.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[A palette] A net has a handful of colours, so the picture is kept as a list of them and a byte for each pixel:
+    a third of the bytes, before anything is compressed. A picture of more than 256 colours keeps red, green and
+    blue for each pixel instead, and each row is first made into the differences from its left or upper neighbours,
+    whichever comes out smaller: a smooth shading becomes a run of small numbers, which compresses better.
+  \item[Repeats] What has been seen before is said again by pointing back to it: ``the 40 bytes from 640 back''
+    (Ziv and Lempel, 1977). To find where, each three bytes are hashed, and every place with the same hash is chained
+    to the one before: the last 48 places on the chain are tried, back fewer than 32\,768 bytes, and the longest
+    match taken. A row of a net is much like the row above it, so most of a picture is pointers.
+  \item[Codes] Bytes and pointers then get codes of varying length, the commonest the shortest (Huffman, 1952). Every
+    block of up to 16\,384 of them is written whichever way is shortest, its length counted to the bit: with codes
+    made for that block from its own counts, sent ahead of it; with the fixed codes deflate defines; or the bytes as
+    they are, when nothing would be gained. A code may be no longer than fifteen bits; when the counts would ask for
+    longer, they are halved and the codes made again.
+  \item[What comes of it] The 640 by 480 picture of StarStereo~3.0 is 12 to 19~KB as PNG, against 45 to 55~KB as
+    PCX; StarStereo~93's 1000 by 700 is about 25~KB, where the same picture as a bitmap is 2~MB. That is a few per cent
+    more than the common zlib library makes of the same rows.
+  \item[Checked] Every compressed stream is opened again by zlib and must give back the very bytes; every picture is
+    read back by a strict reader---each part's checksum, every filter undone---and must give back the very pixels.
+\end{description}

@@ -2,7 +2,7 @@
  * STAR30.C -- StarStereo 93, the DOS edition (STAR30.EXE is
  * its 8.3 name).
  *
- *   STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/BATCH] [/NOLOGO]
+ *   STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx | /PNG out.png] [/BATCH] [/NOLOGO]
  *
  * Planes and lines from text -- wuffle's CSVs, plain pairs -- on an equal-area
  * (Schmidt) or equal-angle (Wulff) net, lower hemisphere: the orientation
@@ -35,6 +35,7 @@
 #include "command.h"
 #include "gcs.h"
 #include "fileio.h"
+#include "png.h"
 
 #define CFG "STAR30.CFG"
 
@@ -145,7 +146,7 @@ static const char *const HELP[] = {      /* lines: a C89 string literal may be 5
     "F5  great circles on, off\n",
     "F6  contours: Kamb, 1%, off\n",
     "F7  statistics on, off\n",
-    "F8  export the picture (PCX)\n",
+    "F8  export the picture (PCX; a name ending .PNG: PNG)\n",
     "F9  640x480, or 320x240\n",
     "F10 the menus (or Alt+letter)\n",
     ":   the command line (help)\n",
@@ -204,28 +205,36 @@ static int keep_changes(void)
     if (a == 'y') return save();
     return a == 'n';
 }
-/* the picture, as it is on the screen (or would be: a batch run), into a PCX file; 1 written */
-static int write_pcx(const char *p)
+static int is_png(const char *p)                     /* the name ends .png, any case */
+{
+    size_t n = strlen(p);
+    return n >= 4 && p[n - 4] == '.' && (p[n - 3] | 32) == 'p' && (p[n - 2] | 32) == 'n' && (p[n - 1] | 32) == 'g';
+}
+/* the picture, as it is on the screen (or would be: a batch run), into a file -- PNG (core/png.c: the screen's
+   palette, cut to the colours used) or PCX; 1 written */
+static int write_pic(const char *p, int png)
 {
     gfx pic;
     FILE *f;
     int ok, w = vmode == VM_X ? 320 : 640;
+    const unsigned char *pal = w >= 640 ? pal12 : palx;
     if (!g_open(&pic, w, w * 3 / 4)) { strcpy(msg, "no memory for the picture"); return 0; }
     render_plot(&pic, 0);
     f = file_open(p, "wb");
-    ok = f && g_pcx(&pic, w >= 640 ? pal12 : palx, f);
-    if (f) fclose(f);
+    ok = f && (png ? png_write8(f, pic.w, pic.h, pic.px, pic.w, pal, 256) : g_pcx(&pic, pal, f));
+    if (f && fclose(f)) ok = 0;
     g_close(&pic);
     sprintf(msg, ok ? "the picture is in %.80s" : "couldn't write %.80s", p);
     return ok;
 }
+static int write_pcx(const char *p) { return write_pic(p, is_png(p)); }   /* (PCX, or PNG by the name) */
 static void export_pcx(void)
 {
     char p[80], *dot;
     const char *b = strrchr(fname, '\\');
     strcpy(p, fname[0] ? fname : "STAR30.PCX");
     if ((dot = strrchr(p, '.')) != 0 && (!b || dot > p + (b - fname))) strcpy(dot, ".PCX"); else strcat(p, ".PCX");
-    if (!browse(&scr, &base, "Export the picture (PCX)", p, 1)) return;
+    if (!browse(&scr, &base, "Export the picture (PCX, or .PNG: PNG)", p, 1)) return;
     write_pcx(p);
 }
 
@@ -402,7 +411,7 @@ static const char CMDHELP[] =
     "apparent PLANE TREND   rake PLANE RAKE   rakeof PLANE LINE\n"
     "cone3 L M N   points E,N,H E,N,H E,N,H       the calculator\n"
     "clear                                        the constructions off\n"
-    "pcx|eps|pdf|dxf|hpgl FILE                    the picture\n"
+    "pcx|png|eps|pdf|dxf|hpgl FILE                the picture\n"
     "figures   eps|pdf|dxf|hpgl FILE figure N     the figures, numbered; one\n"
     "undo   redo   screen x|12   table\n"
     "run SCRIPT [name=value]   help [NAME | functions]   quit\n"
@@ -594,7 +603,16 @@ static int host_verb(int stage, const char *w, char **pp)
     if (stage == 1) {
         if (cl_is(w, "new")) { if (in_batch || keep_changes()) { data_new(); res_clear(); table_reset(); cur_on = 0; say("a new, empty data set"); } return 0; }
         if (cl_is(w, "table")) { view_table = !view_table; return 0; }
-        if (cl_is(w, "pcx")) { if (!(a = cl_word(&p))) cmd_no("pcx FILE"); else if (!write_pcx(a)) cmd_failed = 1; return 0; }
+        if (cl_is(w, "pcx")) { if (!(a = cl_word(&p))) cmd_no("pcx FILE"); else if (!write_pcx(a)) cmd_failed = 1; return 0; }   /* (FILE.png: a PNG) */
+        if (cl_is(w, "png")) {                       /* png FILE: the picture as PNG (no type given: .png added) */
+            char q[84], *dot;
+            if (!(a = cl_word(&p))) { cmd_no("png FILE"); return 0; }
+            strncpy(q, a, sizeof q - 5); q[sizeof q - 5] = 0;
+            dot = strrchr(q, '.');
+            if (!dot || strchr(dot, '\\') || strchr(dot, '/')) strcat(q, ".png");
+            if (!write_pic(q, 1)) cmd_failed = 1;
+            return 0;
+        }
         return CMD_NOT;
     }
     if (cl_is(w, "screen")) {
@@ -835,7 +853,7 @@ static int run(int cmd)
 int main(int argc, char **argv)
 {
     int i, want = -1, batch = 0, c, quit = 0, redraw = 1, nologo = 0, cmd, show, quick;
-    const char *file = 0, *pcx = 0, *xfile = 0, *script = 0;
+    const char *file = 0, *pcx = 0, *pngf = 0, *xfile = 0, *script = 0;
     int xfmt = 0;
     char text[2400];
     host_init();
@@ -843,7 +861,7 @@ int main(int argc, char **argv)
     scr.px = base.px = 0;
     for (i = 1; i < argc; i++) {                         /* a batch run reads no STAR30.CFG: its picture is the same every time */
         const char *a = argv[i] + 1;                     /* (a switch: / or - -- a Unix shell, Git Bash's, makes /PIPE a path) */
-        if ((argv[i][0] == '/' || argv[i][0] == '-') && (lower_eq(a, "batch") || lower_eq(a, "pipe") || lower_eq(a, "pcx")
+        if ((argv[i][0] == '/' || argv[i][0] == '-') && (lower_eq(a, "batch") || lower_eq(a, "pipe") || lower_eq(a, "pcx") || lower_eq(a, "png")
             || lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "pdfa") || lower_eq(a, "dxf") || lower_eq(a, "hpgl") || lower_eq(a, "wmf"))) batch = 1;
     }
     if (!batch) cfg_read();
@@ -863,7 +881,8 @@ int main(int argc, char **argv)
             else if (lower_eq(a, "pipe")) batch = in_pipe = 1;   /* commands on stdin, replies on stdout (PIPE.TXT in the manual) */
             else if (lower_eq(a, "nologo")) nologo = 1;
             else if (lower_eq(a, "strict")) gcs_strict = 1;   /* scripts strict from their first line (an inf or nan made: an error) */
-            else if (lower_eq(a, "pcx") && i + 1 < argc) pcx = argv[++i];
+            else if (lower_eq(a, "pcx") && i + 1 < argc) pcx = argv[++i];   /* (out.png: a PNG) */
+            else if (lower_eq(a, "png") && i + 1 < argc) pngf = argv[++i];
             else if (lower_eq(a, "run") && i + 1 < argc) script = argv[++i];
             else if ((lower_eq(a, "eps") || lower_eq(a, "pdf") || lower_eq(a, "pdfa") || lower_eq(a, "dxf") || lower_eq(a, "hpgl") || lower_eq(a, "wmf")) && i + 1 < argc) {
                 xfmt = lower_eq(a, "eps") ? EXP_EPS : lower_eq(a, "pdfa") ? EXP_PDFA : lower_eq(a, "pdf") ? EXP_PDF : lower_eq(a, "dxf") ? EXP_DXF : lower_eq(a, "wmf") ? EXP_WMF : EXP_HPGL;
@@ -876,7 +895,7 @@ int main(int argc, char **argv)
                 return ok ? 0 : 1;
             }
             else if (lower_eq(a, "?") || lower_eq(a, "h")) {
-                printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx] [/EPS | /PDF | /DXF | /HPGL | /WMF out] [/RUN script] [/STRICT] [/BATCH | /PIPE] [/NOLOGO]\n", PRODUCT, ENGINE);
+                printf("%s  %s\nSTAR30 /RTF in.txt [out.rtf]   (Markdown -- a saved report, notes -- as RTF)\nSTAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT] [/PCX out.pcx | /PNG out.png] [/EPS | /PDF | /DXF | /HPGL | /WMF out] [/RUN script] [/STRICT] [/BATCH | /PIPE] [/NOLOGO]\n", PRODUCT, ENGINE);
                 return 0;
             } else { printf("STAR30: unknown switch %s (STAR30 /? for help)\n", argv[i]); return 1; }
         } else if (strchr(a, '=') && script && ngparams < GCS_MAXPARAM) gparams[ngparams++] = a;   /* (a script's parameter) */
@@ -907,6 +926,10 @@ int main(int argc, char **argv)
         else { cmd_report(text); fputs(text, stdout); }
         if (pcx) {
             if (!write_pcx(pcx)) { printf("STAR30: %s\n", msg); return 1; }
+            printf("%s\n", msg);
+        }
+        if (pngf) {
+            if (!write_pic(pngf, 1)) { printf("STAR30: %s\n", msg); return 1; }
             printf("%s\n", msg);
         }
         if (xfile) {                                     /* the figure for a journal, a CAD drawing or a plotter */

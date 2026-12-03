@@ -22,7 +22,8 @@ install: copy it to a directory and run it. A mouse isn't used.
 \begin{Verbatim}[fontsize=\footnotesize, xleftmargin=0pt]
 STAR30 [file] [/X | /12] [/P | /L] [/WULFF] [/KAMB | /PCT]
        [/NOLOGO]
-STAR30 file [/RUN script] [/STRICT] [/BATCH] [/PCX out.pcx]
+STAR30 file [/RUN script] [/STRICT] [/BATCH]
+            [/PCX out.pcx | /PNG out.png]
             [/EPS | /PDF | /PDFA | /DXF | /HPGL | /WMF out]
 STAR30 /RTF in.txt [out.rtf]
 \end{Verbatim}
@@ -40,7 +41,7 @@ STAR30 /RTF in.txt [out.rtf]
   \item[\typed{/STRICT}] scripts strict: a division by zero, or an operation with no number for its answer, stops the
     script at its line instead of giving \typed{inf} or \typed{nan} (Chapter~\ref{ch:scripts}). STAR93 takes it too.
   \item[\typed{/BATCH}] no screen at all: what would be shown is written out---the statistics, or what the script asks
-    for---and the program ends. With \typed{/PCX}, \typed{/EPS}, \typed{/PDF}, \typed{/PDFA}, \typed{/DXF}, \typed{/HPGL} or \typed{/WMF}
+    for---and the program ends. With \typed{/PCX}, \typed{/PNG}, \typed{/EPS}, \typed{/PDF}, \typed{/PDFA}, \typed{/DXF}, \typed{/HPGL} or \typed{/WMF}
     and a file name, the figure is written too.
   \item[\typed{/RTF}] turn a saved report, or any notes in the same plain form, into Rich Text, and end.
 \end{description}
@@ -69,7 +70,8 @@ edition).
   \item[\key{F3}] Schmidt or Wulff. \key{F4} the points, \key{F5} the great circles, \key{F7} the statistics: on or off.
   \item[\key{F6}] the contours: Kamb, then 1\%, then none. Modified Kamb, kernel density and the filled bands are on
     the \cmd{Plot} menu.
-  \item[\key{F8}] the picture as a PCX file, for Paintbrush or a word processor.
+  \item[\key{F8}] the picture as a PCX file, for Paintbrush or a word processor---or, given a name ending
+    \typed{.PNG}, as a PNG, for a web page or a slide.
   \item[\key{F9}] the plot or the preview.
   \item[\key{F10}] the menus; or \key{Alt} and the menu's red letter.
   \item[\key{Tab}] the table, or back to the net.
@@ -156,7 +158,7 @@ start as new.
   \item[No documents] a Windows document (\typed{.SSD}) holds several layers, and StarStereo~3.0 says so rather than
     misread it: save the layer you want as CSV in Windows, and open that.
   \item[No workspace] the accounts, the statistics and the tools' questions open over the net, one at a time.
-  \item[Pictures] the screen is saved as PCX; the figure files (EPS, PDF, DXF, HP-GL, WMF) are written by the command
+  \item[Pictures] the screen is saved as PCX or PNG; the figure files (EPS, PDF, DXF, HP-GL, WMF) are written by the command
     line or a batch run's switches, not a menu.
   \item[Printing] none: write a figure file and print it from another program, or use the Field Edition's printing
     (Chapter~\ref{ch:field}).

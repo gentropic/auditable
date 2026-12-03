@@ -7,7 +7,7 @@
 //     the five filters undone) gives the very pixels: STAR30's own nets (the native build, as identity runs it), as
 //     a palette picture and as RGB in all four of a bitmap's layouts, and RGB of more than 256 colours (the filters).
 //   node tools/starstereo/test/pngtest.mjs
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -182,6 +182,43 @@ for (const [name, w, h, fn, ctype] of [
   run('rgb', 'rgb.bin', String(w), String(h), '1', '1', 'pic.png', '24');
   check("png_write_rgb: rows padded to 4 bytes, as a bitmap's are (the padding not read)", 'pic.png', w, h, rgb, 3);
 }
+// STAR30 itself, native (built here as identity builds it) and on DOS (DOSBox, run-dos.mjs as gcstest uses it):
+// /PNG, /PCX out.png and a script's png FILE each the same PNG, its pixels the PCX's; the DOS program's bytes the same
+{
+  const s30dir = path.join(work, 'star30');
+  fs.rmSync(s30dir, { recursive: true, force: true }); fs.mkdirSync(s30dir, { recursive: true });
+  const dirs = ['core', 'dos'].map((d) => path.join(root, d));
+  const src = dirs.flatMap((d) => fs.readdirSync(d).filter((n) => n.endsWith('.c') && n !== 'more.c').map((n) => path.join(d, n)));
+  const nat = path.join(s30dir, 'star30n' + (process.platform === 'win32' ? '.exe' : ''));
+  execFileSync('clang', ['-std=c89', '-O2', '-Wno-deprecated-declarations', ...dirs.map((d) => '-I' + d), '-o', nat, ...src], { stdio: 'inherit' });
+  fs.writeFileSync(path.join(s30dir, 'D.CSV'), 'type,dip_dir_or_trend,dip_or_plunge\r\nplane,045,30\r\nplane,120,60\r\nplane,300,15\r\nline,200,40\r\nline,010,05\r\nplane,180,88\r\n');
+  fs.writeFileSync(path.join(s30dir, 'T.GCS'), 'gcs 1\r\npng R\r\n');
+  const runs = ['D.CSV /12 /SCHMIDT /BATCH /PCX P.PCX /PNG P.PNG', 'D.CSV /12 /SCHMIDT /BATCH /PCX Q.PNG', 'D.CSV /12 /SCHMIDT /RUN T.GCS /BATCH'];
+  for (const r of runs) execFileSync(nat, r.split(' '), { cwd: s30dir });
+  const pcx = readPcx(fs.readFileSync(path.join(s30dir, 'P.PCX'))), want = Buffer.alloc(pcx.w * pcx.h * 3);
+  for (let i = 0; i < pcx.w * pcx.h; i++) pcx.pal.copy(want, i * 3, pcx.px[i] * 3, pcx.px[i] * 3 + 3);
+  fs.copyFileSync(path.join(s30dir, 'P.PNG'), f('star30.png'));
+  check(`STAR30 /PNG (${pcx.w} x ${pcx.h}): the PCX's pixels`, 'star30.png', pcx.w, pcx.h, want, 3);
+  const same = (a, b) => fs.existsSync(path.join(s30dir, a)) && fs.existsSync(path.join(s30dir, b)) && Buffer.compare(fs.readFileSync(path.join(s30dir, a)), fs.readFileSync(path.join(s30dir, b))) === 0;
+  ok(same('P.PNG', 'Q.PNG'), 'STAR30 /PCX Q.PNG: a PNG by the name, the same bytes');
+  ok(same('P.PNG', 'R.png'), "STAR30, a script's png R: R.png, the same bytes");
+  const os = await import('node:os');
+  const runDos = path.join(process.env.SHOT_DOS ? path.dirname(process.env.SHOT_DOS) : path.join(os.homedir(), 'opt', 'jsdos'), 'run-dos.mjs');
+  const dosExe = path.join(root, 'build', 'dos', 'STAR30.EXE');
+  if (!fs.existsSync(runDos) || !fs.existsSync(dosExe)) console.log('skip  on DOS: no run-dos.mjs or build/dos/STAR30.EXE');
+  else {
+    const dd = path.join(s30dir, 'dos');
+    fs.mkdirSync(dd, { recursive: true });
+    for (const n of ['D.CSV', 'T.GCS']) fs.copyFileSync(path.join(s30dir, n), path.join(dd, n));
+    fs.copyFileSync(dosExe, path.join(dd, 'STAR30.EXE'));
+    const r = spawnSync(process.execPath, [runDos, dd, runs.map((x) => 'STAR30 ' + x + ' > NUL').join('\n'), 'P.PNG,Q.PNG,R.PNG', '600000'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    let outs = null;
+    try { outs = JSON.parse(r.stdout); } catch { outs = null; }
+    const native = fs.readFileSync(path.join(s30dir, 'P.PNG'));
+    for (const n of ['P.PNG', 'Q.PNG', 'R.PNG']) ok(outs && outs[n] && Buffer.compare(Buffer.from(outs[n], 'base64'), native) === 0, `on DOS: STAR30.EXE's ${n} (386, no coprocessor), the native's bytes`, outs ? (outs[n] ? 'other bytes' : 'not written') : (r.stderr || r.stdout).slice(0, 300));
+  }
+}
+
 // STAR93 itself (Windows, /PIPE: no window shown): png FILE, the net as File > Save picture saves it -- the PNG's
 // pixels the very bitmap's, which the same command writes with .bmp; no type typed: a PNG
 const s93 = path.join(root, 'build', 'win', 'STAR93.EXE');

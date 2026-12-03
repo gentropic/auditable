@@ -21,7 +21,7 @@
 /* ---- the commands: every edition's verbs (Appendix B), whole words. A line that starts with one is a command ---- */
 static const char *const VERBS[] = {
     "add", "del", "save", "net", "poles", "circles", "stats", "contour", "eps", "pdf", "dxf", "hpgl", "wmf",
-    "open", "list", "new", "table", "pcx", "screen", "run", "help", "quit", "exit", "cls", "diary",
+    "open", "list", "new", "table", "pcx", "png", "screen", "run", "help", "quit", "exit", "cls", "diary",
     "of", "select", "undo", "redo", "sets", "compare", "spacing", "cone", "kent", "bingham", "fold", "faults", "figures",
     "stress", "tendency", "results", "result", "kinematic", "uncertainty", "rose", "histogram", "phases", "mohr", "slip",
     "pt", "report", "rtf", "rotate", "weights", "core", "blind", "clear",
