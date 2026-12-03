@@ -17,7 +17,8 @@ typedef struct { s32 e, n, u; } dvec;
 #ifndef FIELD_EDITION
 /* the view turned (STAR93's Rotate on the net): the net shows the sphere turned, st_vc the images of East, North and
    Up. st_project, st_inverse and st_gcircle work in the turned view, so whatever is drawn turns with it and a point
-   read off the net is still a direction of the world; with st_hold set they don't (the graticule: the net's own lines) */
+   read off the net is still a direction of the world; with st_hold set they don't: they take the
+   view's own frame (a direction already turned into it, the mouse on the net while it is turned) */
 extern int st_turned, st_hold;
 extern dvec st_vc[3];
 void st_to_view(const dvec *w, dvec *v);       /* the world -> the view */

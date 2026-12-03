@@ -53,15 +53,19 @@ static void path(canvas *c, const dvec *v, int k, int col, int dash)
     int i, x0 = 0, y0 = 0, x1, y1, have = 0;
 #ifndef FIELD_EDITION
     long qx0 = 0, qy0 = 0, qx1, qy1;
+    int inview = 0, h0 = st_hold;
 #endif
     dvec w;
     for (i = 0; i < k; i++) {
 #ifndef FIELD_EDITION
-        if (st_turned && !st_hold) {   /* the view turned: above or below ITS horizon */
-            dvec t;
-            st_to_view(&v[i], &t);
-            if (t.u > (1L << 22)) { have = 0; continue; }
-            if (t.u > 0) { t.u = 0; st_from_view(&t, &w); } else w = v[i];
+        if (st_turned && !h0) {        /* the view turned: above or below ITS horizon -- the point kept in the view's
+                                          frame and projected so (back to the world and turned again, a point on the
+                                          horizon could come out a hair above it, and st_project would draw its
+                                          antipode: a line across the net) */
+            st_to_view(&v[i], &w);
+            if (w.u > (1L << 22)) { have = 0; continue; }
+            if (w.u > 0) w.u = 0;
+            inview = 1;
         } else
 #endif
         {
@@ -70,9 +74,11 @@ static void path(canvas *c, const dvec *v, int k, int col, int dash)
             if (w.u > 0) w.u = 0;      /* on the horizon, give or take a rounding: not the antipode */
         }
 #ifndef FIELD_EDITION
+        if (inview) st_hold = 1;
         if (c->lineq && !dash) {       /* a smooth canvas: the points unrounded, in 16ths of a pixel, so a curve is a curve */
             s32 px, py;
             st_project(&w, proj, &px, &py);
+            st_hold = h0;
             qx1 = ((long)c->cx << 4) + mulsh(px, c->r << 4, 30);
             qy1 = ((long)c->cy << 4) - mulsh(py, (c->ry ? c->ry : c->r) << 4, 30);
             if (have) c->lineq(c, qx0, qy0, qx1, qy1, col);
@@ -81,6 +87,9 @@ static void path(canvas *c, const dvec *v, int k, int col, int dash)
         }
 #endif
         net_dot(c, &w, &x1, &y1);
+#ifndef FIELD_EDITION
+        st_hold = h0;
+#endif
         if (have) { if (dash) c->dline(c, x0, y0, x1, y1, col, 3 * c->u, 3 * c->u); else c->line(c, x0, y0, x1, y1, col); }
         x0 = x1; y0 = y1; have = 1;
     }
@@ -90,9 +99,10 @@ static void graticule(canvas *c)
 {
     dvec pole, ax, pts[73];
     int k, s;
-#ifndef FIELD_EDITION
-    st_hold = 1;                                         /* (the net's own lines: they don't turn with the view) */
-#endif
+    /* the world's net: its meridians and small circles turn with the view, as the data does (wuffle's way), each cut
+       at the view's horizon by path -- so a turned net still shows where north, the horizon and the world's great
+       circles are. (The meridians are whole great circles and the small circles go all the way round, about N and
+       about S: the parts a turn brings into view are there to be drawn) */
     /* every 10 degrees, up to and INCLUDING 90: the vertical N-S plane (the meridian of dip 90) and the E-W great
        circle (the parallel of 90) are the net's two diameters, drawn once each */
     for (k = 1; k <= 9; k++) {
@@ -109,9 +119,6 @@ static void graticule(canvas *c)
             path(c, pts, 73, C_GRID, 0);
         }
     }
-#ifndef FIELD_EDITION
-    st_hold = 0;
-#endif
     c->circle(c, c->cx, c->cy, c->r, C_INK);
 #ifndef FIELD_EDITION
     if (st_turned) return;                               /* (turned, the top isn't north: the net's text says where it is) */
