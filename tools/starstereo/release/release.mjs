@@ -4,8 +4,9 @@
 //   node release/release.mjs
 //
 // The sets (every file plain, as the guide promises -- each program runs from the disk as it is):
-//   1440, 2880   one disk: everything
-//   1200         two disks: Windows (StarStereo 93, Setup) and DOS (3.0, 1.9); the samples and scripts on both
+//   2880         one disk: everything
+//   1440, 1200   two disks: Windows (StarStereo 93, Setup) and DOS (3.0, 1.9); the samples and scripts on both
+//                (1.44 MB held everything until 2026-12: then the programs outgrew it, and split rather than packed)
 //   720          one disk: the DOS editions (3.0, 1.9) -- StarStereo 93 comes on the others
 //   360          one disk: the Field Edition alone -- the disk an 8086 took into the field
 // PACKING.LST on each disk says what is on which (STAR93 /INSTALL reads it).
@@ -96,18 +97,18 @@ function packing(disks) {
   return crlf(lines.join('\n') + '\n');
 }
 const dosNames = new Set(DOS.map((f) => f.name)), winNames = new Set(WIN.map((f) => f.name));
+const ALL = [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts];
+const WINDISK = [...DOCS, ...WIN, ...samples, ...scripts], DOSDISK = [...DOS, INSTALL, F('README.TXT', text('release/README.TXT')), ...samples, ...scripts];
 
 const SETS = [
   { id: '1440', label: '3½-inch 1.44 MB', boots: [
     // (a disk that starts a PC carries one program: STAR93 -- booted, its DOS part, 1.9; in Windows, the full program --
-    // or STAR30, for the one who lives in DOS)
-    { tag: '93', files: [...FD, ...FD93], keep: (f) => !dosNames.has(f.name) && f.name !== 'INSTALL.BAT' || f.name === 'README19.TXT', note: 'StarStereo 93 (booted, it runs as 1.9)' },
-    { tag: '30', files: [...FD, ...FD30], keep: (f) => !winNames.has(f.name) && !['STAR19.EXE', 'HELP.MOD', 'COM.MOD', 'EXPORT.MOD', 'README19.TXT'].includes(f.name), note: 'StarStereo 3.0' }],
-  disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
-  { id: '2880', label: '3½-inch 2.88 MB', disks: [{ what: 'StarStereo', files: [...DOCS, ...WIN, ...DOS, INSTALL, ...samples, ...scripts] }] },
-  { id: '1200', label: '5¼-inch 1.2 MB', disks: [
-    { what: 'Windows', files: [...DOCS, ...WIN, ...samples, ...scripts] },
-    { what: 'DOS', files: [...DOS, INSTALL, F('README.TXT', text('release/README.TXT')), ...samples, ...scripts] }] },
+    // or STAR30, for the one who lives in DOS. Each chosen from all the files, not from one disk of the set)
+    { tag: '93', files: [...FD, ...FD93], from: ALL, keep: (f) => !dosNames.has(f.name) && f.name !== 'INSTALL.BAT' || f.name === 'README19.TXT', note: 'StarStereo 93 (booted, it runs as 1.9)' },
+    { tag: '30', files: [...FD, ...FD30], from: ALL, keep: (f) => !winNames.has(f.name) && !['STAR19.EXE', 'HELP.MOD', 'COM.MOD', 'EXPORT.MOD', 'README19.TXT'].includes(f.name), note: 'StarStereo 3.0' }],
+  disks: [{ what: 'Windows', files: WINDISK }, { what: 'DOS', files: DOSDISK }] },
+  { id: '2880', label: '3½-inch 2.88 MB', disks: [{ what: 'StarStereo', files: ALL }] },
+  { id: '1200', label: '5¼-inch 1.2 MB', disks: [{ what: 'Windows', files: WINDISK }, { what: 'DOS', files: DOSDISK }] },
   // (720 KB: the DOS editions alone. StarStereo 93 needs a 386 for Win32s, and a 386 of 1993 came with a 1.44 MB
   // drive; the 720 KB drive is the older PC's and the laptop's -- 3.0's and 1.9's)
   { id: '720', label: '3½-inch 720 KB, the DOS editions', disks: [
@@ -126,8 +127,8 @@ for (const set of SETS) {
 // each disk plain; a set with set.boots also as disks that start a PC (-bootTAG: FreeDOS's files first, as SYS puts
 // them, then the disk's files that boot keeps)
 function for_each_kind(set, d, i, list) {
-  for (const boot of [null, ...(set.boots || [])]) {
-    const own = boot ? d.files.filter(boot.keep) : d.files;
+  for (const boot of [null, ...(i === 0 ? set.boots || [] : [])]) {     // (a boot disk once a set, not once a disk)
+    const own = boot ? (boot.from || d.files).filter(boot.keep) : d.files;
     const lst = boot && list ? packing([{ ...d, files: own }]) : list;
     const files = [...(boot ? boot.files : []), ...own, ...(lst ? [F('PACKING.LST', lst)] : [])];
     const names = files.map((f) => f.name);
@@ -135,15 +136,16 @@ function for_each_kind(set, d, i, list) {
     if (dup) throw new Error(`${set.id} disk ${i + 1}: ${dup} twice`);
     const u = used(set.id, files), cap = capacity(set.id);
     if (u > cap) throw new Error(`${set.id} disk ${i + 1}${boot ? ' (boot)' : ''} doesn't fit: ${u} of ${cap} bytes`);
-    const label = set.field ? 'STARSTER 19' : set.disks.length > 1 ? `STARSTEREO${i + 1}` : 'STARSTEREO';
+    const many = set.disks.length > 1 && !boot;
+    const label = set.field ? 'STARSTER 19' : many ? `STARSTEREO${i + 1}` : 'STARSTEREO';
     const img = makeFloppy(set.id, files, { label, date, boot: boot ? BOOT : null });
-    const name = `starstereo-${set.id}k${set.disks.length > 1 ? `-disk${i + 1}` : ''}${boot ? `-boot${boot.tag}` : ''}.img`;
+    const name = `starstereo-${set.id}k${many ? `-disk${i + 1}` : ''}${boot ? `-boot${boot.tag}` : ''}.img`;
     fs.writeFileSync(path.join(out, name), img);
-    made.push({ name, note: `${set.label}${set.disks.length > 1 ? `, disk ${i + 1} of ${set.disks.length} (${d.what})` : ''}${boot ? `, starts a PC (FreeDOS)${boot.note ? ': ' + boot.note : ''}` : ''}`, free: cap - u });
+    made.push({ name, note: `${set.label}${many ? `, disk ${i + 1} of ${set.disks.length} (${d.what})` : ''}${boot ? `, starts a PC (FreeDOS)${boot.note ? ': ' + boot.note : ''}` : ''}`, free: cap - u });
   }
 }
 
-// the ZIP: the 1.44 MB disk's files, in a folder of their own (stored by deflate; the same date on each)
+// the ZIP: everything (the 2.88 MB disk's files), in a folder of their own (stored by deflate; the same date on each)
 function zip(files, folder) {
   const parts = [], dir = [];
   let off = 0;
@@ -163,11 +165,11 @@ function zip(files, folder) {
   e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
   return Buffer.concat([...parts, cd, e]);
 }
-const all = SETS[0].disks[0].files;
+const all = ALL;
 // (and the MCP adapter, a modern piece with a long name: the ZIP's, not the disks')
-fs.writeFileSync(path.join(out, 'starstereo.zip'), zip([...all, F('PACKING.LST', packing(SETS[0].disks)),
+fs.writeFileSync(path.join(out, 'starstereo.zip'), zip([...all, F('PACKING.LST', packing([{ what: 'StarStereo', files: all, dos: dosNames }])),
   F('starstereo_mcp.py', fs.readFileSync(path.join(root, 'mcp', 'starstereo_mcp.py')))], 'STARSTEREO'));
-made.unshift({ name: 'starstereo.zip', note: 'the same files as the 1.44 MB disk, in a folder' });
+made.unshift({ name: 'starstereo.zip', note: "everything (the 2.88 MB disk's files), in a folder" });
 for (const z of Object.keys(FREEDOS)) {                  // FreeDOS's packages, sources inside: the GPL's source, beside the disks
   const n = `freedos-${z}`;
   fs.copyFileSync(path.join(fdDir, z), path.join(out, n));

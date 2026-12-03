@@ -30,8 +30,10 @@
     LICENSE.TXT   the terms (MIT)
 
   A set of more than one disk says, in PACKING.LST, what is on each. The
-  720 KB disk holds the DOS editions alone -- 3.0 and 1.9, without STAR93.EXE
-  and SETUP.EXE: StarStereo 93 comes on the 1.44 MB, 2.88 MB and 1.2 MB disks.
+  1.44 MB and 1.2 MB sets are two disks: Windows on the first (StarStereo 93,
+  Setup), DOS on the second (3.0 and 1.9); the samples and scripts on both.
+  The 2.88 MB disk holds everything. The 720 KB disk holds the DOS editions
+  alone -- 3.0 and 1.9, without STAR93.EXE and SETUP.EXE.
 
   There are also disks that start a PC: put one in drive A: and start the
   machine (or an emulator) from it, and StarStereo runs, with no DOS needed
