@@ -851,3 +851,18 @@ void table_refresh(void)
     scrollbars();
     InvalidateRect(tablewin, NULL, FALSE);
 }
+
+/* another scale: the table's fonts and its rows' height again */
+void table_rescale(void)
+{
+    HFONT n, b;
+    HDC dc;
+    TEXTMETRIC tm;
+    if (!tablewin || !font) return;
+    n = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
+    b = CreateFont(-DPX(12), 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
+    if (editor) SendMessage(editor, WM_SETFONT, (WPARAM)n, TRUE);
+    DeleteObject(font); DeleteObject(bold); font = n; bold = b;
+    dc = GetDC(tablewin); SelectObject(dc, font); GetTextMetrics(dc, &tm); fh = tm.tmHeight; ReleaseDC(tablewin, dc);
+    scrollbars(); InvalidateRect(tablewin, NULL, FALSE);
+}

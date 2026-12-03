@@ -647,3 +647,13 @@ void con_echo(const char *cmd)
     sprintf(t, "%s%.150s", PROMPT, cmd);
     con_print(t);
 }
+
+/* the window on a monitor of another scale (WM_DPICHANGED, MAIN.C): the console's font again, at it */
+void con_rescale(void)
+{
+    HFONT n;
+    if (!mono || !ed) return;
+    n = CreateFont(-DPX(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), FIXED_PITCH | FF_MODERN, "Courier New");
+    SendMessage(ed, WM_SETFONT, (WPARAM)n, TRUE);
+    DeleteObject(mono); mono = n;
+}

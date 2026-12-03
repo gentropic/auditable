@@ -13,6 +13,12 @@ extern HWND frame;
 /* the screen's DPI: sizes are written for 96 and scaled (DPX); the toolbar's 16-pixel glyphs scale only by whole
    numbers (KS), so they stay crisp. app_quality: the fonts' quality -- ClearType where Windows has it (XP on) */
 extern int dpi;
+void   con_rescale(void);                                  /* the window moved to a monitor of another scale (WM_DPICHANGED): */
+void   props_rescale(void);                                /* each part's kept fonts made again, at DPX's new scale */
+void   table_rescale(void);
+void   textab_rescale(void);
+void   layers_rescale(void);
+void   work_rescale(int olddpi);
 #define DPX(v) ((int)((long)(v) * dpi / 96))
 #define KS (dpi >= 192 ? dpi / 96 : 1)
 int app_quality(void);

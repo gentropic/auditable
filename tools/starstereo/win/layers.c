@@ -477,3 +477,6 @@ void layer_props(void)
     if (!cur()) return;
     props_layer();                                       /* (in the Properties panel: no dialog) */
 }
+
+/* another scale: the list's rows as high as DPX says now (an owner-drawn list measures them once, when made) */
+void layers_rescale(void) { list_themes_drop(); if (list) { SendMessage(list, LB_SETITEMHEIGHT, 0, DPX(20)); InvalidateRect(list, NULL, TRUE); } }   /* (and the theme's parts opened again: their sizes are the scale's) */

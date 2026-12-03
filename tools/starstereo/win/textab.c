@@ -104,3 +104,14 @@ void text_news(int what, int uid)
     if (what == 0) { work_close(TAB_TEXT0 + uid); return; }
     if ((ri = res_of(uid)) >= 0) fill(t, ri);
 }
+
+/* another scale: the accounts' font again */
+void textab_rescale(void)
+{
+    HFONT n;
+    int i;
+    if (!mono) return;
+    n = CreateFont(-DPX(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), FIXED_PITCH | FF_MODERN, "Courier New");
+    for (i = 0; i < ntx; i++) if (tx[i].edit) SendMessage(tx[i].edit, WM_SETFONT, (WPARAM)n, TRUE);
+    DeleteObject(mono); mono = n;
+}

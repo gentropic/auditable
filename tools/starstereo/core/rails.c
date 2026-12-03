@@ -474,3 +474,15 @@ void rl_layout(const rl_state *s, long x, long y, long w, long h, long gap, rl_r
     *n = 0;
     if (s->root >= 0) lay(s, s->root, x, y, w, h, gap, out, n);
 }
+
+void rl_scale(rl_state *s, long num, long den)
+{
+    int i;
+    if (den <= 0 || num == den) return;
+    for (i = 0; i < RL_MAXN; i++) if (s->node[i].kind != RL_FREE && s->node[i].size != RL_UNSET) s->node[i].size = s->node[i].size * num / den;
+    for (i = 0; i < s->nfl; i++) {
+        rl_float *f = &s->fl[i];
+        f->x = f->x * num / den; f->y = f->y * num / den; f->w = f->w * num / den; f->h = f->h * num / den;
+        f->px = f->px * num / den; f->py = f->py * num / den; f->pw = f->pw * num / den; f->ph = f->ph * num / den;
+    }
+}

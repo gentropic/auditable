@@ -77,6 +77,8 @@ int  rl_toggle_collapsed(rl_state *s, int nid);
    span -- their weights changed, their sum kept (the others don't move) */
 int  rl_split_at(rl_state *s, int nid, int idx, s32 f);
 void rl_cleanup(rl_state *s);
+void rl_scale(rl_state *s, long num, long den);         /* every fixed size and float's place times num/den (a monitor of
+                                                         another scale: the panels the same size to the eye) */
 /* where things are: the stack holding a tab (a node index, or -1; *fid the float's index, -1 docked) */
 int  rl_find_tab(const rl_state *s, int tab, int *fid);
 int  rl_find_node(const rl_state *s, int id);            /* a node by its id -> its index, or -1 */

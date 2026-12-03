@@ -987,3 +987,13 @@ void work_float_new(int tab, int cw, int ch)
     }
     work_show(tab);
 }
+
+/* another scale (from olddpi to dpi): the tabs' font again, and every panel's fixed size and float's place scaled,
+   so each is the same size to the eye on the new monitor */
+void work_rescale(int olddpi)
+{
+    HFONT n = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
+    if (tabfont) DeleteObject(tabfont);
+    tabfont = n;
+    rl_scale(&ws, dpi, olddpi);
+}

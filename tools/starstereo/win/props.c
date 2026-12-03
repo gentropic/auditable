@@ -192,3 +192,13 @@ void props_news(int what, int uid)
 }
 
 HWND props_form(void) { return form; }
+
+/* another scale: the panel's font again */
+void props_rescale(void)
+{
+    HFONT n;
+    if (!propswin || !ui) return;
+    n = CreateFont(-DPX(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, app_quality(), VARIABLE_PITCH | FF_SWISS, app_ui_face());
+    SendMessage(hdr, WM_SETFONT, (WPARAM)n, TRUE); SendMessage(nlab, WM_SETFONT, (WPARAM)n, TRUE); SendMessage(notes, WM_SETFONT, (WPARAM)n, TRUE);
+    DeleteObject(ui); ui = n;
+}

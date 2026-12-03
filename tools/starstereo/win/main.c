@@ -652,6 +652,18 @@ static void drop_files(HDROP h)
     else if (added > 1) { sprintf(t, "%d files added as layers", added); set_status(t); }
 }
 
+/* the window on a monitor of another scale (Windows 8.1 on; the manifest says per monitor): DPX's scale changed, each
+   part's kept fonts made again, the panels scaled so they look the same size, and everything laid out and drawn
+   again. Windows scales the title bar, the menus, the scroll bars and the dialogs itself (per monitor, v2) */
+static void dpi_to(int nd)
+{
+    int old = dpi;
+    if (nd < 96) nd = 96;
+    if (nd == dpi) return;
+    dpi = nd;
+    con_rescale(); props_rescale(); table_rescale(); textab_rescale(); layers_rescale(); work_rescale(old);
+    net_dirty = 1;
+}
 static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     if (m == WM_APP_REFRESH) { refresh(); return 0; }
@@ -678,6 +690,14 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         if (bar) MoveWindow(bar, 0, 0, rc.right, BAR_H, TRUE);
         if (sbar) MoveWindow(sbar, 0, rc.bottom - STATUS_H, rc.right, STATUS_H, TRUE);
         if (workwin) MoveWindow(workwin, 0, top, rc.right, bottom - top, TRUE);
+        return 0;
+    }
+    case 0x02E0: {                                       /* WM_DPICHANGED: the size Windows suggests for the new scale */
+        const RECT *r = (const RECT *)lp;
+        dpi_to(HIWORD(wp));
+        SetWindowPos(w, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        SendMessage(w, WM_SIZE, 0, 0); work_layout();
+        RedrawWindow(w, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
         return 0;
     }
     case WM_DROPFILES: drop_files((HDROP)wp); return 0;
@@ -857,6 +877,13 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         frame = CreateWindow("StarStereoFrame", PRODUCT, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                              x == -32000 ? CW_USEDEFAULT : x, x == -32000 ? CW_USEDEFAULT : y, wd, ht, NULL, menu, inst, NULL);
         if (frame && ini_int("Maximized", 0) && show == SW_SHOWNORMAL) show = SW_SHOWMAXIMIZED;
+    }
+    {   typedef UINT (WINAPI *gdw_fn)(HWND);              /* (Windows 10 on: the scale of the monitor it opened on, which
+                                                            STAR93.INI's place may make another than the main one's) */
+        HMODULE u = GetModuleHandle("USER32.DLL");
+        gdw_fn gdw = u && frame ? (gdw_fn)GetProcAddress(u, "GetDpiForWindow") : 0;
+        char t[8];
+        if (gdw && !GetEnvironmentVariable("STAR93_DPI", t, sizeof t)) dpi_to((int)gdw(frame));
     }
     star_mark("frame created");
     recent_menu();
