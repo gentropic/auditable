@@ -104,6 +104,19 @@ static void bn_shl10(bn *r, const bn *a, int k)     /* a * 10^k */
     if (k % 4) bn_mul_small(r, r, p10[k % 4]);
 }
 static void bn_pow10(bn *r, int k) { bn one; bn_u(&one, 1); bn_shl10(r, &one, k); }
+/* q = a / 10^k, cut (k > 0); 1 if a digit let go wasn't 0. The limbs are base 10000: k/4 of them let go and one small
+   division for the rest -- not a long division by 10^k */
+static int bn_shr10(bn *q, const bn *a, int k)
+{
+    static const u32 p10[4] = { 1, 10, 100, 1000 };
+    int i, l = k / 4, m = k % 4, any = 0;
+    if (l >= a->n) { any = a->n != 0; q->n = 0; return any; }
+    for (i = 0; i < l; i++) if (a->d[i]) { any = 1; break; }
+    q->n = a->n - l;
+    for (i = 0; i < q->n; i++) q->d[i] = a->d[i + l];
+    if (m && bn_div_small(q, q, p10[m])) any = 1;
+    return any;
+}
 
 /* q = a / b, rm = a mod b (Knuth's algorithm D, in base 10000); b not zero */
 static void bn_divmod(bn *q, bn *rm, const bn *a, const bn *b)
@@ -144,11 +157,29 @@ static void bn_divmod(bn *q, bn *rm, const bn *a, const bn *b)
     bn_norm(q);
     if (rm) { u.n = n; bn_norm(&u); bn_div_small(rm, &u, f); }
 }
-static void bn_isqrt(bn *r, const bn *a)          /* floor(sqrt(a)): Newton's, from above */
+static u32 sqrt_u32(u32 n)                        /* floor(sqrt(n)), bit by bit (DEC.C needs nothing else) */
+{
+    u32 r = 0, b = 1UL << 30;
+    while (b > n) b >>= 2;
+    while (b) { if (n >= r + b) { n -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; }
+    return r;
+}
+/* floor(sqrt(a)): Newton's, from above. Begun at (isqrt(t) + 1) * 10^(s/2), t a's first 8 or 9 digits and s (even)
+   the rest: a < (t + 1) 10^s, so sqrt(a) < sqrt(t + 1) 10^(s/2) <= the start -- from above, as it must be -- and a
+   few parts in ten thousand off, two turns from the end (10^(digits/2) was some six) */
+static void bn_isqrt(bn *r, const bn *a)
 {
     bn x, y, t;
+    int D, s;
     if (!a->n) { r->n = 0; return; }
-    bn_pow10(&x, (bn_digits(a) + 1) / 2);
+    D = bn_digits(a);
+    s = D > 9 ? D - 9 : 0;
+    if (s & 1) s++;
+    bn_shr10(&t, a, s > 0 ? s : 0);
+    {   u32 tv = 0; int i;
+        for (i = t.n - 1; i >= 0; i--) tv = tv * BASE + t.d[i];   /* (9 digits at most: a u32) */
+        bn_u(&x, sqrt_u32(tv) + 1);
+        if (s) bn_shl10(&x, &x, s / 2); }
     for (;;) {
         bn_divmod(&t, 0, a, &x);
         bn_add(&y, &x, &t);
@@ -164,15 +195,42 @@ static int xz(const xd *x) { return !x->c.n; }
 static int xadj(const xd *x) { return x->e + bn_digits(&x->c) - 1; }   /* the exponent of its first digit */
 static void xint(xd *x, long v) { x->neg = v < 0; x->e = 0; bn_u(&x->c, (u32)(v < 0 ? -v : v)); }
 /* drop the last k digits, half even (k > 0) */
-static void xdrop(xd *x, int k)
+/* k digits off x, rounded half even. Every working result passes here (xround), so it is the time of the angles,
+   exp and ln: the limbs are base 10000, so a division by 10^k is k/4 limbs let go and one small division for the
+   rest, and which way to round is read from the digits let go -- not a long division (it was half of a script's
+   time). xdrop_long is the plain way, kept for k 0 and as the reference the fast one is tested against */
+static void xdrop_long(xd *x, int k)
 {
     bn p, q, r, h;
     int c;
-    if (k > bn_digits(&x->c)) { x->c.n = 0; x->e += k; x->neg = 0; return; }   /* (under a tenth of the unit kept: 0) */
     bn_pow10(&p, k);
     bn_divmod(&q, &r, &x->c, &p);
     bn_div_small(&h, &p, 2);                          /* half a unit of the last digit kept */
     c = bn_cmp(&r, &h);
+    if (c > 0 || (c == 0 && q.n && (q.d[0] & 1))) { bn one; bn_u(&one, 1); bn_add(&q, &q, &one); }
+    x->c = q; x->e += k;
+    if (!q.n) x->neg = 0;
+}
+static void xdrop(xd *x, int k)
+{
+    static const u32 p10[4] = { 1, 10, 100, 1000 };
+    bn q;
+    int l, m, i, c, low = 0;
+    u32 rs = 0;
+    if (k > bn_digits(&x->c)) { x->c.n = 0; x->e += k; x->neg = 0; return; }   /* (under a tenth of the unit kept: 0) */
+    if (k <= 0) { xdrop_long(x, k); return; }
+    l = k / 4; m = k % 4;
+    q.n = x->c.n - l;                                 /* the limbs kept, then the last 0..3 digits off them */
+    for (i = 0; i < q.n; i++) q.d[i] = x->c.d[i + l];
+    if (m) rs = bn_div_small(&q, &q, p10[m]);
+    if (m) {                                          /* what was let go: rs then the l limbs under it; half is p/2 then zeros */
+        for (i = 0; i < l; i++) if (x->c.d[i]) { low = 1; break; }
+        c = rs != p10[m] / 2 ? (rs > p10[m] / 2 ? 1 : -1) : low;
+    } else {                                          /* the l limbs let go; half is 5000 then zeros */
+        u32 top = x->c.d[l - 1];
+        for (i = 0; i < l - 1; i++) if (x->c.d[i]) { low = 1; break; }
+        c = top != 5000 ? (top > 5000 ? 1 : -1) : low;
+    }
     if (c > 0 || (c == 0 && q.n && (q.d[0] & 1))) { bn one; bn_u(&one, 1); bn_add(&q, &q, &one); }
     x->c = q; x->e += k;
     if (!q.n) x->neg = 0;
@@ -220,11 +278,12 @@ static void xadd(xd *r, const xd *a0, const xd *b0, int P)
         xd *o = op[i];
         if (o->e > E) { bn_shl10(&o->c, &o->c, o->e - E); o->e = E; }
         else if (o->e < E) {
-            bn p, q, rm;
-            if (E + 1 - o->e > bn_digits(&o->c)) { q.n = 0; rm = o->c; }   /* (all of it below: only the sticky digit) */
-            else { bn_pow10(&p, E + 1 - o->e); bn_divmod(&q, &rm, &o->c, &p); }
+            bn q;
+            int sticky;
+            if (E + 1 - o->e > bn_digits(&o->c)) { q.n = 0; sticky = o->c.n != 0; }   /* (all of it below: only the sticky digit) */
+            else sticky = bn_shr10(&q, &o->c, E + 1 - o->e);
             bn_mul_small(&q, &q, 10);
-            if (rm.n) { bn one; bn_u(&one, 1); bn_add(&q, &q, &one); }
+            if (sticky) { bn one; bn_u(&one, 1); bn_add(&q, &q, &one); }
             o->c = q; o->e = E;
         }
     }
@@ -710,9 +769,9 @@ static int xquant(const dec *a, int n, int mode, xd *x)   /* to 10^-n: mode 0 ha
     if (k <= 0 || xz(x)) return DEC_OK;
     if (k > 40) { int up = mode == 1 ? x->neg : mode == 2 ? !x->neg : 0; x->neg = up && mode == 1; x->e = -n; bn_u(&x->c, up ? 1 : 0); if (!x->c.n) x->neg = 0; return DEC_OK; }
     if (mode == 0) { xdrop(x, k); return DEC_OK; }
-    {   bn p, q, rm;
-        bn_pow10(&p, k); bn_divmod(&q, &rm, &x->c, &p);
-        if (rm.n && ((mode == 1 && x->neg) || (mode == 2 && !x->neg))) { bn one; bn_u(&one, 1); bn_add(&q, &q, &one); }
+    {   bn q;
+        int cut = bn_shr10(&q, &x->c, k);
+        if (cut && ((mode == 1 && x->neg) || (mode == 2 && !x->neg))) { bn one; bn_u(&one, 1); bn_add(&q, &q, &one); }
         x->c = q; x->e += k;
         if (!q.n) x->neg = 0; }
     return DEC_OK;
