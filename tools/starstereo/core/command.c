@@ -61,6 +61,40 @@ static int export_figure(const char *w, char *p)
     return 1;
 }
 
+/* png FILE [figure N] [W H]: a picture, by the edition's own writer -- `write(file, w, h)`, w and h 0 for its own size --
+   with figure N drawn meanwhile (none named: what is shown; and left as it was). No type given: .png added.
+   A size only where `sized` (STAR93's bitmap, any size; STAR30's picture is its screen's). 0 always (said or refused) */
+int cmd_png(char *p, int (*write)(const char *file, int w, int h), int sized)
+{
+    char *q = p, *file = cl_word(&q), *a, f[200], name[48], *dot;
+    int n, k = 1, ri = -1, w = 0, h = 0, given = 0, ok, ok0 = fig_kind, or0 = fig_res;
+    if (!file) { cmd_no(sized ? "png FILE [figure N] [WIDTH HEIGHT]" : "png FILE [figure N]"); return 0; }
+    strncpy(f, file, sizeof f - 5); f[sizeof f - 5] = 0;
+    dot = strrchr(f, '.');
+    if (!dot || strchr(dot, '\\') || strchr(dot, '/')) strcat(f, ".png");
+    strcpy(name, "the picture");
+    if ((a = cl_word(&q)) != 0 && cl_is(a, "figure")) {
+        char *num = cl_word(&q);
+        n = num ? atoi(num) : 0;
+        given = 1;
+        if (!cmd_figure(n, &k, &ri, name)) { sprintf(msg, "no figure %.6s: \"figures\" numbers them", num ? num : ""); cmd_failed = 1; return 0; }
+        a = cl_word(&q);
+    }
+    if (a) {                                             /* WIDTH HEIGHT, in pixels */
+        char *b = cl_word(&q);
+        if (!sized) { cmd_no("the picture is the screen's here: 640 by 480 (screen 12) or 320 by 240 (screen x)"); return 0; }
+        w = atoi(a); h = b ? atoi(b) : 0;
+        if (w < 16 || h < 16 || w > 10000 || h > 10000) { cmd_no("png FILE [figure N] [WIDTH HEIGHT]: each 16 to 10000 pixels"); return 0; }
+    }
+    if (given) { fig_kind = k; fig_res = ri; }
+    msg[0] = 0;
+    ok = write(f, w, h);
+    fig_kind = ok0; fig_res = or0;
+    if (ok) { char t[140]; sprintf(t, "%.40s is in %.80s", name, f); cmd_say(t); }
+    else { if (!msg[0]) sprintf(msg, "couldn't write %.80s", f); cmd_failed = 1; }
+    return 0;
+}
+
 /* ---- the report: the analysis in words (the batch run prints it; Analysis > Report shows it) ---- */
 void cmd_report(char *out)
 {

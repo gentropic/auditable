@@ -31,6 +31,8 @@ extern int cmd_failed;                           /* the last line was refused (c
 void cmd_report(char *out);
 int  cmd_figure(int n, int *kind, int *ri, char *name);   /* figure n (1 the net, then the charts, then the Mohr diagram):
                                                             NET.H's fig_kind / fig_res for it, and its name; 0: none */
+int  cmd_png(char *p, int (*write)(const char *file, int w, int h), int sized);   /* png FILE [figure N] [W H], by the
+                                                            edition's picture writer (w, h 0: its own size); 0, said or refused */
 
 /* the halves the menus share with the verbs */
 extern kin_spec cmd_kspec;

@@ -118,6 +118,7 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \typed{rtf IN [OUT]} & a text file written as a report is (Markdown: notes, a letter) made into Rich Text \\
 \typed{figures} & the figures, numbered: 1 the net, then each chart, then the Mohr diagram \\
 \typed{eps|pdf|dxf|hpgl|wmf FILE figure N} & figure \(N\) alone, whatever is shown: \typed{pdf ROSE.PDF figure 2} \\
+\typed{png FILE figure N} & \ldots{} as a picture (StarStereo~93: any size, \typed{png ROSE figure 2 1200 1200}) \\
 \typed{results} & every result, numbered: its name, shown or not, stale, notes, left out \\
 \typed{result N show|hide|remove} & draw one, hide it, or remove it \\
 \typed{result N report on|off}, \typed{result N notes TEXT} & in the report or left out of it; notes on it \\
@@ -131,7 +132,8 @@ Attitudes are typed as everywhere else: a plane as dip direction and dip, \typed
 \typed{list}, \typed{table} & the table brought forward \\
 \typed{diary FILE}, \typed{diary off} & the console's record, written to a file, and what follows until \typed{off} \\
 \typed{cls} & the record wiped \\
-\typed{png FILE} & the net as \cmd{Save the net as a picture} saves it: PNG, or a bitmap if the name ends \typed{.bmp} \\
+\typed{png FILE [W H]} & what is shown, as \cmd{Save the net as a picture} saves it---1000 by 700 pixels, or \(W\) by
+  \(H\): PNG, or a bitmap if the name ends \typed{.bmp} \\
 \bottomrule
 \end{tabularx}}
 \par\medskip\noindent{\sffamily\bfseries\small In the Field Edition}\par\nopagebreak

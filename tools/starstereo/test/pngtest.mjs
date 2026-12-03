@@ -202,6 +202,14 @@ for (const [name, w, h, fn, ctype] of [
   const same = (a, b) => fs.existsSync(path.join(s30dir, a)) && fs.existsSync(path.join(s30dir, b)) && Buffer.compare(fs.readFileSync(path.join(s30dir, a)), fs.readFileSync(path.join(s30dir, b))) === 0;
   ok(same('P.PNG', 'Q.PNG'), 'STAR30 /PCX Q.PNG: a PNG by the name, the same bytes');
   ok(same('P.PNG', 'R.png'), "STAR30, a script's png R: R.png, the same bytes");
+  fs.writeFileSync(path.join(s30dir, 'T2.GCS'), 'gcs 1\r\nrose\r\npng RF figure 2\r\n');
+  fs.writeFileSync(path.join(s30dir, 'T3.GCS'), 'gcs 1\r\npng X 100 100\r\n');
+  execFileSync(nat, ['D.CSV', '/12', '/RUN', 'T2.GCS', '/BATCH'], { cwd: s30dir });
+  {   const rf = fs.existsSync(path.join(s30dir, 'RF.png')) ? decode(fs.readFileSync(path.join(s30dir, 'RF.png'))) : null;
+      ok(rf && rf.w === pcx.w && Buffer.compare(rf.rgb, want) !== 0, 'STAR30: png RF figure 2 -- the rose, at the screen\'s size'); }
+  let t3 = '';
+  try { t3 = execFileSync(nat, ['D.CSV', '/12', '/RUN', 'T3.GCS', '/BATCH'], { cwd: s30dir, encoding: 'latin1' }); } catch (e) { t3 = (e.stdout || '') + (e.stderr || ''); }
+  ok(/the picture is the screen's here: 640 by 480/.test(t3) && !fs.existsSync(path.join(s30dir, 'X.png')), "STAR30: png X 100 100 refused (the screen's size only), saying why", t3.slice(0, 200));
   const os = await import('node:os');
   const runDos = path.join(process.env.SHOT_DOS ? path.dirname(process.env.SHOT_DOS) : path.join(os.homedir(), 'opt', 'jsdos'), 'run-dos.mjs');
   const dosExe = path.join(root, 'build', 'dos', 'STAR30.EXE');
@@ -226,8 +234,16 @@ if (process.platform === 'win32' && fs.existsSync(s93)) {
   const pw = path.join(work, 'star93');
   fs.rmSync(pw, { recursive: true, force: true }); fs.mkdirSync(pw, { recursive: true });
   const said = execFileSync(s93, ['/PIPE'], { cwd: pw, encoding: 'latin1', timeout: 60000,
-    input: '? new_layer("t", [plane"120/35", plane"200/60", line"30->120"])\npng NET.PNG\npng NET.BMP\npng NET2\n' });
-  ok(/^\{name: "t"[^\n]*\nok\r?\nok\r?\nok\r?\nok\r?\n?$/.test(said.replace(/\r\n/g, '\n')), 'STAR93 /PIPE: png FILE answered ok, three times', JSON.stringify(said));
+    input: '? new_layer("t", [plane"120/35", plane"200/60", line"30->120"])\npng NET.PNG\npng NET.BMP\npng NET2\npng BIG 2000 1400\n'
+      + 'rose\npng ROSE figure 2\npng NONE figure 9\npng SMALL 10 10\n' });
+  const said1 = said.replace(/\r\n/g, '\n');
+  ok(/the picture is in NET\.PNG\n/.test(said1) && /the picture is in BIG\.png\n/.test(said1), 'STAR93 /PIPE: png FILE answered (the picture is in ...)', JSON.stringify(said));
+  ok(/error: no figure 9/.test(said1) && /error: png FILE \[figure N\] \[WIDTH HEIGHT\]: each 16 to 10000 pixels/.test(said1) && !fs.existsSync(path.join(pw, 'SMALL.png')),
+    'STAR93: png NONE figure 9 and png SMALL 10 10 refused, saying why', JSON.stringify(said));
+  {   const big = decode(fs.readFileSync(path.join(pw, 'BIG.png')));
+      ok(big.w === 2000 && big.h === 1400, `STAR93: png BIG 2000 1400 -- ${big.w} x ${big.h}, ${fs.statSync(path.join(pw, 'BIG.png')).size} bytes`); }
+  {   const r = fs.existsSync(path.join(pw, 'ROSE.png')) ? decode(fs.readFileSync(path.join(pw, 'ROSE.png'))) : null, n = decode(fs.readFileSync(path.join(pw, 'NET.PNG')));
+      ok(r && /is in ROSE\.png/.test(said1) && r.w === 1000 && Buffer.compare(r.rgb, n.rgb) !== 0, 'STAR93: png ROSE figure 2 -- the rose, not the net', JSON.stringify(said)); }
   const bmp = fs.readFileSync(path.join(pw, 'NET.BMP')), w = bmp.readInt32LE(18), h = bmp.readInt32LE(22), off = bmp.readUInt32LE(10), stride = (w * 3 + 3) & ~3;
   const rgb = Buffer.alloc(w * h * 3);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = off + (h - 1 - y) * stride + x * 3, d = (y * w + x) * 3; rgb[d] = bmp[s + 2]; rgb[d + 1] = bmp[s + 1]; rgb[d + 2] = bmp[s]; }

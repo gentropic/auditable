@@ -228,6 +228,7 @@ static int write_pic(const char *p, int png)
     return ok;
 }
 static int write_pcx(const char *p) { return write_pic(p, is_png(p)); }   /* (PCX, or PNG by the name) */
+static int png_of(const char *p, int w, int h) { (void)w; (void)h; return write_pic(p, 1); }   /* (png's: the screen's size) */
 static void export_pcx(void)
 {
     char p[80], *dot;
@@ -412,7 +413,7 @@ static const char CMDHELP[] =
     "cone3 L M N   points E,N,H E,N,H E,N,H       the calculator\n"
     "clear                                        the constructions off\n"
     "pcx|png|eps|pdf|dxf|hpgl FILE                the picture\n"
-    "figures   eps|pdf|dxf|hpgl FILE figure N     the figures, numbered; one\n"
+    "figures   eps|pdf|dxf|hpgl|png FILE figure N the figures, numbered; one\n"
     "undo   redo   screen x|12   table\n"
     "run SCRIPT [name=value]   help [NAME | functions]   quit\n"
     "? EXPR                                       a value: ? sqrt(2)\n"
@@ -604,15 +605,7 @@ static int host_verb(int stage, const char *w, char **pp)
         if (cl_is(w, "new")) { if (in_batch || keep_changes()) { data_new(); res_clear(); table_reset(); cur_on = 0; say("a new, empty data set"); } return 0; }
         if (cl_is(w, "table")) { view_table = !view_table; return 0; }
         if (cl_is(w, "pcx")) { if (!(a = cl_word(&p))) cmd_no("pcx FILE"); else if (!write_pcx(a)) cmd_failed = 1; return 0; }   /* (FILE.png: a PNG) */
-        if (cl_is(w, "png")) {                       /* png FILE: the picture as PNG (no type given: .png added) */
-            char q[84], *dot;
-            if (!(a = cl_word(&p))) { cmd_no("png FILE"); return 0; }
-            strncpy(q, a, sizeof q - 5); q[sizeof q - 5] = 0;
-            dot = strrchr(q, '.');
-            if (!dot || strchr(dot, '\\') || strchr(dot, '/')) strcat(q, ".png");
-            if (!write_pic(q, 1)) cmd_failed = 1;
-            return 0;
-        }
+        if (cl_is(w, "png")) return cmd_png(p, png_of, 0);       /* png FILE [figure N]: the picture as PNG */
         return CMD_NOT;
     }
     if (cl_is(w, "screen")) {

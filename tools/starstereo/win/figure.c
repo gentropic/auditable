@@ -41,6 +41,7 @@ static HBITMAP net_bitmap(int w, int h)
     HDC sc = GetDC(NULL), mem = CreateCompatibleDC(sc);
     HBITMAP bm = CreateCompatibleBitmap(sc, w, h), old;
     RECT rc;
+    if (!bm) { DeleteDC(mem); ReleaseDC(NULL, sc); return 0; }   /* (too big for the memory there is: none) */
     old = (HBITMAP)SelectObject(mem, bm);
     rc.left = 0; rc.top = 0; rc.right = w; rc.bottom = h;
     picture(mem, &rc, 1, 1, NULL);
@@ -191,13 +192,17 @@ static int write_bmp(const char *path, HBITMAP bm, int w, int h)
     GlobalFree((HGLOBAL)px);
     return ok;
 }
-int save_picture(const char *p)                     /* the net, 1000 x 700, PNG or BMP by the name; 1 written */
+int picture_wh(const char *p, int w, int h)         /* the figure shown, w x h (0: 1000 x 700), PNG or BMP by the name */
 {
-    HBITMAP bm = net_bitmap(1000, 700);
-    int ok = write_bmp(p, bm, 1000, 700);
+    HBITMAP bm;
+    int ok;
+    if (w <= 0 || h <= 0) { w = 1000; h = 700; }
+    if (!(bm = net_bitmap(w, h))) return 0;         /* (no memory for one that size) */
+    ok = write_bmp(p, bm, w, h);
     DeleteObject(bm);
     return ok;
 }
+int save_picture(const char *p) { return picture_wh(p, 0, 0); }   /* the net, 1000 x 700, PNG or BMP by the name; 1 written */
 void do_savebmp(void)
 {
     OPENFILENAME of;
