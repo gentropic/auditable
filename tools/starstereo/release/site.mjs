@@ -31,7 +31,7 @@ const FILES = [
   ['freedos-kernel.zip', 'FreeDOS 1.3 kernel, with its source (GPLv2): on the disks that start a PC'],
   ['freedos-freecom.zip', 'FreeDOS 1.3 FreeCOM (COMMAND.COM), with its source (GPLv2)'],
 ];
-const SHOTS = ['star93-welcome.png', 'star93-kin-planar.png', 'star19-welcome.png'];
+const SHOTS = ['star93-welcome.png', 'star93-kin-planar.png', 'star19-welcome.png', 'star93-console-turned.png'];
 
 for (const d of ['downloads', 'img']) { fs.rmSync(path.join(out, d), { recursive: true, force: true }); fs.mkdirSync(path.join(out, d), { recursive: true }); }
 const size = (n) => { const b = fs.statSync(path.join(dist, n)).size; return b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`; };

@@ -77,6 +77,10 @@ export const SCENES = [
     keep: { 2: 'star30-script-form', 4: 'star30-script-out' } },
   { edition: 'win', file: 'JOINTS.CSV', argline: 'JOINTS.CSV /RUN SLOPE.GCS', scripts: ['SLOPE.GCS'], steps: [
     ['star93-script-form', '0'], ['_run', 'k:{ENTER}'], ['star93-script-console', '0'] ] },
+  // the site's: a script that makes its own data (three sets at three kappas, each a layer), then the view turned from
+  // the console -- the contours and the world's grid turn with it
+  { edition: 'win', file: 'JOINTS.CSV', argline: '/RUN KAPPA.GCS n=150', scripts: ['KAPPA.GCS'], steps: [
+    ['_w', '0'], ['_look', 'k:look 40->300{ENTER}'], ['star93-console-turned', '0'] ] },
   { edition: 'field', machine: 'cga', aspect: '4:3', cmd: 'STAR19 JOINTS.CSV /KAMB', keys: ['wait:8000'], keep: { 0: 'star19-welcome' } },
   { edition: 'win', file: 'CORE.CSV', steps: [
     ['star93-oriented-core-panel', `p:${ID.CORE}`],              // (a tool: its panel; Enter runs it, Escape closes it)

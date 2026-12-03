@@ -67,7 +67,8 @@ have been written in 1993, and still a working tool today.</p>
 slips, fold axes, lineations, the planes logged down a drill core.</p>
 <ul>
   <li>Equal-area and equal-angle nets; poles, great circles, and any number of datasets as layers.</li>
-  <li>Contours: Kamb, 1% counting, modified Kamb, and kernel density.</li>
+  <li>Contours: Kamb, 1% counting, modified Kamb, and kernel density, counted over the sphere itself: turn the view
+    and they turn with it, as you drag.</li>
   <li>Statistics: the orientation tensor, Fisher, Bingham and Kent; sets found by expectation-maximisation; Terzaghi
     weighting; two groups compared.</li>
   <li>Folds, rotations and untilting, the geometry calculator, oriented drill core.</li>
@@ -75,7 +76,8 @@ slips, fold axes, lineations, the planes logged down a drill core.</p>
   <li>Kinematic analysis of rock slopes (planar, wedge and toppling), with the zones drawn on the net.</li>
   <li>Reports in plain text or RTF, with every method cited and a fingerprint of the data; figures as PDF, EPS,
     WMF, DXF or HP-GL.</li>
-  <li>A small scripting language, GCS, for repeating an analysis, and report templates.</li>
+  <li>A small scripting language, GCS, for repeating an analysis, with a menu for your own scripts, and report
+    templates; example scripts that make their own data, to see what a statistic means.</li>
 </ul>
 
 <div class="pair">
@@ -88,6 +90,13 @@ slips, fold axes, lineations, the planes logged down a drill core.</p>
     <figcaption>The same data in StarStereo 1.9 on a CGA screen.</figcaption>
   </figure>
 </div>
+
+<figure>
+  <img src="img/star93-console-turned.png" {{size:star93-console-turned.png}} alt="StarStereo 93 with three layers drawn by a script at three concentrations, the view turned from the console to look down their mean pole, 40 towards 300: the contours and the net turned with it, the console below showing what the script printed.">
+  <figcaption>A script, KAPPA.GCS, draws three sets about one pole at three concentrations, and counts back the
+  kappa it drew each with; then <code>look 40-&gt;300</code> at the console looks down their mean pole, the contours and the net turned
+  with it.</figcaption>
+</figure>
 
 <h2>Three programs, one engine</h2>
 <p>All three share one engine and do their arithmetic in whole numbers, with no floating point anywhere, so a
