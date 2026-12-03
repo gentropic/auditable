@@ -425,6 +425,33 @@ list)} makes a layer of a list of planes and lines, on top and active, and gives
 puts it in place of what was in view, as it does a turned layer. And \typed{fmt} takes an attitude as it takes a number: \typed{fmt(p, 0)} is
 \typed{120/35}, both angles to the decimals asked for, the azimuth in three figures.
 
+\index{Monte Carlo}\index{bootstrap}\index{random.direction@\typed{random.direction}}\index{random.choice@\typed{random.choice}}% (index)
+The statistics take a list as well as the active layer: \typed{fisher(ps)}, \typed{stats(ps)}, \typed{kent(ps)},
+\typed{bingham(ps)}, for a list of planes, or of lines---the same answers as the layer made of it would give, but no
+layer made, so a script can ask them a thousand times. \typed{random.direction()} draws an axis with no preferred
+direction (uniform over the sphere: its plunge \(\arcsin u\)), \typed{random.int(n)} a whole number from 0 to
+\(n-1\) (or \typed{random.int(a, b)}, \(a\) to \(b\)), and \typed{random.choice(list)} an item of a list. Together they
+are a Monte Carlo and a bootstrap in a few lines. How far does the kappa counted from 20 planes stray from the kappa
+they were drawn with?
+
+\begin{center}\small
+\begin{tabular}{@{}l@{}}
+\typed{ks = []}\\
+\typed{for r = 1 to 200}\\
+\typed{\ \ s = []}\\
+\typed{\ \ for i = 1 to 20}\\
+\typed{\ \ \ \ append s, random.fisher(plane"120/50", 25)}\\
+\typed{\ \ next}\\
+\typed{\ \ append ks, fisher(s).kappa}\\
+\typed{next}\\
+\typed{print median(ks), min(ks), max(ks)}
+\end{tabular}
+\end{center}
+
+\noindent Drawn with 25, it printed \typed{23.4258 11.1776 41.0679}: counted between 11 and 41, its median 23.
+Twenty planes say a fabric is strong, not how strong. And a bootstrap of the planes you measured---\typed{random.choice(ps)} as many times as there are planes,
+each put back---gives the spread of their kappa from the data alone.
+
 \section{The console as a calculator}
 \index{console!calculator}\index{?@\typed{?}}% (index)
 

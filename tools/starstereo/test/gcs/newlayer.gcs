@@ -6,3 +6,13 @@ print L.name, L.planes, L.lines, len(rows())
 print len(layers), layers[0].name
 f = fisher()
 print f.n
+# the statistics of a list: the same as the layer made of it
+seed 3
+ps = []
+for i = 1 to 40
+  append ps, random.fisher(plane"200/40", 30)
+next
+f = fisher(ps) : s = stats(ps)
+new_layer("ps", ps)
+print f.kappa = fisher().kappa, f.mean = fisher().mean, s.s3.axis = stats().s3.axis, fmt(f.kappa, 2), fmt(f.mean, 0)
+print kent(ps).kappa = kent().kappa, bingham(ps).k2 = bingham().k2

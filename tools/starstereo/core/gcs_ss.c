@@ -101,7 +101,6 @@ void ss_box_end(void)
 static gval fixv(s32 v, int shift) { dec d; dec_from_fix(&d, v, shift, 4); return gv_num(&d); }
 static gval linev(const dvec *d) { s32 t, p; dec a, b; st_to_line(d, &t, &p); dec_from_fix(&a, t, 16, 4); dec_from_fix(&b, p, 16, 4); return gv_att(1, &a, &b); }
 static gval planev(const dvec *pole) { s32 dd, dp; dec a, b; st_to_plane(pole, &dd, &dp); dec_from_fix(&a, dd, 16, 4); dec_from_fix(&b, dp, 16, 4); return gv_att(0, &a, &b); }
-static gval dirv(const dvec *d) { return akind ? linev(d) : planev(d); }   /* (the analysed kind's: a pole is a plane) */
 static void need_data(const gnode *at, long min, const char *fn)
 {
     if (n < min) gx_error(at, "%s needs %ld measurements or more (the active layer has %ld %s)", fn, min, n, akind ? "lines" : "planes");
@@ -116,6 +115,48 @@ static gval axisrec(s32 val, const dvec *v)
 }
 static gval nanv(void) { dec d; dec_nan(&d); return gv_num(&d); }   /* a missing number */
 static gval infv(void) { dec d; dec_inf(&d, 0); return gv_num(&d); }
+/* a script's list of planes (or of lines) as the statistics take a layer's: a direction each -- a plane by its pole --
+   made as new_layer makes its rows (the same digits read), so a list and the layer made of it give the same answers.
+   Their kind (0 planes, 1 lines) in *kind; the list freed by the caller (free) */
+static dvec *list_dirs(const gnode *at, const char *fn, const gval *v, long min, long *nn, int *kind)
+{
+    glist *l;
+    dvec *d;
+    long i;
+    char t[DEC_TEXT];
+    if (v->t != T_LIST) gx_error(at, "%s takes a list of planes, or of lines (or nothing: the active layer)", fn);
+    l = (glist *)v->u.o;
+    if (l->n < min) gx_error(at, "%s needs %ld measurements or more (the list has %ld)", fn, min, l->n);
+    for (i = 0; i < l->n; i++) if (l->v[i].t != T_PLANE && l->v[i].t != T_LINE) gx_error(at, "%s: item %ld is %s, not a plane or a line", fn, i, gv_type(&l->v[i]));
+    *kind = l->v[0].t == T_LINE;
+    for (i = 1; i < l->n; i++) if ((l->v[i].t == T_LINE) != *kind) gx_error(at, "%s: planes and lines mixed -- a list of one kind (as a layer's analysed set is)", fn);
+    if (!(d = (dvec *)malloc((size_t)l->n * sizeof(dvec)))) gx_error(at, "%s: no memory for %ld directions", fn, l->n);
+    for (i = 0; i < l->n; i++) {
+        s32 a1 = 0, a2 = 0;
+        dec_fmt(&l->v[i].u.att.a1, 6, t, sizeof t); st_parse_deg(t, &a1);
+        dec_fmt(&l->v[i].u.att.a2, 6, t, sizeof t); st_parse_deg(t, &a2);
+        if (*kind) st_line(a1, a2, &d[i]); else st_pole(a1, a2, &d[i]);
+    }
+    *nn = l->n;
+    return d;
+}
+static gval kindv(int kind, const dvec *d) { return kind ? linev(d) : planev(d); }
+/* stats()'s record: the eigenvectors and values, Woodcock's K and the shape, the vector mean -- a layer's or a list's */
+static gval stats_rec(const st_eigen *e, s32 k, int kinf, const dvec *m, s32 rb, long nn, int kind)
+{
+    grec *r = gr_new(12);
+    st_shape sh;
+    stat_shape(e, &sh);
+    gr_set(r, "n", gv_int(nn));
+    gr_set(r, "s1", axisrec(e->val[0], &e->vec[0])); gr_set(r, "s2", axisrec(e->val[1], &e->vec[1])); gr_set(r, "s3", axisrec(e->val[2], &e->vec[2]));
+    gr_set(r, "k", kinf ? infv() : fixv(k, 16));   /* (S2 = S3: K is inf) */
+    gr_set(r, "shape", gv_text(e->shape == ST_CLUSTER ? "cluster" : e->shape == ST_GIRDLE ? "girdle" : "uniform", -1));
+    gr_set(r, "mean", kindv(kind, m));
+    gr_set(r, "r", fixv(rb, 30));
+    gr_set(r, "c", sh.c < 0 ? nanv() : fixv(sh.c, 16));
+    gr_set(r, "p", fixv(sh.p, 16)); gr_set(r, "g", fixv(sh.g, 16)); gr_set(r, "b", fixv(sh.b, 16)); gr_set(r, "i", fixv(sh.i, 16));
+    return gv_rec(r);
+}
 #define NOTEXT gv_text("", 0)                     /* a missing text */
 static gval texts(const char *s) { return gv_text(s, -1); }
 
@@ -338,54 +379,60 @@ int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
         for (k = 1; report_figure(k, &kind, &ri, nm); k++) { grec *r = gr_new(2); gr_set(r, "number", gv_int(k)); gr_set(r, "name", texts(nm)); gl_push(l, gv_rec(r)); }
         *out = gv_list(l); return 1;
     }
-    if (name_eq(name, "stats")) {
-        grec *r = gr_new(12);
-        st_shape s;
+    if (name_eq(name, "stats")) {                     /* stats() the active layer's; stats(list) a list's (unweighted) */
         dvec m; s32 rb;
-        if (na) gx_error(at, "stats() takes nothing");
+        if (na > 1) gx_error(at, "stats takes a list, or nothing (the active layer)");
+        if (na) {
+            st_eigen e2; s32 T[6], k2; int kinf, kind; long nn;
+            dvec *d = list_dirs(at, "stats", &a[0], 2, &nn, &kind);
+            st_tensor(d, nn, T); st_eigen3(T, &e2); k2 = st_woodcock(&e2, &kinf); st_mean(d, nn, &m, &rb);
+            free(d);
+            *out = stats_rec(&e2, k2, kinf, &m, rb, nn, kind); return 1;
+        }
         need_data(at, 2, "stats()");
         fresh();
-        stat_shape(&E, &s);
-        gr_set(r, "n", gv_int(n));
-        gr_set(r, "s1", axisrec(E.val[0], &E.vec[0])); gr_set(r, "s2", axisrec(E.val[1], &E.vec[1])); gr_set(r, "s3", axisrec(E.val[2], &E.vec[2]));
-        gr_set(r, "k", Kinf ? infv() : fixv(K, 16));   /* (S2 = S3: K is inf) */
-        gr_set(r, "shape", texts(E.shape == ST_CLUSTER ? "cluster" : E.shape == ST_GIRDLE ? "girdle" : "uniform"));
         st_mean(dv, n, &m, &rb);
-        gr_set(r, "mean", dirv(&m));
-        gr_set(r, "r", fixv(rb, 30));
-        gr_set(r, "c", s.c < 0 ? nanv() : fixv(s.c, 16));
-        gr_set(r, "p", fixv(s.p, 16)); gr_set(r, "g", fixv(s.g, 16)); gr_set(r, "b", fixv(s.b, 16)); gr_set(r, "i", fixv(s.i, 16));
-        *out = gv_rec(r); return 1;
+        *out = stats_rec(&E, K, Kinf, &m, rb, n, akind); return 1;
     }
     if (name_eq(name, "fisher")) {
         st_fisher f;
         grec *r = gr_new(6);
-        if (na) gx_error(at, "fisher() takes nothing");
-        need_data(at, 2, "fisher()");
-        fresh();
-        if (!stat_fisher(dv, n, dw, &f)) gx_error(at, "fisher(): too few measurements");
-        gr_set(r, "n", fixv(f.nw, 16)); gr_set(r, "mean", dirv(&f.mean)); gr_set(r, "r", fixv(f.rbar, 30));
+        int kind = akind;
+        if (na > 1) gx_error(at, "fisher takes a list, or nothing (the active layer)");
+        if (na) {                                   /* (a list: unweighted) */
+            long nn; dvec *d = list_dirs(at, "fisher", &a[0], 2, &nn, &kind);
+            int ok = stat_fisher(d, nn, 0, &f);
+            free(d);
+            if (!ok) gx_error(at, "fisher(): too few measurements");
+        } else {
+            need_data(at, 2, "fisher()");
+            fresh();
+            if (!stat_fisher(dv, n, dw, &f)) gx_error(at, "fisher(): too few measurements");
+        }
+        gr_set(r, "n", fixv(f.nw, 16)); gr_set(r, "mean", kindv(kind, &f.mean)); gr_set(r, "r", fixv(f.rbar, 30));
         gr_set(r, "kappa", fixv(f.kappa, 16)); gr_set(r, "a95", fixv(f.a95, 16)); gr_set(r, "t63", fixv(f.t63, 16));
         *out = gv_rec(r); return 1;
     }
     if (name_eq(name, "kent")) {
         st_kent k;
         grec *r = gr_new(7);
-        if (na) gx_error(at, "kent() takes nothing");
-        need_data(at, 5, "kent()");
-        fresh();
-        if (!stat_kent(dv, n, &k)) gx_error(at, "kent(): no single mode (a girdle, or two clusters)");
-        gr_set(r, "mean", dirv(&k.g1)); gr_set(r, "major", linev(&k.g2)); gr_set(r, "minor", linev(&k.g3));
+        int kind = akind, ok;
+        if (na > 1) gx_error(at, "kent takes a list, or nothing (the active layer)");
+        if (na) { long nn; dvec *d = list_dirs(at, "kent", &a[0], 5, &nn, &kind); ok = stat_kent(d, nn, &k); free(d); }
+        else { need_data(at, 5, "kent()"); fresh(); ok = stat_kent(dv, n, &k); }
+        if (!ok) gx_error(at, "kent(): no single mode (a girdle, or two clusters)");
+        gr_set(r, "mean", kindv(kind, &k.g1)); gr_set(r, "major", linev(&k.g2)); gr_set(r, "minor", linev(&k.g3));
         gr_set(r, "kappa", fixv(k.kappa, 16)); gr_set(r, "beta", fixv(k.beta, 16)); gr_set(r, "e2", fixv(k.e2, 16)); gr_set(r, "e3", fixv(k.e3, 16));
         *out = gv_rec(r); return 1;
     }
     if (name_eq(name, "bingham")) {
         st_bingham b;
         grec *r = gr_new(8);
-        if (na) gx_error(at, "bingham() takes nothing");
-        need_data(at, 5, "bingham()");
-        fresh();
-        if (!stat_bingham(dv, n, &b)) gx_error(at, "bingham(): too few measurements");
+        int ok;
+        if (na > 1) gx_error(at, "bingham takes a list, or nothing (the active layer)");
+        if (na) { long nn; int kind; dvec *d = list_dirs(at, "bingham", &a[0], 5, &nn, &kind); ok = stat_bingham(d, nn, &b); free(d); }
+        else { need_data(at, 5, "bingham()"); fresh(); ok = stat_bingham(dv, n, &b); }
+        if (!ok) gx_error(at, "bingham(): too few measurements");
         gr_set(r, "k2", fixv(b.k[1], 16)); gr_set(r, "k3", fixv(b.k[2], 16));
         gr_set(r, "e1", linev(&b.E.vec[0])); gr_set(r, "e2", linev(&b.E.vec[1])); gr_set(r, "e3", linev(&b.E.vec[2]));
         gr_set(r, "s1", fixv(b.E.val[0], 30)); gr_set(r, "s2", fixv(b.E.val[1], 30)); gr_set(r, "s3", fixv(b.E.val[2], 30));

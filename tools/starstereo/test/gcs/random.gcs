@@ -21,3 +21,8 @@ for i = 1 to 2000
   append zs, random.normal(5, 3)
 next
 print fmt(mean(zs), 1), fmt(sd(zs), 1)
+# random.int, random.choice, random.direction: the same draws from the same seed, in every program
+seed 21
+print random.int(6), random.int(1, 6), random.int(-3, 3), random.choice(["a", "b", "c", "d"])
+d = random.direction()
+print d, plunge(d) >= 0, plunge(d) <= 90

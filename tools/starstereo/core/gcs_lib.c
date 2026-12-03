@@ -33,6 +33,9 @@ const ghelp gcs_helps[] = {
     { "atan2", "atan2(y, x)", "the angle of the point (x, y), in degrees, -180 to 180", "atan2(1, 1)  -> 45" },
     { "random", "random()", "a number from 0 up to 1 (PCG32: `seed n` makes the same ones every time)", "random()" },
     { "random.fisher", "random.fisher(mean, kappa)", "a plane or line drawn at random from Fisher's distribution about mean (a plane: about its pole)", "random.fisher(plane\"120/50\", 30)" },
+    { "random.int", "random.int(n) | random.int(a, b)", "a whole number at random: 0 to n - 1, or a to b", "random.int(1, 6)" },
+    { "random.choice", "random.choice(list)", "an item of the list at random (a bootstrap: n of them, each put back)", "random.choice(ps)" },
+    { "random.direction", "random.direction()", "an axis uniform over the sphere, as a line (plane_of it for a plane): no preferred direction", "plane_of(random.direction())" },
     { "random.normal", "random.normal([mean[, sd]])", "a number from the normal distribution (0 and 1 if left out): Box & Muller", "random.normal(0, 2)" },
     { "seed", "seed n", "a statement: random() starts over from n (a script starts from seed 0)", "seed 1993" },
     { "len", "len(x)", "a text's characters, a list's items, a table's rows, a record's fields", "len(\"Lodz\")  -> 4" },
@@ -541,7 +544,7 @@ static gval csv_write(const gnode *at, gval *a, const gnamed *nm)
 
 /* ---- the table of functions ---- */
 static const char *const NAMES[] = { "abs", "sqrt", "exp", "ln", "log10", "round", "floor", "ceil", "min", "max", "sum", "mean",
-    "median", "sd", "sin", "cos", "tan", "asin", "acos", "atan2", "random", "random.fisher", "random.normal", "len", "upper", "lower", "trim", "left", "right",
+    "median", "sd", "sin", "cos", "tan", "asin", "acos", "atan2", "random", "random.fisher", "random.normal", "random.int", "random.choice", "random.direction", "len", "upper", "lower", "trim", "left", "right",
     "mid", "find", "replace", "split", "join", "fmt", "num", "text", "append", "insert", "remove", "sort", "reverse", "unique",
     "isnan", "isinf", "isfinite", "ismissing", "nanmin", "nanmax", "nansum", "nanmean", "nanmedian", "nansd", "flags",
     "count", "plane", "line", "angle", "pole", "plane_of", "meet", "plane_through", "rake", "apparent", "rotate", "dd", "dip",
@@ -668,6 +671,41 @@ int lib_call(const gnode *at, const char *name, gval *a, int n, const gnamed *nm
         if (n >= 2) ck(at, dec_mul(&r, num_of(at, &a[1], name), &r), name);   /* (its sd) */
         if (n >= 1) ck(at, dec_add(&r, num_of(at, &a[0], name), &r), name);   /* (its mean) */
         *out = num(&r); return 1;
+    }
+    if (is(name, "random.int") || is(name, "random.choice")) {   /* a whole number 0 .. n-1 (or a .. b); an item of a list */
+        dec lo = D(0), span, u, k;
+        long m;
+        glist *l = 0;
+        if (is(name, "random.choice")) {
+            nargs(at, name, n, 1, 1);
+            l = list_of(at, &a[0], name);
+            if (!l->n) gx_error(at, "random.choice: the list is empty");
+            span = D(l->n);
+        } else {
+            nargs(at, name, n, 1, 2);
+            if (n == 2) {
+                long x, y;
+                gx_whole(at, &a[0], &x); gx_whole(at, &a[1], &y);
+                if (y < x) gx_error(at, "random.int(a, b): a no more than b");
+                lo = D(x); span = D(y - x + 1);
+            } else {
+                gx_whole(at, &a[0], &m);
+                if (m < 1) gx_error(at, "random.int(n): n 1 or more (0 .. n-1)");
+                span = D(m);
+            }
+        }
+        rnd(&u); dec_mul(&u, &span, &k); dec_floor(&k, &k);
+        if (l) { long i; dec_whole(&k, &i); gv_ref(&l->v[i]); *out = l->v[i]; return 1; }   /* (one more owner of the item) */
+        dec_add(&k, &lo, &r);
+        *out = num(&r); return 1;
+    }
+    if (is(name, "random.direction")) {          /* an axis uniform over the sphere: its plunge asin(u) (an equal area,
+                                                    an equal chance), its trend at random; a line of the lower half */
+        dec u, p, t, k360 = D(360);
+        nargs(at, name, n, 0, 0);
+        rnd(&u); dec_asin(&u, &p);
+        rnd(&u); dec_mul(&k360, &u, &t);
+        *out = gv_att(1, &t, &p); return 1;
     }
     if (is(name, "random")) {
         nargs(at, name, n, 0, 0);
