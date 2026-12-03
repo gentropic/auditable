@@ -82,16 +82,15 @@ static cofree_fn co_free;
 static mkitem_fn mk_item;
 static int com_state;                                    /* 0 not tried, 1 there, -1 not */
 
-/* Vista on (GetVersion's major 6), NT, not the classic look: OLE32 there and the apartment entered, once */
-int app_classic(void);
-static int com_on(void)
+/* OLE32 there and the apartment entered, once: Windows 95 and NT 4 on (GetVersion's major 4) -- Win32s has none */
+static int ole_on(void)
 {
     if (!com_state) {
         DWORD v = GetVersion();
         HMODULE ole, sh;
         coinit_fn init;
         com_state = -1;
-        if ((v & 0x80000000UL) || LOBYTE(LOWORD(v)) < 6 || app_classic()) return 0;
+        if (LOBYTE(LOWORD(v)) < 4) return 0;
         if (!(ole = LoadLibrary("OLE32.DLL"))) return 0;
         init = (coinit_fn)GetProcAddress(ole, "CoInitialize");
         co_create = (cocreate_fn)GetProcAddress(ole, "CoCreateInstance");
@@ -101,6 +100,14 @@ static int com_on(void)
         com_state = 1;
     }
     return com_state > 0;
+}
+/* Vista's dialogs and the taskbar: Vista on (major 6), NT, not the classic look -- and OLE */
+int app_classic(void);
+static int com_on(void)
+{
+    DWORD v = GetVersion();
+    if ((v & 0x80000000UL) || LOBYTE(LOWORD(v)) < 6 || app_classic()) return 0;
+    return ole_on();
 }
 
 /* the Open or Save dialog of Explorer's kind, from an OPENFILENAME's fields (FILE_DIALOG's, WIDE.C): -1 if it can't
@@ -218,7 +225,12 @@ static int td_show(HWND w, const char *text, const char *cap, UINT flags, const 
     c.dwFlags = 0x1000 | 0x8;                            /* TDF_POSITION_RELATIVE_TO_WINDOW, TDF_ALLOW_DIALOG_CANCELLATION */
     c.pszWindowTitle = wc;
     long_text = (int)wcslen(wt) > 110;
-    if (long_text) c.pszContent = wt; else c.pszMainInstruction = wt;
+    {   WCHAR *br = wcsstr(wt, L"\n\n"), *q;              /* a short first paragraph: the headline, the rest under it */
+        int plain = br && br - wt <= 120;
+        for (q = wt; plain && q < br; q++) if (*q == L'\t' || *q == L'\n') plain = 0;
+        if (plain) { *br = 0; c.pszMainInstruction = wt; c.pszContent = br + 2; }
+        else if (long_text) c.pszContent = wt; else c.pszMainInstruction = wt;
+    }
     switch (flags & MB_ICONMASK) {
     case MB_ICONHAND: c.pszMainIcon = TD_ERROR; break;
     case MB_ICONEXCLAMATION: c.pszMainIcon = TD_WARNING; break;
@@ -450,4 +462,54 @@ void app_jumplist_soon(HWND w)
     DWORD v = GetVersion();
     if ((v & 0x80000000UL) || LOBYTE(LOWORD(v)) < 6 || app_classic()) return;
     SetTimer(w, 0x4A4C, 1500, (TIMERPROC)jump_due);
+}
+
+/* ---- a shortcut (a .LNK): Setup's on the desktop. IShellLinkA -- Windows 95's shell has no W -- saved by its
+   IPersistFile (whose path is always wide). Windows 95 and NT 4 on; 0 if it can't be made ---- */
+static const guid IID_LINKA = { 0x000214EE, 0x0000, 0x0000, { 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+static const guid IID_PERSISTFILE = { 0x0000010B, 0x0000, 0x0000, { 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+typedef struct linka linka;                              /* IShellLinkA: IShellLinkW's order, 8-bit strings */
+typedef struct {
+    HRESULT (WINAPI *QueryInterface)(linka *, const guid *, ptr *);
+    ptr AddRef;
+    ULONG (WINAPI *Release)(linka *);
+    ptr GetPath, GetIDList, SetIDList, GetDescription;
+    HRESULT (WINAPI *SetDescription)(linka *, const char *);
+    ptr GetWorkingDirectory;
+    HRESULT (WINAPI *SetWorkingDirectory)(linka *, const char *);
+    ptr GetArguments, SetArguments, GetHotkey, SetHotkey, GetShowCmd, SetShowCmd, GetIconLocation;
+    HRESULT (WINAPI *SetIconLocation)(linka *, const char *, int);
+    ptr SetRelativePath, Resolve;
+    HRESULT (WINAPI *SetPath)(linka *, const char *);
+} linka_vt;
+struct linka { const linka_vt *v; };
+typedef struct pfile pfile;                              /* IPersistFile: IPersist's GetClassID, then its own */
+typedef struct {
+    ptr QueryInterface, AddRef;
+    ULONG (WINAPI *Release)(pfile *);
+    ptr GetClassID, IsDirty, Load;
+    HRESULT (WINAPI *Save)(pfile *, const WCHAR *, BOOL);
+} pfile_vt;
+struct pfile { const pfile_vt *v; };
+int app_shortcut(const char *lnk, const char *target, const char *desc)
+{
+    linka *l = 0;
+    pfile *pf = 0;
+    WCHAR w[MAX_PATH];
+    char dir[MAX_PATH], *s;
+    int ok = 0;
+    if (!ole_on() || !MultiByteToWideChar(CP_ACP, 0, lnk, -1, w, MAX_PATH)) return 0;
+    if (FAILED(co_create(&CLSID_LINK, NULL, 1, &IID_LINKA, (ptr *)&l)) || !l) return 0;
+    strncpy(dir, target, MAX_PATH - 1); dir[MAX_PATH - 1] = 0;
+    if ((s = strrchr(dir, '\\')) != NULL) *s = 0;        /* (it starts in its own folder) */
+    l->v->SetPath(l, target);
+    l->v->SetWorkingDirectory(l, dir);
+    l->v->SetDescription(l, desc);
+    l->v->SetIconLocation(l, target, 0);
+    if (SUCCEEDED(l->v->QueryInterface(l, &IID_PERSISTFILE, (ptr *)&pf)) && pf) {
+        ok = SUCCEEDED(pf->v->Save(pf, w, TRUE));
+        pf->v->Release(pf);
+    }
+    l->v->Release(l);
+    return ok;
 }

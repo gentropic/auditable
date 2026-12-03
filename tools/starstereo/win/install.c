@@ -32,10 +32,12 @@ static struct { char name[16]; int disk, dos; } files[MAXF];
 static int nfiles, ndisks;
 static char disk_what[9][60];
 static char src[MAX_PATH], dest[MAX_PATH];
-static int want_dos = 1, want_group = 1;
+static int want_dos = 1, want_group = 1, want_desk = 1, want_assoc = 1, want_run = 1;
+#define MARK "; INSTALLED"                                 /* (the first line of the folder's PACKING.LST: Setup's) */
 
 /* ---- small things ---- */
 static int newer_windows(void) { DWORD v = GetVersion(); return !(v & 0x80000000UL) && (v & 0xFF) >= 5; }   /* NT 5 on */
+static int has_shell(void) { return (GetVersion() & 0xFF) >= 4; }   /* a desktop to put shortcuts on: 95, NT 4 on */
 static void dir_of(const char *path, char *dir)
 {
     char *s;
@@ -59,7 +61,7 @@ static void make_dirs(const char *d)                       /* d and every folder
 }
 static int say(UINT icon, const char *fmt, const char *a, const char *b)
 {
-    char t[600];
+    char t[1200];
     sprintf(t, fmt, a ? a : "", b ? b : "");
     return app_msgbox(NULL, t, "StarStereo Setup", MB_OK | icon);
 }
@@ -90,11 +92,41 @@ static int read_list(const char *dir)
     fclose(f);
     return nfiles > 0;
 }
-static void copy_list(const char *dir)                     /* PACKING.LST kept in the folder: what /UNINSTALL takes */
+/* PACKING.LST written into the folder: what Setup put there -- what /UNINSTALL takes, what /INSTALL-FROM reads for the
+   disks after the first -- marked, so the copy there knows it is the installed one (File > Install is not offered) */
+static void write_list(const char *dir)
 {
-    char a[MAX_PATH], b[MAX_PATH];
-    join(a, src, "PACKING.LST"); join(b, dir, "PACKING.LST");
-    CopyFile(a, b, FALSE);
+    char b[MAX_PATH];
+    FILE *f;
+    int k;
+    join(b, dir, "PACKING.LST");
+    if (!(f = fopen(b, "w"))) return;
+    fprintf(f, "%s -- StarStereo Setup put these files here; Remove StarStereo takes them away again\n", MARK);
+    for (k = 1; k <= ndisks; k++) fprintf(f, "disk %d %s\n", k, disk_what[k][0] ? disk_what[k] : "StarStereo");
+    for (k = 0; k < nfiles; k++)
+        if (want_dos || !files[k].dos) fprintf(f, "%-12s %d  %s\n", files[k].name, files[k].disk, files[k].dos ? "dos" : "windows");
+    fclose(f);
+}
+/* the desktop's folder (95, NT 4 on): the shell's own answer, else Explorer's record of it */
+typedef BOOL (WINAPI *sfp_fn)(HWND, LPSTR, int, BOOL);
+static int desktop_lnk(char *out)
+{
+    char d[MAX_PATH];
+    HMODULE sh = LoadLibrary("SHELL32.DLL");
+    sfp_fn sfp = sh ? (sfp_fn)GetProcAddress(sh, "SHGetSpecialFolderPathA") : 0;
+    d[0] = 0;
+    if (!has_shell()) return 0;
+    if (!sfp || !sfp(NULL, d, 0x10 /* CSIDL_DESKTOPDIRECTORY */, FALSE)) {
+        HKEY k;
+        DWORD n = sizeof d, t;
+        if (RegOpenKeyEx(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders", 0, KEY_READ, &k) == ERROR_SUCCESS) {
+            if (RegQueryValueEx(k, "Desktop", NULL, &t, (BYTE *)d, &n) != ERROR_SUCCESS) d[0] = 0;
+            RegCloseKey(k);
+        }
+    }
+    if (!d[0]) return 0;
+    join(out, d, "StarStereo 93.lnk");
+    return 1;
 }
 
 /* ---- Program Manager, by DDE (Windows 3.1 to 11) ---- */
@@ -202,10 +234,27 @@ static int copy_disk(int d)                                /* disk d's files (th
 static void finish(void)
 {
     int grouped = want_group && make_group();
-    char why[120];
+    char why[300], exe[MAX_PATH], lnk[MAX_PATH], m[160];
     make_entry();
-    sprintf(why, "\n\nNo group was made: %s.", dde_why);
-    say(MB_ICONINFORMATION, "StarStereo is in %s.%s", dest, grouped ? (newer_windows() ? "\n\nIt is in the Start menu, under StarStereo." : "\n\nIts group is in Program Manager.") : want_group ? why : "");
+    join(exe, dest, "STAR93.EXE");
+    why[0] = 0;
+    if (want_group && !grouped) sprintf(why, "\n\nNo group was made: %s.", dde_why);
+    if (want_desk && (!desktop_lnk(lnk) || !app_shortcut(lnk, exe, "StarStereo 93: stereographic projection")))
+        strcat(why, "\n\nThe desktop shortcut couldn't be made.");
+    if (want_assoc && assoc_supported()) {                 /* (.SSD files: the installed copy's, not this one's) */
+        assoc_for(exe);
+        if (!assoc_set(1, m)) { strcat(why, "\n\n.SSD files: "); strcat(why, m); strcat(why, "."); }
+        assoc_for("");
+    }
+    {   char where[MAX_PATH + 80];
+        sprintf(where, "StarStereo is in %s.%s", dest, !grouped ? "" : newer_windows() ? "\n\nIt is in the Start menu, under StarStereo." : "\n\nIts group is in Program Manager.");
+        say(MB_ICONINFORMATION, "%s%s", where, why);
+    }
+    if (want_run) {
+        char cmd[MAX_PATH + 4];
+        if (strchr(exe, ' ')) sprintf(cmd, "\"%s\"", exe); else strcpy(cmd, exe);
+        WinExec(cmd, SW_SHOWNORMAL);
+    }
 }
 
 /* ---- the dialog ---- */
@@ -221,6 +270,9 @@ static BOOL CALLBACK InstDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
         CheckDlgButton(d, IDC_IDOS, any_dos && want_dos ? BST_CHECKED : BST_UNCHECKED);
         EnableWindow(GetDlgItem(d, IDC_IDOS), any_dos);
         CheckDlgButton(d, IDC_IGROUP, BST_CHECKED);
+        CheckDlgButton(d, IDC_IDESK, has_shell() ? BST_CHECKED : BST_UNCHECKED); EnableWindow(GetDlgItem(d, IDC_IDESK), has_shell());
+        CheckDlgButton(d, IDC_IASSOC, assoc_supported() ? BST_CHECKED : BST_UNCHECKED); EnableWindow(GetDlgItem(d, IDC_IASSOC), assoc_supported());
+        CheckDlgButton(d, IDC_IRUN, BST_CHECKED);
         SetDlgItemText(d, IDC_IGROUP, newer_windows() ? "&Shortcuts in the Start menu" : "A Program Manager &group");
         if (ndisks > 1) { sprintf(t, "The set is %d disks; Setup asks for each when it needs it.", ndisks); SetDlgItemText(d, IDC_INOTE, t); }
         return TRUE;
@@ -230,6 +282,9 @@ static BOOL CALLBACK InstDlg(HWND d, UINT m, WPARAM wp, LPARAM lp)
             GetDlgItemText(d, IDC_IDEST, dest, sizeof dest);
             want_dos = IsDlgButtonChecked(d, IDC_IDOS) == BST_CHECKED;
             want_group = IsDlgButtonChecked(d, IDC_IGROUP) == BST_CHECKED;
+            want_desk = IsDlgButtonChecked(d, IDC_IDESK) == BST_CHECKED;
+            want_assoc = IsDlgButtonChecked(d, IDC_IASSOC) == BST_CHECKED;
+            want_run = IsDlgButtonChecked(d, IDC_IRUN) == BST_CHECKED;
             if (strlen(dest) < 3 || dest[1] != ':' || dest[2] != '\\') {
                 app_msgbox(d, "The folder: a whole path, with its drive (C:\\STAR93).", "StarStereo Setup", MB_OK | MB_ICONEXCLAMATION);
                 return TRUE;
@@ -254,7 +309,10 @@ static int install(void)
     char me[MAX_PATH], inst[MAX_PATH], cmd[3 * MAX_PATH];
     int d;
     GetModuleFileName(NULL, me, sizeof me); dir_of(me, src);
-    if (!read_list(src)) { say(MB_ICONSTOP, "There is no PACKING.LST beside STAR93.EXE, so Setup can't tell what to copy.%s", 0, 0); return 1; }
+    if (!read_list(src)) {                                /* (STAR93.EXE on its own, as downloaded: itself, then) */
+        strcpy(files[0].name, "STAR93.EXE"); files[0].disk = 1; files[0].dos = 0;
+        nfiles = 1; ndisks = 1; disk_what[1][0] = 0;
+    }
     default_dest();
     if (app_dialog(IDD_INSTALL, (DLGPROC)InstDlg) != 1) return 0;
     if (!lstrcmpi(src, dest) || (strlen(dest) + 1 == strlen(src) && !strnicmp(src, dest, strlen(dest)))) {
@@ -262,7 +320,7 @@ static int install(void)
     }
     make_dirs(dest);
     if (!copy_disk(1)) return 1;
-    copy_list(dest);
+    write_list(dest);
     if (ndisks > 1) {                                      /* the rest from the installed copy: the floppy let go */
         join(inst, dest, "STAR93.EXE");
         if (strchr(inst, ' ') || strchr(src, ' ')) sprintf(cmd, "\"%s\" /INSTALL-FROM \"%s\" %d %d", inst, src, want_dos, want_group);
@@ -305,6 +363,7 @@ static int uninstall(void)
     if (app_msgbox(NULL, t, "Remove StarStereo", MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
     sprintf(t, "[DeleteGroup(%s)]", GROUP); progman(t);
     if (newer_windows()) RegDeleteKey(HKEY_CURRENT_USER, UNKEY);
+    if (desktop_lnk(p)) DeleteFile(p);                  /* (the desktop shortcut, if Setup made one) */
     if (assoc_supported() && assoc_state() == 1) { char m[120]; assoc_set(0, m); }
     for (k = 0; k < nfiles; k++) {
         if (!lstrcmpi(files[k].name, "STAR93.EXE")) continue;   /* (running: last) */
@@ -341,4 +400,24 @@ int install_cmdline(const char *cmd)
         if (!strnicmp(q + 1, "UNINSTALL", 9) && (!q[10] || q[10] == ' ')) return uninstall();
     }
     return -1;
+}
+
+/* this copy is the one Setup installed: its folder's PACKING.LST is Setup's own (a disk's, or none, is not) */
+int install_is_installed(void)
+{
+    char me[MAX_PATH], dir[MAX_PATH], p[MAX_PATH], line[80];
+    FILE *f;
+    int yes = 0;
+    GetModuleFileName(NULL, me, sizeof me); dir_of(me, dir);
+    join(p, dir, "PACKING.LST");
+    if ((f = fopen(p, "r")) != NULL) { yes = fgets(line, sizeof line, f) && !strncmp(line, MARK, strlen(MARK)); fclose(f); }
+    return yes;
+}
+/* File > Install: this program again, as Setup (its own process: the window here goes on) */
+void install_run(HWND w)
+{
+    char me[MAX_PATH], cmd[MAX_PATH + 16];
+    GetModuleFileName(NULL, me, sizeof me);
+    if (strchr(me, ' ')) sprintf(cmd, "\"%s\" /INSTALL", me); else sprintf(cmd, "%s /INSTALL", me);
+    if (WinExec(cmd, SW_SHOWNORMAL) <= 31) app_msgbox(w, "Setup couldn't be started.", "StarStereo Setup", MB_OK | MB_ICONSTOP);
 }

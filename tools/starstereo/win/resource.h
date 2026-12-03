@@ -242,6 +242,7 @@
 #define IDM_PROPS     1201
 #define IDM_FLOATTOG  1202
 #define IDM_ASSOC     1203
+#define IDM_INSTALL   1206                /* File > Install StarStereo on this computer (a copy not installed) */
 #define IDD_PKIN      460
 #define IDD_PROSE     461
 #define IDD_PHIST     462
@@ -300,6 +301,9 @@
 #define IDC_IDOS      3802
 #define IDC_IGROUP    3803
 #define IDC_INOTE     3804
+#define IDC_IDESK     3805
+#define IDC_IASSOC    3806
+#define IDC_IRUN      3807
 #define IDD_TEND      380
 #define IDC_S1MAG     366
 #define IDC_S3MAG     367

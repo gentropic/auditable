@@ -157,6 +157,10 @@ const char *wide_cmdline(const char *cmd);
 int  assoc_supported(void);              /* ASSOC.C: .SSD files by a double click (Windows 2000 on, per user) */
 int  assoc_state(void);                  /* 0 not; 1 this copy's; 2 another copy's */
 int  assoc_set(int on, char *msg);
+void assoc_for(const char *exe);         /* (Setup: register this exe, not the running one; "" again after) */
+int  install_is_installed(void);         /* INSTALL.C: this copy is the one Setup installed (its PACKING.LST says so) */
+void install_run(HWND w);                /* File > Install: STAR93 /INSTALL, as its own process */
+int  app_shortcut(const char *lnk, const char *target, const char *desc);   /* VISTA.C: a .LNK (95 / NT 4 on) */
 void lprops_open(int li);                /* layer li's properties in a window bound to it */
 void lprops_changed(int uid, HWND except); /* layer uid's settings changed: its windows filled again (not except) */
 void lprops_sync(void);                  /* a window whose layer is gone, closed */

@@ -26,7 +26,13 @@ int assoc_supported(void)                                /* Windows NT 5 (2000) 
     return !(v & 0x80000000UL) && (v & 0xFF) >= 5;
 }
 
-static void exe_path(char *p, int size) { if (!GetModuleFileName(NULL, p, (DWORD)size)) p[0] = 0; }
+static char exe_for[MAX_PATH];                           /* (Setup: the installed copy's, not the one running) */
+void assoc_for(const char *exe) { strncpy(exe_for, exe ? exe : "", MAX_PATH - 1); }
+static void exe_path(char *p, int size)
+{
+    if (exe_for[0]) { strncpy(p, exe_for, (size_t)size - 1); p[size - 1] = 0; return; }
+    if (!GetModuleFileName(NULL, p, (DWORD)size)) p[0] = 0;
+}
 static void open_command(char *t) { char p[MAX_PATH]; exe_path(p, sizeof p); sprintf(t, "\"%s\" \"%%1\"", p); }
 
 static int set_value(const char *key, const char *name, const char *val)

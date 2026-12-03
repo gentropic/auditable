@@ -29,6 +29,7 @@ BEGIN
         MENUITEM "Run a scrip&t...",                IDM_RUNSCRIPT
         MENUITEM "&Print the net...\tCtrl+P",       IDM_PRINT
         MENUITEM SEPARATOR
+        MENUITEM "&Install StarStereo on this computer...", IDM_INSTALL
         MENUITEM "Open .SSD &files with StarStereo", IDM_ASSOC
         MENUITEM "Let other pro&grams drive this window", IDM_LIVE
         MENUITEM SEPARATOR
@@ -342,7 +343,7 @@ BEGIN
     PUSHBUTTON      "Cancel", IDCANCEL, 122, 128, 50, 14
 END
 
-IDD_INSTALL DIALOG 20, 20, 240, 132
+IDD_INSTALL DIALOG 20, 20, 240, 174
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_CENTER
 CAPTION "StarStereo Setup"
 FONT 8, "MS Sans Serif"
@@ -352,9 +353,12 @@ BEGIN
     EDITTEXT        IDC_IDEST, 40, 36, 192, 12, ES_AUTOHSCROLL | WS_TABSTOP
     CONTROL         "The &DOS editions too (StarStereo 3.0 and 1.9)", IDC_IDOS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 56, 224, 10
     CONTROL         "A Program Manager &group", IDC_IGROUP, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 70, 224, 10
-    LTEXT           "", IDC_INOTE, 8, 88, 224, 16
-    DEFPUSHBUTTON   "&Install", IDOK, 118, 110, 54, 14, WS_GROUP
-    PUSHBUTTON      "Cancel", IDCANCEL, 178, 110, 54, 14
+    CONTROL         "A shortcut on the des&ktop", IDC_IDESK, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 84, 224, 10
+    CONTROL         "&Open .SSD files with StarStereo", IDC_IASSOC, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 98, 224, 10
+    CONTROL         "&Start StarStereo when it's done", IDC_IRUN, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 112, 224, 10
+    LTEXT           "", IDC_INOTE, 8, 130, 224, 16
+    DEFPUSHBUTTON   "&Install", IDOK, 118, 152, 54, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 178, 152, 54, 14
 END
 
 IDD_KIN DIALOG 20, 20, 236, 160
