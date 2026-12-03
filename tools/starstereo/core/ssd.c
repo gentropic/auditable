@@ -199,7 +199,7 @@ int ssd_load(const char *path, char *msg)
                                                                          (another's, wuffle's): its keys skipped, all of them */
             in_set = 0; sect = !strncmp(line, "[StarStereo]", 12) ? 0 : 3;
         } else if (!strncmp(line, "[data ", 6) && in_set) {   /* its rows, to the next section */
-            if (!doc_new(name[0] ? name : "data")) { sprintf(msg, "%s: more than 16 datasets", path); break; }
+            if (!doc_new(name[0] ? name : "data")) { sprintf(msg, "%s: more than " MAXDS_SAY " datasets", path); break; }
             data_read(f, -1, 0, line, t);
             text_copy(fname, source, sizeof fname);
             data_conv = conv;

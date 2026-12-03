@@ -10,7 +10,9 @@
 
 #include "net.h"
 
-#define MAXDS 16
+#define MAXDS 64                 /* datasets in a document (1993: 16) -- fixed tables, so a pointer into them never
+                                     moves; 620 bytes a slot, a dataset's counts made only when it is contoured */
+#define MAXDS_SAY "64"
 
 /* a layer: which dataset, and how it is shown */
 typedef struct {

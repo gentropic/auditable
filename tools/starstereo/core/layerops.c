@@ -61,7 +61,7 @@ long rot_to_layer(const rot_spec *r, const char *name, char *msg)
     made = doc_from_held(name, h, j, cd, nc);
     held_free(h, j, nc);
     free(h); free(cd);
-    if (made < 0) { strcpy(msg, "a document holds 16 datasets at most"); return -1; }
+    if (made < 0) { strcpy(msg, "a document holds " MAXDS_SAY " datasets at most"); return -1; }
     if (hist[0] && strlen(hist) + strlen(step) + 3 < HIST) { strcpy(data_hist, hist); strcat(data_hist, "; "); strcat(data_hist, step); }
     else strcpy(data_hist, step);
     sprintf(msg, "%ld rows into a new layer: %.80s", made, data_hist);   /* (callers' buffers: 120 and up) */

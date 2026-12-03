@@ -44,7 +44,7 @@ int doc_add(const char *path, int want, char *msg) { return doc_add_map(path, wa
 int doc_add_map(const char *path, int want, const int *map, char *msg)
 {
     const char *b;
-    if (ndocs >= MAXDS) { strcpy(msg, "a document holds 16 datasets at most"); return 0; }
+    if (ndocs >= MAXDS) { strcpy(msg, "a document holds " MAXDS_SAY " datasets at most"); return 0; }
     stash();                                             /* the globals left empty: the file reads into fresh rows */
     if (!data_load_map(path, want, map, msg)) {                   /* whatever the failed read left: dropped; the active one back */
         data_state junk;

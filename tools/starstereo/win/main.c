@@ -387,7 +387,7 @@ static void select_command(int id)
     case IDM_SELLAYER:
         sprintf(name, "%.20s (selected)", ds_name[active]);
         k = sel_to_layer(name);
-        if (k < 0) set_status("a document holds 16 datasets at most");
+        if (k < 0) set_status("a document holds " MAXDS_SAY " datasets at most");
         else { sprintf(name, "%ld rows in a new layer", k); set_status(name); }
         return;
     }
