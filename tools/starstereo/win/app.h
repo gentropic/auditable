@@ -33,6 +33,9 @@ void app_look_init(void);                /* before the first window (STAR93_CLAS
 /* the theme where there is one (XP on, themes on): NULL otherwise -- then draw as in 1993 */
 HANDLE app_theme_open(HWND w, const WCHAR *cls);
 int    app_theme_size(HANDLE t, HDC dc, int part, int state, SIZE *z);   /* a part's own size (LOOK.C) */
+void   app_taskbar_progress(HWND w, int done, int of);   /* a long count on the taskbar button (VISTA.C: Windows 7 on) */
+void   app_taskbar_end(HWND w, int stopped);
+void   app_jumplist_soon(HWND w);                          /* the recent files changed: the jump list made again */
 int    app_themed(void);                  /* the theme in use: the toolbar drawn for it (LOOK.C) */
 int    app_bar_h(void);                   /* the toolbar's height (BAR.C) */
 void app_theme_close(HANDLE t);

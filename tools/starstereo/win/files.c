@@ -72,7 +72,7 @@ int app_save_doc(const char *p, char *m)                /* the console's "save X
     int ok;
     if (!nlayers) { strcpy(m, "nothing to save"); return 0; }
     ok = ssd_save(p, m);
-    if (ok) { ini_recent_add(p); recent_menu(); frame_title(); }
+    if (ok) { ini_recent_add(p); recent_menu(); app_jumplist_soon(frame); frame_title(); }
     return ok;
 }
 int save_doc(int as)
@@ -94,7 +94,7 @@ int save_doc(int as)
     }
     ok = ssd_save(p, msg);
     set_status(msg);
-    if (ok) { ini_recent_add(p); recent_menu(); frame_title(); }
+    if (ok) { ini_recent_add(p); recent_menu(); app_jumplist_soon(frame); frame_title(); }
     refresh();
     return ok;
 }
@@ -271,12 +271,12 @@ int load(const char *p, int fresh)
 {
     int ok = 1;
     if (is_ssd(p)) {
-        if (ssd_load(p, msg)) { ini_recent_add(p); recent_menu(); } else ok = 0;
+        if (ssd_load(p, msg)) { ini_recent_add(p); recent_menu(); app_jumplist_soon(frame); } else ok = 0;
         set_status(msg);
     } else {
         if (fresh) { doc_clear(); ssd_path[0] = 0; }
         if (doc_add(p, -1, msg)) {
-            ini_recent_add(p); recent_menu();
+            ini_recent_add(p); recent_menu(); app_jumplist_soon(frame);
             if (!nplanes && !nlines && skipped && (map_n = data_header(p, map_names, MAXCOL + 8)) >= 2 &&
                 ((map_nn = data_first_numbers(p, map_num, MAXCOL + 8)) >= 0) && !con_piping() &&
                 app_dialog(IDD_MAP, (DLGPROC)MapDlg) == 1) {

@@ -253,3 +253,201 @@ int app_ask_save(HWND w, const char *text, const char *cap)
     int r = td_show(w, text, cap, MB_YESNOCANCEL, bt, 3, IDYES);
     return r ? r : MessageBox(w, text, cap, MB_YESNOCANCEL | MB_ICONQUESTION);
 }
+
+/* ---- the taskbar (Windows 7 on): a long count's progress on the button, and the recent files in its jump list ---- */
+static const guid CLSID_TASKBAR = { 0x56FDF344, 0xFD6D, 0x11D0, { 0x95, 0x8A, 0x00, 0x60, 0x97, 0xC9, 0xA0, 0x90 } };
+static const guid IID_TASKBAR3 = { 0xEA1AFB91, 0x9E28, 0x4B86, { 0x90, 0xE9, 0x9E, 0x9F, 0x8A, 0x5E, 0xEF, 0xAF } };
+/* ITaskbarList3: IUnknown, ITaskbarList's HrInit AddTab DeleteTab ActivateTab SetActiveAlt, ITaskbarList2's
+   MarkFullscreenWindow, then SetProgressValue and SetProgressState. A ULONGLONG passed by value is two DWORDs on the
+   stack, low first: declared so (no 64-bit integers asked of the compiler) */
+typedef struct tbar tbar;
+typedef struct {
+    ptr QueryInterface, AddRef;
+    ULONG (WINAPI *Release)(tbar *);
+    HRESULT (WINAPI *HrInit)(tbar *);
+    ptr AddTab, DeleteTab, ActivateTab, SetActiveAlt, MarkFullscreenWindow;
+    HRESULT (WINAPI *SetProgressValue)(tbar *, HWND, DWORD done_lo, DWORD done_hi, DWORD of_lo, DWORD of_hi);
+    HRESULT (WINAPI *SetProgressState)(tbar *, HWND, int);
+} tbar_vt;
+struct tbar { const tbar_vt *v; };
+#define TBPF_NOPROGRESS 0
+#define TBPF_NORMAL     2
+#define TBPF_ERROR      4
+static tbar *tb;
+static int tb_state;                                     /* 0 not tried, 1 there, -1 not (Vista, or refused) */
+static tbar *tb_get(void)
+{
+    if (!tb_state) {
+        tb_state = -1;
+        if (com_on() && SUCCEEDED(co_create(&CLSID_TASKBAR, NULL, 1, &IID_TASKBAR3, (ptr *)&tb)) && tb) {
+            if (SUCCEEDED(tb->v->HrInit(tb))) tb_state = 1; else { tb->v->Release(tb); tb = 0; }
+        }
+    }
+    return tb_state > 0 ? tb : 0;
+}
+/* the count's progress on the button: done of of (MAIN.C's count_progress, once it shows on the status line) */
+void app_taskbar_progress(HWND w, int done, int of)
+{
+    tbar *t = tb_get();
+    if (!t || of <= 0) return;
+    t->v->SetProgressState(t, w, TBPF_NORMAL);
+    t->v->SetProgressValue(t, w, (DWORD)done, 0, (DWORD)of, 0);
+}
+static void CALLBACK tb_clear(HWND w, UINT m, UINT id, DWORD tick)
+{
+    (void)m; (void)tick;
+    KillTimer(w, id);
+    if (tb_get()) tb->v->SetProgressState(tb, w, TBPF_NOPROGRESS);
+}
+/* the count over: the bar gone -- or, stopped, red a moment first */
+void app_taskbar_end(HWND w, int stopped)
+{
+    tbar *t = tb_get();
+    if (!t) return;
+    if (stopped) {
+        t->v->SetProgressState(t, w, TBPF_ERROR);
+        SetTimer(w, 0x5442, 1200, (TIMERPROC)tb_clear);
+    } else t->v->SetProgressState(t, w, TBPF_NOPROGRESS);
+}
+
+/* the jump list: ICustomDestinationList, a "Recent" category of IShellLinks -- STAR93.EXE with the file as its
+   argument, so a data file (.CSV, .DAT: no association) opens in StarStereo as well as a document. Built from the
+   File menu's own list, a moment after it changes (never on the way to the window: the start stays short); Windows
+   keeps it between runs. A file the user took off the list stays off (BeginList's removed ones: added again, the
+   category would be refused) */
+static const guid CLSID_DESTLIST = { 0x77F10CF0, 0x3DB5, 0x4966, { 0xB5, 0x20, 0xB7, 0xC5, 0x4F, 0xD3, 0x5E, 0xD6 } };
+static const guid IID_DESTLIST = { 0x6332DEBF, 0x87B5, 0x4670, { 0x90, 0xC0, 0x5E, 0x57, 0xB4, 0x08, 0xA4, 0x9E } };
+static const guid IID_OBJARRAY = { 0x92CA9DCD, 0x5622, 0x4BBA, { 0xA8, 0x05, 0x5E, 0x9F, 0x54, 0x1B, 0xD8, 0xC9 } };
+static const guid CLSID_OBJCOLL = { 0x2D3468C1, 0x36A7, 0x43B6, { 0xAC, 0x24, 0xD3, 0xF0, 0x2F, 0xD9, 0x60, 0x7A } };
+static const guid IID_OBJCOLL = { 0x5632B1A4, 0xE38A, 0x400A, { 0x92, 0x8A, 0xD4, 0xCD, 0x63, 0x23, 0x02, 0x95 } };
+static const guid CLSID_LINK = { 0x00021401, 0x0000, 0x0000, { 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+static const guid IID_LINKW = { 0x000214F9, 0x0000, 0x0000, { 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+static const guid IID_PROPSTORE = { 0x886D8EEB, 0x8CF2, 0x4446, { 0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99 } };
+typedef struct { guid fmtid; DWORD pid; } propkey;
+static const propkey PKEY_TITLE = { { 0xF29F85E0, 0x4FF9, 0x1068, { 0xAB, 0x91, 0x08, 0x00, 0x2B, 0x27, 0xB3, 0xD9 } }, 2 };
+typedef struct { WORD vt, r1, r2, r3; const WCHAR *p; DWORD pad; } propvar;   /* (PROPVARIANT, VT_LPWSTR: 16 bytes) */
+
+typedef struct unk unk;                                  /* any interface, as IUnknown */
+struct unk { const void *v; };
+typedef struct objarr objarr;                            /* IObjectArray; IObjectCollection adds AddObject ... */
+typedef struct {
+    ptr QueryInterface, AddRef;
+    ULONG (WINAPI *Release)(objarr *);
+    HRESULT (WINAPI *GetCount)(objarr *, UINT *);
+    HRESULT (WINAPI *GetAt)(objarr *, UINT, const guid *, ptr *);
+    HRESULT (WINAPI *AddObject)(objarr *, unk *);        /* (IObjectCollection only) */
+} objarr_vt;
+struct objarr { const objarr_vt *v; };
+typedef struct link link;                                /* IShellLinkW */
+typedef struct {
+    HRESULT (WINAPI *QueryInterface)(link *, const guid *, ptr *);
+    ptr AddRef;
+    ULONG (WINAPI *Release)(link *);
+    ptr GetPath, GetIDList, SetIDList, GetDescription;
+    HRESULT (WINAPI *SetDescription)(link *, const WCHAR *);
+    ptr GetWorkingDirectory, SetWorkingDirectory;
+    HRESULT (WINAPI *GetArguments)(link *, WCHAR *, int);
+    HRESULT (WINAPI *SetArguments)(link *, const WCHAR *);
+    ptr GetHotkey, SetHotkey, GetShowCmd, SetShowCmd, GetIconLocation;
+    HRESULT (WINAPI *SetIconLocation)(link *, const WCHAR *, int);
+    ptr SetRelativePath, Resolve;
+    HRESULT (WINAPI *SetPath)(link *, const WCHAR *);
+} link_vt;
+struct link { const link_vt *v; };
+typedef struct pstore pstore;                            /* IPropertyStore */
+typedef struct {
+    ptr QueryInterface, AddRef;
+    ULONG (WINAPI *Release)(pstore *);
+    ptr GetCount, GetAt, GetValue;
+    HRESULT (WINAPI *SetValue)(pstore *, const propkey *, const propvar *);
+    HRESULT (WINAPI *Commit)(pstore *);
+} pstore_vt;
+struct pstore { const pstore_vt *v; };
+typedef struct dlist dlist;                              /* ICustomDestinationList */
+typedef struct {
+    ptr QueryInterface, AddRef;
+    ULONG (WINAPI *Release)(dlist *);
+    ptr SetAppID;
+    HRESULT (WINAPI *BeginList)(dlist *, UINT *slots, const guid *, ptr *removed);
+    HRESULT (WINAPI *AppendCategory)(dlist *, const WCHAR *, objarr *);
+    ptr AppendKnownCategory, AddUserTasks;
+    HRESULT (WINAPI *CommitList)(dlist *);
+    ptr GetRemovedDestinations, DeleteList;
+    HRESULT (WINAPI *AbortList)(dlist *);
+} dlist_vt;
+struct dlist { const dlist_vt *v; };
+
+void ini_recent(int k, char *out, int size);
+static int removed_has(objarr *rm, const WCHAR *args)    /* the user took this one off the list */
+{
+    UINT n = 0, i;
+    if (!rm || FAILED(rm->v->GetCount(rm, &n))) return 0;
+    for (i = 0; i < n; i++) {
+        link *l = 0;
+        WCHAR a[MAX_PATH + 4];
+        int same = 0;
+        if (SUCCEEDED(rm->v->GetAt(rm, i, &IID_LINKW, (ptr *)&l)) && l) {
+            if (SUCCEEDED(l->v->GetArguments(l, a, MAX_PATH + 4))) same = !lstrcmpiW(a, args);
+            l->v->Release(l);
+        }
+        if (same) return 1;
+    }
+    return 0;
+}
+static link *recent_link(const WCHAR *exe, const char *path, WCHAR *args)
+{
+    link *l = 0;
+    pstore *ps = 0;
+    propvar pv;
+    WCHAR w[MAX_PATH], *name;
+    if (to_wide(path, w, MAX_PATH) <= 0 || lstrlenW(w) > MAX_PATH - 3) return 0;
+    args[0] = L'"'; lstrcpyW(args + 1, w); lstrcatW(args, L"\"");
+    if (FAILED(co_create(&CLSID_LINK, NULL, 1, &IID_LINKW, (ptr *)&l)) || !l) return 0;
+    l->v->SetPath(l, exe);
+    l->v->SetArguments(l, args);
+    l->v->SetDescription(l, w);                          /* (the tooltip: the whole path) */
+    l->v->SetIconLocation(l, exe, 0);
+    name = wcsrchr(w, L'\\');
+    name = name ? name + 1 : w;
+    if (SUCCEEDED(l->v->QueryInterface(l, &IID_PROPSTORE, (ptr *)&ps)) && ps) {   /* (its title: the file's name) */
+        memset(&pv, 0, sizeof pv); pv.vt = 31 /* VT_LPWSTR */; pv.p = name;
+        ps->v->SetValue(ps, &PKEY_TITLE, &pv); ps->v->Commit(ps); ps->v->Release(ps);
+    }
+    return l;
+}
+static void jump_build(void)
+{
+    dlist *dl = 0;
+    objarr *rm = 0, *coll = 0;
+    UINT slots = 0;
+    char exe8[MAX_PATH], p[260];
+    WCHAR exe[MAX_PATH], args[MAX_PATH + 4];
+    int k, n = 0;
+    if (!com_on() || !GetModuleFileName(NULL, exe8, MAX_PATH)) return;
+    if (!MultiByteToWideChar(CP_ACP, 0, exe8, -1, exe, MAX_PATH)) return;
+    if (FAILED(co_create(&CLSID_DESTLIST, NULL, 1, &IID_DESTLIST, (ptr *)&dl)) || !dl) return;   /* (Vista: none) */
+    if (FAILED(dl->v->BeginList(dl, &slots, &IID_OBJARRAY, (ptr *)&rm))) { dl->v->Release(dl); return; }
+    if (SUCCEEDED(co_create(&CLSID_OBJCOLL, NULL, 1, &IID_OBJCOLL, (ptr *)&coll)) && coll) {
+        for (k = 0; k < 10 && (UINT)n < (slots ? slots : 10); k++) {
+            link *l;
+            ini_recent(k, p, sizeof p);
+            if (!p[0] || GetFileAttributes(p) == (DWORD)-1) continue;   /* (gone from the disk: not offered) */
+            if (!(l = recent_link(exe, p, args))) continue;
+            if (!removed_has(rm, args)) { coll->v->AddObject(coll, (unk *)l); n++; }
+            l->v->Release(l);
+        }
+        if (n) dl->v->AppendCategory(dl, L"Recent", coll);
+        coll->v->Release(coll);
+    }
+    dl->v->CommitList(dl);
+    if (rm) rm->v->Release(rm);
+    dl->v->Release(dl);
+}
+static void CALLBACK jump_due(HWND w, UINT m, UINT id, DWORD tick) { (void)m; (void)tick; KillTimer(w, id); jump_build(); }
+/* the File menu's recent files changed: the jump list made again in a moment, off the way of what's being done */
+void app_jumplist_soon(HWND w)
+{
+    DWORD v = GetVersion();
+    if ((v & 0x80000000UL) || LOBYTE(LOWORD(v)) < 6 || app_classic()) return;
+    SetTimer(w, 0x4A4C, 1500, (TIMERPROC)jump_due);
+}

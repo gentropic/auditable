@@ -186,6 +186,7 @@ static void count_progress(int done, int of)
     if (done < 0) {                                      /* its end */
         star_counting = 0;
         if (cnt_shown) {
+            app_taskbar_end(frame, data_cancel != 0);
             set_status(cnt_kept);
             RedrawWindow(frame, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
         }
@@ -200,6 +201,7 @@ static void count_progress(int done, int of)
     }
     sprintf(s, "Counting the contours ... %d%%   (Esc stops it)", (int)(100L * done / (of > 0 ? of : 1)));
     set_status(s);
+    app_taskbar_progress(frame, done, of);
     SetCursor(LoadCursor(NULL, IDC_WAIT));
     while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) {
         if (m.message == WM_QUIT) { PostQuitMessage((int)m.wParam); break; }
