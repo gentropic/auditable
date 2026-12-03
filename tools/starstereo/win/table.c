@@ -141,7 +141,9 @@ static void reveal(void)
 /* ---- the picture ---- */
 static void bevel(HDC dc, RECT *b)
 {
-    HPEN lt = CreatePen(PS_SOLID, 0, RGB(255, 255, 255)), dk = CreatePen(PS_SOLID, 0, RGB(128, 128, 128)), old;
+    int hc = app_high_contrast();                        /* (high contrast: the system's edges, not 1993's greys) */
+    HPEN lt = CreatePen(PS_SOLID, 0, hc ? GetSysColor(COLOR_BTNHIGHLIGHT) : RGB(255, 255, 255));
+    HPEN dk = CreatePen(PS_SOLID, 0, hc ? GetSysColor(COLOR_BTNSHADOW) : RGB(128, 128, 128)), old;
     old = (HPEN)SelectObject(dc, lt);
     MoveToEx(dc, b->left, b->bottom - 1, NULL); LineTo(dc, b->left, b->top); LineTo(dc, b->right - 1, b->top);
     SelectObject(dc, dk);
@@ -151,12 +153,16 @@ static void bevel(HDC dc, RECT *b)
 static void paint(HDC dc, const RECT *all)
 {
     const COLORREF *pal = app_palette(dc);
-    HBRUSH white = CreateSolidBrush(RGB(255, 255, 255)), face = CreateSolidBrush(RGB(192, 192, 192));
+    int hc = app_high_contrast();                        /* high contrast: every colour the system's (a selected row and
+                                                            a range as the highlight, which its text is set against) */
+    COLORREF ink = hc ? GetSysColor(COLOR_WINDOWTEXT) : RGB(0, 0, 0), hink = hc ? GetSysColor(COLOR_BTNTEXT) : RGB(0, 0, 0);
+    HBRUSH white = CreateSolidBrush(hc ? GetSysColor(COLOR_WINDOW) : RGB(255, 255, 255));
+    HBRUSH face = CreateSolidBrush(hc ? GetSysColor(COLOR_BTNFACE) : RGB(192, 192, 192));
     int vga16 = GetDeviceCaps(dc, BITSPIXEL) * GetDeviceCaps(dc, PLANES) <= 4;   /* (a pale yellow would dither there) */
-    HBRUSH selb = CreateSolidBrush(vga16 ? RGB(255, 255, 0) : RGB(255, 248, 200));
+    HBRUSH selb = CreateSolidBrush(hc ? GetSysColor(COLOR_HIGHLIGHT) : vga16 ? RGB(255, 255, 0) : RGB(255, 248, 200));
     HBRUSH hi = CreateSolidBrush(GetSysColor(COLOR_HIGHLIGHT));
-    HBRUSH rng = CreateSolidBrush(vga16 ? RGB(0, 255, 255) : RGB(204, 226, 255));   /* (a range of cells: pale blue) */
-    HPEN grid = CreatePen(PS_SOLID, 0, RGB(192, 192, 192)), oldp;
+    HBRUSH rng = CreateSolidBrush(hc ? GetSysColor(COLOR_HIGHLIGHT) : vga16 ? RGB(0, 255, 255) : RGB(204, 226, 255));   /* (a range of cells: pale blue) */
+    HPEN grid = CreatePen(PS_SOLID, 0, hc ? GetSysColor(COLOR_GRAYTEXT) : RGB(192, 192, 192)), oldp;
     HFONT oldf;
     RECT b;
     char t[256];
@@ -173,7 +179,7 @@ static void paint(HDC dc, const RECT *all)
         b.left = x; b.right = x + col_w(c); b.top = 0; b.bottom = HDR_H;
         bevel(dc, &b);
         b.left += 4; b.right -= 4;
-        SetTextColor(dc, RGB(0, 0, 0));
+        SetTextColor(dc, hink);
         DrawText(dc, col_name(c), -1, &b, (col_right(c) ? DT_RIGHT : DT_LEFT) | DT_VCENTER | DT_SINGLELINE);
     }
     b.left = 0; b.right = NUM_W; b.top = 0; b.bottom = HDR_H; bevel(dc, &b);
@@ -187,7 +193,7 @@ static void paint(HDC dc, const RECT *all)
         SelectObject(dc, font);
         if (r < nrows) sprintf(t, "%ld", r + 1); else strcpy(t, "*");
         b.right -= 5;
-        SetTextColor(dc, r < nrows && !valid ? pal[C_POLE] : RGB(0, 0, 0));
+        SetTextColor(dc, r < nrows && !valid ? pal[C_POLE] : hink);
         DrawText(dc, t, -1, &b, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         for (c = left, x = NUM_W; c < ncol() && x < all->right; x += col_w(c), c++) {
             b.left = x; b.right = x + col_w(c); b.top = y; b.bottom = y + ROW_H;
@@ -198,14 +204,14 @@ static void paint(HDC dc, const RECT *all)
             cell_show(t, sizeof t, r, c);
             if (!t[0]) continue;
             ui_text(t);
-            SetTextColor(dc, r == crow && c == ccol && GetFocus() == tablewin ? GetSysColor(COLOR_HIGHLIGHTTEXT)
-                           : c == 0 ? pal[rows[r].kind ? C_LINE : C_POLE] : RGB(0, 0, 0));
+            SetTextColor(dc, (r == crow && c == ccol && GetFocus() == tablewin) || (hc && ((r < nrows && (rows[r].flags & ROW_SEL)) || in_range(r, c)))
+                           ? GetSysColor(COLOR_HIGHLIGHTTEXT) : c == 0 ? pal[rows[r].kind ? C_LINE : C_POLE] : ink);
             b.left += 4; b.right -= 5;
             DrawText(dc, t, -1, &b, (col_right(c) ? DT_RIGHT : DT_LEFT) | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }
         if (r == crow && GetFocus() != tablewin && !editor) {          /* the current cell, unfocused: a frame */
             cell_rect(r, ccol, &b);
-            if (b.left >= 0) FrameRect(dc, &b, (HBRUSH)GetStockObject(BLACK_BRUSH));
+            if (b.left >= 0) { HBRUSH fr = CreateSolidBrush(ink); FrameRect(dc, &b, fr); DeleteObject(fr); }
         }
     }
     SelectObject(dc, oldp); SelectObject(dc, oldf);

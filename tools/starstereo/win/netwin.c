@@ -303,7 +303,7 @@ LRESULT CALLBACK NetProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             star_log("net", 0, '<');
             prepare();
             fig_kind = 1;                                /* (the net only: the charts have tabs of their own) */
-            if (!smooth_on(mem) || !smooth_picture(mem, &rc, KS, base_name(), "File > Open (F2)", PAL, &last)) picture(mem, &rc, KS, 1, &last);
+            if (!smooth_on(mem) || !smooth_picture(mem, &rc, KS, base_name(), "File > Open (F2)", pal_of(mem), &last)) picture(mem, &rc, KS, 1, &last);
             net_dirty = 0;
             star_log("net", 0, '>');
             {   long ms = (long)(GetTickCount() - t0);

@@ -47,6 +47,8 @@ int    scripts_command(int id);                           /* one of its commands
 void   scripts_ran(const char *path);                     /* a script run: first in the last five */
 void   scripts_mine(char *dir);                           /* My scripts' folder */                          /* the recent files changed: the jump list made again */
 int    app_themed(void);                  /* the theme in use: the toolbar drawn for it (LOOK.C) */
+int    app_high_contrast(void);           /* high contrast on: the interface and the net's paper in the system's colours */
+void   app_high_contrast_again(void);     /* (the settings changed: asked again) */
 int    app_bar_h(void);                   /* the toolbar's height (BAR.C) */
 void app_theme_close(HANDLE t);
 int  app_theme_draw(HANDLE t, HDC dc, int part, int state, const RECT *r);

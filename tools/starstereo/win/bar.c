@@ -149,7 +149,7 @@ static void glyph(HDC dc, int g, int x, int y) { glyph_pw(dc, g, x, y, 0); }
    multiple), on buttons to match -- a Windows of 1993 drew them 16, which on today's screens is small. SC: a size
    designed in 16ths of a glyph, in pixels; without the theme (Windows 3.1 to 2000, the classic look) the 1993 bar */
 static int tb_px(void) { return DPX(24); }
-static int SC(int v) { return app_themed() ? (int)(((long)v * tb_px() + 8) / 16) : v * KS; }
+static int SC(int v) { return app_themed() || app_high_contrast() ? (int)(((long)v * tb_px() + 8) / 16) : v * KS; }
 int app_bar_h(void) { return SC(28); }
 
 /* a glyph antialiased, at any size: drawn four times over at its 16-unit coordinates (a mapping mode doing the
@@ -207,13 +207,21 @@ static int aa_build(HDC dc, int px)
 /* a glyph laid over a 32-bit picture (w x h) with its box at x, y */
 static void glyph_blend(DWORD *pic, int w, int h, int g, int x, int y)
 {
-    int px = aa_px, i, j, k, sh;
+    int px = aa_px, i, j, k, sh, hc = app_high_contrast();
+    COLORREF fc = GetSysColor(COLOR_BTNTEXT);
+    DWORD fg = ((DWORD)GetRValue(fc) << 16) | ((DWORD)GetGValue(fc) << 8) | GetBValue(fc);   /* (the DIB's 0RGB) */
     x -= tb_px() * AA_M / 16; y -= tb_px() * AA_M / 16;  /* (the canvas's margin, round the glyph) */
     for (j = 0; j < px; j++) {
         if (y + j < 0 || y + j >= h) continue;
         for (i = 0; i < px; i++) {
             DWORD s = aa_cache[((long)g * px + j) * px + i], a = s >> 24, *d, o = 0;
             if (!a || x + i < 0 || x + i >= w) continue;
+            if (hc) {                                    /* high contrast: the glyph's lines in the button text's colour,
+                                                            its light fills left out -- an outline, seen on any face */
+                long luma = (((s >> 16) & 255) * 3 + ((s >> 8) & 255) * 6 + (s & 255)) / 10;
+                if (luma >= 160) continue;
+                s = (s & 0xFF000000UL) | fg;
+            }
             d = &pic[(long)(y + j) * w + x + i];
             for (sh = 0; sh < 24; sh += 8) { k = (int)((((s >> sh) & 255) * a + ((*d >> sh) & 255) * (255 - a) + 127) / 255); o |= (DWORD)k << sh; }
             *d = o;
@@ -230,9 +238,10 @@ LRESULT CALLBACK BarProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         int i, x, in;
         HANDLE th = app_theme_open(w, L"TOOLBAR"), mb = th ? app_theme_open(w, L"MENU") : NULL;
         GetClientRect(w, &rc);
-        if (th) {                                        /* themed: one strip with the menu bar, flat buttons -- painted off
+        if (th || app_high_contrast()) {                 /* themed: one strip with the menu bar, flat buttons -- painted off
                                                             the screen in one 32-bit picture, the glyphs blended into it, then
-                                                            copied once */
+                                                            copied once. High contrast (no theme then): the same, on the
+                                                            system's face, the buttons framed in its highlight */
             HDC scr = dc, mem = CreateCompatibleDC(dc);
             HBITMAP pic, old;
             DWORD *bits = (DWORD *)dib32(dc, rc.right > 0 ? rc.right : 1, rc.bottom > 0 ? rc.bottom : 1, &pic);
@@ -247,12 +256,22 @@ LRESULT CALLBACK BarProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
                 x = btn_x(i);
                 if (BTN[i].glyph == GL_GAP) {
                     b.left = x + SC(2); b.right = x + SC(6); b.top = SC(4); b.bottom = SC(24);
-                    app_theme_draw(th, dc, 5 /* TP_SEPARATOR */, 1, &b);
+                    if (!app_theme_draw(th, dc, 5 /* TP_SEPARATOR */, 1, &b)) {   /* (high contrast: a line) */
+                        RECT l = b; l.left = (b.left + b.right) / 2; l.right = l.left + 1;
+                        FillRect(dc, &l, (HBRUSH)(COLOR_BTNTEXT + 1));
+                    }
                     continue;
                 }
                 b.left = x; b.top = SC(3); b.right = x + SC(23); b.bottom = SC(25);
                 st = btn_down(i) ? (i == hot ? 6 : 5) : (i == pressed && i == hot) ? 3 : i == hot ? 2 : 1;   /* (TS_ states) */
-                if (st != 1) app_theme_draw(th, dc, 1 /* TP_BUTTON */, st, &b);
+                if (st != 1 && !app_theme_draw(th, dc, 1 /* TP_BUTTON */, st, &b)) {   /* (high contrast: framed --
+                                                            once when the mouse is over it, twice when it's on) */
+                    HBRUSH hb = CreateSolidBrush(GetSysColor(COLOR_HIGHLIGHT));
+                    RECT b2 = b;
+                    FrameRect(dc, &b, hb);
+                    if (st >= 3) { InflateRect(&b2, -1, -1); FrameRect(dc, &b2, hb); }
+                    DeleteObject(hb);
+                }
                 if (ng < 64) { gx[ng] = x + SC(3) + (SC(16) - tb_px()) / 2; gg[ng++] = i; }
             }
             if (bits) {

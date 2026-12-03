@@ -26,6 +26,20 @@ static int is_classic(void)
     return classic;
 }
 int app_classic(void) { return is_classic(); }
+/* High contrast on (Windows 95 on, the accessibility setting): the interface in the system's colours, the net's paper
+   and ink too. Asked once, and again when the settings change (app_high_contrast_again: WM_SETTINGCHANGE) */
+static int hc_state = -1;
+int app_high_contrast(void)
+{
+    if (hc_state < 0) {
+        HIGHCONTRAST h;
+        memset(&h, 0, sizeof h); h.cbSize = sizeof h;
+        hc_state = (GetVersion() & 0xFF) >= 4 && SystemParametersInfo(SPI_GETHIGHCONTRAST, sizeof h, &h, 0) && (h.dwFlags & HCF_HIGHCONTRASTON) ? 1 : 0;
+        if (getenv("STAR93_HC")) hc_state = 1;               /* (the tests: the colours chosen as if it were on) */
+    }
+    return hc_state;
+}
+void app_high_contrast_again(void) { hc_state = -1; }
 /* UXTHEME.DLL where Windows has it (XP on, NT line): looked up once */
 static HMODULE uxtheme(void)
 {

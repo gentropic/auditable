@@ -61,7 +61,7 @@ void app_figure(HDC dc, RECT *rc, int kind, int ri)
 {
     prepare();
     fig_kind = kind; fig_res = ri;
-    if (!smooth_on(dc) || !smooth_picture(dc, rc, KS, base_name(), "", PAL, NULL)) picture(dc, rc, KS, 1, NULL);
+    if (!smooth_on(dc) || !smooth_picture(dc, rc, KS, base_name(), "", pal_of(dc), NULL)) picture(dc, rc, KS, 1, NULL);
     fig_kind = 1;
 }
 /* an account's text just copied (WM_COPY: the plain text): the same as Rich Text beside it, in the fixed-width font --

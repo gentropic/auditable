@@ -51,9 +51,29 @@ static const COLORREF PAL16[NCOL] = {
     RGB(128, 128, 0), RGB(255, 0, 0), RGB(128, 128, 128), RGB(0, 0, 128),
     RGB(255, 0, 0), RGB(0, 0, 255), RGB(0, 128, 0), RGB(128, 0, 128), RGB(128, 128, 0), RGB(0, 128, 128), RGB(128, 0, 0), RGB(0, 0, 128),
     RGB(0, 0, 0), RGB(0, 0, 255), RGB(0, 128, 0), RGB(128, 128, 128), RGB(255, 0, 0), RGB(128, 128, 0) };
+/* high contrast on, the screen's: the paper, the ink, the grid and the dimmed lettering the system's colours (window,
+   window text, grey text), the selection ring its highlight; the data's colours kept -- but on a dark paper each mixed
+   half-way to white, so a dark blue pole is still seen on black. Printers, figures and the clipboard keep the paper */
+static COLORREF PALHC[NCOL];
+static const COLORREF *pal_hc(void)
+{
+    COLORREF bg = GetSysColor(COLOR_WINDOW);
+    int k, dark = GetRValue(bg) * 3 + GetGValue(bg) * 6 + GetBValue(bg) < 1280;   /* (luma below a half: 10 * 128) */
+    for (k = 0; k < NCOL; k++) {
+        COLORREF c = PAL[k];
+        PALHC[k] = dark ? RGB((GetRValue(c) + 255) / 2, (GetGValue(c) + 255) / 2, (GetBValue(c) + 255) / 2) : c;
+    }
+    PALHC[C_BG] = bg; PALHC[C_INK] = GetSysColor(COLOR_WINDOWTEXT);
+    PALHC[C_GRID] = GetSysColor(COLOR_GRAYTEXT); PALHC[C_DIM] = GetSysColor(COLOR_GRAYTEXT);
+    PALHC[C_HI] = GetSysColor(COLOR_HIGHLIGHT);
+    PALHC[C_KFACE] = GetSysColor(COLOR_WINDOWTEXT);      /* (the slope face: drawn in ink) */
+    return PALHC;
+}
 const COLORREF *pal_of(HDC dc)
 {
-    return GetDeviceCaps(dc, TECHNOLOGY) == DT_RASDISPLAY && GetDeviceCaps(dc, BITSPIXEL) * GetDeviceCaps(dc, PLANES) <= 4 ? PAL16 : PAL;
+    if (GetDeviceCaps(dc, TECHNOLOGY) != DT_RASDISPLAY) return PAL;
+    if (app_high_contrast()) return pal_hc();
+    return GetDeviceCaps(dc, BITSPIXEL) * GetDeviceCaps(dc, PLANES) <= 4 ? PAL16 : PAL;
 }
 
 /* ---------------------------------------------------------------- the GDI canvas */

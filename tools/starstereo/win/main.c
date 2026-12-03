@@ -675,6 +675,11 @@ static LRESULT CALLBACK FrameProc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     switch (m) {
     case WM_SETTINGCHANGE:                               /* (WM_WININICHANGE: "ImmersiveColorSet" when the theme changes) */
         app_title_theme(w);
+        /* fall through: high contrast may have been turned on or off */
+    case WM_SYSCOLORCHANGE:                              /* the system's colours changed (high contrast among them) */
+        app_high_contrast_again();
+        net_dirty = 1;
+        RedrawWindow(w, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
         break;
     case WM_CREATE: {
             work_create(w);                                  /* the workspace: the panels' home (WORK.C) */
