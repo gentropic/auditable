@@ -188,7 +188,7 @@ the open data (\typed{rows()}) and from \typed{csv.read} alike, and \typed{num("
 the empty text \typed{""}. Either way the data holds a value, never \typed{nothing}, and \typed{ismissing(x)} is true
 for both. A \typed{nan} that came from the data is no mistake, so it isn't counted.
 
-\typed{nan} is equal to nothing, itself included: \typed{nan = nan} is \typed{false} and \typed{nan <> nan} is
+\typed{nan} is equal to nothing, itself included: \typed{nan == nan} is \typed{false} and \typed{nan != nan} is
 \typed{true}, and \typed{<} and \typed{>} are false both ways. Ask with \typed{isnan(x)}, \typed{isinf(x)},
 \typed{isfinite(x)}. \typed{sort} puts \typed{-inf} first, then the numbers, then \typed{inf}, then the \typed{nan}s.
 
@@ -221,7 +221,7 @@ before small letters, the plain letter before its accented ones.
 
 \typed{plane"120/35"} is read the way StarStereo reads a typed attitude---any of the ways of
 Chapter~\ref{ch:data}---and checked when the script is read: \typed{plane"120/95"} stops it before anything runs.
-Two planes are equal when they are the same plane: \typed{plane"120/35" = plane"N30E 35SE"} is \typed{true}. From
+Two planes are equal when they are the same plane: \typed{plane"120/35" == plane"N30E 35SE"} is \typed{true}. From
 numbers: \typed{plane(dd, dip)}, \typed{line(plunge, trend)}. They print as StarStereo prints them, with no more
 decimals than they need (two at most): \typed{120/35}, \typed{29.93->049.41}.
 
@@ -234,7 +234,7 @@ another name is a copy: \typed{ys = xs}, then changing \typed{xs}, leaves \typed
 
 A table's column is a list (\typed{t.dip}), its row a record (\typed{t[0]}), and \typed{for each r in t} goes through
 the rows. Every row knows its number as the table shows it: \typed{r.row} is 1 for the first---so ``reading 12'' is
-\typed{r.row = 12}, never a position to work out.
+\typed{r.row == 12}, never a position to work out.
 
 \section{Expressions}
 
@@ -243,7 +243,8 @@ From what binds last to what binds first:
 {\small\sffamily\noindent\begin{tabularx}{\linewidth}{@{}p{0.3\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
 \typed{or}, \typed{and}, \typed{not} & \typed{true} and \typed{false} only \\
-\typed{= <> < <= > >=} & \typed{=} compares anything; the others numbers, or texts in their order \\
+\typed{== != < <= > >=} & \typed{==} compares anything (one \typed{=} gives a name a value); \typed{!=} is
+  also written \typed{<>}; the others order numbers, or texts \\
 \typed{\&} & joins texts (a number joined is its \typed{text}) \\
 \typed{+ -} & numbers \\
 \typed{* /}, \typed{mod}, \typed{div} & \typed{-30 mod 360} is 330; \typed{7 div 2} is 3 \\
@@ -255,7 +256,7 @@ From what binds last to what binds first:
 
 \par\medskip
 Nothing turns into anything else by itself: \typed{"1" + 2} is an error (\typed{\&} joins texts), and
-\typed{if n then} with a number is one too (\typed{if n <> 0 then}). A list and a number, or two lists of one length,
+\typed{if n then} with a number is one too (\typed{if n != 0 then}). A list and a number, or two lists of one length,
 work item by item: \typed{t.dip + 5}, \typed{mean(t.dip)}.
 
 \index{comprehensions}\index{lists!comprehensions}% (index)

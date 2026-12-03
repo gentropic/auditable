@@ -13,9 +13,9 @@ sub show(label, value)
   print label & ":", value
 end sub
 for i = 1 to 5
-  if i = 2 then
+  if i == 2 then
     continue
-  elseif i = 4 then
+  elseif i == 4 then
     print "four"
   else
     print i
@@ -38,7 +38,7 @@ for each c in "abc"
 next
 print "letters", total
 for each item in [10, 20, 30]
-  if item = 20 then continue
+  if item == 20 then continue
   print item
 next
 x = 1 : y = 2 : print x + y

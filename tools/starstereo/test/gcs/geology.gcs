@@ -4,8 +4,8 @@ p = plane"120/35"
 l = line"35->120"
 print p, l, line"35/120", plane"N30E 35SE", plane"030/35 rhr", plane"120/35.5", line"0->270"
 print text(p), dd(p), dip(p), trend(l), plunge(l), strike(p), quadrant(p), quadrant(l)
-print plane"120/35" = plane"N30E 35SE", plane"045/0" = plane"300/0", plane"010/90" = plane"190/90", line"0->010" = line"0->190"
-print plane(120, 35), line(35, 120), pole(p), plane_of(pole(p)) = p
+print plane"120/35" == plane"N30E 35SE", plane"045/0" == plane"300/0", plane"010/90" == plane"190/90", line"0->010" == line"0->190"
+print plane(120, 35), line(35, 120), pole(p), plane_of(pole(p)) == p
 print angle(plane"120/35", plane"300/40"), angle(line"0->000", line"0->090"), angle(plane"090/90", line"0->090"), angle(plane"000/0", line"30->045")
 print meet(plane"000/90", plane"090/90"), meet(plane"045/30", plane"120/60")
 print plane_through(line"0->000", line"0->090"), plane_through(line"10->090", line"20->180")

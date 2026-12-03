@@ -146,7 +146,7 @@ static void numop(const gnode *at, int op, const dec *a, const dec *b, dec *r)
 }
 static const char *opname(int op)
 {
-    static const char *const N[] = { "", "or", "and", "not", "=", "<>", "<", "<=", ">", ">=", "&", "+", "-", "*", "/", "mod", "div", "-", "^" };
+    static const char *const N[] = { "", "or", "and", "not", "==", "!=", "<", "<=", ">", ">=", "&", "+", "-", "*", "/", "mod", "div", "-", "^" };
     return N[op];
 }
 /* a op b, numbers or lists of them (a list and a number, or two lists of one length: element by element) */
@@ -190,7 +190,7 @@ static int compare(const gnode *at, int op, const gval *a, const gval *b)
 static int truth(const gnode *at, const gval *v)
 {
     if (v->t != T_BOOL) {
-        if (v->t == T_NUM) gx_error(at, "true or false is needed here, not a number (if n <> 0 then ...)");
+        if (v->t == T_NUM) gx_error(at, "true or false is needed here, not a number (if n != 0 then ...)");
         gx_error(at, "true or false is needed here, not %s", gv_type(v));
     }
     return v->u.b;

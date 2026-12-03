@@ -435,8 +435,8 @@ static gnode *cmp(void)
     if (op("<>") || op("!=")) return bin(O_NE, n, cat(), s);
     if (op("<")) return bin(O_LT, n, cat(), s);
     if (op(">")) return bin(O_GT, n, cat(), s);
-    if (op("==")) perr("= compares (one, not two)");
-    if (op("=")) return bin(O_EQ, n, cat(), s);
+    if (op("==")) return bin(O_EQ, n, cat(), s);
+    if (*P == '=') perr("== compares (two, not one): a single = gives a name a value, x = 1");
     return n;
 }
 static gnode *nots(void)
@@ -831,6 +831,7 @@ static gnode *statement(void)
             n = mk(S_ASSIGN, s); n->a = target; n->b = expr();
             return n;
         }
+        if (*P == '=' && P[1] == '=') perr("== compares, and a comparison alone does nothing: x = 1 gives a value (if x == 1 then ... tests one)");
         if (target->k == N_CALL) { target->k = S_CALL; return target; }
         if (target->k == N_VAR) {
             char m[200];

@@ -18,7 +18,7 @@ They fall in {len(sets())} sets:
 
 {head(2, "The west wall, " & face)}
 .k = kinematic(face, 30, 20)
-.if k.planar = 0 then
+.if k.planar == 0 then
 No plane can slide out of it at a friction angle of 30.
 .else
 {k.planar} of {k.planes} planes ({k.planar_pct}%) can slide

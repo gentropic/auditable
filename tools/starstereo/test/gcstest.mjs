@@ -55,18 +55,20 @@ const E = [
   ['a next closing a while', 'gcs 1\nwhile true\n  x = 1\nnext\n', /line 4, col 1: this next doesn't close the while opened at line 2 \(end while does\)/],
   ['a block not closed', 'gcs 1\nif true then\n  x = 1\n', /the script ends inside the if opened at line 2: end if missing/],
   ['then is required', 'gcs 1\nif 1 < 2\n  x = 1\nend if\n', /line 2, col 9: then expected here/],
-  ['== is not =', 'gcs 1\nif 1 == 1 then print 1\n', /= compares \(one, not two\)/],
+  ['= is not ==', 'gcs 1\nif 1 = 1 then print 1\n', /line 2, col 6: == compares \(two, not one\): a single = gives a name a value/],
+  ['== compares', 'gcs 1\nif 1 == 1 and "a" != "b" and 2 <> 3 then print "yes"\n', /^yes\n$/],
+  ['a comparison alone', 'gcs 1\nx == 1\n', /line 2, col 3: == compares, and a comparison alone does nothing/],
   ['break outside a loop', 'gcs 1\nbreak\n', /break is for leaving a loop: there's none here/],
   ['a statement after a statement needs :', 'gcs 1\nx = 1 y = 2\n', /the statement ends here: another on the same line goes after a :/],
   ['gcs 2 refused', 'gcs 2\nprint 1\n', /speaks GCS 1, not "2"/],
   ['division by zero, strict: an error at its line', 'gcs 1\nstrict\nprint "before"\nx = 1 / 0\n', /before\nT\.GCS line 4, col 7: division by zero \(strict\)/],
   ['+ is for numbers', 'gcs 1\nprint "a" + 1\n', /\+ adds numbers: texts are joined with &/],
-  ['if takes true or false', 'gcs 1\nn = 3\nif n then print n\n', /true or false is needed here, not a number \(if n <> 0 then \.\.\.\)/],
+  ['if takes true or false', 'gcs 1\nn = 3\nif n then print n\n', /true or false is needed here, not a number \(if n != 0 then \.\.\.\)/],
   ['an index must be whole', 'gcs 1\nxs = [1, 2]\nprint xs[0.5]\n', /a whole number is needed here, not 0\.5/],
   ['past the end of a list', 'gcs 1\nxs = [1, 2]\nprint xs[2]\n', /2 is past the end of a list of 2 \(its items are 0 to 1\)/],
   ['a field that is not there', 'gcs 1\nr = {a: 1}\nprint r.b\n', /this record has no field "b" \(it has a\)/],
   ['nothing used', 'gcs 1\nx = nothing + 1\n', /\+ needs numbers \(or lists of them\), not nothing and a number/],
-  ['comparing unlike things', 'gcs 1\nprint 1 = "1"\n', /= compares like with like: a number and a text/],
+  ['comparing unlike things', 'gcs 1\nprint 1 == "1"\n', /== compares like with like: a number and a text/],
   ['assert', 'gcs 1\nn = 3\nassert n > 5, "n is {n}: too few"\n', /line 3, col 1: n is 3: too few/],
   ['recursion without end', 'gcs 1\nfunction f(x)\n  return f(x)\nend function\nprint f(1)\n', /calls 200 deep: a sub or function calling itself without end\?/],
   ['a wrong count of values', 'gcs 1\nfunction f(a, b)\n  return a\nend function\nprint f(1)\n', /function f takes 2 values, not 1/],
@@ -94,7 +96,7 @@ for (const [what, text, re] of E) { const o = runText(text); check(`error: ${wha
   const SP = 'gcs 1\n'
     + 'print 1 / 0, -1 / 0, 0 / 0, sqrt(-1), inf - inf, 1e384 * 10\n'
     + 'print isnan(nan), isinf(-inf), isfinite(35), ismissing(nan), ismissing(""), ismissing(0), ismissing("x")\n'
-    + 'print nan = nan, nan <> nan, nan < 1, nan > 1, inf > 1e384, -inf < -1e384\n'
+    + 'print nan == nan, nan != nan, nan < 1, nan > 1, inf > 1e384, -inf < -1e384\n'
     + 'print min([3, nan, 1]), nanmin([3, nan, 1]), max([3, nan, 1]), nanmax([3, nan, 1])\n'
     + 'print sum([1, nan, 2]), nansum([1, nan, 2]), nansum([nan]), mean([1, nan, 2]), nanmean([1, nan, 2])\n'
     + 'print median([5, nan, 1, 3]), nanmedian([5, nan, 1, 3]), count([1, nan, 2, nan]), count(["a", "", "b"]), count([1, nan], nan)\n'

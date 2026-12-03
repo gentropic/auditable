@@ -304,7 +304,7 @@ const char REPORT_GCT[] =
     "Every number above was computed by the program from the data with this fingerprint: the same data, the same program, the same numbers (the random draws start from fixed seeds).\n"
     ".if report.left_out > 0 then\n"
     ".  s = \"s\"\n"
-    ".  if report.left_out = 1 then s = \"\"\n"
+    ".  if report.left_out == 1 then s = \"\"\n"
     "\n"
     "{md(\"(\" & report.left_out & \" result\" & s & \" left out of this report.)\")}\n"
     ".end if\n";
