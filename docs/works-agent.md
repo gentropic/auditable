@@ -139,8 +139,9 @@ The first time an agent tries to **write**, the shell asks you to approve a
   *within that folder* don't re-prompt — the grant covers them.
 - **Deny** propagates the denial back to the agent.
 
-A grant is **one consent, not two**: the same folder grant authorizes both file
-writes *and* notebook cell edits under that path. Reads are always open.
+A grant is **one consent, not three**: the same folder grant authorizes file
+writes, notebook cell edits and surface tools' changes under that path — and
+nothing else. Reads are always open.
 
 Grants are **session-only** — they live in the shell's broker and clear on
 reload. Manage them in **Settings → Agent access**:
@@ -187,9 +188,16 @@ identity. The folder transport is where many-agents-at-once lives.
   iframes; the agent (and surfaces) reach the workspace only through the gated
   `works` A-Bus service, never the shell's internals.
 - **Mutate outside a granted folder.** Writes, moves, deletes, and cell edits
-  are confined to consented scopes — a move's *destination* is scope-checked too.
-- **Install packages, provision profiles, or export the workspace.** These stay
-  human-only — you click them.
+  are confined to consented scopes — a move's *destination* is scope-checked too,
+  and paths are resolved first, so `/projects/report/../../lib/x` is outside
+  `/projects/report/`. The consent dialog shows the folder the write really
+  lands in.
+- **Install packages, provision profiles, change settings, grant agents, or
+  replace Works.** These stay human-only — even an agent granted the entire
+  workspace is refused them.
+- **Pose as something else.** The shell names each agent's connection
+  (`agent:<name>`); a surface or notebook can't claim an agent's identity to
+  borrow its grants.
 
 ---
 

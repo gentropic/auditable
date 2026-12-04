@@ -1,39 +1,36 @@
 # Auditable Works
 
-**A single-file GCU desktop.** Auditable Works is a document-agnostic workspace shell — a tabbed layout host with a workspace filesystem, a coordination bus, and a set of iframe surfaces (notebook, terminal, docs reader, file preview, inspector) that compose into something between an IDE and a workstation.
+**A single-file GCU desktop.** Auditable Works is a document-agnostic workspace shell — a tabbed layout host with a workspace filesystem, a coordination bus, and a set of iframe surfaces (notebook, terminal, docs reader, file preview, data workbench, …) that compose into something between an IDE and a workstation.
 
-```
-node build.js --target=works
-```
-
-produces `works.html` — open it, get a shell. No install, no server, no dependencies.
+It runs at [gentropic.org/works](https://gentropic.org/works/) (the lean shell, which installs what you pick on first run) and [gentropic.org/works/full](https://gentropic.org/works/full/) (everything built in), or from a single HTML file you build: open it, get a shell. No install, no server, no dependencies.
 
 ## What Works is
 
-Works started as "a tabbed notebook manager" (the old version is what the legacy `Works Notebook Format` was for). The current version is broader: the shell hosts **surfaces** — iframe apps that implement a small contract — and the surfaces are document-agnostic. The notebook is one surface; the terminal is another; documentation, file preview, A-Bus inspector, settings, are others. New kinds of surface (a diagram editor, a 3D viewer, a spreadsheet) are a single HTML file plus three lines of registry config.
+Works started as "a tabbed notebook manager" (the old version is what the legacy `Works Notebook Format` was for). The current version is broader: the shell hosts **surfaces** — iframe apps that implement a small contract — and the surfaces are document-agnostic. The notebook is one surface; the terminal is another; documentation, file preview, A-Bus inspector, settings, are others. New kinds of surface (a diagram editor, a 3D viewer, a spreadsheet) are **packages**: a page, a few lines of registration, and a `package.json` — installable into any workspace.
 
 Three commitments:
 
 1. **The browser is the kernel; Works is the userland.** A filesystem (`@gcu/vfs`), a message bus (`@gcu/abus`), a layout manager (`@gcu/rails`), UI chrome (`@gcu/menu`, `@gcu/dialog`), a desktop shell, and apps. All running in one browser tab.
 2. **The VFS is the workspace.** No separate "project files" concept beyond a directory of files marked by a `project.json`. Surfaces read and write the workspace VFS; nothing else has durable state.
-3. **Single-file deployable.** Works ships as one HTML file (~2.5 MB) that runs from disk (`file://`). No build step required on the consumer side.
+3. **Single-file deployable.** Works ships as one HTML file that runs from disk (`file://`): the lean shell (~1.4 MB, fits a floppy) or a build with everything baked in. No build step required on the consumer side.
 
 ## Storage model
 
-The workspace is a tree of files and directories — the **workspace VFS**, a [@gcu/vfs](https://www.npmjs.com/package/@gcu/vfs) instance the shell owns. Four mounts:
+The workspace is a tree of files and directories — the **workspace VFS**, a [@gcu/vfs](https://www.npmjs.com/package/@gcu/vfs) instance the shell owns. The persistent part is the **storage home**: **IndexedDB** (the default; works everywhere) or a **disk folder** (File → Open folder…, Chromium's File System Access). Inside it:
 
-| Mount | Persistent? | Backend | Contents |
-|---|---|---|---|
-| `/home` | yes | IDB (default) or FSAA disk folder | User files — projects, notebooks, scratch work |
-| `/mnt/<name>` | yes (handles in shell meta IDB) | FSAA disk-folder mounts | Disk folders mounted explicitly via *File → Mount folder…* |
-| `/tmp` | no | Memory | Volatile scratch space (shared across surfaces) |
-| `/usr/lib` | no | Memory | Shell-bundled libraries (`@gcu/{abus,vfs,xterm,geas}`) — `load()`-able from notebooks |
+| Path | Contents |
+|---|---|
+| `/projects` | Your projects: notebooks, data, documents |
+| `/home` | Your files; `/home/.works` holds the shell's own state (layout, …) |
+| `/lib` | Installed packages (surfaces, services, libraries, languages) and the modules notebooks `install()` |
+| `/etc` | Workspace settings (`/etc/works.json`) |
+| `/mnt/<name>` | Disk folders mounted with *File → Mount folder…* |
 
-Storage homes are chosen at workspace creation: **IndexedDB** (the default — works everywhere) or **File System Access API** (Chromium-only; mounts a disk folder as `/home`).
+Plus three volatile mounts, rebuilt every boot: `/tmp` (scratch, shared across surfaces), `/sys`, and `/usr` (the shell's built-in libraries at `/usr/lib`, `load()`-able from notebooks).
 
-### Mount delegation
+### How surfaces reach files
 
-When the storage home is an FSAA folder, file reads inside a notebook surface go *directly* to the OS via the mount-delegation protocol — the shell doesn't proxy individual reads through A-Bus. For IDB-backed homes (and cross-realm mount targets), reads fall back to the A-Bus proxy path. Either way, the API is the same from the surface's perspective.
+Every surface reaches the workspace through the shell's `works.VFS` service over A-Bus — reads, writes, listings, and ranged reads and writes (`ReadRange`, `WriteRange`, `Truncate`) that move only the bytes asked for. Surfaces run in sandboxed frames with an opaque origin, so none of them opens the storage home directly; that's also what keeps a surface from touching anything the shell doesn't hand it.
 
 ### `project.json` and the project boundary
 
@@ -41,22 +38,37 @@ A directory containing a `project.json` is a *project*. Project-level operations
 
 ## Surfaces
 
-A **surface** is an iframe app that implements the §5.2 *Surface* contract (three methods + three signals) over A-Bus. The shell hosts surfaces in tabs; surfaces own no durable state — the workspace VFS is the single source of truth.
+A **surface** is an iframe app that implements the *Surface* contract (three methods + three signals) over A-Bus. The shell hosts surfaces in tabs; surfaces own no durable state — the workspace VFS is the single source of truth.
 
-Built-in surface kinds (Works 0.1):
+**Core surfaces** — built into every Works, the lean shell included:
 
-| Kind | File | Purpose |
-|---|---|---|
-| `notebook` | `auditable.html` embedded whole | Runs an auditable notebook. The primary surface for code/data work. |
-| `terminal` | `surfaces/terminal.html` | The `geas` shell — pkg, ed, readline, plus everything geas ships. |
-| `docs` | `surfaces/docs.html` | In-tool documentation reader; Ctrl+K full-text search via [@gcu/librarian](https://www.npmjs.com/package/@gcu/librarian). |
-| `text` | `surfaces/text.html` | Plain-text editor for `.txt`, `.md`, `.json`, etc. |
-| `preview` | `surfaces/preview.html` | Read-only render for CSV, JSON, Markdown, images, PDF. |
-| `inspector` | `surfaces/inspector.html` | A-Bus inspector — every message on the bus, live. Debug tool. |
-| `settings` | `surfaces/settings.html` | Workspace settings (theme, fonts, mount management). |
-| `stub` | `surfaces/stub.html` | Smoke target — minimal "I connected" surface. |
+| Kind | Purpose |
+|---|---|
+| `launcher` | "What do you want to make?" — opens on an empty workspace |
+| `terminal` | The `geas` shell — pkg, ed, readline, plus everything geas ships |
+| `text` | Plain-text editor for `.txt`, `.json`, code, … |
+| `preview` | Read-only render for CSV, JSON, Markdown, images, PDF |
+| `library` | Browse and install packages and content from registries |
+| `settings` | Workspace settings, mounts, agent access, updates |
+| `inspector` | A-Bus inspector — every message on the bus, live |
+| `stub` | Smoke target |
 
-A new surface kind is a single HTML file in `works/surfaces/` plus three lines in `works/js/surface-registry.js`. The contract is documented in [works/SURFACES.md](https://github.com/gentropic/auditable/blob/main/works/SURFACES.md) — practical authoring guide with patterns, gotchas, and reference implementations.
+**Package surfaces** — the notebook, the document editor, the docs and book readers, the Data Workbench, Strata, Plate, Patchbay, the hex viewer, Encode/Hash, the WASM-4 console. Baked into the full build; installed from the package catalog into the lean shell (first-run setup, or the Library).
+
+**Closing and moving.** Closing a tab asks the surface first (it may say "not yet" — e.g. to let you keep unsaved changes) and saves its pending edits before the tab goes. Renaming or moving a file saves the surfaces showing it, moves it, and tells them the new path.
+
+**When a surface fails.** A surface that doesn't finish starting within 20 s, or whose connection to the shell dies, shows a notice over its tab — *didn't start* or *stopped answering* — with **Reload** and **Close**, and its tab gets a "!" badge. Works never reloads a surface by itself.
+
+Writing one: [works/SURFACES.md](https://github.com/gentropic/auditable/blob/main/works/SURFACES.md) — the authoring guide, with patterns, gotchas, and reference packages.
+
+## Packages, profiles and trust
+
+Everything beyond the core surfaces is a **package** (`.gcupkg`) in `/lib`: surfaces, shell services (e.g. the workbench's `pipeline` engine, started on first use), notebook languages (Python, Soft), libraries. Install by dropping a `.gcupkg` on the shell (it asks first), from the Library, with `pkg install` in the terminal, or by choosing a **profile** at first run (Minimal, Notebook, Geoscience, Everything). A package's dependencies come with it.
+
+- **Only what the shell installed runs in the shell.** At install, Works records a fingerprint (SHA-256) of every file of the package in its own storage; a package's shell code (`works.js`, a service) runs only if its files still match. A package copied into `/lib` by hand, or a file changed afterwards, doesn't run until you reinstall it.
+- **Downloads are checked.** A package from a registry must match the integrity hash the registry lists, or it isn't installed.
+- **Updates follow content.** A package whose bytes changed in its registry shows as an update, whatever its version number says. Built-in packages refresh themselves when Works itself updates.
+- **Uninstalling** removes the package's surfaces, stops its services, and forgets it entirely; a built-in package you uninstall stays uninstalled.
 
 ## Layout
 
@@ -133,15 +145,21 @@ Top menu bar (the `@gcu/menu` MenuBar). Items:
 
 ## A-Bus — the coordination layer
 
-The shell hosts the A-Bus broker; every surface is a peer. Surfaces address each other (and the shell) over A-Bus method calls and signals — see [@gcu/abus/SPEC.md](https://github.com/gentropic/auditable/blob/main/ext/abus/SPEC.md). The shell exposes a `works` service at `/` with three interfaces:
+The shell hosts the A-Bus broker; every surface is a peer. Surfaces address each other (and the shell) over A-Bus method calls and signals — see [@gcu/abus/SPEC.md](https://github.com/gentropic/auditable/blob/main/ext/abus/SPEC.md). The shell exposes a `works` service at `/` with these interfaces:
 
-- `VFS` — `Read`, `Write`, `MkDir`, `Stat`, `List`, `Move`, `Delete`. Surfaces use this to read/write workspace files.
+- `VFS` — `Read`, `Write`, `ReadRange`, `WriteRange`, `Truncate`, `MkDir`, `Stat`, `List`, `Exists`, `Move`, `Delete`. Surfaces use this to read/write workspace files.
 - `Shell` — `OpenPath`, `SpawnSurface`, `ListSurfaces`, `RunNotebook`, mounts, registry/profiles, layout management.
 - `Notebook` — drive a notebook by path: `ListCells`, `GetSource`, `GetOutput`, `RunCell`, `SetCell`, `AddCell`, `DeleteCell`.
 - `Inspect` — the broker topology (gated; granted to the inspector surface at spawn).
 - `Mcp` — agent connection + per-agent grants + the audit log (drives the Settings panel).
 
-The broker is also the **capability boundary**: most calls pass freely, but gated members are default-deny until a matching grant is issued. Today VFS *writes* and Notebook *edits* are gated for **agent** principals — see [Agent Access](works-agent.md). The A-Bus inspector surface (Debug → A-Bus inspector) shows every call, return, signal, and subscription on the bus in real time.
+The broker is also the **capability boundary**: most calls pass freely, but gated members are default-deny until a matching grant is issued.
+
+- **Agents** need your consent, folder by folder, to write files or edit notebooks — see [Agent Access](works-agent.md).
+- **Everyone** — any surface, and so any notebook cell — is refused the shell's own ground unless the shell granted it: writing `/etc`, `/usr` or `/home/.works`; installing packages or adding package sources; running a package's shell code; changing settings or agent grants; replacing Works itself. The built-in surfaces that need one of these (the terminal, the text editor, the Library, Settings, the inspector) hold a grant from the shell. Installing from a notebook goes through the shell's consent dialog.
+- **Identities are the shell's.** A surface is `surface:<kind>` and an agent `agent:<name>`, assigned by the shell when it connects them; a surface can't claim to be an agent or the shell.
+
+The A-Bus inspector surface (Debug → A-Bus inspector) shows every call, return, signal, and subscription on the bus in real time.
 
 ## Settings
 
@@ -163,55 +181,44 @@ Settings propagate via A-Bus signals to all open surfaces — theme changes appl
 
 ## Bundled libraries — `/usr/lib`
 
-The shell bundles four `@gcu/*` libraries and exposes them via the `/usr/lib/` mount:
+The shell carries a set of `@gcu/*` libraries (the lean shell: `abus`, `surface`, `vfs`, `term`, `geas`, `proc`, `readline`, `markdown`, `menu`, `qr`, `capsule`; the full builds many more) and exposes them at `/usr/lib`, so notebooks can `load()` them like any other module:
 
 ```js
-const { connect } = await load('@gcu/abus');        // resolves to /usr/lib/@gcu/abus/index.js
+const { connect } = await load('@gcu/abus');
 const { VFS }     = await load('@gcu/vfs');
-const { Terminal} = await load('@gcu/xterm');
-const { geas }    = await load('@gcu/geas');
 ```
 
-Notebook surfaces can `load()` these as if they were any other module. The shell bundles the source once and inlines it into each surface's HTML at decompress time (file:// blob URLs get unique opaque origins, so each iframe needs its own copy — but the on-disk storage is deduplicated).
+Surfaces get the same libraries as an import map at spawn: each `@gcu/<name>` a surface imports (directly or through another library) is handed to its page as a `data:` module, because a sandboxed frame can't import the shell's own module URLs. The files store each library once; each open surface holds its own copy in memory.
 
 ## Building Works
 
 ```bash
-node build.js                  # build auditable.html (required first — Works embeds it)
-node build.js --target=works   # build works.html
+node build.js --target=works-core   # works-core.html — the lean shell (~1.4 MB): core surfaces, first-run setup
+node build.js --target=works        # works.html — core + the built-in packages (~4.3 MB)
+node build.js --target=works-all    # works-all.html — everything, examples included (~10 MB)
+node build.js --target=packages     # packages/ — the code-package catalog the lean shell installs from
 ```
 
-The Works build embeds:
-
-- The full `auditable.html` runtime (as the notebook surface).
-- The shell modules (`works/js/*`).
-- Five static surfaces (`stub`, `text`, `preview`, `inspector`, `terminal`, `docs`, `settings`).
-- Four `@gcu/*` bundled libs (`abus`, `vfs`, `xterm`, `geas`) — gzipped, base64-inlined.
-- The full docs corpus (gzipped, base64-inlined; ~600 KB).
-
-Total: ~2.5 MB.
+The notebook ships as the `@gcu/notebook` package, assembled from its module tree when a notebook opens; a release builds all four and deploys them to gentropic.org/works.
 
 ## Testing
 
-`test/works-smoke.mjs` — a Playwright headless test that:
+Playwright runs in headless Chromium, not part of `npm test`:
 
-1. Boots Works in Chromium.
-2. Spawns a stub surface.
-3. Verifies A-Bus connect + Surface contract.
-4. Repeats from `file://` (separate from the HTTP loopback path).
-
-Not part of `npm test` (Playwright dependency); run with `node test/works-smoke.mjs`.
+- `test/works-smoke.mjs` — the broad regression: every surface kind, the notebook, the terminal, packages, the agent tools, realm isolation, `file://`.
+- `test/works-lifecycle-smoke.mjs` — closing and moving surfaces, a disk-folder home, the trust boundary (what a notebook cell and an agent can and can't reach, `/lib` trust), liveness notices, ranged I/O over the bus.
+- `test/works-layout-smoke.mjs`, `test/works-all-smoke.mjs`, `test/strata-works-smoke.mjs`.
 
 ## Status
 
-Phase 1 (shell + notebook surface + workspace persistence + mount delegation) and Phase 2 (geas terminal surface) shipped. Phase 3+ (more surfaces, surface-to-surface protocols, customization) ongoing.
+Live and deployed with every Auditable release. In place: the shell, packages and profiles (the lean shell installs from the catalog), the notebook as a package, the Data Workbench, agent access, the trust boundary and surface lifecycle (December 2026). Not built yet: stable project ids that survive renames made outside Works, and a permission model for package services.
 
 The legacy `works:*` postMessage bridge and the lightweight-JSON notebook format are **retired** — replaced by A-Bus and the VFS-is-the-workspace model. Old workspaces / notebooks that use the legacy formats won't open in current Works without conversion.
 
 ## What Works is NOT
 
 - **A web app.** No server. The whole thing is one HTML file that opens from disk.
-- **A package manager.** That's `pkg`, which lives in geas. Works hosts a geas terminal surface; pkg is invoked from there.
+- **A general package manager.** Works installs `.gcupkg` packages (Library, drop, profiles, `pkg` in the terminal); it doesn't resolve npm trees or build from source.
 - **A notebook.** The *notebook surface* is an Auditable notebook. Works is the shell around it (plus everything else).
 - **A general-purpose IDE.** Works hosts surfaces; an IDE-grade editor surface (code intelligence, multi-cursor, LSP) is plausible but doesn't exist today.
 
