@@ -147,6 +147,14 @@ before close is saved, as long as your `Flush` writes it.
 pending self-flush can't write the old path back), then moves, then calls
 `Relocated(newPath)` on each. Point your future writes at the new path.
 
+**Liveness.** A surface that hasn't signalled Ready 20 s after loading gets a
+"didn't start" notice over its tab; one whose bus stops answering `Peer.Ping`
+(checked every 15 s, two misses in a row) gets "stopped answering". Both offer
+Reload (a fresh page and channel — unsaved edits are lost) and Close, and the
+shell never reloads on its own. A surface runs on the shell's thread, so a
+surface that is merely *busy* stalls the shell too and is never flagged for
+it — but don't block the thread for long anyway (§10).
+
 ---
 
 ## 4. The three kinds of surface
