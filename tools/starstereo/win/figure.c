@@ -174,7 +174,7 @@ static int write_bmp(const char *path, HBITMAP bm, int w, int h)
     HDC sc;
     FILE *f;
     int ok;
-    if (!px) return 0;
+    if (!px) { sprintf(msg, "no memory for a picture %d by %d: a smaller one, or close other programs", w, h); return 0; }
     memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = h;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 24; bi.bmiHeader.biCompression = BI_RGB;
@@ -197,7 +197,11 @@ int picture_wh(const char *p, int w, int h)         /* the figure shown, w x h (
     HBITMAP bm;
     int ok;
     if (w <= 0 || h <= 0) { w = 1000; h = 700; }
-    if (!(bm = net_bitmap(w, h))) return 0;         /* (no memory for one that size) */
+    if (!(bm = net_bitmap(w, h))) {                 /* (no memory for one that size -- said, in msg: the console's png
+                                                       and the dialog's status line both say it, not "couldn't write") */
+        sprintf(msg, "no memory for a picture %d by %d: a smaller one, or close other programs", w, h);
+        return 0;
+    }
     ok = write_bmp(p, bm, w, h);
     DeleteObject(bm);
     return ok;
@@ -230,7 +234,8 @@ void do_savebmp(void)
             if (MessageBox(frame, q, "Save the net as a picture", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
         }
     }
-    set_status(save_picture(p) ? (is_png(p) ? "the net is saved as a PNG picture" : "the net is saved as a bitmap") : "couldn't write the picture");
+    msg[0] = 0;
+    set_status(save_picture(p) ? (is_png(p) ? "the net is saved as a PNG picture" : "the net is saved as a bitmap") : msg[0] ? msg : "couldn't write the picture");
 }
 /* the report: everything computed, with the methods and their references (core/report.c); RTF or text by the type */
 void do_saverep(void)

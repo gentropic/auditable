@@ -317,6 +317,17 @@ static int run_script(const char *path, const char *const *params, int np)
     return r < 0 ? -1 : 0;
 }
 
+extern char msg[160];                                   /* (MAIN.C's: a message being put together) */
+static int png_out(const char *f, int w, int h)         /* png's writer: FIGURE.C's, and its why (no memory for that size,
+                                                           on a 4 MB Windows 3.1) said instead of "couldn't write" */
+{
+    int ok;
+    msg[0] = 0;
+    ok = picture_wh(f, w, h);
+    if (!ok && msg[0]) cmd_say(msg);
+    return ok;
+}
+
 static int host_verb(int stage, const char *w, char **pp)
 {
     char *p = *pp, *a;
@@ -363,7 +374,7 @@ static int host_verb(int stage, const char *w, char **pp)
             cmd_say(app_status_text());
             return 0;
         }
-        if (cl_is(w, "png")) return cmd_png(p, picture_wh, 1);   /* png FILE [figure N] [W H] (FILE.bmp: a bitmap) */
+        if (cl_is(w, "png")) return cmd_png(p, png_out, 1);   /* png FILE [figure N] [W H] (FILE.bmp: a bitmap) */
         if (cl_is(w, "pcx")) { cmd_say("pcx is STAR30's: here png FILE (or eps, pdf, dxf, hpgl) -- or File > Save picture"); return 0; }
         return CMD_NOT;
     }

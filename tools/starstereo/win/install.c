@@ -323,15 +323,19 @@ static int install(void)
     write_list(dest);
     if (ndisks > 1) {                                      /* the rest from the installed copy: the floppy let go */
         join(inst, dest, "STAR93.EXE");
-        if (strchr(inst, ' ') || strchr(src, ' ')) sprintf(cmd, "\"%s\" /INSTALL-FROM \"%s\" %d %d", inst, src, want_dos, want_group);
-        else sprintf(cmd, "%s /INSTALL-FROM %s %d %d", inst, src, want_dos, want_group);   /* (Windows 3.1 knows no quotes) */
+        if (strchr(inst, ' ') || strchr(src, ' ')) sprintf(cmd, "\"%s\" /INSTALL-FROM \"%s\" %d %d %d %d %d", inst, src, want_dos, want_group, want_desk, want_assoc, want_run);
+        else sprintf(cmd, "%s /INSTALL-FROM %s %d %d %d %d %d", inst, src, want_dos, want_group, want_desk, want_assoc, want_run);   /* (Windows 3.1 knows no quotes) */
         if (WinExec(cmd, SW_SHOWNORMAL) > 31) return 0;
         for (d = 2; d <= ndisks; d++) if (!copy_disk(d)) return 1;   /* (couldn't: on from here, then) */
     }
     finish();
     return 0;
 }
-static int install_from(const char *args)                  /* /INSTALL-FROM "A:\" DOS GROUP: the disks after the first */
+static int install_from(const char *args)                  /* /INSTALL-FROM "A:\" DOS GROUP DESK ASSOC RUN: the disks after the
+                                                              first, and the dialog's choices (all five: left out, the
+                                                              shortcut, the .SSD files and the start went their defaults' way,
+                                                              whatever was un-ticked -- found on Win32s, where the desktop
+                                                              has no shortcuts and Setup said it "couldn't be made") */
 {
     char me[MAX_PATH];
     const char *q = args;
@@ -342,7 +346,7 @@ static int install_from(const char *args)                  /* /INSTALL-FROM "A:\
     if (*q == '"') { q++; while (*q && *q != '"' && k < MAX_PATH - 1) src[k++] = *q++; if (*q) q++; }
     else while (*q && *q != ' ' && k < MAX_PATH - 1) src[k++] = *q++;
     src[k] = 0;
-    sscanf(q, "%d %d", &want_dos, &want_group);
+    sscanf(q, "%d %d %d %d %d", &want_dos, &want_group, &want_desk, &want_assoc, &want_run);
     if (!read_list(dest)) return 1;
     for (d = 2; d <= ndisks; d++) if (!copy_disk(d)) return 1;
     finish();

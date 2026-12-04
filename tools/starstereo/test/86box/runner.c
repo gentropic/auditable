@@ -85,6 +85,149 @@ static void tasks_said(const char *label, UINT hinst)
     logs(out);
 }
 
+/* ---- steps: a test that is driven, not only timed (label|CLASS|cmd|!step;step;...), each step's outcome logged as
+ * "A label ..." lines. A step that waits and doesn't see what it waits for stops the rest ("A label stuck ...").
+ *   wait=CLASS        the window of that class (120 s at most); the one later steps send to
+ *   calm=MS           the runner left to run, no gap over 100 ms, for MS (the program idle)
+ *   cmd=ID            WM_COMMAND ID posted to the window (a menu's item)
+ *   exec=COMMAND      WinExec, not followed (Program Manager, for Setup's group)
+ *   save=PATH,TYPE    the save dialog (common dialog's edt1/cmb1): the name, the type's place in the list, OK
+ *   box=ID            the next dialog box anyone shows: its words logged, ID pressed (1 OK, 2 Cancel, 6 Yes, 7 No)
+ *   nobox=MS          no dialog box for MS ("A label nobox" -- or the box's words, and OK pressed)
+ *   close=CLASS       WM_CLOSE to that class's window if there is one, and its going waited for */
+static HTASK me;
+static void idle(DWORD ms)
+{
+    DWORD t0 = GetTickCount();
+    while (GetTickCount() - t0 < ms) pump();
+}
+static HWND any_box(void)                          /* a dialog box up, not the runner's */
+{
+    HWND w = GetWindow(GetDesktopWindow(), GW_CHILD);
+    char cls[32];
+    while (w) {
+        if (IsWindowVisible(w) && GetWindowTask(w) != me && GetClassName(w, cls, sizeof cls) && !strcmp(cls, "#32770")) return w;
+        w = GetWindow(w, GW_HWNDNEXT);
+    }
+    return 0;
+}
+static void words_of(HWND b, char *out, int n)     /* a box's title, then its static texts */
+{
+    HWND c;
+    char cls[16], t[200], *p;
+    GetWindowText(b, out, n);
+    for (c = GetWindow(b, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+        if (!GetClassName(c, cls, sizeof cls) || lstrcmpi(cls, "Static")) continue;
+        t[0] = 0; GetWindowText(c, t, sizeof t);
+        if (t[0] && (int)(strlen(out) + strlen(t) + 3) < n) { strcat(out, " | "); strcat(out, t); }
+    }
+    for (p = out; *p; p++) if (*p == '\r' || *p == '\n') *p = ' ';
+}
+static HWND wait_box(DWORD ms)
+{
+    DWORD t0 = GetTickCount();
+    HWND b;
+    while (!(b = any_box())) { if (GetTickCount() - t0 > ms) return 0; pump(); }
+    idle(300);                                     /* (drawn and settled) */
+    return any_box();
+}
+static int wait_gone(HWND w, DWORD ms)
+{
+    DWORD t0 = GetTickCount();
+    while (IsWindow(w) && IsWindowVisible(w)) { if (GetTickCount() - t0 > ms) return 0; pump(); }
+    return 1;
+}
+static void press(HWND d, int id)                  /* a box's button: the one with that id, or (OK asked for, none with
+                                                      IDOK) its only button -- whatever id Windows gave it */
+{
+    HWND c = GetDlgItem(d, id), k;
+    char cls[16], out[80];
+    int n = 0;
+    if (!c && id == IDOK) {
+        for (k = GetWindow(d, GW_CHILD); k; k = GetWindow(k, GW_HWNDNEXT))
+            if (GetClassName(k, cls, sizeof cls) && !lstrcmpi(cls, "Button")) { c = k; n++; }
+        if (n == 1) { id = GetDlgCtrlID(c); sprintf(out, "A - the only button's id is %d\n", id); logs(out); }
+        else c = 0;
+    }
+    PostMessage(d, WM_COMMAND, id, MAKELONG(c, BN_CLICKED));
+}
+static void steps(const char *label, char *s, HWND *fw)
+{
+    char out[400], words[300], *nx, *arg;
+    HWND b, c;
+    DWORD t0;
+    int k = 0;
+    for (; s && *s; s = nx, k++) {
+        if ((nx = strchr(s, ';')) != 0) *nx++ = 0;
+        if ((arg = strchr(s, '=')) != 0) *arg++ = 0; else arg = "";
+        if (!strcmp(s, "wait")) {
+            t0 = GetTickCount();
+            while (!(*fw = FindWindow(arg, NULL))) { if (GetTickCount() - t0 > 120000UL) goto stuck; pump(); }
+        } else if (!strcmp(s, "calm")) {
+            DWORD last = GetTickCount(), calm = last, now;
+            t0 = last;
+            for (;;) { pump(); now = GetTickCount(); if (now - last > 100) calm = now; last = now; if (now - calm >= (DWORD)atol(arg)) break; if (now - t0 > 300000UL) goto stuck; }
+        } else if (!strcmp(s, "cmd")) {
+            if (!*fw || !IsWindow(*fw)) goto stuck;
+            PostMessage(*fw, WM_COMMAND, atoi(arg), 0);
+        } else if (!strcmp(s, "exec")) {
+            UINT r = WinExec(arg, SW_SHOWNORMAL);
+            sprintf(out, "A %s exec %u\n", label, r); logs(out);
+            idle(2000);
+        } else if (!strcmp(s, "save")) {
+            char *ty = strrchr(arg, ',');
+            HWND e;
+            if (ty) *ty++ = 0;
+            t0 = GetTickCount();
+            for (;;) { b = any_box(); if (b && GetDlgItem(b, 0x480)) break; if (GetTickCount() - t0 > 120000UL) goto stuck; pump(); }
+            idle(1500);
+            e = GetDlgItem(b, 0x480);
+            if (ty && (c = GetDlgItem(b, 0x470)) != 0) {
+                SendMessage(c, CB_SETCURSEL, atoi(ty), 0);
+                SendMessage(b, WM_COMMAND, 0x470, MAKELONG(c, CBN_SELCHANGE));
+                idle(1500);                                /* (the list redone for the type: what it posts itself, done) */
+            }
+            {   const char *q;                             /* the name TYPED, as a person types it: the focus in the box,
+                                                              what is there selected, each letter a WM_CHAR. A name only
+                                                              SetWindowText'd (even marked modified) Windows 3.1's dialog
+                                                              under Win32s ignores: it saved as its own NET.PNG, though the
+                                                              box read back the name -- and a typed one reads back empty
+                                                              from here: what the box says, from another task, is no guide */
+                SetFocus(e);
+                SendMessage(e, EM_SETSEL, 0, MAKELONG(0, -1));
+                idle(200);
+                for (q = arg; *q; q++) { PostMessage(e, WM_CHAR, (WPARAM)(unsigned char)*q, 1L); idle(30); }
+                idle(1000);
+                sprintf(out, "A %s save %s %s\n", label, arg, ty ? ty : "-"); logs(out);
+            }
+            press(b, IDOK);
+            if (!wait_gone(b, 30000UL)) goto stuck;
+        } else if (!strcmp(s, "box")) {
+            if (!(b = wait_box(120000UL))) goto stuck;
+            words_of(b, words, sizeof words);
+            sprintf(out, "A %s box %s: %s\n", label, arg, words); logs(out);
+            press(b, atoi(arg));
+            if (!wait_gone(b, 30000UL)) goto stuck;
+            idle(500);
+        } else if (!strcmp(s, "nobox")) {
+            if ((b = wait_box((DWORD)atol(arg))) != 0) {
+                words_of(b, words, sizeof words);
+                sprintf(out, "A %s unexpected: %s\n", label, words); logs(out);
+                press(b, IDOK); wait_gone(b, 10000UL);
+            } else { sprintf(out, "A %s nobox\n", label); logs(out); }
+        } else if (!strcmp(s, "close")) {
+            HWND w = FindWindow(arg, NULL);
+            if (w) { PostMessage(w, WM_CLOSE, 0, 0); if (!wait_gone(w, 30000UL)) goto stuck; idle(500); }
+            sprintf(out, "A %s closed %s %s\n", label, arg, w ? "yes" : "none"); logs(out);
+        }
+        continue;
+stuck:
+        sprintf(out, "A %s stuck at step %d (%s=%s)\n", label, k, s, arg); logs(out);
+        return;
+    }
+    sprintf(out, "A %s steps done\n", label); logs(out);
+}
+
 static void one(char *line)
 {
     char *label = line, *cls, *cmd, out[200];
@@ -94,6 +237,7 @@ static void one(char *line)
     DWORD t0, now, win = 0, ready = 0, gone = 0, last, calm, maxgap = 0;
     long loops = 0;
     DWORD hold = 0;
+    char *drive = 0;
     int first = 1, rdy = 0;
     HWND fw = 0;
     UINT r;
@@ -101,12 +245,21 @@ static void one(char *line)
     *cls++ = 0;
     if (!(cmd = strchr(cls, '|'))) return;
     *cmd++ = 0;
-    {   char *h = strrchr(cmd, '|'); if (h) { *h++ = 0; hold = (DWORD)atol(h); } }   /* label|class|cmd|hold: kept up hold ms (to be seen) */
+    {   char *h = strrchr(cmd, '|');                    /* label|class|cmd|hold: kept up hold ms (to be seen); |!steps: driven */
+        if (h) { *h++ = 0; if (*h == '!') drive = h + 1; else hold = (DWORD)atol(h); } }
     te.dwSize = sizeof te;
     if (TaskFirst(&te)) do { if (nb < 64) before[nb++] = te.hTask; } while (TaskNext(&te));
     t0 = GetTickCount();
     r = WinExec(cmd, SW_SHOWNORMAL);
     if (r < 32) { sprintf(out, "W %s failed %u\n", label, r); logs(out); return; }
+    if (drive) {
+        steps(label, drive, &fw);
+        if (!strcmp(cls, "-")) {                   /* (no window of its own: done when its steps are -- not waiting on
+                                                      what a step started, Program Manager for Setup's group) */
+            sprintf(out, "W %s driven %lu\n", label, GetTickCount() - t0); logs(out);
+            return;
+        }
+    }
     last = calm = GetTickCount();
     for (;;) {
         pump();
@@ -133,9 +286,10 @@ static void one(char *line)
 
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int show)
 {
-    char out[80], line[300];
+    char out[80], line[1200];
     FILE *f;
     (void)inst; (void)prev; (void)args; (void)show;
+    me = GetCurrentTask();
     sprintf(out, "W shell %lu %d %lu\n", GetTickCount(), ntasks(), bios_ticks());
     logs(out);
     if ((f = fopen("C:\\BENCH\\RUN.TXT", "r")) != 0) {
