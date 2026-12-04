@@ -30,11 +30,15 @@ device APIs (camera / screen capture) or direct VFS access. See §12; until
 you hit one of those needs, stay sandboxed.
 
 The shell is the broker, owns the workspace VFS, hosts the rails layout
-manager, and spawns surfaces from a built-in registry. Surfaces own no
-durable state — the workspace VFS is the single source of truth.
+manager, and spawns surfaces from a registry. Surfaces own no durable
+state — the workspace VFS is the single source of truth.
 
-A new surface kind is **a new HTML file** in `works/surfaces/` plus three
-small wiring changes in the build + the shell. That's it.
+A new surface kind is **a package**: `ext/<name>/` with a `surface.html`, a
+`works.js` that registers it, and a `package.json` (§9). The eight core
+surfaces in `works/surfaces/` (stub, launcher, text, preview, inspector,
+settings, library, terminal) are the only ones built into the shell; every
+other surface ships as a package, baked into works / works-all and
+provisioned into works-core from the catalog.
 
 ---
 
@@ -123,15 +127,25 @@ parent posts {type:'abus:welcome', port, tab, home}
   → surface exposes the contract
   → surface emits TitleChanged + Ready
   → operate…
-  → eventually: Flush + close
+  → the file moves:   shell calls Flush, moves it, then Relocated(newPath)
+  → the tab closes:   shell calls CanClose → Flush → disconnects the peer
 ```
 
 The surface MUST NOT emit Ready before the contract is exposed. The shell
 treats `Ready` as the "you can call my methods now" handshake.
 
-The shell's `Surface.Flush()` call has a generous timeout (5 s); a surface
-that misses it does not block the save — the shell proceeds and warns.
-Don't depend on Flush completing instantly.
+**Closing** (`works/js/surfaces.js` `canCloseTab`). When the user closes the
+tab, the shell calls `CanClose()`; `false` keeps the tab open. Then `Flush()`,
+then it disconnects your bus peer (your names, subscriptions and session
+grants go with it). Each step has 4 s: a surface that doesn't answer can't
+hold its tab hostage — no answer counts as "yes", and a Flush that fails or
+times out closes anyway with a status-bar warning. So an edit made a moment
+before close is saved, as long as your `Flush` writes it.
+
+**Moving** (`moveEntry`). Every shell-side move — a tree rename, a drag, a
+`works.VFS.Move` — first flushes the surfaces at or under the moved path (so a
+pending self-flush can't write the old path back), then moves, then calls
+`Relocated(newPath)` on each. Point your future writes at the new path.
 
 ---
 
@@ -310,9 +324,12 @@ window.addEventListener('message', async (ev) => {
 - `port` — the A-Bus `MessagePort`. Single-use; passed to `connect`.
 - `tab` — `{ id, path, kind }`. `path` is the project/file path the surface
   was opened on (or `/` for path-less tools). `id` is the rails tab id.
-- `home` — the workspace storage-home descriptor (`{kind:'idb',...}` or
-  `{kind:'fsaa',handle}` etc.). Project surfaces use this for the Chunk
-  5c delegation path; loose-file and tool surfaces typically ignore it.
+- `home` — `{ kind }` of the workspace storage home (`'idb'`, `'fsaa'`,
+  `'memory'`), for display only. It never carries a handle: a
+  `FileSystemDirectoryHandle` can't be posted to an opaque-origin frame (the
+  frame gets `messageerror` instead of the welcome — this once stopped every
+  surface booting on a disk-folder home). All workspace I/O goes through
+  `works.VFS` (§6).
 
 **Don't expose the contract before connect resolves**. The bus is the
 contract carrier; `bus.expose` before `await connect` is a programming
@@ -381,31 +398,36 @@ user-installed module of the same URL as a builtin **shadows** the
 builtin — `load("@gcu/xterm")` returns the user's version if they pinned
 one.
 
-### 6.4 The delegation-vs-proxy gotcha
+### 6.4 No direct storage access
 
-The notebook surface's `/` mount is *delegated* — a direct `IDBBackend`
-(or `FSAABackend`) pointing at the workspace storage home, not an A-Bus
-proxy. This is the Chunk 5c speedup: large reads bypass the relay.
+A surface is an opaque-origin sandboxed frame: it can't open the shell's
+IndexedDB, and it can't receive a disk-folder handle. Every surface — the
+notebook included — reaches the workspace through `works.VFS` over A-Bus,
+which is the shell's full VFS: the storage home plus the volatile `/tmp`,
+`/sys` and `/usr` mounts. (The notebook once mounted the storage home
+directly — "Chunk 5c delegation" — but that assumed same-origin surfaces and
+went away with the sandbox; it could only ever fall back to the proxy.)
 
-**Consequence**: the surface's `/` mount only sees what's on disk in the
-storage home — `home/lib/mnt/projects`. It does **not** see the shell's
-volatile mounts (`/tmp`, `/sys`, `/usr`). Those mounts only exist in
-the shell's full VFS.
+### 6.5 What a surface may call
 
-A surface that needs to read a volatile mount **must** add it as an
-explicit proxy in its descriptor list:
+The shell's `works` service is shared, but not all of it is open:
 
-```js
-{ kind: 'proxy', mount: '/usr/lib', root: '/usr/lib' }   // always relayed
-```
-
-The notebook's host.js does this for `/usr/lib`. Other surfaces that
-need `/tmp` or `/sys` would do the same (and also fall back to the
-A-Bus proxy via `/` when the workspace home isn't delegated).
-
-Loose-file and tool surfaces that go through `bus.call` directly don't
-hit this — `bus.call` is the relay path, and the works service's VFS is
-the shell's full VFS, mounts and all.
+- **Open to every surface**: VFS reads, and VFS writes everywhere except the
+  shell's own ground; `Shell` navigation (OpenPath, SpawnSurface, …);
+  `Shell.InstallExtension` (it asks the user); Settings.Get; Docs; Archive.
+- **Gated** (`works/js/bus.js`): VFS writes under `/etc`, `/usr` and
+  `/home/.works`; installing or provisioning packages and changing package
+  sources; `Extension.*`; `Settings.Set`; agent grants (`Mcp`); replacing
+  the shell (`Updates`). The built-in surfaces that need one hold a grant
+  from the shell at spawn (`PRIVILEGED_GRANTS` in `works/js/surfaces.js`:
+  the terminal, text, library, settings, inspector). A package surface holds
+  none — a call to a gated member returns `Error.AccessDenied`.
+- **Identity**: your peer's identity is `surface:<kind>`, assigned by the
+  shell. Whatever your `connect(port, { client })` says, you can't claim
+  `agent:…` or `shell`.
+- **`/lib`** is writable (notebooks keep their `install()`ed modules there),
+  but nothing in it runs in the shell, or is assembled into a surface,
+  unless the shell itself installed those bytes (`works/js/lib-trust.js`).
 
 ---
 
@@ -456,8 +478,9 @@ Then:
   the self-flush timer.
 - `Surface.Flush()` in the contract → `flush()`. The shell calls it at
   save barriers; your debounce can sleep through it.
-- `Surface.CanClose()` returns true. The shell calls `Flush()` before
-  close anyway.
+- `Surface.CanClose()` returns true. The shell calls `Flush()` after it,
+  before the tab goes away (§3.3) — return `false` only to let the user
+  cancel the close.
 
 **The 1.5 s debounce** is what the notebook and text editor both use.
 Tune it to your write cost if needed — but consistency is nice.
@@ -493,15 +516,17 @@ Module workers from blob URLs work fine in Chromium *over HTTP*. From
 worker created from blob URL A cannot `import` from blob URL B, even
 when both were created by the same surface.
 
-**Workaround**: classic worker with the dep source inlined into the
-worker source string. The terminal does this for geas: reads the inlined
-`<script type="text/plain" id="inlined-lib-geas">` (placed by the shell
-at decompress time), strips the trailing `export { ... }`, appends
-`setupGeasWorker(self, ...)`, spawns as a classic Worker.
+**Workaround**: put the dependency's source into the worker's own source
+string. Your page's import map already holds every library it imports, as a
+`data:` URL, so read one back:
 
-The same caveat applies to module workers via blob URL trying to import
-the `/usr/lib` blob URLs. They cannot. Inline-into-worker-source is the
-pattern.
+```js
+const src = await (await fetch(import.meta.resolve('@gcu/geas'))).text();
+```
+
+The terminal does exactly this for geas: strips the trailing
+`export { ... }`, appends its entry call, and hands the one string to proc's
+inline-service mode — no cross-blob import anywhere.
 
 ### 8.3 VFS in the worker
 
@@ -515,51 +540,76 @@ client (which internally calls back through the port).
 
 ## 9. Build + registry checklist
 
-Five steps for a new surface kind, from blank file to smoke-passing:
+A new surface kind is a **package** — the same shape whether it ends up baked
+into works / works-all or provisioned into works-core from the catalog. The
+reference packages: `ext/hex/` (a surface and nothing else), `ext/doc/` (a
+surface with library dependencies), `ext/workbench/` (a surface plus a
+service), `ext/wasm4/` (a self-contained package whose `index.js` is its own
+engine).
 
-### 9.1 Create the HTML file
+### 9.1 The package directory
 
 ```
-works/surfaces/<kind>.html
+ext/<name>/
+  package.json    name '@gcu/<name>', version, gcu.requires (libraries to
+                  install alongside it — see 9.3)
+  works.js        registers the surface (runs in the SHELL, at install and
+                  at every boot)
+  surface.html    the page (the §5 template)
+  LICENSE, README.md
 ```
 
-Use the §5 template. Import shared libs via bare specifier (`@gcu/abus`
-etc.) only — the build's `rewriteSurfaceToDynamic` will inline them at
-decompress time. Stray imports outside the allow-list error out the
-build.
+`surface.html` imports libraries by bare specifier only —
+`import { connect } from '@gcu/abus'`. The shell gives the page an import map
+of every `@gcu/<lib>` its imports reach (each a `data:` module URL —
+`processSurfaceHtml` in `works/js/surface-registry.js`), so a library may
+import another by bare name too. Nothing in your source is rewritten. A
+classic (non-module) bundle like CodeMirror goes where the
+`/*__GCU_CM6_INLINE__*/` marker sits; the theme goes where
+`/* @theme-tokens */` and `/* @theme-init */` sit.
 
-### 9.2 Register in `build.js` (works target)
-
-Add an entry to the `surfaceParts` loop's array:
+### 9.2 works.js
 
 ```js
-{ kind: 'my-kind', file: 'works/surfaces/my-kind.html', deps: ['abus', 'vfs'] },
-```
-
-`deps` lists every `@gcu/<name>` your surface imports. Forgetting one
-errors at decompress (the build's stray-import check catches it).
-
-If your surface needs special build extras (xterm CSS inlined, a worker
-payload generated), follow the terminal pattern: `extras: 'my-kind'` and
-a `buildMySurfaceExtras` function. Keep this minimal — most surfaces
-don't need it.
-
-### 9.3 Register the kind in `works/js/surface-registry.js`
-
-```js
-registerKind('my-kind', {
-  label:      'My Surface',
-  icon:       '◆',
-  extensions: ['.foo', '.bar'],   // for loose-file surfaces; [] otherwise
+window.auditable?.registerExtension?.({
+  name: '@gcu/<name>', version: '0.1.0',
+  surfaces: [{
+    kind: '<name>', label: 'My Surface', icon: '◆',
+    file: 'surface.html',
+    extensions: ['.foo'],          // loose-file surfaces; omit otherwise
+    requires: ['abus', 'surface'], // every @gcu lib the page imports
+  }],
 });
 ```
 
-For project surfaces, leave `extensions: []` — the tree dispatches by
-`project.json` `kind`, not extension.
+`requires` makes the shell load those libraries (from the build, or from
+`/lib` when they were provisioned) before it composes the page. Project
+surfaces are dispatched by `project.json` `kind`; for loose files,
+`kindForExtension` prefers a package's claim over a built-in one, then
+registration order.
 
-Registration order matters for extension dispatch: `kindForExtension`
-returns the first match. Register richer renderers BEFORE generic ones
-(preview is registered before text so .csv opens in preview, not text).
+### 9.3 Ship it
+
+- **The catalog** (`node build.js --target=packages`): add a
+  `DISTRIBUTABLES` entry in `build.js` (`files`, `contributes`,
+  `integrityCovers`). A library the package needs that works-core doesn't
+  carry goes in `gcu.requires` and `LIB_DEPS`, so installing the package
+  installs it too.
+- **Baked into works / works-all**: also add its dir to
+  `BUILTIN_PACKAGE_NAMES`. The payload is the catalog's own `.gcupkg` bytes
+  (`packDescriptor`), installed at boot through `installGcupkg` like any
+  package, and reinstalled whenever its bytes change.
+- Only packages the shell installed run their `works.js` (lib-trust). To try
+  a hand-copied package in a dev workspace, install its `.gcupkg` (drop it on
+  the shell, or `pkg install` in the terminal), or call
+  `WKS.trustPackage('/lib/@gcu/<name>')` from the shell's console.
+
+A **core** surface (`works/surfaces/<kind>.html`, carried even by works-core)
+is the exception: it's listed in `build.js`'s works surface table with its
+`deps` (the build checks every import against them), registered with
+`registerKind` in `surface-registry.js`, and given a `PRIVILEGED_GRANTS`
+entry in `surfaces.js` if it needs a gated member (§6.5). Add one only when
+the lean shell can't work without it.
 
 ### 9.4 Wire up the spawn entry point
 
@@ -615,16 +665,16 @@ Things that look reasonable but bite you later.
   thrown away on close / reload. The workspace IS the persistence.
   IndexedDB inside the surface is a smell — if you reach for it, ask
   whether the data should be in the workspace.
-- **Top-level imports of non-allow-listed deps.** The build will reject
-  them, but the error is at build time, not at code-review time. Plan
-  your deps with the kind registration; don't bolt on imports later.
+- **An import missing from `requires`.** Works in works / works-all, where
+  the library is baked anyway, then fails in works-core, where it had to be
+  provisioned. List every `@gcu/<lib>` the page imports.
 - **Cross-blob ESM imports from `file://`.** Won't work. Worker code
-  that imports `@gcu/<x>` from a blob URL will fail. Inline at the
-  source-string level for workers.
+  that imports `@gcu/<x>` from a blob URL will fail. Put the source in the
+  worker's own source string (§8.2).
 - **`String.prototype.replace(re, stringContainingDollar)`** — `$&`,
-  `$'`, `` $` `` are special tokens in string replacements. The vfs and
-  geas bundles both contain literal `$'`. Use a *function* replacement
-  (`replace(re, () => str)`) when injecting bundle source.
+  `$'`, `` $` `` are special tokens in string replacements, and bundles
+  (and docs about them) contain a literal `$'`. Use a *function*
+  replacement (`replace(re, () => str)`) whenever you splice text in.
 - **Emitting `Ready` before the contract is exposed.** The shell starts
   calling your methods on Ready. Methods that aren't exposed yet =
   "no such interface" errors.
@@ -659,14 +709,17 @@ you're new:
 4. **`works/surfaces/preview.html`** (~280 lines) — read-only file
    viewer with internal type dispatch (CSV / JSON / MD / image / PDF).
    *Shows how one surface can host multiple renderers.*
-5. **`works/surfaces/terminal.html`** (~150 lines) — full tool surface
-   with a Web Worker (geas), an in-surface VFS with AbusBackend +
-   MemoryBackend, xterm.js + WebGL renderer, a REPL. *The most
-   complex surface; touches every pattern in this doc.*
-6. **`auditable.html` + `src/js/host.js`** — the notebook surface. The
-   only project surface today, and the only one that uses the Host
-   seam + local-copy + flush-back. Read after you've digested the
-   smaller ones; this is its own scale of work.
+5. **`works/surfaces/terminal.html`** — full tool surface with a Web
+   Worker (geas, its source read back from the import map), an in-surface
+   VFS with AbusBackend + MemoryBackend, @gcu/term, a REPL. *The most
+   complex core surface; touches every pattern in this doc.*
+6. **`ext/hex/`, `ext/doc/`, `ext/workbench/`** — packages (§9): a bare
+   surface, one with library dependencies, one with a service.
+7. **The `@gcu/notebook` package + `src/js/host.js`** — the notebook
+   surface, assembled at spawn from its module tree
+   (`works/js/extension-surfaces.js`), with the Host seam + local-copy +
+   flush-back. Read after you've digested the smaller ones; this is its own
+   scale of work.
 
 ---
 
@@ -890,6 +943,11 @@ its UI mounted.
 - `works/js/surfaces.js` — `createSurface` / `spawnSurface` /
   `openPath`. The shell-side spawn machinery; read when your surface
   needs unusual spawn options.
-- `build.js` (works target) — the `surfaceParts` loop, the
-  `rewriteSurfaceToDynamic` inliner, the import-map placeholder
-  scheme. Read when your surface's deps need a new lib in the store.
+- `build.js` (works target) — the core surface table
+  (`checkSurfaceImports`), `DISTRIBUTABLES` + `packDescriptor` (the catalog
+  and the builtin payload), `BUILTIN_PACKAGE_NAMES`. Read when a package
+  needs a new lib in the store.
+- `works/js/lib-trust.js`, `works/js/bus.js` — what runs in the shell, and
+  what a surface may call (§6.5).
+- `test/works-lifecycle-smoke.mjs` — the close / move / trust guarantees
+  above, end to end.
