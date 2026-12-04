@@ -67,6 +67,19 @@ export async function isTrusted(libPath) {
   return !!(_trust && _trust[libPath]);
 }
 
+// Is the package on disk still exactly what the shell recorded? (Every recorded
+// file present and unchanged.) False with no record.
+export async function verifyPackage(libPath, vfs = WKS.vfs) {
+  await _load();
+  const rec = _trust && _trust[libPath];
+  if (!rec) return false;
+  for (const [rel, want] of Object.entries(rec)) {
+    try { if ((await sha256Hex(await vfs.readFile(libPath + '/' + rel))) !== want) return false; }
+    catch { return false; }
+  }
+  return true;
+}
+
 // Forget a package (uninstall).
 export async function untrustPackage(libPath) {
   await _load();

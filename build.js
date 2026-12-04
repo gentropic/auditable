@@ -190,6 +190,113 @@ function processModules(mainPath, moduleDir, opts = {}) {
 // TARGET: works
 // ══════════════════════════════════════════════════
 
+// The first-party package catalog's manifest: auditable's distributable
+// extensions. ONE list for both packers — the `packages` target packs every
+// entry into the catalog, and the works / works-all builtin payload bakes the
+// catalog BYTES of the BUILTIN_PACKAGE_NAMES ones (installed at boot through
+// the same installGcupkg as any package).
+const DISTRIBUTABLES = [
+    { dir: 'ext/example-service', files: ['package.json', 'service.js', 'LICENSE', 'README.md'],
+      contributes: ['service'], integrityCovers: ['service.js'],
+      title: 'Echo (reference service)', tags: ['example', 'reference', 'service'] },
+    { dir: 'ext/workbench', files: ['package.json', 'service.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface', 'service'], integrityCovers: ['service.js', 'works.js', 'surface.html'],
+      title: 'Data Workbench', tags: ['geoscience', 'tabular', 'blockmodel'] },
+    { dir: 'ext/hex', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
+      title: 'Hex viewer', tags: ['binary', 'viewer', 'universal'] },
+    { dir: 'ext/encode', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
+      title: 'Encode / Hash', tags: ['encode', 'hash', 'tool'] },
+    { dir: 'ext/wasm4', files: ['package.json', 'index.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['index.js', 'works.js', 'surface.html'],
+      title: 'WASM-4 console', tags: ['wasm4', 'fantasy-console', 'game'] },
+    { dir: 'ext/doc', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
+      title: 'Document editor', tags: ['markdown', 'document', 'editor'] },
+    { dir: 'ext/docs', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
+      title: 'Documentation browser', tags: ['documentation', 'browser'] },
+    { dir: 'ext/book', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
+      title: 'Book reader', tags: ['reader', 'book', 'epub'] },
+    { dir: 'ext/dd60', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
+      title: 'DADA Diskman', tags: ['reader', 'retro', 'skin'] },
+    { dir: 'ext/patchbay', files: ['package.json', 'index.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['index.js', 'works.js', 'surface.html'],
+      title: 'Patchbay', tags: ['patchbay', 'dataflow', 'reactive'] },
+    { dir: 'ext/strata', files: ['package.json', 'index.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['index.js', 'works.js', 'surface.html'],
+      title: 'Strata', tags: ['table', 'columnar', 'geoscience'] },
+    { dir: 'ext/plate', files: ['package.json', 'index.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
+      contributes: ['surface'], integrityCovers: ['index.js', 'works.js', 'surface.html'],
+      title: 'Plate (figure)', tags: ['figure', 'compositor', 'plot'] },
+    // Language packs — notebook cell types delivered as data-declared (gcu.languages)
+    // .gcupkgs. index.js is the bundle (→ /source); it registers the cell type +
+    // tag + AIR lowerer on first load (cold→hot). The picker offers it cold.
+    { dir: 'ext/adder', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
+      contributes: ['language'], integrityCovers: ['index.js'],
+      title: 'Python (adder)', tags: ['language', 'python', 'adder'] },
+    { dir: 'ext/soft', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
+      contributes: ['language'], integrityCovers: ['index.js'],
+      title: 'Soft', tags: ['language', 'soft', 'english-keywords'] },
+    // Library packs — importable in adder/JS cells. gcu.adderExports lets
+    // `import plt` / `import sadpan` resolve offline (the install surfaces it
+    // onto meta.json → resolveAdderModule).
+    { dir: 'ext/plot', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
+      contributes: ['library'], integrityCovers: ['index.js'],
+      title: 'plot (matplotlib-style)', tags: ['library', 'plot', 'matplotlib'] },
+    { dir: 'ext/sadpan', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
+      contributes: ['library'], integrityCovers: ['index.js'],
+      title: 'sadpan (pandas-style)', tags: ['library', 'dataframe', 'pandas'] },
+    // Tagged-language packs — template tags used inside JS cells (e.g. sql`…`);
+    // register their tag on load. Not cell-type languages (not picker entries).
+    { dir: 'ext/sql', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
+      contributes: ['taggedLanguage'], integrityCovers: ['index.js'],
+      title: 'SQL (tag)', tags: ['language', 'sql', 'tag'] },
+    { dir: 'ext/shader', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
+      contributes: ['taggedLanguage'], integrityCovers: ['index.js'],
+      title: 'GLSL shader (tag)', tags: ['language', 'glsl', 'shader'] },
+    { dir: 'ext/calque', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
+      contributes: ['taggedLanguage'], integrityCovers: ['index.js'],
+      title: 'Calque (tag)', tags: ['language', 'calque', 'spreadsheet'] },
+  ];
+
+
+// Pack one package (a DISTRIBUTABLES descriptor, or a builder spec with an
+// in-memory `files` map) into .gcupkg bytes. Deterministic: the ZIP dates come
+// from the git build date.
+function packDescriptor(d) {
+  const { packGcupkg, sriOfBytes } = require('./ext/pack-gcupkg.cjs');
+  const buildDate = buildDateFromGit();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(buildDate) ? new Date(buildDate + 'T00:00:00Z') : new Date(0);
+  let meta, files = {};
+  if (d.dir) {
+    const pkgDir = path.join(__dirname, d.dir);
+    meta = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
+    for (const rel of d.files) {
+      const fp = path.join(pkgDir, rel);
+      if (!fs.existsSync(fp)) continue;   // optional files (README) may be absent
+      files[rel] = fs.readFileSync(fp);
+    }
+  } else {
+    meta = d;
+    for (const [k, v] of Object.entries(d.files)) files[k] = Buffer.isBuffer(v) ? v : Buffer.from(v, 'utf8');
+  }
+  const { bytes } = packGcupkg({
+    name: meta.name, version: meta.version, description: meta.description,
+    license: meta.license, files, contributes: d.contributes, integrityCovers: d.integrityCovers, date,
+  });
+  return { name: meta.name, version: meta.version, description: meta.description || '', license: meta.license,
+    bytes, integrity: sriOfBytes(bytes), files };
+}
+
+// The packages works / works-all carry in /lib from the start (works-core
+// provisions them from the catalog instead).
+const BUILTIN_PACKAGE_NAMES = ['ext/workbench', 'ext/hex', 'ext/encode', 'ext/wasm4', 'ext/doc', 'ext/docs',
+  'ext/book', 'ext/dd60', 'ext/patchbay', 'ext/strata', 'ext/plate'];
+
 if (target === 'works' || target === 'works-all' || target === 'works-core') {
   // Auditable Works — the GCU desktop shell. Registry build: every shell
   // module and every ext-library bundle gets its own ES-module scope via
@@ -643,70 +750,35 @@ if (target === 'works' || target === 'works-all' || target === 'works-core') {
   //
   // @gcu/workbench: the Data Workbench surface + the shell-side `pipeline`
   // A-Bus service (declared in its package.json gcu.services, activated cold).
-  const BUILTIN_PACKAGES = [
-    { dir: 'ext/workbench', files: ['package.json', 'service.js', 'works.js', 'surface.html'] },
-    // @gcu/hex — a surface-only package (no service). Baked into /lib so
-    // works/works-all carry the Hex viewer; works-core omits the payload and
-    // provisions it from the catalog. The any-bytes universal fallback.
-    { dir: 'ext/hex', files: ['package.json', 'works.js', 'surface.html'] },
-    // @gcu/encode — surface-only path-less tool (base64/hex/url/json + hashes).
-    { dir: 'ext/encode', files: ['package.json', 'works.js', 'surface.html'] },
-    // @gcu/wasm4 — self-contained: index.js IS the engine (→ /source); the
-    // surface imports @gcu/wasm4 from its own package source.
-    { dir: 'ext/wasm4', files: ['package.json', 'index.js', 'works.js', 'surface.html'] },
-    // @gcu/doc — Markdown editor; lib deps (archive/epub/template/yaml/cm6) via gcu.requires.
-    { dir: 'ext/doc', files: ['package.json', 'works.js', 'surface.html'] },
-    // @gcu/docs — documentation browser (docview/librarian).
-    { dir: 'ext/docs', files: ['package.json', 'works.js', 'surface.html'] },
-    // @gcu/book — reflowable reader (docview/katex/librarian/reader-core).
-    { dir: 'ext/book', files: ['package.json', 'works.js', 'surface.html'] },
-    // @gcu/dd60 — retro reader skin (same lib deps as book).
-    { dir: 'ext/dd60', files: ['package.json', 'works.js', 'surface.html'] },
-    // @gcu/patchbay — self-contained: index.js IS the engine (→ /source); the
-    // surface imports @gcu/patchbay from its own source, pulls @gcu/sideact.
-    { dir: 'ext/patchbay', files: ['package.json', 'index.js', 'works.js', 'surface.html'] },
-    // @gcu/strata — self-contained: index.js IS the table lib (→ /source); the
-    // surface's strata-app core pulls strata-app/loom/over/archive/recon.
-    { dir: 'ext/strata', files: ['package.json', 'index.js', 'works.js', 'surface.html'] },
-    // @gcu/plate — self-contained: index.js IS the compositor lib (→ /source);
-    // pulls @gcu/strata + recon/archive.
-    { dir: 'ext/plate', files: ['package.json', 'index.js', 'works.js', 'surface.html'] },
-  ];
+  // The builtin payload is the CATALOG'S OWN .gcupkg bytes for each builtin
+  // (packDescriptor — the same packer the packages target uses), so a builtin is
+  // installed at boot through installGcupkg like any package: same /lib layout
+  // (a self-contained package's index.js → /source), same lockfile, same trust
+  // record. Each carries its SRI, which keys the boot-time "is /lib current?"
+  // check (lib-builtins-loader.js) — content, not version.
   function buildBuiltinPackagesPayload() {
     if (isWorksCore) return '';
     const packages = [];
-    for (const spec of BUILTIN_PACKAGES) {
-      const pkgJsonPath = path.join(__dirname, spec.dir, 'package.json');
-      if (!fs.existsSync(pkgJsonPath)) {
-        console.error(`Error: builtin package ${spec.dir}/package.json not found — build the package first.`);
+    const pack = (d) => {
+      const p = packDescriptor(d);
+      packages.push({ name: p.name, version: p.version, integrity: p.integrity, b64: p.bytes.toString('base64') });
+    };
+    for (const dir of BUILTIN_PACKAGE_NAMES) {
+      const d = DISTRIBUTABLES.find((x) => x.dir === dir);
+      if (!d) { console.error(`Error: builtin ${dir} is not in DISTRIBUTABLES`); process.exit(1); }
+      if (!fs.existsSync(path.join(__dirname, dir, 'package.json'))) {
+        console.error(`Error: builtin package ${dir}/package.json not found — build the package first.`);
         process.exit(1);
       }
-      const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
-      const files = {};
-      for (const rel of spec.files) {
-        const fp = path.join(__dirname, spec.dir, rel);
-        if (!fs.existsSync(fp)) {
-          console.error(`Error: builtin package ${spec.dir}/${rel} not found — run \`node ${spec.dir}/build.js\` first.`);
-          process.exit(1);
-        }
-        files[rel] = fs.readFileSync(fp, 'utf8');
-      }
-      packages.push({ name: pkgJson.name, version: pkgJson.version || '0.0.0', files });
+      pack(d);
     }
+    // @gcu/air (fragment) + @gcu/notebook (surface) — GENERATED packages, built
+    // by the shared hoisted builders (exactly what the catalog ships).
+    pack(buildAirPackageFiles());
+    pack(buildNotebookPackageFiles());
 
-    // @gcu/air (fragment) + @gcu/notebook (surface) — GENERATED packages (not
-    // source dirs), built by the shared hoisted builders (the same file maps
-    // the packages catalog ships). Baked into /lib so works/works-all carry the
-    // notebook + its AIR fragment; works-core omits this payload and provisions
-    // them from the catalog instead. Their lib deps (cm6/acorn baked via
-    // SHARED_LIBS_BASE; vfs/abus/… already baked libs) resolve at assemble time.
-    for (const spec of [buildAirPackageFiles(), buildNotebookPackageFiles()]) {
-      packages.push({ name: spec.name, version: spec.version, files: spec.files });
-    }
-
-    if (packages.length === 0) return '';
     console.log(`works: bundling ${packages.length} builtin package(s) (${packages.map((p) => p.name + ' v' + p.version).join(', ')})`);
-    const json = JSON.stringify({ version: 1, packages });
+    const json = JSON.stringify({ version: 2, packages });
     const gz = worksZlib.gzipSync(Buffer.from(json, 'utf8'));
     const b64 = gz.toString('base64').replace(/.{1,76}/g, '$&\n');
     return `<script type="text/plain" id="pkg-builtins-payload">\n${b64}\n</script>`;
@@ -936,75 +1008,6 @@ if (target === 'packages') {
     const buildDate = buildDateFromGit();
     const date = /^\d{4}-\d{2}-\d{2}$/.test(buildDate) ? new Date(buildDate + 'T00:00:00Z') : new Date(0);
 
-    // The catalog manifest — auditable's distributable first-party extensions.
-    const DISTRIBUTABLES = [
-      { dir: 'ext/example-service', files: ['package.json', 'service.js', 'LICENSE', 'README.md'],
-        contributes: ['service'], integrityCovers: ['service.js'],
-        title: 'Echo (reference service)', tags: ['example', 'reference', 'service'] },
-      { dir: 'ext/workbench', files: ['package.json', 'service.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface', 'service'], integrityCovers: ['service.js', 'works.js', 'surface.html'],
-        title: 'Data Workbench', tags: ['geoscience', 'tabular', 'blockmodel'] },
-      { dir: 'ext/hex', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
-        title: 'Hex viewer', tags: ['binary', 'viewer', 'universal'] },
-      { dir: 'ext/encode', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
-        title: 'Encode / Hash', tags: ['encode', 'hash', 'tool'] },
-      { dir: 'ext/wasm4', files: ['package.json', 'index.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['index.js', 'works.js', 'surface.html'],
-        title: 'WASM-4 console', tags: ['wasm4', 'fantasy-console', 'game'] },
-      { dir: 'ext/doc', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
-        title: 'Document editor', tags: ['markdown', 'document', 'editor'] },
-      { dir: 'ext/docs', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
-        title: 'Documentation browser', tags: ['documentation', 'browser'] },
-      { dir: 'ext/book', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
-        title: 'Book reader', tags: ['reader', 'book', 'epub'] },
-      { dir: 'ext/dd60', files: ['package.json', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['works.js', 'surface.html'],
-        title: 'DADA Diskman', tags: ['reader', 'retro', 'skin'] },
-      { dir: 'ext/patchbay', files: ['package.json', 'index.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['index.js', 'works.js', 'surface.html'],
-        title: 'Patchbay', tags: ['patchbay', 'dataflow', 'reactive'] },
-      { dir: 'ext/strata', files: ['package.json', 'index.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['index.js', 'works.js', 'surface.html'],
-        title: 'Strata', tags: ['table', 'columnar', 'geoscience'] },
-      { dir: 'ext/plate', files: ['package.json', 'index.js', 'works.js', 'surface.html', 'LICENSE', 'README.md'],
-        contributes: ['surface'], integrityCovers: ['index.js', 'works.js', 'surface.html'],
-        title: 'Plate (figure)', tags: ['figure', 'compositor', 'plot'] },
-      // Language packs — notebook cell types delivered as data-declared (gcu.languages)
-      // .gcupkgs. index.js is the bundle (→ /source); it registers the cell type +
-      // tag + AIR lowerer on first load (cold→hot). The picker offers it cold.
-      { dir: 'ext/adder', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
-        contributes: ['language'], integrityCovers: ['index.js'],
-        title: 'Python (adder)', tags: ['language', 'python', 'adder'] },
-      { dir: 'ext/soft', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
-        contributes: ['language'], integrityCovers: ['index.js'],
-        title: 'Soft', tags: ['language', 'soft', 'english-keywords'] },
-      // Library packs — importable in adder/JS cells. gcu.adderExports lets
-      // `import plt` / `import sadpan` resolve offline (the install surfaces it
-      // onto meta.json → resolveAdderModule).
-      { dir: 'ext/plot', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
-        contributes: ['library'], integrityCovers: ['index.js'],
-        title: 'plot (matplotlib-style)', tags: ['library', 'plot', 'matplotlib'] },
-      { dir: 'ext/sadpan', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
-        contributes: ['library'], integrityCovers: ['index.js'],
-        title: 'sadpan (pandas-style)', tags: ['library', 'dataframe', 'pandas'] },
-      // Tagged-language packs — template tags used inside JS cells (e.g. sql`…`);
-      // register their tag on load. Not cell-type languages (not picker entries).
-      { dir: 'ext/sql', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
-        contributes: ['taggedLanguage'], integrityCovers: ['index.js'],
-        title: 'SQL (tag)', tags: ['language', 'sql', 'tag'] },
-      { dir: 'ext/shader', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
-        contributes: ['taggedLanguage'], integrityCovers: ['index.js'],
-        title: 'GLSL shader (tag)', tags: ['language', 'glsl', 'shader'] },
-      { dir: 'ext/calque', files: ['package.json', 'index.js', 'LICENSE', 'README.md'],
-        contributes: ['taggedLanguage'], integrityCovers: ['index.js'],
-        title: 'Calque (tag)', tags: ['language', 'calque', 'spreadsheet'] },
-    ];
-
     // Lib dependencies that the distributables' services `require` — packaged as
     // lib-packages (a .gcupkg whose index.js IS the bundle, so installGcupkg writes
     // it to /lib/@gcu/<lib>/source, where ensureLibSource finds it). These let a
@@ -1041,25 +1044,21 @@ if (target === 'packages') {
     // assembled, the same map the works builtin payload bakes. Integrity covers
     // whatever the builder declared (assembly.json + module sources + executable
     // extras); the flat npm bundle, if ever shipped, would be non-covered.
-    const packSpec = (spec) => {
-      const fileBufs = {};
-      for (const [k, v] of Object.entries(spec.files)) fileBufs[k] = Buffer.isBuffer(v) ? v : Buffer.from(v, 'utf8');
-      const { bytes } = packGcupkg({
-        name: spec.name, version: spec.version, description: spec.description,
-        license: spec.license, files: fileBufs, contributes: spec.contributes,
-        integrityCovers: spec.integrityCovers, date,
-      });
-      const slug = spec.name.replace(/[@/]/g, '_');
+    // Pack one catalog entry through packDescriptor — the same packer (and so
+    // the same bytes and SRI) the works builtin payload uses.
+    const packEntry = (d) => {
+      const p = packDescriptor(d);
+      const slug = p.name.replace(/[@/]/g, '_');
       const rel = `dist/${slug}.gcupkg`;
-      fs.writeFileSync(path.join(outDir, rel), bytes);
-      const moduleCount = Object.keys(spec.files).filter((f) => f.startsWith('modules/')).length;
+      fs.writeFileSync(path.join(outDir, rel), p.bytes);
+      const moduleCount = Object.keys(p.files).filter((f) => f.startsWith('modules/')).length;
       entries.push({
-        name: spec.name, kind: 'gcupkg', title: spec.title || spec.name,
-        description: spec.description || '', version: spec.version,
-        license: spec.license || 'MIT', contributes: spec.contributes, size: bytes.length,
-        url: rel, integrity: sriOfBytes(bytes), tags: spec.tags || [],
+        name: p.name, kind: 'gcupkg', title: d.title || p.name,
+        description: p.description, version: p.version,
+        license: p.license || 'UNLICENSED', contributes: d.contributes, size: p.bytes.length,
+        url: rel, integrity: p.integrity, tags: d.tags || [],
       });
-      console.log(`  packed ${spec.name}@${spec.version} → ${rel} (${(bytes.length / 1024).toFixed(1)} KB, ${moduleCount} modules)`);
+      console.log(`  packed ${p.name}@${p.version} → ${rel} (${(p.bytes.length / 1024).toFixed(1)} KB${moduleCount ? ', ' + moduleCount + ' modules' : ''})`);
     };
 
     // Lib-packages first (so the catalog lists deps before the packages that need them).
@@ -1113,40 +1112,13 @@ if (target === 'packages') {
     // @gcu/air (fragment) + @gcu/notebook (surface) — built by the shared
     // hoisted builders (the same content the works builtin payload bakes), here
     // packed into catalog .gcupkgs. air first (the notebook depends on it).
-    packSpec(buildAirPackageFiles());
-    packSpec(buildNotebookPackageFiles());
+    packEntry(buildAirPackageFiles());
+    packEntry(buildNotebookPackageFiles());
 
     for (const d of DISTRIBUTABLES) {
-      const pkgDir = path.join(__dirname, d.dir);
-      const pkgJsonPath = path.join(pkgDir, 'package.json');
-      if (!fs.existsSync(pkgJsonPath)) { console.error(`packages: ${d.dir}/package.json missing`); process.exit(1); }
-      const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
-
-      const files = {};
-      for (const rel of d.files) {
-        const fp = path.join(pkgDir, rel);
-        if (!fs.existsSync(fp)) continue;   // optional files (README) may be absent
-        files[rel] = fs.readFileSync(fp);
-      }
-      const { bytes } = packGcupkg({
-        name: pkgJson.name, version: pkgJson.version,
-        description: pkgJson.description, license: pkgJson.license,
-        files, contributes: d.contributes, integrityCovers: d.integrityCovers, date,
-      });
-
-      const slug = pkgJson.name.replace(/[@/]/g, '_');
-      const rel = `dist/${slug}.gcupkg`;
-      fs.writeFileSync(path.join(outDir, rel), bytes);
-      entries.push({
-        name: pkgJson.name, kind: 'gcupkg',
-        title: d.title || pkgJson.name, description: pkgJson.description || '',
-        version: pkgJson.version, license: pkgJson.license || 'UNLICENSED',
-        contributes: d.contributes, size: bytes.length, url: rel,
-        integrity: sriOfBytes(bytes), tags: d.tags || [],
-      });
-      console.log(`  packed ${pkgJson.name}@${pkgJson.version} → ${rel} (${(bytes.length / 1024).toFixed(1)} KB)`);
+      if (!fs.existsSync(path.join(__dirname, d.dir, 'package.json'))) { console.error(`packages: ${d.dir}/package.json missing`); process.exit(1); }
+      packEntry(d);
     }
-
 
     // ── @gcu/examples — the notebook example defs as an installable content
     // package. works-all bakes these as a payload; a provisioned shell gets
