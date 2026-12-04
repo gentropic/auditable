@@ -14,6 +14,7 @@ public static class DC {
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   public static IntPtr ByClass(IntPtr top, string cls) {
     IntPtr found = IntPtr.Zero;
@@ -22,7 +23,11 @@ public static class DC {
   }
 }
 "@
-[void][DC]::SetProcessDPIAware()
+# Per-monitor aware, as STAR93 is: at 1.5x the window can reach onto a monitor of another scale, and a merely
+# system-aware reader is then handed that part's rectangles scaled (the status line read 19 pixels high, not 33).
+# The thread's context, not the process's: pwsh has set its own already, and a second process-wide one is refused.
+try { $pm = [DC]::SetThreadDpiAwarenessContext([IntPtr](-4)) -ne [IntPtr]::Zero } catch { $pm = $false }
+if (-not $pm) { [void][DC]::SetProcessDPIAware() }
 $fails = 0
 function Check($cond, $what) { if ($cond) { "ok    $what" } else { "FAIL  $what"; $script:fails++ } }
 function Size($h) { $r = New-Object DC+RECT; [void][DC]::GetWindowRect($h, [ref]$r); return @(($r.R - $r.L), ($r.B - $r.T)) }
