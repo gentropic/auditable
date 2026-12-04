@@ -118,3 +118,18 @@ test('node backend: exists() is false only for absence — any other failure thr
   await assert.rejects(backend.exists('/bad'), { code: 'EIO' }, 'an unreadable path throws, not "absent"');
   await fsp.rm(root, { recursive: true, force: true });
 });
+
+test('node backend: writeRange / truncate are pwrite / ftruncate', async () => {
+  const root = await tmpRoot();
+  const vfs = await VFS.create({ type: 'node', root });
+  assert.equal(vfs.capabilities('/').rangeWritable, true);
+  await vfs.writeFile('/r.bin', new Uint8Array([1, 2, 3, 4, 5]));
+  await vfs.writeRange('/r.bin', 3, new Uint8Array([7, 7, 7]));
+  assert.deepEqual([...await fsp.readFile(nodePath.join(root, 'r.bin'))], [1, 2, 3, 7, 7, 7]);
+  await vfs.writeRange('/fresh.bin', 2, new Uint8Array([5]));
+  assert.deepEqual([...await fsp.readFile(nodePath.join(root, 'fresh.bin'))], [0, 0, 5], 'created, zero gap');
+  await vfs.truncate('/r.bin', 2);
+  assert.deepEqual([...await fsp.readFile(nodePath.join(root, 'r.bin'))], [1, 2]);
+  await vfs.truncate('/r.bin', 4);
+  assert.deepEqual([...await fsp.readFile(nodePath.join(root, 'r.bin'))], [1, 2, 0, 0]);
+});

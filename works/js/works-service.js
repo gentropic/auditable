@@ -182,6 +182,16 @@ export async function setupWorksService() {
         List:   (p, opts) => vfs.readdir(p, opts || {}),
         Stat:   (p) => vfs.stat(p),
         MkDir:  (p) => vfs.mkdir(p, { recursive: true }),
+        // Ranged I/O: only the range crosses the bus. A backend that can't
+        // seek is read whole here, in the shell, and sliced.
+        ReadRange:  async (p, offset, length) => {
+          const r = await vfs.readRange(p, offset, length);
+          if (r) return r;
+          const all = await vfs.readFile(p, 'bytes');
+          return all.subarray(offset, offset + length);
+        },
+        WriteRange: (p, offset, bytes) => vfs.writeRange(p, offset, bytes),
+        Truncate:   (p, size) => vfs.truncate(p, size),
         Exists: (p) => vfs.exists(p),
         Move:   (from, to) => moveEntry(from, to),
         Delete: (p) => vfs.rm(p, { recursive: true }),

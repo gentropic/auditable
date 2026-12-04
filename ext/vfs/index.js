@@ -16,6 +16,7 @@ const VFS_ERROR_MESSAGES = {
   EBUSY: 'resource busy or rate-limited',
   EIO: 'input/output error',
   ELOOP: 'too many levels of symbolic links',
+  EINVAL: 'invalid argument',
 };
 
 class VFSError extends Error {
@@ -342,6 +343,9 @@ class Backend {
   get estimatable() { return false; }
   get nativeFile() { return false; }    // toFile yields a lazy native handle (no full read)
   get rangeReadable() { return false; } // readRange seeks (no full read)
+  get rangeWritable() { return false; } // writeRange/truncate change bytes in place (no full rewrite)
+  // Optional: writeRange(p, offset, bytes) and truncate(p, size). Without them
+  // the VFS router reads the file, splices, and writes it back whole.
   get exportable() { return true; }
   get portable() { return false; }
   get symlinks() { return false; }
@@ -1670,6 +1674,23 @@ class HandleBackend extends Backend {
   get estimatable() { return true; }
   get nativeFile() { return true; }
   get rangeReadable() { return true; }
+  get rangeWritable() { return true; }
+
+  // In place: a writable that keeps the existing bytes, one positioned write.
+  // (Chromium still commits through a swap file on close — the cost is the
+  // browser's, not a JS read + rewrite of the whole file.)
+  async writeRange(p, offset, bytes) {
+    const handle = await this._resolveFile(p, true);
+    const w = await handle.createWritable({ keepExistingData: true });
+    try { await w.write({ type: 'write', position: offset, data: bytes }); await w.close(); }
+    catch (e) { await w.abort().catch(() => {}); throw e; }
+  }
+  async truncate(p, size) {
+    const handle = await this._resolveFile(p, true);
+    const w = await handle.createWritable({ keepExistingData: true });
+    try { await w.truncate(size); await w.close(); }
+    catch (e) { await w.abort().catch(() => {}); throw e; }
+  }
 
   // Native File / handle off the FSA file handle — lazy (no read), transferable.
   async toFile(p) { return (await this._resolveFile(p)).getFile(); }
@@ -2520,7 +2541,24 @@ class AbusBackend extends Backend {
     await this._call('Move', [this._remote(oldP), this._remote(newP)]);
   }
 
+  // Ranged I/O. The service answers a range read even when its own backend
+  // can't seek (it slices shell-side, so only the range crosses the bus), and
+  // a range write splices shell-side when it must.
+  async readRange(p, offset, length) {
+    return this._call('ReadRange', [this._remote(p), offset, length]);
+  }
+
+  async writeRange(p, offset, bytes) {
+    await this._call('WriteRange', [this._remote(p), offset, bytes]);
+  }
+
+  async truncate(p, size) {
+    await this._call('Truncate', [this._remote(p), size]);
+  }
+
   get persistent() { return true; }
+  get rangeReadable() { return true; }
+  get rangeWritable() { return true; }
 }
 
 // -- overlay.js --
@@ -3214,6 +3252,7 @@ class VFS extends EventEmitter {
       estimatable: !!backend.estimatable,
       nativeFile: !!backend.nativeFile,
       rangeReadable: !!backend.rangeReadable,
+      rangeWritable: !!backend.rangeWritable,
       exportable: backend.exportable !== false,
       portable: !!backend.portable,
       symlinks: !!backend.symlinks,
@@ -3598,6 +3637,52 @@ class VFS extends EventEmitter {
     checkPermission('readFile', p, opts?.principal);
     const { backend, subpath } = this.resolve(p);
     return backend.readRange ? backend.readRange(subpath, offset, length) : null;
+  }
+
+  // Write `bytes` at byte `offset`, leaving the rest of the file as it is (a
+  // POSIX pwrite). Past the end, the gap fills with zero bytes; a missing file
+  // is created. A backend that can seek writes in place (`rangeWritable`);
+  // the rest read the file, splice, and write it back whole — correct, but
+  // O(file size) per call, so check `capabilities(p).rangeWritable` before a
+  // hot loop of small writes to a large file.
+  async writeRange(p, offset, bytes, opts) {
+    checkPermission('writeFile', p, opts?.principal);
+    const { backend, subpath } = this.resolve(p);
+    this._checkWrite(backend, p);
+    const data = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
+    if (!(offset >= 0)) throw vfsError('EINVAL', p, 'writeRange: offset must be a non-negative number');
+    if (backend.writeRange) await backend.writeRange(subpath, offset, data);
+    else {
+      let cur;
+      try { cur = await backend.readFile(subpath, 'bytes'); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; cur = new Uint8Array(0); }
+      if (!(cur instanceof Uint8Array)) cur = new TextEncoder().encode(String(cur));
+      const out = new Uint8Array(Math.max(cur.length, offset + data.length));
+      out.set(cur, 0);
+      out.set(data, offset);
+      await backend.writeFile(subpath, out);
+    }
+    this.emit('write', { path: path.normalize(p) });
+  }
+
+  // Set a file's length: shorter cuts it, longer pads it with zero bytes. A
+  // missing file is created at that size.
+  async truncate(p, size, opts) {
+    checkPermission('writeFile', p, opts?.principal);
+    const { backend, subpath } = this.resolve(p);
+    this._checkWrite(backend, p);
+    if (!(size >= 0)) throw vfsError('EINVAL', p, 'truncate: size must be a non-negative number');
+    if (backend.truncate) await backend.truncate(subpath, size);
+    else {
+      let cur;
+      try { cur = await backend.readFile(subpath, 'bytes'); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; cur = new Uint8Array(0); }
+      if (!(cur instanceof Uint8Array)) cur = new TextEncoder().encode(String(cur));
+      const out = new Uint8Array(size);
+      out.set(cur.subarray(0, Math.min(size, cur.length)), 0);
+      await backend.writeFile(subpath, out);
+    }
+    this.emit('write', { path: path.normalize(p) });
   }
 
   // Assert this path can be read WITHOUT buffering the whole file — a forward

@@ -16,7 +16,7 @@ export function setupBus() {
   // 'agent:*') needs a consented, scoped grant to mutate the workspace VFS.
   // Surfaces share works.VFS but aren't 'agent:' principals, so they pass
   // freely — the principal filter avoids a big-bang gate of the hot path.
-  WKS.broker.gate('works', { interfaces: ['VFS'], members: ['Write', 'MkDir', 'Move', 'Delete'], principals: ['agent:'] });
+  WKS.broker.gate('works', { interfaces: ['VFS'], members: ['Write', 'WriteRange', 'Truncate', 'MkDir', 'Move', 'Delete'], principals: ['agent:'] });
   // Notebook EDITS are gated the same way (numen-for-Works notebook bridge): an
   // agent needs a grant covering the notebook's folder to change cells. Reads
   // (ListCells/GetSource/GetOutput/GetDAG) and RunCell stay open. The per-folder
@@ -40,7 +40,7 @@ export function setupBus() {
   // the SHELL is lib-trust.js: nothing under /lib is imported by the shell, or
   // assembled into a surface, unless the shell itself installed those bytes.
   const SHELL_GROUND = ['/etc', '/usr', '/home/.works'];
-  WKS.broker.gate('works', { interfaces: ['VFS'], members: ['Write', 'MkDir', 'Delete'], paths: SHELL_GROUND });
+  WKS.broker.gate('works', { interfaces: ['VFS'], members: ['Write', 'WriteRange', 'Truncate', 'MkDir', 'Delete'], paths: SHELL_GROUND });
   WKS.broker.gate('works', { interfaces: ['VFS'], members: ['Move'], paths: SHELL_GROUND, pathArgs: [0, 1] });
   // Members that install or run code, change where code comes from, change the
   // workspace's settings or agent grants, or replace the shell itself.

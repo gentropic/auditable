@@ -147,6 +147,9 @@ class Backend {
   get estimatable() { return false; }
   get nativeFile() { return false; }    // toFile yields a lazy native handle (no full read)
   get rangeReadable() { return false; } // readRange seeks (no full read)
+  get rangeWritable() { return false; } // writeRange/truncate change bytes in place (no full rewrite)
+  // Optional: writeRange(p, offset, bytes) and truncate(p, size). Without them
+  // the VFS router reads the file, splices, and writes it back whole.
   get exportable() { return true; }
   get portable() { return false; }
   get symlinks() { return false; }

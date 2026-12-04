@@ -336,6 +336,23 @@ class HandleBackend extends Backend {
   get estimatable() { return true; }
   get nativeFile() { return true; }
   get rangeReadable() { return true; }
+  get rangeWritable() { return true; }
+
+  // In place: a writable that keeps the existing bytes, one positioned write.
+  // (Chromium still commits through a swap file on close — the cost is the
+  // browser's, not a JS read + rewrite of the whole file.)
+  async writeRange(p, offset, bytes) {
+    const handle = await this._resolveFile(p, true);
+    const w = await handle.createWritable({ keepExistingData: true });
+    try { await w.write({ type: 'write', position: offset, data: bytes }); await w.close(); }
+    catch (e) { await w.abort().catch(() => {}); throw e; }
+  }
+  async truncate(p, size) {
+    const handle = await this._resolveFile(p, true);
+    const w = await handle.createWritable({ keepExistingData: true });
+    try { await w.truncate(size); await w.close(); }
+    catch (e) { await w.abort().catch(() => {}); throw e; }
+  }
 
   // Native File / handle off the FSA file handle — lazy (no read), transferable.
   async toFile(p) { return (await this._resolveFile(p)).getFile(); }

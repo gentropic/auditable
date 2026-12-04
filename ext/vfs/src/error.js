@@ -11,6 +11,7 @@ const VFS_ERROR_MESSAGES = {
   EBUSY: 'resource busy or rate-limited',
   EIO: 'input/output error',
   ELOOP: 'too many levels of symbolic links',
+  EINVAL: 'invalid argument',
 };
 
 class VFSError extends Error {

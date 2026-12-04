@@ -71,7 +71,24 @@ class AbusBackend extends Backend {
     await this._call('Move', [this._remote(oldP), this._remote(newP)]);
   }
 
+  // Ranged I/O. The service answers a range read even when its own backend
+  // can't seek (it slices shell-side, so only the range crosses the bus), and
+  // a range write splices shell-side when it must.
+  async readRange(p, offset, length) {
+    return this._call('ReadRange', [this._remote(p), offset, length]);
+  }
+
+  async writeRange(p, offset, bytes) {
+    await this._call('WriteRange', [this._remote(p), offset, bytes]);
+  }
+
+  async truncate(p, size) {
+    await this._call('Truncate', [this._remote(p), size]);
+  }
+
   get persistent() { return true; }
+  get rangeReadable() { return true; }
+  get rangeWritable() { return true; }
 }
 
 export { AbusBackend };

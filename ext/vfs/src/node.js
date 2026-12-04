@@ -216,6 +216,25 @@ class NodeBackend extends Backend {
     finally { if (fh) await fh.close().catch(() => {}); }
   }
 
+  // pwrite: open read-write (creating if missing), write at the offset.
+  async writeRange(p, offset, bytes) {
+    const abs = this._abs(p);
+    let fh;
+    try {
+      try { fh = await fsp.open(abs, 'r+'); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; fh = await fsp.open(abs, 'w+'); }
+      await fh.write(bytes, 0, bytes.length, offset);
+    } catch (e) { throw this._map(e, p); }
+    finally { if (fh) await fh.close().catch(() => {}); }
+  }
+  async truncate(p, size) {
+    const abs = this._abs(p);
+    try {
+      try { await fsp.truncate(abs, size); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; const fh = await fsp.open(abs, 'w'); await fh.truncate(size); await fh.close(); }
+    } catch (e) { throw this._map(e, p); }
+  }
+
   async toFile(p) {
     const bytes = await this.readFile(p, 'bytes');
     return new File([bytes], nodePath.basename(p) || 'file');
@@ -232,6 +251,7 @@ class NodeBackend extends Backend {
   get streamable() { return true; }
   get estimatable() { return true; }
   get rangeReadable() { return true; }
+  get rangeWritable() { return true; }
   get recursiveRemove() { return true; }
   get symlinks() { return true; }
   get portable() { return true; }

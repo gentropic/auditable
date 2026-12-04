@@ -499,6 +499,40 @@ describe('VFS mount table', () => {
     assert.deepEqual([...r], [11, 12, 13]);
   });
 
+  it('writeRange / truncate on a backend that cannot seek (read, splice, write back)', async () => {
+    const vfs = await VFS.create();
+    assert.equal(vfs.capabilities('/').rangeWritable, false);
+    await vfs.writeFile('/d.bin', new Uint8Array([1, 2, 3, 4, 5]));
+    await vfs.writeRange('/d.bin', 1, new Uint8Array([9, 9]));
+    assert.deepEqual([...await vfs.readFile('/d.bin', 'bytes')], [1, 9, 9, 4, 5], 'in the middle');
+    await vfs.writeRange('/d.bin', 7, new Uint8Array([7]));
+    assert.deepEqual([...await vfs.readFile('/d.bin', 'bytes')], [1, 9, 9, 4, 5, 0, 0, 7], 'past the end: zero gap');
+    await vfs.writeRange('/new.txt', 0, 'hi');
+    assert.equal(await vfs.readFile('/new.txt', 'utf8'), 'hi', 'a missing file is created');
+    await vfs.truncate('/d.bin', 3);
+    assert.deepEqual([...await vfs.readFile('/d.bin', 'bytes')], [1, 9, 9], 'shorter cuts');
+    await vfs.truncate('/d.bin', 5);
+    assert.deepEqual([...await vfs.readFile('/d.bin', 'bytes')], [1, 9, 9, 0, 0], 'longer pads with zeros');
+    await assert.rejects(vfs.writeRange('/d.bin', -1, 'x'), (e) => e.code === 'EINVAL');
+    let wrote = 0; vfs.on('write', () => wrote++);
+    await vfs.writeRange('/d.bin', 0, 'z'); await vfs.truncate('/d.bin', 1);
+    assert.equal(wrote, 2, 'each emits a write event');
+  });
+
+  it('writeRange / truncate on a file-handle backend write in place', async () => {
+    const root = createHandleMock();
+    const vfs = await VFS.create({ type: 'fsaa', handle: root });
+    assert.equal(vfs.capabilities('/').rangeWritable, true);
+    await vfs.writeFile('/h.bin', new Uint8Array([1, 2, 3, 4]));
+    const be = vfs.resolve('/').backend;
+    let fullWrites = 0; const orig = be.writeFile.bind(be); be.writeFile = (...a) => { fullWrites++; return orig(...a); };
+    await vfs.writeRange('/h.bin', 2, new Uint8Array([8, 8, 8]));
+    assert.deepEqual([...await vfs.readFile('/h.bin', 'bytes')], [1, 2, 8, 8, 8]);
+    await vfs.truncate('/h.bin', 2);
+    assert.deepEqual([...await vfs.readFile('/h.bin', 'bytes')], [1, 2]);
+    assert.equal(fullWrites, 0, 'no whole-file rewrite through writeFile');
+  });
+
   it('requireStreamable throws on a non-streaming mount (fail loud, not OOM)', async () => {
     const vfs = await VFS.create();           // memory: not streamable, not nativeFile
     await vfs.writeFile('/x.csv', 'a');
@@ -1621,11 +1655,26 @@ function createHandleMock() {
         },
       };
     }
-    async createWritable() {
+    async createWritable(opts) {
       const storage = this._storage;
-      let buf = null;
+      // keepExistingData + { type:'write', position } + truncate, as the File
+      // System Access spec has them (writeRange / truncate use these).
+      const asBytes = (c) => (c instanceof Uint8Array ? c : new TextEncoder().encode(c == null ? '' : String(c)));
+      let buf = opts && opts.keepExistingData ? new Uint8Array(asBytes(storage.content)) : null;
       return {
-        async write(data) { buf = data; },
+        async write(data) {
+          if (data && typeof data === 'object' && data.type === 'write') {
+            const d = asBytes(data.data), at = data.position || 0;
+            const cur = buf || new Uint8Array(0);
+            const out = new Uint8Array(Math.max(cur.length, at + d.length));
+            out.set(cur, 0); out.set(d, at); buf = out;
+          } else buf = data;
+        },
+        async truncate(size) {
+          const cur = buf || new Uint8Array(0);
+          const out = new Uint8Array(size); out.set(cur.subarray(0, Math.min(size, cur.length)), 0); buf = out;
+        },
+        async abort() { buf = null; },
         async close() {
           storage.content = buf;
           storage.lastModified = Date.now();

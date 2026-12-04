@@ -193,6 +193,21 @@ const { page, errors } = await boot(context);
   checks['trust: a cell may NOT grant an agent'] = denied(await attempt('Mcp', 'GrantAgent', ['default', {}]));
   checks['trust: a cell may NOT change settings'] = denied(await attempt('Settings', 'Set', [{ confirmDataPackInstall: false }]));
   checks['trust: a cell may NOT nuke the shell'] = denied(await attempt('Updates', 'Nuke', []));
+  // Ranged I/O over the bus (VFS.ReadRange / WriteRange / Truncate), gated like Write.
+  const ranged = await nb.evaluate(async () => {
+    const call = (m, a) => window._worksBus.call({ to: 'works', path: '/', interface: 'VFS', member: m }, a);
+    await call('Write', ['/projects/Cell/r.bin', new Uint8Array([1, 2, 3, 4, 5])]);
+    await call('WriteRange', ['/projects/Cell/r.bin', 3, new Uint8Array([9, 9, 9])]);
+    const mid = [...await call('ReadRange', ['/projects/Cell/r.bin', 2, 3])];
+    await call('Truncate', ['/projects/Cell/r.bin', 4]);
+    const all = [...await call('Read', ['/projects/Cell/r.bin', 'bytes'])];
+    let etc = 'ALLOWED';
+    try { await call('WriteRange', ['/etc/works.json', 0, new Uint8Array([1])]); } catch (e) { etc = e.code || e.message; }
+    return { mid, all, etc };
+  });
+  checks['ranged I/O: WriteRange + ReadRange + Truncate over the bus'] =
+    JSON.stringify(ranged.mid) === '[3,9,9]' && JSON.stringify(ranged.all) === '[1,2,3,9]';
+  checks['ranged I/O: WriteRange into the shell ground is denied like Write'] = denied(ranged.etc);
   const id = await page.evaluate((t) => {
     const u = window.WKS.surfaces.get(t).uniqueName;
     return window.WKS.broker.inspect().peers.find((p) => p.uniqueName === u)?.clientId;

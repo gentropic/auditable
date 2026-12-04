@@ -123,6 +123,7 @@ class VFS extends EventEmitter {
       estimatable: !!backend.estimatable,
       nativeFile: !!backend.nativeFile,
       rangeReadable: !!backend.rangeReadable,
+      rangeWritable: !!backend.rangeWritable,
       exportable: backend.exportable !== false,
       portable: !!backend.portable,
       symlinks: !!backend.symlinks,
@@ -507,6 +508,52 @@ class VFS extends EventEmitter {
     checkPermission('readFile', p, opts?.principal);
     const { backend, subpath } = this.resolve(p);
     return backend.readRange ? backend.readRange(subpath, offset, length) : null;
+  }
+
+  // Write `bytes` at byte `offset`, leaving the rest of the file as it is (a
+  // POSIX pwrite). Past the end, the gap fills with zero bytes; a missing file
+  // is created. A backend that can seek writes in place (`rangeWritable`);
+  // the rest read the file, splice, and write it back whole — correct, but
+  // O(file size) per call, so check `capabilities(p).rangeWritable` before a
+  // hot loop of small writes to a large file.
+  async writeRange(p, offset, bytes, opts) {
+    checkPermission('writeFile', p, opts?.principal);
+    const { backend, subpath } = this.resolve(p);
+    this._checkWrite(backend, p);
+    const data = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
+    if (!(offset >= 0)) throw vfsError('EINVAL', p, 'writeRange: offset must be a non-negative number');
+    if (backend.writeRange) await backend.writeRange(subpath, offset, data);
+    else {
+      let cur;
+      try { cur = await backend.readFile(subpath, 'bytes'); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; cur = new Uint8Array(0); }
+      if (!(cur instanceof Uint8Array)) cur = new TextEncoder().encode(String(cur));
+      const out = new Uint8Array(Math.max(cur.length, offset + data.length));
+      out.set(cur, 0);
+      out.set(data, offset);
+      await backend.writeFile(subpath, out);
+    }
+    this.emit('write', { path: path.normalize(p) });
+  }
+
+  // Set a file's length: shorter cuts it, longer pads it with zero bytes. A
+  // missing file is created at that size.
+  async truncate(p, size, opts) {
+    checkPermission('writeFile', p, opts?.principal);
+    const { backend, subpath } = this.resolve(p);
+    this._checkWrite(backend, p);
+    if (!(size >= 0)) throw vfsError('EINVAL', p, 'truncate: size must be a non-negative number');
+    if (backend.truncate) await backend.truncate(subpath, size);
+    else {
+      let cur;
+      try { cur = await backend.readFile(subpath, 'bytes'); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; cur = new Uint8Array(0); }
+      if (!(cur instanceof Uint8Array)) cur = new TextEncoder().encode(String(cur));
+      const out = new Uint8Array(size);
+      out.set(cur.subarray(0, Math.min(size, cur.length)), 0);
+      await backend.writeFile(subpath, out);
+    }
+    this.emit('write', { path: path.normalize(p) });
   }
 
   // Assert this path can be read WITHOUT buffering the whole file — a forward
