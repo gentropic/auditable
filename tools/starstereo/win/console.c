@@ -198,7 +198,7 @@ static void host_replaced(void) { app_refresh(); }
 static const char HELP[] =
     "open FILE   new   list   save [FILE]         the data (open: an .SSD too)\n"
     "add 045/30 120/60 l 30->090   del N          rows: planes, then lines\n"
-    "net schmidt|wulff   contour kamb|1%|dihedra|off\n"
+    "net schmidt|wulff   contour kamb|1%|kalsbeek|dihedra|off\n"
     "poles|circles|stats on|off (circles: auto)   what is drawn\n"
     "of planes|lines                              which the statistics are of\n"
     "select all|none|invert|EXPR  (dip > 60)      rows\n"

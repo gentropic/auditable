@@ -114,10 +114,15 @@ static void panel(gfx *g, const layout *L)
     if (contour && !view_table) {
         static const int lc[4] = { C_C1, C_C2, C_C3, C_C4 };
         ty += L->small ? 2 : 8;
-        g_text(g, L->px, ty, contour == 1 ? (L->small ? "Kamb sigma" : "Kamb, 3 sigma cone") : contour == 3 ? "Right dihedra" : "1% counting", C_INK, L->tall); ty += L->lh;
+        g_text(g, L->px, ty, contour == 1 ? (L->small ? "Kamb sigma" : "Kamb, 3 sigma cone") : contour == 3 ? "Right dihedra"
+               : contour == 4 ? (L->small ? "Mod. Kamb" : "Modified Kamb") : contour == 5 ? (L->small ? "Kernel" : "Kernel density")
+               : contour == 6 ? "Kalsbeek" : "1% counting", C_INK, L->tall); ty += L->lh;
         for (k = 0; k < 4; k++) {
+            char lv[16];
             g_fill(g, L->px, ty + (L->tall ? 6 : 2), L->px + 14, ty + (L->tall ? 9 : 4), lc[k]);
-            if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else if (contour == 3) sprintf(s, L->small ? "%d %%" : "%d %% compr.", 25 * k + 25); else sprintf(s, "%d %%", 1 << k);
+            fval(lv, net_level(contour, k));                 /* (the levels in the method's own units, as the net's key: typed ones too) */
+            if (contour == 3) sprintf(s, L->small ? "%d %%" : "%d %% compr.", 25 * k + 25);
+            else sprintf(s, contour == 2 || contour == 6 ? "%s %%" : contour == 5 ? (L->small ? "%s x" : "%s x unif.") : "%s sigma", lv);
             g_text(g, L->px + 20, ty, s, C_INK, L->tall); ty += L->lh;
         }
     }

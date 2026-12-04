@@ -126,8 +126,76 @@ int (*data_parallel)(long items, void (*work)(void *ctx, long item, int slot), v
 int data_threads = 1;
 #define LAT_RUN 64
 #define MAX_SLOTS 64
+/* ---- Kalsbeek counting (1963): the hand counter's net -- on the equal-area net (its radius 1), a hexagon of 1% of its
+   area about each node, the poles inside it counted (weighted as any count). A pole near the rim is counted where
+   it is and also at its other end, past the rim on the far side (the whole sphere's equal-area projection: the axis'
+   upper end), so a hexagon that crosses the rim takes in what's across it -- as the overlapping hexagons of the
+   paper net did. The poles, so projected, are kept in buckets; a node looks only in those its hexagon can reach. Each
+   count the same integer work whichever thread does it ---- */
+#define KS   118072528L                                 /* the hexagon's side, Q2.30: (3 sqrt 3 / 2) s^2 = pi / 100 */
+#define KH   102253809L                                 /* its half-height, s sqrt 3 / 2 */
+#define KS3  204507618L                                 /* sqrt 3 s */
+#define KR3  1859775393L                                /* sqrt 3 */
+#define KC   (KS / 2)                                   /* a bucket's side */
+#define KN   41                                         /* buckets a side: -1.127 .. 1.127 (the far ends reach 1.118) */
+#define KLO  (-(s32)(KN * (KC / 2)))                    /* (KN KC / 2 -- not KN KC first: past 2^31) */
+typedef struct { s32 x, y, q; } kpt;
+static kpt *kp;                                         /* the projected poles, bucket by bucket */
+static long *kstart;                                    /* bucket b's run: kstart[b] .. kstart[b + 1] */
+static int k_proj(const dvec *d, int other, s32 *x, s32 *y)   /* d on the equal-area net (its other end: other); 0 off it */
+{
+    s32 e = d->e, nn = d->n, c = d->u, r;
+    if (c > 0) { e = -e; nn = -nn; c = -c; }
+    c = -c;                                              /* (the cosine from straight down) */
+    if (other) { if (c >= FRAC_ONE / 4) return 0; r = frac_sqrt(FRAC_ONE - c); e = -e; nn = -nn; }   /* (past 1.118 out: no hexagon there) */
+    else r = frac_sqrt(c >= FRAC_ONE ? 0x7FFFFFFFL : FRAC_ONE + c);
+    *x = divsh(e, r, 30); *y = divsh(nn, r, 30);
+    return 1;
+}
+static int k_cell(s32 v) { long c = ((long)(v >> 1) - KLO / 2) / (KC / 2); return c < 0 ? 0 : c >= KN ? KN - 1 : (int)c; }   /* (halved: v - KLO can pass 2^31) */
+static void kal_free(void) { free(kp); free(kstart); kp = 0; kstart = 0; }
+static int kal_build(const s32 *q)                      /* 0: no memory */
+{
+    long i, *at;
+    int k;
+    kal_free();
+    if (!(kp = (kpt *)malloc((size_t)(2 * n + 1) * sizeof *kp)) || !(kstart = (long *)calloc(KN * KN + 1, sizeof *kstart))) { kal_free(); return 0; }
+    for (i = 0; i < n; i++) for (k = 0; k < 2; k++) {   /* (counted per bucket first: a counting sort) */
+        s32 x, y;
+        if (k_proj(&dv[i], k, &x, &y)) kstart[k_cell(y) * KN + k_cell(x) + 1]++;
+    }
+    for (k = 0; k < KN * KN; k++) kstart[k + 1] += kstart[k];
+    if (!(at = (long *)malloc((size_t)KN * KN * sizeof *at))) { kal_free(); return 0; }
+    memcpy(at, kstart, (size_t)KN * KN * sizeof *at);
+    for (i = 0; i < n; i++) for (k = 0; k < 2; k++) {
+        s32 x, y;
+        if (k_proj(&dv[i], k, &x, &y)) { kpt *p = &kp[at[k_cell(y) * KN + k_cell(x)]++]; p->x = x; p->y = y; p->q = q ? q[i] : FIX(1); }
+    }
+    free(at);
+    return 1;
+}
+static long kal_count(const dvec *node)                 /* the poles in the hexagon about node */
+{
+    s32 nx, ny;
+    int i, j, i0, i1, j0, j1;
+    acc64 c;
+    long k;
+    k_proj(node, 0, &nx, &ny);
+    i0 = k_cell(nx - KS); i1 = k_cell(nx + KS); j0 = k_cell(ny - KH); j1 = k_cell(ny + KH);
+    acc_zero(&c);
+    acc_add(&c, 32768L);                                 /* (to the nearest) */
+    for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++)
+        for (k = kstart[j * KN + i]; k < kstart[j * KN + i + 1]; k++) {
+            s32 ax = kp[k].x - nx, ay = kp[k].y - ny;    /* (a bucket or two away: well inside Q2.30) */
+            if (ax < 0) ax = -ax;
+            if (ay < 0) ay = -ay;
+            if (ay <= KH && mulsh(ax, KR3, 30) + ay <= KS3) acc_add(&c, kp[k].q);   /* (a hexagon, corners on the x axis) */
+        }
+    return acc_div(&c, 65536L);
+}
+
 typedef struct {
-    int exp, pj, fsh, lat;
+    int exp, pj, fsh, lat, kal;
     s32 cosc, f;
     const s32 *q;
     dvec *nodes;                                         /* the lattice's directions, in the view as turned */
@@ -143,12 +211,12 @@ static void count_item(void *ctx, long it, int slot)
         long *row = counts + it * G;
         int i;
         for (i = 0; i < G; i++)
-            row[i] = !st_grid_node(w->pj, G, i, (int)it, &node) ? -1
+            row[i] = !st_grid_node(w->pj, G, i, (int)it, &node) ? -1 : w->kal ? kal_count(&node)
                 : w->exp ? st_count_exp(dv, w->q, n, &node, w->f, w->fsh, vis) : st_count_cone(dv, w->q, n, &node, w->cosc, vis);
     } else {
         long k = it * LAT_RUN, k1 = k + LAT_RUN > w->nn ? w->nn : k + LAT_RUN;
         for (; k < k1; k++)
-            counts[k] = w->exp ? st_count_exp(dv, w->q, n, &w->nodes[k], w->f, w->fsh, vis)
+            counts[k] = w->kal ? kal_count(&w->nodes[k]) : w->exp ? st_count_exp(dv, w->q, n, &w->nodes[k], w->f, w->fsh, vis)
                 : st_count_cone(dv, w->q, n, &w->nodes[k], w->cosc, vis);
     }
 }
@@ -207,6 +275,10 @@ static void data_count_(int method, int pj, void (*progress)(void *ctx, int done
     w.lat = lat;
     items = lat ? (w.nn + LAT_RUN - 1) / LAT_RUN : G;
     st_bins_build(dv, n);                                /* (a large dataset: the directions in cells, the nodes quicker) */
+    if (method == 6) {                                   /* Kalsbeek: the hexagons on the equal-area net (no memory: none drawn) */
+        if (!kal_build(q)) goto stopped;
+        w.kal = 1;
+    }
     if (method == 4 || method == 5) {                    /* modified Kamb (Vollmer 1995): f = 2 (1 + n / 9); kernel density: kappa cross-validated */
         w.exp = 1;
         if (method == 4) {                               /* (past 147 000 directions f outgrows Q16.16: held shifted) */
@@ -230,11 +302,11 @@ static void data_count_(int method, int pj, void (*progress)(void *ctx, int done
         while (cnt_shift < 16 && (mx >> cnt_shift) >= (1L << 22)) cnt_shift++;
         if (cnt_shift) for (i = 0; i < nc; i++) if (counts[i] > 0) counts[i] >>= cnt_shift;
     }
-    free(w.nodes); free(q); st_bins_free();
+    free(w.nodes); free(q); st_bins_free(); kal_free();
     cdirty = 0; cnt_method = method; cnt_proj = pj; cnt_grid = lat;
     return;
 stopped:
-    free(w.nodes); free(q); st_bins_free();
+    free(w.nodes); free(q); st_bins_free(); kal_free();
 #endif
 }
 

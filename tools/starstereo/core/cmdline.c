@@ -166,6 +166,7 @@ int cl_common(const char *w, char **p, char *msg)
         else if (a && cl_is(a, "dihedra")) contour = 3;  /* (the faults' right dihedra: FAULT.H) */
         else if (a && cl_is(a, "modified")) contour = 4; /* (modified Kamb, Vollmer 1995) */
         else if (a && cl_is(a, "kernel")) contour = 5;   /* (kernel density, kappa cross-validated) */
+        else if (a && cl_is(a, "kalsbeek")) contour = 6; /* (Kalsbeek 1963: hexagons of 1% on the equal-area net) */
         else if (a && cl_is(a, "levels")) {              /* contour levels L1 L2 L3 L4 | default */
             s32 v[4];
             int k;
@@ -192,7 +193,7 @@ int cl_common(const char *w, char **p, char *msg)
 #endif
         else if (a && cl_is(a, "off")) contour = 0;
 #ifndef FIELD_EDITION
-        else { NO("contour kamb | modified | kernel | 1% | dihedra | off; contour levels ... | filled on|off | grid lattice|square"); return CL_DONE; }
+        else { NO("contour kamb | modified | kernel | 1% | kalsbeek | dihedra | off; contour levels ... | filled on|off | grid lattice|square"); return CL_DONE; }
 #else
         else { NO("contour kamb | 1% | off"); return CL_DONE; }
 #endif

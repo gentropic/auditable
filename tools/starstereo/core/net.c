@@ -475,7 +475,7 @@ s32 net_level(int method, int k)
 #ifndef FIELD_EDITION
     if (cnt_custom && method != 3) return cnt_lv[k];
 #endif
-    if (method == 2 || method == 5) return FIX(1L << k);
+    if (method == 2 || method == 5 || method == 6) return FIX(1L << k);
     return FIX(2 * k + 2);
 }
 /* contour level k (0..3) for a method, in counts Q16 (the grid's own units): Kamb (L+3) sd, sd = 3n / (n + 9); 1%
@@ -1392,7 +1392,7 @@ rest:
         blk(c, &x, &y, 8 * u);
 #ifndef FIELD_EDITION
         if (contour == 5) { char kk[16]; fdec(kk, cnt_kappa, 16, 0); sprintf(s, "Kernel density, kappa %s", kk); }
-        else strcpy(s, contour == 1 ? "Kamb, 3 sigma cone" : contour == 3 ? "Right dihedra" : contour == 4 ? "Modified Kamb (Vollmer)" : "1% counting");
+        else strcpy(s, contour == 1 ? "Kamb, 3 sigma cone" : contour == 3 ? "Right dihedra" : contour == 4 ? "Modified Kamb (Vollmer)" : contour == 6 ? "Kalsbeek counting" : "1% counting");
 #else
         strcpy(s, contour == 1 ? "Kamb, 3 sigma cone" : "1% counting");
 #endif
@@ -1403,7 +1403,7 @@ rest:
             {   char lv[16];
                 fval(lv, net_level(contour, k));
                 if (contour == 3) sprintf(s, "%d %% compression", 25 * k + 25);
-                else sprintf(s, contour == 2 ? "%s %%" : contour == 5 ? "%s x uniform" : "%s sigma", lv); }
+                else sprintf(s, contour == 2 || contour == 6 ? "%s %%" : contour == 5 ? "%s x uniform" : "%s sigma", lv); }
 #else
             if (contour == 1) sprintf(s, "%d sigma", 2 * k + 2); else sprintf(s, "%d %%", 1 << k);
 #endif

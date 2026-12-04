@@ -58,9 +58,9 @@ static const method METHODS[] = {
     { "Spacing", { "priest76", "terzaghi65", 0 } },
     { "Compare", { "fle87", 0 } },
 };
-/* the contourings' references, by method (contour: 1 Kamb, 2 1%, 3 dihedra, 4 modified Kamb, 5 kernel) -- the net is
+/* the contourings' references, by method (contour: 1 Kamb, 2 1%, 3 dihedra, 4 modified Kamb, 5 kernel, 6 Kalsbeek) -- the net is
    in the report (its figure, the header's line), so the method it is contoured by is cited like an account's */
-static const char *const CONT_REFS[6][3] = { { 0 }, { "kamb59", 0 }, { 0 }, { "angelier77", 0 }, { "kamb59", "vollmer95", 0 }, { "diggle85", 0 } };
+static const char *const CONT_REFS[7][3] = { { 0 }, { "kamb59", 0 }, { 0 }, { "angelier77", 0 }, { "kamb59", "vollmer95", 0 }, { "diggle85", 0 }, { "kalsbeek63", 0 } };
 typedef struct { const char *key, *text; } citation;
 static const citation REFS[] = {
     { "allmendinger17", "Allmendinger, R.W., Siron, C.R., Scott, C.P. 2017. Structural data collection with mobile devices: accuracy, redundancy, and best practices. Journal of Structural Geology 102, 98-112." },
@@ -76,6 +76,7 @@ static const citation REFS[] = {
     { "fle87", "Fisher, N.I., Lewis, T., Embleton, B.J.J. 1987. Statistical Analysis of Spherical Data. Cambridge University Press." },
     { "goodman76", "Goodman, R.E. 1976. Methods of Geological Engineering in Discontinuous Rocks. West Publishing, St Paul." },
     { "hoek81", "Hoek, E., Bray, J.W. 1981. Rock Slope Engineering, 3rd edition. Institution of Mining and Metallurgy, London." },
+    { "kalsbeek63", "Kalsbeek, F. 1963. A hexagonal net for the counting-out and testing of fabric diagrams. Neues Jahrbuch fur Mineralogie, Monatshefte 1963, 173-176." },
     { "kamb59", "Kamb, W.B. 1959. Ice petrofabric observations from Blue Glacier, Washington, in relation to theory and experiment. Journal of Geophysical Research 64, 1891-1909." },
     { "kent82","Kent, J.T. 1982. The Fisher-Bingham distribution on the sphere. Journal of the Royal Statistical Society B 44, 71-80." },
     { "lisle85", "Lisle, R.J. 1985. The use of the orientation tensor for the description and statistical testing of fabrics. Journal of Structural Geology 7, 115-117." },
@@ -221,8 +222,8 @@ int report_refs(const char **out)                        /* the references of th
 }
 const char *report_contour(char *t)                      /* the net's contouring, as the net's key names it; 0: none */
 {
-    static const char *const CN[6] = { "", "Kamb's method, a 3-sigma cone", "1% counting", "right dihedra", "modified Kamb (Vollmer's)", "kernel density" };
-    if (contour <= 0 || contour >= 6) return 0;
+    static const char *const CN[7] = { "", "Kamb's method, a 3-sigma cone", "1% counting", "right dihedra", "modified Kamb (Vollmer's)", "kernel density", "Kalsbeek counting (hexagons of 1%)" };
+    if (contour <= 0 || contour >= 7) return 0;
     if (contour == 5) { char kk[16]; fdec(kk, cnt_kappa, 16, 0); sprintf(t, "kernel density, kappa %s", kk); }
     else strcpy(t, CN[contour]);
     return t;

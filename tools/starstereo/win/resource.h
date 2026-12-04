@@ -28,6 +28,7 @@
 #define IDM_CNEXT     1043
 #define IDM_MKAMB     1044
 #define IDM_KERNEL    1045
+#define IDM_KALSBEEK  1086
 #define IDM_CLEVELS   1046
 #define IDM_CFILL     1047
 #define IDM_CSPHERE   1048

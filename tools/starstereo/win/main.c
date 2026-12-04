@@ -397,7 +397,7 @@ static void select_command(int id)
 /* a menu item's action, said as the command that does the same -- read from what it left (so a toggle says where it went) */
 static void echo_menu(int id)
 {
-    static const char *const CN[6] = { "off", "kamb", "1%", "dihedra", "modified", "kernel" };
+    static const char *const CN[7] = { "off", "kamb", "1%", "dihedra", "modified", "kernel", "kalsbeek" };
     const layer *L = cur();
     char t[80];
     t[0] = 0;
@@ -406,7 +406,7 @@ static void echo_menu(int id)
     case IDM_CIRCLES: if (L) sprintf(t, "circles %s", L->circles < 0 ? "auto" : L->circles ? "on" : "off"); break;
     case IDM_STATS: if (L) sprintf(t, "stats %s", L->stats ? "on" : "off"); break;
     case IDM_SCHMIDT: case IDM_WULFF: case IDM_PROJ: sprintf(t, "net %s", proj == ST_EQUAL_AREA ? "schmidt" : "wulff"); break;
-    case IDM_COFF: case IDM_KAMB: case IDM_PCT: case IDM_DIHEDRA: case IDM_CNEXT: case IDM_MKAMB: case IDM_KERNEL:
+    case IDM_COFF: case IDM_KAMB: case IDM_PCT: case IDM_DIHEDRA: case IDM_CNEXT: case IDM_MKAMB: case IDM_KERNEL: case IDM_KALSBEEK:
         if (L) sprintf(t, "contour %s", CN[L->contour >= 0 && L->contour < 6 ? L->contour : 0]); break;
     case IDM_CFILL: sprintf(t, "contour filled %s", cnt_fill ? "on" : "off"); break;
     case IDM_CSPHERE: if (cnt_lattice) sprintf(t, "contour grid lattice %d", cnt_lattice); else strcpy(t, "contour grid square"); break;
@@ -485,6 +485,7 @@ static void command_(int id)
     case IDM_DIHEDRA: if (cur()) cur()->contour = cur()->contour == 3 ? 0 : 3; break;
     case IDM_MKAMB: if (cur()) cur()->contour = cur()->contour == 4 ? 0 : 4; break;
     case IDM_KERNEL: if (cur()) cur()->contour = cur()->contour == 5 ? 0 : 5; break;
+    case IDM_KALSBEEK: if (cur()) cur()->contour = cur()->contour == 6 ? 0 : 6; break;
     case IDM_CFILL: cnt_fill = !cnt_fill; changed = 1; break;
     case IDM_CSPHERE: cnt_lattice = cnt_lattice ? 0 : LAT_DEFAULT; cdirty = 1; doc_counts_stale(); changed = 1; break;   /* (the lattice, or the square grid: LATTICE.H) */
     case IDM_CLEVELS: tool_open(T_LEVELS); break;
@@ -611,7 +612,7 @@ static void menu_state(void)
     check(IDM_MOHR, show_mohr);
     check(IDM_ROSE, !show_mohr && res_chart() >= 0 && results[res_chart()].kind == RK_ROSE);
     check(IDM_HIST, !show_mohr && res_chart() >= 0 && results[res_chart()].kind == RK_HIST);
-    check(IDM_DIHEDRA, cur() && cur()->contour == 3); check(IDM_MKAMB, cur() && cur()->contour == 4); check(IDM_KERNEL, cur() && cur()->contour == 5);
+    check(IDM_DIHEDRA, cur() && cur()->contour == 3); check(IDM_MKAMB, cur() && cur()->contour == 4); check(IDM_KERNEL, cur() && cur()->contour == 5); check(IDM_KALSBEEK, cur() && cur()->contour == 6);
     check(IDM_CFILL, cnt_fill); check(IDM_CSPHERE, cnt_lattice != 0); check(IDM_SLIP, cur() && (cur()->faults & 1)); check(IDM_PTAXES, cur() && (cur()->faults & 2));
     check(IDM_OFPLANES, akind == 0); check(IDM_OFLINES, akind == 1);
     {   /* Undo and Redo say what they would do */

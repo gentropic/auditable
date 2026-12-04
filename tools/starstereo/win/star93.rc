@@ -85,6 +85,7 @@ BEGIN
         MENUITEM "&1% counting",                    IDM_PCT
         MENUITEM "&Modified Kamb (Vollmer)",       IDM_MKAMB
         MENUITEM "Kernel d&ensity (cross-validated)", IDM_KERNEL
+        MENUITEM "Kalsbeek (he&xagons of 1%)",      IDM_KALSBEEK
         MENUITEM "Right &dihedra (faults)",         IDM_DIHEDRA
         MENUITEM "Contour &levels...",              IDM_CLEVELS
         MENUITEM "&Filled contours",                IDM_CFILL

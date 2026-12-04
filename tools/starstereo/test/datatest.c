@@ -3,6 +3,7 @@
    added and removed. Prints a line per check; exits 1 if any failed. */
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include "data.h"
 #include "expr.h"
 #include "edit.h"
@@ -14,6 +15,9 @@
 #include "layerops.h"
 #include "geotool.h"
 #include "statdata.h"
+#include "net.h"
+#include "lattice.h"
+#include "report.h"
 
 static int fails = 0;
 /* a direction read as a plane (pole) or a line, near enough (tol in hundredths of a degree) to want */
@@ -670,6 +674,58 @@ int main(int argc, char **argv)
         fputs("type,dip_dir_or_trend,dip_or_plunge\nplane,inf,30\nplane,045,30\n", f);
         fclose(f);
         check(data_load(in, -1, m) != 1 || nrows < 2 || !data_valid(&rows[0]), "an attitude of inf: refused (no measurement)");
+        doc_clear();
+    }
+
+    {   /* Kalsbeek counting: each lattice node's count the poles in the 1% hexagon about it on the equal-area net, the far
+           end of a near-horizontal pole past the rim on the other side -- held to the same rule in floating point here;
+           and on the lattice (uniform on the net) the counts average 1% of the poles, the wrap at the rim included */
+        long r = -1, k, i, nn, off = 0, worst = 0;
+        double mean = 0;
+        unsigned long s = 12345;
+        char t[64];
+        doc_clear();
+        doc_new("ka");
+        for (k = 0; k < 400; k++) {                       /* uniform poles: dip direction uniform, sin(plunge) uniform */
+            double u, a;
+            s = s * 1103515245UL + 12345UL; a = (double)((s >> 8) & 0xFFFF) / 65536.0 * 360.0;
+            s = s * 1103515245UL + 12345UL; u = (double)((s >> 8) & 0xFFFF) / 65536.0;
+            r = data_insert(r, 0);
+            data_set(r, (s32)(a * 65536.0), (s32)((90.0 - asin(u) * 57.29577951308232) * 65536.0));
+        }
+        data_refresh();
+        cnt_lattice = LAT_DEFAULT;                        /* (a new document's counting: the lattice) */
+        data_count(6, 0, 0, 0);
+        nn = cnt_grid ? lat_count() : 0;
+        for (k = 0; k < nn; k++) {
+            dvec d;
+            double nx, ny, ref = 0, side = 0.10996361107912678, h = side * 0.8660254037844386;
+            lat_dir(k, &d);
+            {   double e = d.e / 1073741824.0, no = d.n / 1073741824.0, c = -d.u / 1073741824.0;
+                if (c < 0) { e = -e; no = -no; c = -c; }
+                nx = e / sqrt(1 + c); ny = no / sqrt(1 + c); }
+            for (i = 0; i < n; i++) {
+                double e = dv[i].e / 1073741824.0, no = dv[i].n / 1073741824.0, c = -dv[i].u / 1073741824.0, px, py;
+                int end;
+                if (c < 0) { e = -e; no = -no; c = -c; }
+                for (end = 0; end < 2; end++) {
+                    if (end) { if (c >= 0.25) break; px = -e / sqrt(1 - c); py = -no / sqrt(1 - c); }
+                    else { px = e / sqrt(1 + c); py = no / sqrt(1 + c); }
+                    if (fabs(py - ny) <= h && 1.7320508075688772 * fabs(px - nx) + fabs(py - ny) <= 1.7320508075688772 * side) ref++;
+                }
+            }
+            if (counts[k] != (long)ref) { off++; if (labs(counts[k] - (long)ref) > worst) worst = labs(counts[k] - (long)ref); }
+            mean += counts[k];
+        }
+        mean = nn ? mean / nn : 0;
+        check(nn > 0 && off * 200 <= nn && worst <= 1, "Kalsbeek: every lattice node's count the hexagon's, to a pole on its edge (floating point's own count)");
+        if (off * 200 > nn || worst > 1) printf("        %ld of %ld nodes differ, by %ld at most\n", off, nn, worst);
+        check(fabs(mean - 4.0) < 0.12, "Kalsbeek: the counts average 1% of 400 poles -- the rim's hexagons wrapped, none lost");
+        if (fabs(mean - 4.0) >= 0.12) printf("        mean %.3f\n", mean);
+        contour = 6;
+        check(report_contour(t) && !strcmp(t, "Kalsbeek counting (hexagons of 1%)") && net_level(6, 0) == FIX(1) && net_level(6, 3) == FIX(8),
+              "Kalsbeek: named in the report; its levels 1 2 4 8 %, as 1% counting's");
+        contour = 0;
         doc_clear();
     }
 

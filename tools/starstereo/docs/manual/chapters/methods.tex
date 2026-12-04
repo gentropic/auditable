@@ -45,7 +45,12 @@ A plane plots as its pole, the line square to it, or as the great circle of the 
     Lewis \& Embleton (1987).
   \item[Kent and Bingham] Kent's (1982) distribution adds an oval to Fisher's circle; Bingham's (1974) fits an axial
     fabric with its own cones about \(S_1\) and \(S_3\).
-  \item[Uniformity] Bingham's test of \(T\) against a uniform spread (Mardia \& Jupp 2000).
+  \item[Uniformity] Bingham's test of \(T\) against a uniform spread: \(S = \frac{15n}{2}\sum (S_i - \frac13)^2\),
+    which for uniform directions follows \(\chi^2\) with 5 degrees of freedom (Bingham 1974; Mardia \& Jupp 2000); its
+    \(p\) from the closed form an odd number of degrees has, \(2Q(x) + \sqrt{2/\pi}\,x e^{-x^2/2}(1 + x^2/3)\),
+    \(x = \sqrt S\) (Abramowitz \& Stegun 1964, 26.4.4--5). Where it can't rule out a uniform spread at 5\%, the
+    fabric is called \emph{no preferred orientation}, whatever \(K\) says: four or five scattered planes are not a
+    girdle, and no \(\beta\) axis is drawn for them (\cmd{Fold} still finds one if asked).
   \item[Weights] Terzaghi's (1965) \(1/\cos\delta\), \(\delta\) the angle between a plane's pole and the scanline or
     hole, capped (Yow 1987); or a column's values.
   \item[Sets] A mixture of bipolar Fisher distributions---each a Fisher and its antipode, as a joint's pole and its
@@ -67,6 +72,11 @@ All four methods count on a grid of 40 by 40 nodes over the net.
     \(E = 3\sigma\) (Kamb 1959). The lines are drawn where the count exceeds \(E\) by \(2\sigma\), \(4\sigma\),
     \(6\sigma\) and \(8\sigma\): at \(5\sigma\), \(7\sigma\), \(9\sigma\) and \(11\sigma\) of count.
   \item[1\% counting] The fraction of the directions within a circle of 1\% of the hemisphere's area (Schmidt 1925).
+  \item[Kalsbeek] On the equal-area net of radius 1, a regular hexagon of side \(s\), \(\tfrac{3\sqrt3}{2}s^2 =
+    \pi/100\) (\(s = 0.10996\)), about each node; corners on the east--west line. The directions inside it are
+    counted, each near-horizontal one (a plunge under \(14.5^\circ\): no other end reaches a hexagon) also at its other end---past the rim on
+    the far side, where the whole sphere's equal-area projection puts it---so a hexagon at the rim takes in what lies
+    across it (Kalsbeek 1963). Levels in per cent.
   \item[Modified Kamb] Each direction adds \(e^{f(|\cos\psi| - 1)}\) at an angle \(\psi\) from the node, with
     \(f = 2(1 + n/9)\): a smooth weight with the same mean and spread as Kamb's cone (Vollmer 1995). The same sigma
     levels.
@@ -129,6 +139,9 @@ on every method; only fewer directions are looked at.
 
 {\small\setlength{\parindent}{-1.2em}\setlength{\leftskip}{1.2em}\setlength{\parskip}{3pt}
 
+Abramowitz, M., Stegun, I.A. (eds.) 1964. \emph{Handbook of Mathematical Functions}. National Bureau of Standards,
+Washington.
+
 Allmendinger, R.W., Siron, C.R., Scott, C.P. 2017. Structural data collection with mobile devices: accuracy,
 redundancy, and best practices. \emph{Journal of Structural Geology} 102, 98--112.
 
@@ -173,6 +186,9 @@ Hoek, E., Bray, J.W. 1981. \emph{Rock Slope Engineering}, 3rd edition. Instituti
 
 Hudson, J.A., Harrison, J.P. 1997. \emph{Engineering Rock Mechanics: An Introduction to the Principles}. Pergamon,
 Oxford.
+
+Kalsbeek, F. 1963. A hexagonal net for the counting-out and testing of fabric diagrams. \emph{Neues Jahrbuch für
+Mineralogie, Monatshefte} 1963, 173--176.
 
 Kamb, W.B. 1959. Ice petrofabric observations from Blue Glacier, Washington, in relation to theory and experiment.
 \emph{Journal of Geophysical Research} 64, 1891--1909.

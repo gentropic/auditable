@@ -165,7 +165,7 @@ o = run('FAULTS.CSV', `
   check('contour dihedra: the legend says so in the figure', /Right dihedra/.test(A) && /100 % compression/.test(A), o);
   check('slip arrows drawn (4 faults, 6 strokes each: a 4-piece shaft, a 2-piece head), gone with "slip off"', strokes(A) === strokes(B) + 4 * 6, `${strokes(A)} vs ${strokes(B)} strokes`);
   check('"pt on": the P squares and T rings added', /rectfill/.test(C) && (C.match(/arc stroke/g) || []).length > (A.match(/arc stroke/g) || []).length, o);
-  check('a contour method it doesn\'t know: says which it does', /contour kamb \| modified \| kernel \| 1% \| dihedra \| off/.test(o), o);
+  check('a contour method it doesn\'t know: says which it does', /contour kamb \| modified \| kernel \| 1% \| kalsbeek \| dihedra \| off/.test(o), o);
 }
 
 // the exponential contours and the levels typed: modified Kamb, the kernel (its kappa in the legend), levels of your

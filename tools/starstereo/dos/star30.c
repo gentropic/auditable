@@ -51,7 +51,7 @@ static void cfg_read(void)
         *v++ = 0; v[strcspn(v, "\r\n")] = 0;
         if (lower_eq(line, "screen")) vmode = lower_eq(v, "x") ? VM_X : VM_12;
         else if (lower_eq(line, "net")) proj = lower_eq(v, "wulff") ? ST_EQUAL_ANGLE : ST_EQUAL_AREA;
-        else if (lower_eq(line, "contours")) contour = lower_eq(v, "kamb") ? 1 : lower_eq(v, "pct") ? 2 : lower_eq(v, "dihedra") ? 3 : lower_eq(v, "modified") ? 4 : lower_eq(v, "kernel") ? 5 : 0;
+        else if (lower_eq(line, "contours")) contour = lower_eq(v, "kamb") ? 1 : lower_eq(v, "pct") ? 2 : lower_eq(v, "dihedra") ? 3 : lower_eq(v, "modified") ? 4 : lower_eq(v, "kernel") ? 5 : lower_eq(v, "kalsbeek") ? 6 : 0;
         else if (lower_eq(line, "faults")) show_faults = atoi(v) & 3;
         else if (lower_eq(line, "points")) show_data = atoi(v) != 0;
         else if (lower_eq(line, "circles")) show_gc = lower_eq(v, "auto") ? -1 : atoi(v) != 0;
@@ -69,7 +69,7 @@ static void cfg_write(void)
     if (!f) return;
     if (p) { memcpy(d, fname, (size_t)(p - fname + 1)); d[p - fname + 1] = 0; } else strcpy(d, lastdir);
     fprintf(f, "; StarStereo 3.0 - what was on the screen last time\nscreen=%s\nnet=%s\ncontours=%s\npoints=%d\ncircles=%s\nstats=%d\nfaults=%d\ndir=%s\n",
-        vmode == VM_X ? "x" : "12", proj ? "wulff" : "schmidt", contour == 1 ? "kamb" : contour == 2 ? "pct" : contour == 3 ? "dihedra" : contour == 4 ? "modified" : contour == 5 ? "kernel" : "off", show_data,
+        vmode == VM_X ? "x" : "12", proj ? "wulff" : "schmidt", contour == 1 ? "kamb" : contour == 2 ? "pct" : contour == 3 ? "dihedra" : contour == 4 ? "modified" : contour == 5 ? "kernel" : contour == 6 ? "kalsbeek" : "off", show_data,
         show_gc == 0 || show_gc == 1 ? (show_gc ? "1" : "0") : "auto", show_stats, show_faults, d);
     if (report_tpl[0]) fprintf(f, "template=%s\n", report_tpl);   /* (the template reports are made by) */
     fclose(f);
@@ -125,6 +125,7 @@ int ui_checked(int cmd)
     case CMD_CDIH: return contour == 3;
     case CMD_CMOD: return contour == 4;
     case CMD_CKER: return contour == 5;
+    case CMD_CKAL: return contour == 6;
     case CMD_CFILL: return cnt_fill;
     case CMD_CSPH: return cnt_lattice != 0;
     case CMD_SLIP: return (show_faults & 1) != 0;
@@ -687,7 +688,7 @@ const char *ui_command_of(int cmd)
     case CMD_STATS: return "stats on|off";   case CMD_SCR12: return "screen 12";      case CMD_SCRX: return "screen x";
     case CMD_SCHMIDT: return "net schmidt";  case CMD_WULFF: return "net wulff";      case CMD_COFF: return "contour off";
     case CMD_CKAMB: return "contour kamb";   case CMD_CPCT: return "contour 1%";      case CMD_CDIH: return "contour dihedra";
-    case CMD_CMOD: return "contour modified"; case CMD_CKER: return "contour kernel"; case CMD_CFILL: return cnt_fill ? "contour filled off" : "contour filled on";
+    case CMD_CMOD: return "contour modified"; case CMD_CKER: return "contour kernel"; case CMD_CKAL: return "contour kalsbeek"; case CMD_CFILL: return cnt_fill ? "contour filled off" : "contour filled on";
     case CMD_CSPH: return cnt_lattice ? "contour grid square" : "contour grid lattice";
     case CMD_SLIP: return "slip";            case CMD_PTAX: return "pt";      case CMD_OFPLANES: return "of planes";
     case CMD_OFLINES: return "of lines";     case CMD_REPORT: return "report";        case CMD_UNDO: return "undo";
@@ -781,6 +782,7 @@ static int run(int cmd)
     case CMD_CDIH: contour = 3; cdirty = 1; break;
     case CMD_CMOD: contour = 4; cdirty = 1; break;
     case CMD_CKER: contour = 5; cdirty = 1; break;
+    case CMD_CKAL: contour = 6; cdirty = 1; break;
     case CMD_CFILL: cnt_fill = !cnt_fill; break;
     case CMD_CSPH: cnt_lattice = cnt_lattice ? 0 : LAT_DEFAULT; cdirty = 1; doc_counts_stale(); break;   /* (LATTICE.H) */
     case CMD_SLIP: show_faults ^= 1; break;

@@ -20,7 +20,7 @@ const char *(*ssd_layout_out)(void) = 0;
 void (*ssd_layout_in)(const char *text) = 0;
 
 static const char *const CIRC[3] = { "auto", "off", "on" };          /* layer.circles -1 0 1 */
-static const char *const CONT[6] = { "off", "kamb", "1%", "dihedra", "modified kamb", "kernel" };
+static const char *const CONT[7] = { "off", "kamb", "1%", "dihedra", "modified kamb", "kernel", "kalsbeek" };
 static const char *const TEND[3] = { "off", "slip", "dilation" };   /* show_tend */
 static const char *const KSHOW[4] = { "off", "planar", "wedge", "toppling" };   /* kin_show */
 static const char *const RWHAT[3] = { "strike", "dip direction", "trend" };
@@ -221,7 +221,7 @@ int ssd_load(const char *path, char *msg)
             else if ((v = val(line, "shown"))) props.visible = atoi(v) != 0;
             else if ((v = val(line, "points"))) props.points = atoi(v) != 0;
             else if ((v = val(line, "circles"))) { if ((k = which(v, CIRC, 3)) >= 0) props.circles = k - 1; }
-            else if ((v = val(line, "contours"))) { if ((k = which(v, CONT, 6)) >= 0) props.contour = k; }
+            else if ((v = val(line, "contours"))) { if ((k = which(v, CONT, 7)) >= 0) props.contour = k; }
             else if ((v = val(line, "eigenvectors"))) props.stats = atoi(v) != 0;
             else if ((v = val(line, "slip arrows"))) props.faults = (props.faults & ~1) | (atoi(v) != 0);
             else if ((v = val(line, "pt axes"))) props.faults = (props.faults & ~2) | (atoi(v) != 0 ? 2 : 0);
