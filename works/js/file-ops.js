@@ -12,7 +12,7 @@ import { archive } from '#archive';
 import { parseGcupkg, installGcupkg, gcupkgConsentDescriptor, gcupkgConsentPrompt } from '#gcupkg';
 import { mergeExamplesFromExtension } from './examples-loader.js';
 import { evaluateWorksScript } from './extension-loader.js';
-import { declarePackageServices } from './extension-services.js';
+import { declarePackageServices, undeclarePackageServices } from './extension-services.js';
 import { registerPackageSurfaceTools } from './surface-tools.js';
 import { trustPackage } from './lib-trust.js';
 import { installRequiresClosure } from './registry.js';
@@ -699,7 +699,9 @@ export async function installGcupkgBytes(bytes, filename) {
   // §3.9 — declare the just-installed package's services cold (the data-manifest
   // counterpart to works.js). Without this the boot scan is the only declarer, so
   // a runtime-installed service would need a reload to become callable.
-  try { await declarePackageServices(parsed.meta.name); }
+  // A reinstall: the old version's services go first (a running one keeps its
+  // name until disconnected), then the new version's are declared cold.
+  try { await undeclarePackageServices(parsed.meta.name); await declarePackageServices(parsed.meta.name); }
   catch (e) { console.warn('[works] post-install service declaration failed:', e.message); }
 
   // Same for the package's gcu.agentTools — register them live so a just-installed

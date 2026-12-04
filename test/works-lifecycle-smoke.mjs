@@ -244,6 +244,62 @@ const { page, errors } = await boot(context);
   await p2.close();
 }
 
+// ── 5. Liveness: a surface that didn't start, or stopped answering, says so ─
+{
+  // Short timings so this runs in seconds (defaults: 20 s / 15 s / 5 s).
+  const tabId = await page.evaluate(() => {
+    const W = window.WKS;
+    Object.assign(W.liveness, { readyTimeout: 1, every: 400, timeout: 300 });
+    window.__sawStart = false;
+    const id = W.spawnSurface('stub', { path: '/projects', title: 'Live' });
+    const el = W.surfaces.get(id).el;
+    new MutationObserver(() => { if (el.querySelector('.works-surface-problem')) window.__sawStart = true; })
+      .observe(el, { childList: true });
+    return id;
+  });
+  await waitReady(page, tabId);
+  await page.waitForTimeout(300);
+  const s1 = await page.evaluate((id) => ({ saw: window.__sawStart, shown: !!window.WKS.surfaces.get(id).el.querySelector('.works-surface-problem') }), tabId);
+  checks['liveness: a surface not Ready in time shows the start notice, and Ready clears it'] = s1.saw && !s1.shown;
+  // Kill its document (its bus dies with it) while the shell stays fine.
+  await page.evaluate((id) => { window.WKS.surfaces.get(id).iframe.src = 'about:blank'; }, tabId);
+  const shown = await page.waitForFunction((id) => {
+    const box = window.WKS.surfaces.get(id)?.el.querySelector('.works-surface-problem');
+    return box && /stopped answering/.test(box.textContent);
+  }, tabId, { timeout: 8000 }).then(() => true, () => false);
+  checks['liveness: a surface whose bus died shows "stopped answering"'] = shown;
+  const badge = await page.evaluate((id) => document.querySelector(`.rails-tab[data-tab-id="${id}"] .rails-tab-badge`)?.textContent, tabId);
+  checks['liveness: its tab carries a badge'] = badge === '!';
+  // Reload brings it back on a fresh channel.
+  await page.evaluate((id) => window.WKS.surfaces.get(id).el.querySelector('.works-surface-problem-primary').click(), tabId);
+  await waitReady(page, tabId);
+  await page.waitForTimeout(1200);   // a few pings
+  const after = await page.evaluate((id) => ({
+    overlay: !!window.WKS.surfaces.get(id).el.querySelector('.works-surface-problem'),
+    badge: document.querySelector(`.rails-tab[data-tab-id="${id}"] .rails-tab-badge`)?.textContent || '',
+  }), tabId);
+  checks['liveness: Reload restarts it (Ready, overlay and badge gone)'] = !after.overlay && after.badge === '';
+  await page.evaluate((id) => { Object.assign(window.WKS.liveness, { readyTimeout: 20000, every: 15000, timeout: 5000 }); window.WKS.rails.closeTab(id); }, tabId);
+}
+
+// ── 6. Uninstalling a package withdraws its services ──────────────────────
+{
+  const r = await page.evaluate(async () => {
+    const W = window.WKS;
+    const call = async () => {
+      try { await W.worksBus.call({ to: 'pipeline', path: '/', interface: 'Pipeline', member: 'NodeTypes' }, [], { timeout: 8000 }); return 'ok'; }
+      catch (e) { return e.code || String(e.message); }
+    };
+    const before = await call();                 // activates the workbench's pipeline service
+    await W.uninstallExtension('@gcu/workbench');
+    const after = await call();
+    return { before, after };
+  });
+  checks['uninstall: a running service answers before'] = r.before === 'ok';
+  checks['uninstall: ... and is gone after (not left running)'] = /NameHasNoOwner|ServiceUnknown|NoOwner/.test(r.after);
+  if (!(/NoOwner/.test(r.after))) notes.push('pipeline after uninstall: ' + r.after);
+}
+
 checks['no page errors'] = errors.length === 0;
 
 await browser.close();

@@ -27,6 +27,7 @@ import { refreshTree } from './tree.js';
 import { metaGet, metaSet } from './meta.js';
 import { untrustPackage } from './lib-trust.js';
 import { forgetInstalled } from './gcudat-install.js';
+import { undeclarePackageServices } from './extension-services.js';
 
 function _libPathFor(name) {
   return /^@[\w.-]+\/[\w.-]+$/.test(name) ? '/lib/' + name : '/lib/local/' + name;
@@ -54,6 +55,11 @@ export async function uninstallExtension(pkgName) {
     // _registered; clear via the public surface.
     window.auditable._shellRegistered?.delete?.(pkgName);
   }
+
+  // 1b. Withdraw its services (a running one is disconnected) — before the
+  //     wipe, while its package.json still names them.
+  try { await undeclarePackageServices(pkgName); }
+  catch (e) { console.warn('[uninstall] services:', e.message); }
 
   // 2. Wipe the disk footprint.
   const libPath = _libPathFor(pkgName);

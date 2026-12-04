@@ -849,3 +849,30 @@ test('capability: a gate policy with paths gates only calls on those paths', asy
     assert.equal(await call('Write', ['/lib/x']), 'w:/lib/x', 'a grant opens it');
   } finally { h.teardown(); }
 });
+
+test('undeclareService: a running service is disconnected; a new declaration starts cold', async () => {
+  const h = harness();
+  try {
+    let version = 1, activations = 0;
+    const declare = () => h.broker.declareService('swap', {
+      activator: async () => {
+        activations++;
+        const v = version;
+        const { bus } = await h.join({ client: 'swap-impl' });
+        bus.expose('/', { Demo: { methods: { Which: () => v } } });
+        await bus.claim('swap');
+      },
+    });
+    declare();
+    const { bus: caller } = await h.join({ client: 'caller' });
+    const which = () => caller.call({ to: 'swap', path: '/', interface: 'Demo', member: 'Which' }, [], { timeout: 2000 });
+    assert.equal(await which(), 1);
+    assert.deepEqual(h.broker.undeclareService('swap'), { wasDeclared: true, disconnected: true });
+    await assert.rejects(which(), (e) => e.code === ERR.NameHasNoOwner, 'gone once undeclared');
+    version = 2;
+    declare();                                   // a reinstall declares it again
+    assert.equal(await which(), 2, 'the new code activates, not the old peer');
+    assert.equal(activations, 2);
+    assert.deepEqual(h.broker.undeclareService('never'), { wasDeclared: false, disconnected: false });
+  } finally { h.teardown(); }
+});

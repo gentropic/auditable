@@ -94,7 +94,7 @@ export async function showSetupDialog(opts = {}) {
     render: (body, ctx) => {
       body.innerHTML = '';
       const wrap = document.createElement('div');
-      wrap.style.cssText = 'min-width:420px; max-width:520px; display:flex; flex-direction:column; gap:12px;';
+      wrap.style.cssText = 'width:min(520px, calc(100vw - 64px)); display:flex; flex-direction:column; gap:12px;';
 
       const intro = document.createElement('div');
       intro.style.cssText = 'color:var(--au-fg-soft); font-size:12px; line-height:1.5;';
@@ -212,8 +212,13 @@ export async function showSetupDialog(opts = {}) {
         : '○ offline — Minimal works now; for more, reconnect or use a full edition';
       wrap.appendChild(status);
 
+      // The footer sticks to the bottom of the dialog's scrolling body: with the
+      // four profiles' package lists the dialog is taller than a 1440×900 window,
+      // and the Set up button used to sit below the fold.
       const footer = document.createElement('div');
-      footer.style.cssText = 'display:flex; justify-content:flex-end; gap:8px; margin-top:2px;';
+      footer.style.cssText = 'display:flex; justify-content:flex-end; gap:8px; position:sticky; bottom:calc(-1 * var(--ui-padding, 8px)); '
+        + 'margin:2px calc(-1 * var(--ui-padding, 8px)) calc(-1 * var(--ui-padding, 8px)); padding:8px var(--ui-padding, 8px); '
+        + 'background:var(--au-surface); border-top:1px solid var(--au-border);';
       const secondary = _btn(firstRun ? 'Skip (Minimal)' : 'Cancel', false);
       const primary = _btn(firstRun ? 'Set up' : 'Apply', true);
       secondary.addEventListener('click', () => {
@@ -236,6 +241,10 @@ export async function showSetupDialog(opts = {}) {
         if (custom) customInput.focus();
       }
       repaint();
+      // Start with the focus on the SELECTED card's radio. The browser otherwise
+      // focuses the first one, and its focus ring next to another card's
+      // "selected" colouring read as two choices.
+      setTimeout(() => { const r = rows.find((x) => x.value === selected); if (r && !custom) r.radio.focus(); }, 0);
 
       // Run the provisioning, swap the body to a progress/summary view, close on done.
       async function runSetup(minimal) {

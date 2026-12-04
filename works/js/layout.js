@@ -41,7 +41,7 @@ export function setupLayout() {
               + (e && e.message ? e.message : 'it may have been uninstalled') + '.';
           }
         }
-        if (rec) return rec.iframe;
+        if (rec) return rec.el;
       }
       const d = document.createElement('div');
       d.className = 'works-panel-placeholder';

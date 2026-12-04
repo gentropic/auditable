@@ -563,6 +563,19 @@ export function createBroker() {
     declared.set(name, { activator, permission: opts && opts.permission, activating: null });
   }
 
+  // Withdraw a declared service (its package was uninstalled or is being
+  // replaced). The declaration goes, and if the service is running, the peer
+  // that owns the name is disconnected: its names are released and calls in
+  // flight to it are rejected. A later declareService of the same name starts
+  // cold again. (The service's already-imported code can't be unloaded from the
+  // realm; it is simply no longer reachable over the bus.)
+  function undeclareService(name) {
+    const wasDeclared = declared.delete(name);
+    const owner = owners.get(name);
+    if (owner) disconnect(owner);
+    return { wasDeclared, disconnected: !!owner };
+  }
+
   async function _activateThenRoute(fromUnique, msg) {
     const d = declared.get(msg.to);
     try {
@@ -583,5 +596,5 @@ export function createBroker() {
     route(fromUnique, msg);   // now resolves through the owner table
   }
 
-  return { connect, disconnect, stats, inspect, declareService, gate, grant, revoke, revokeAll };
+  return { connect, disconnect, stats, inspect, declareService, undeclareService, gate, grant, revoke, revokeAll };
 }

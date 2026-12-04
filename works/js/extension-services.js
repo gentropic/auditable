@@ -81,6 +81,28 @@ function _makeActivator(pkgName, libPath, svc) {
 // Returns the declared names. Shared by the boot scan and the post-install path
 // (file-ops.js installGcupkgBytes) so a runtime-installed service is usable
 // without a reload — the mirror of evaluateWorksScript for surfaces.
+const _declaredBy = new Map();   // package name → service names it declared
+
+// Withdraw every service a package declared (uninstall, or before a reinstall
+// declares the new version's): the declaration goes and a running service's
+// peer is disconnected, so the next call activates the NEW code. Uses what was
+// declared, falling back to the package.json still on disk.
+export async function undeclarePackageServices(pkgName) {
+  if (!WKS.broker) return [];
+  let names = _declaredBy.get(pkgName);
+  if (!names) {
+    try {
+      const pkg = JSON.parse(await WKS.vfs.readFile(_libPathFor(pkgName) + '/package.json', 'utf8'));
+      names = ((pkg.gcu && pkg.gcu.services) || []).map((s) => s && s.name).filter(Boolean);
+    } catch { names = []; }
+  }
+  for (const n of names) {
+    try { WKS.broker.undeclareService(n); } catch (e) { console.warn(`[works] undeclare "${n}" (${pkgName}) failed:`, e); }
+  }
+  _declaredBy.delete(pkgName);
+  return names;
+}
+
 export async function declarePackageServices(pkgName) {
   if (!WKS.broker || !WKS.vfs) return [];
   const libPath = _libPathFor(pkgName);
@@ -101,6 +123,7 @@ export async function declarePackageServices(pkgName) {
       console.warn(`[works] service-scan: declare "${svc.name}" (${pkgName}) failed:`, e);
     }
   }
+  _declaredBy.set(pkgName, declared);
   return declared;
 }
 

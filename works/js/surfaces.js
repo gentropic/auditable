@@ -163,6 +163,134 @@ export function targetForTab(tabId) {
   return stackId ? { to: 'stack', stackId } : undefined;
 }
 
+// Connect a surface record to the bus — at spawn, and again on Reload. Each
+// wiring is a generation: a welcome or a liveness check from an older one is
+// ignored.
+function _wire(rec) {
+  const gen = rec.gen = (rec.gen || 0) + 1;
+  // One A-Bus channel per surface: the shell keeps port1 (broker side), the
+  // surface receives port2 in its welcome. A surface's identity is the shell's
+  // assignment ('surface:<kind>'), not what its Hello claims — it can't pose as
+  // an agent or as the shell.
+  const ch = new MessageChannel();
+  const uniqueName = WKS.broker.connect(ch.port1, { clientId: 'surface:' + rec.kind });
+  rec.uniqueName = uniqueName;
+  rec.ready = false;
+  _byUnique.set(uniqueName, rec.tabId);
+
+  // Capability-security §4: the shell (the TCB) vouches for its own built-in
+  // surfaces — privileged capabilities are granted here by trusted kind, scoped
+  // to exactly what that kind needs. Untrusted principals (notebooks, installed
+  // .gcupkg surfaces) get nothing here.
+  for (const cap of (PRIVILEGED_GRANTS[rec.kind] || [])) WKS.broker.grant(uniqueName, cap);
+
+  // Hand the surface its port + bootstrap once its document has loaded.
+  rec.iframe.addEventListener('load', () => {
+    if (rec.gen !== gen) return;
+    rec.iframe.contentWindow.postMessage(
+      {
+        type: 'abus:welcome',
+        port: ch.port2,
+        tab: { id: rec.tabId, path: rec.path, kind: rec.kind },
+        // The home's KIND only. Surfaces are opaque-origin sandboxed frames: they
+        // can't open the shell's IndexedDB, and a FileSystemDirectoryHandle can't
+        // even be posted to them — it fails to deserialize, the frame gets a
+        // `messageerror` instead of this welcome, and no surface boots at all on a
+        // disk-folder home. All workspace I/O goes through works.VFS.
+        home: WKS.home ? { kind: WKS.home.kind } : null,
+      },
+      '*', [ch.port2]);
+  }, { once: true });
+
+  // A surface that never signals Ready didn't start (a boot error).
+  setTimeout(() => {
+    if (rec.gen === gen && !rec.ready && WKS.surfaces.get(rec.tabId) === rec) _showProblem(rec, 'start');
+  }, LIVENESS.readyTimeout);
+}
+
+// ── Liveness ────────────────────────────────────────────────────────────────
+// Surfaces run on the shell's own thread (measured: a busy loop in a sandboxed
+// frame stops the shell's timers too), so a HUNG surface hangs the shell with
+// it and nothing here can see it while it lasts. What the shell can see: a
+// surface that never started, and one whose bus died while the shell is fine.
+// A ping that ran long because the shell itself was blocked (a long
+// synchronous cell, say) doesn't count, and it takes two misses in a row. The
+// shell never reloads a surface by itself — the tab says so and offers Reload.
+// Timings (ms). Mutable so a smoke can run them in seconds: WKS.liveness.
+const LIVENESS = { readyTimeout: 20000, every: 15000, timeout: 5000 };
+
+function _watchAlive(rec) {
+  const gen = rec.gen;
+  let misses = 0;
+  const tick = async () => {
+    if (rec.gen !== gen || WKS.surfaces.get(rec.tabId) !== rec) return;
+    const t0 = Date.now();
+    let ok = true;
+    try {
+      await WKS.worksBus.call({ to: rec.uniqueName, path: '/', interface: 'Peer', member: 'Ping' }, [],
+        { timeout: LIVENESS.timeout });
+    } catch { ok = false; }
+    if (rec.gen !== gen) return;
+    const blocked = Date.now() - t0 > LIVENESS.timeout + 2000;   // the shell itself was stalled
+    if (ok) { misses = 0; if (rec.problem === 'answer') _hideProblem(rec); }
+    else if (!blocked && ++misses >= 2) _showProblem(rec, 'answer');
+    setTimeout(tick, LIVENESS.every);
+  };
+  setTimeout(tick, LIVENESS.every);
+}
+
+function _showProblem(rec, kind) {
+  rec.problem = kind;
+  let box = rec.el.querySelector('.works-surface-problem');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'works-surface-problem';
+    rec.el.appendChild(box);
+  }
+  box.innerHTML = '';
+  const msg = document.createElement('p');
+  msg.textContent = kind === 'start'
+    ? 'This ' + (kindDef(rec.kind)?.label || rec.kind) + ' surface didn\'t start.'
+    : 'This ' + (kindDef(rec.kind)?.label || rec.kind) + ' surface stopped answering.';
+  const hint = document.createElement('p');
+  hint.className = 'works-surface-problem-hint';
+  hint.textContent = kind === 'start'
+    ? 'Reloading it runs it again from the start.'
+    : 'Reloading it starts it again; edits it had not saved yet are lost.';
+  const actions = document.createElement('div');
+  const reload = document.createElement('button');
+  reload.textContent = 'Reload';
+  reload.className = 'works-surface-problem-primary';
+  reload.addEventListener('click', () => reloadSurface(rec.tabId));
+  const close = document.createElement('button');
+  close.textContent = 'Close';
+  close.addEventListener('click', () => WKS.rails.closeTab(rec.tabId));
+  actions.append(reload, close);
+  box.append(msg, hint, actions);
+  try { WKS.rails.updateTab(rec.tabId, { badge: '!' }); } catch { /* */ }
+}
+
+function _hideProblem(rec) {
+  rec.problem = null;
+  rec.el.querySelector('.works-surface-problem')?.remove();
+  try { WKS.rails.updateTab(rec.tabId, { badge: '' }); } catch { /* */ }
+}
+
+// Start a surface over: drop its bus peer, load its page again, welcome it on a
+// fresh channel. Whatever it hadn't saved is gone (the user chose this).
+export function reloadSurface(tabId) {
+  const rec = WKS.surfaces.get(tabId);
+  if (!rec) return false;
+  _hideProblem(rec);
+  if (rec.uniqueName) {
+    _byUnique.delete(rec.uniqueName);
+    try { WKS.broker.disconnect(rec.uniqueName); } catch { /* */ }
+  }
+  _wire(rec);
+  rec.iframe.src = surfaceUrl(rec.kind);   // re-setting src navigates again
+  return true;
+}
+
 // Create a surface (iframe + A-Bus channel + record) for a given tab id.
 // Used by spawnSurface for a brand-new tab, and by layout.js renderPanel
 // when a tab is being restored from a saved layout.
@@ -194,45 +322,18 @@ export function createSurface(tabId, kind, opts = {}) {
   // the real surface — no about:blank phase, no double-fired welcome.
   iframe.src = surfaceUrl(kind);
 
-  // One A-Bus channel per surface: the shell keeps port1 (broker side),
-  // the surface receives port2 in its welcome.
-  const ch = new MessageChannel();
-  // A surface's identity is the shell's assignment ('surface:<kind>'), not
-  // what its Hello claims — it can't pose as an agent or as the shell.
-  const uniqueName = WKS.broker.connect(ch.port1, { clientId: 'surface:' + kind });
-  _byUnique.set(uniqueName, tabId);
-
-  // Capability-security §4: the shell (the TCB) vouches for its own built-in
-  // surfaces — privileged capabilities are granted here by trusted kind, at
-  // spawn, scoped to exactly what that kind needs. Untrusted principals
-  // (notebooks, installed .gcupkg surfaces) get nothing here; they go through
-  // the consent flow instead. Today: only the inspector reaches gated Inspect.
-  for (const cap of (PRIVILEGED_GRANTS[kind] || [])) WKS.broker.grant(uniqueName, cap);
-
   const rec = {
-    tabId, kind, uniqueName, iframe,
+    tabId, kind, iframe, uniqueName: null,
     path: opts.path || '/', title: opts.title || def.label,
     ready: false, dirty: false,
   };
+  // The tab's pane: the iframe plus a problem overlay (didn't start / stopped
+  // answering) that sits over it when needed.
+  rec.el = document.createElement('div');
+  rec.el.className = 'works-surface-pane';
+  rec.el.appendChild(iframe);
   WKS.surfaces.set(tabId, rec);
-
-  // Hand the surface its port + bootstrap once its document has loaded.
-  iframe.addEventListener('load', () => {
-    iframe.contentWindow.postMessage(
-      {
-        type: 'abus:welcome',
-        port: ch.port2,
-        tab: { id: tabId, path: rec.path, kind },
-        // The home's KIND only. Surfaces are opaque-origin sandboxed frames: they
-        // can't open the shell's IndexedDB, and a FileSystemDirectoryHandle can't
-        // even be posted to them — it fails to deserialize, the frame gets a
-        // `messageerror` instead of this welcome, and no surface boots at all on a
-        // disk-folder home. All workspace I/O goes through works.VFS.
-        home: WKS.home ? { kind: WKS.home.kind } : null,
-      },
-      '*', [ch.port2]);
-  });
-
+  _wire(rec);
   return rec;
 }
 
@@ -553,6 +654,8 @@ export function setupSurfaces() {
     const arg = (msg.args || [])[0];
     if (msg.member === 'Ready') {
       rec.ready = true;
+      if (rec.problem) _hideProblem(rec);
+      _watchAlive(rec);
     } else if (msg.member === 'TitleChanged') {
       rec.title = arg;
       WKS.rails.updateTab(tabId, { title: arg });
@@ -584,6 +687,8 @@ export function setupSurfaces() {
   // Tell open surfaces when their file or project moves (§5.2 Relocated).
   // tree.js renames emit this; a surface under the moved path gets its new path.
   WKS.relocateSurfaces = relocateSurfaces;
+  WKS.reloadSurface = reloadSurface;     // start a surface over (the problem overlay's Reload)
+  WKS.liveness = LIVENESS;               // liveness timings (tests shorten them)
 
   // Track the focused tab so the menubar's contextual surface actions (Run All
   // on the active notebook, etc.) know what to act on.
