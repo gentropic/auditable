@@ -1414,16 +1414,20 @@ async function applyFilter(str, c = current) {
   try { predicate = compileBool(str, cols, { decimal: c.d.decimal }); } catch (e) { return filterErr(e, c); }
   filterOk(c);
   say(c, 'filtering…');
-  // on a .dm or a Parquet, PROJECT the scan to the predicate's referenced columns
-  // (.dm: strided decode; Parquet: only those column chunks). Skip when calc columns
-  // are in play (their formulas may reach any column → full decode is required).
+  // PROJECT the scan to the predicate's referenced columns: a .dm (strided decode), a
+  // Parquet (only those column chunks), a CSV (only those fields made into strings, where
+  // the block is plain -- cursor.js's fast path). Skip when calc columns are in play (their
+  // formulas may reach any column → full decode is required); when two columns share a name
+  // (a CSV's header may repeat one: which the predicate reads is the compiler's business);
+  // and when any name the predicate uses isn't a column -- whole rows then, never a guess.
   let projCols = null;
-  if ((c.dm || c.parquet) && (!c.calcs || !c.calcs.length)) {
+  if ((c.dm || c.parquet || c.d.kind === 'delimited') && (!c.calcs || !c.calcs.length)) {
     try {
       const idxOf = new Map(c.d.schema.map((s, i) => [String(s.name).toLowerCase(), i]));
       const need = new Set();
-      for (const d of deps(str)) { const i = idxOf.get(String(d).toLowerCase()); if (i != null) need.add(i); }
-      projCols = need.size ? [...need] : null;
+      let all = idxOf.size === c.d.schema.length;
+      for (const d of deps(str)) { const i = idxOf.get(String(d).toLowerCase()); if (i != null) need.add(i); else all = false; }
+      projCols = all && need.size ? [...need] : null;
     } catch { projCols = null; }
   }
   const ac = newFooterScan();
