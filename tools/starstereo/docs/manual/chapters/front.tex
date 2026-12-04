@@ -91,6 +91,18 @@ names are trademarks of their owners.
 \par}
 \cleardoublepage
 
+% ---- the dedication: real, not lore (as the notices' note on the dates is). The programs named, not the people:
+% Appendix G names them all, and a list here would leave someone out (Arthur, 2026-12-04) ----
+% (on the page's centre, not the text block's: the wide edition's block sits left of it, for the margin notes)
+\thispagestyle{empty}
+\null
+\begin{tikzpicture}[remember picture, overlay]
+  \node[align=center, inner sep=0, font=\itshape] at ([yshift=0.12\paperheight]current page.center)
+    {To the people who wrote TRADE, TRADE-AP and ESTER,\\[2pt] who did this first, for real.\\[14pt]
+     \upshape\small (Appendix~\ref{ap:reallife})};
+\end{tikzpicture}
+\cleardoublepage
+
 % ---- the contents ----
 \setcounter{tocdepth}{1}
 \tableofcontents
