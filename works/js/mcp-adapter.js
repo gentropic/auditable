@@ -504,14 +504,22 @@ async function ensureWriteScope(identity, path) {
 // identity. Reads are ungated; this grant lets the agent's WRITES through the
 // VFS gate, confined to pathPrefix. The Settings panel + a consent dialog call
 // these; they don't need the shim (so works-smoke can exercise the gate directly).
+// The interfaces an agent's write consent covers: file writes, notebook cell
+// edits, and surface tools' mutations — and nothing else. (It used to be
+// interface '*': an unscoped "entire workspace" grant then also reached the
+// gated Shell / Extension / Settings / Mcp / Updates members — installing
+// packages, granting agents, replacing the shell.)
+const AGENT_GRANT_INTERFACES = ['VFS', 'Notebook', 'SurfaceTools'];
+
 export function grantAgent(identity, opts = {}) {
-  const id = WKS.broker.grant('agent:' + (identity || 'default'), {
-    // interface:'*' so ONE folder grant authorizes both VFS writes and notebook
-    // cell edits within scope (Inspect has no path arg → its scope check fails →
-    // still denied, so '*' doesn't leak the topology). The scope confines by path.
-    to: 'works', interface: '*', member: '*',
-    scope: opts.pathPrefix ? { pathPrefix: opts.pathPrefix } : null,
-  });
+  let id = null;
+  for (const iface of AGENT_GRANT_INTERFACES) {
+    const g = WKS.broker.grant('agent:' + (identity || 'default'), {
+      to: 'works', interface: iface, member: '*',
+      scope: opts.pathPrefix ? { pathPrefix: opts.pathPrefix } : null,
+    });
+    if (id == null) id = g;
+  }
   emitMcp('GrantsChanged', [listAgentGrants()]);
   logAgentAction({ tool: 'grant', identity: identity || 'default', summary: 'write · ' + (opts.pathPrefix || 'entire workspace'), ok: true });
   return id;
@@ -522,8 +530,17 @@ export function revokeAgent(identity) {
   logAgentAction({ tool: 'revoke', identity: identity || 'default', summary: n + ' grant(s)', ok: true });
   return n;
 }
+// One row per (agent, folder): a consent issues one grant per interface.
 export function listAgentGrants() {
-  return (WKS.broker.inspect().grants || []).filter((g) => String(g.grantee).startsWith('agent:'));
+  const seen = new Set(), out = [];
+  for (const g of (WKS.broker.inspect().grants || [])) {
+    if (!String(g.grantee).startsWith('agent:')) continue;
+    const key = g.grantee + '|' + ((g.scope && g.scope.pathPrefix) || '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ ...g, interface: AGENT_GRANT_INTERFACES.join('+') });
+  }
+  return out;
 }
 
 // Wire the shell as an MCP endpoint: connect the (single, spine) agent peer,

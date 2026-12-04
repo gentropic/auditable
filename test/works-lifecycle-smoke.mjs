@@ -231,6 +231,31 @@ const { page, errors } = await boot(context);
       sibling: await call(['/projects/agentzone2/a.txt', 'x']),
     };
   });
+{
+  // Even an UNSCOPED ("entire workspace") agent grant covers only files, cells
+  // and surface tools — not installing code, settings, agent grants or updates.
+  const u = await page.evaluate(async () => {
+    const W = window.WKS;
+    W.grantAgent('wide');
+    const peer = await W.connectAgentPeer('wide');
+    const call = async (i, m, a) => {
+      try { await peer.call({ to: 'works', path: '/', interface: i, member: m }, a); return 'ALLOWED'; }
+      catch (e) { return e.code || String(e.message); }
+    };
+    await W.vfs.mkdir('/projects/wide', { recursive: true });
+    return {
+      file: await call('VFS', 'Write', ['/projects/wide/a.txt', 'x']),
+      settings: await call('Settings', 'Set', [{ confirmDataPackInstall: false }]),
+      grant: await call('Mcp', 'GrantAgent', ['other', null]),
+      source: await call('Shell', 'RegistryAddSource', ['https://evil.example/registry.json', 'evil']),
+      rows: W.listAgentGrants().filter((g) => g.grantee === 'agent:wide').length,
+    };
+  });
+  checks['trust: an unscoped agent grant writes files'] = u.file === 'ALLOWED';
+  checks['trust: ... but reaches no gated Settings / Mcp / Shell member'] =
+    /AccessDenied/.test(u.settings) && /AccessDenied/.test(u.grant) && /AccessDenied/.test(u.source);
+  checks['trust: ... and lists as one grant'] = u.rows === 1;
+}
   checks['trust: an agent writes inside its granted folder'] = r.inside === 'ALLOWED';
   checks['trust: an agent can\'t escape its folder with ..'] = /AccessDenied/.test(r.escape);
   checks['trust: an agent grant doesn\'t cover a sibling folder'] = /AccessDenied/.test(r.sibling);
