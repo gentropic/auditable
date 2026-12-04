@@ -255,15 +255,48 @@ void stat_shape(const st_eigen *E, st_shape *s)
     }
 }
 
-s32 stat_bingham_test(const st_eigen *E, long n, int *level)
+/* chi-square with 5 degrees of freedom, the chance of s or more (s, the result Q16.16). An odd number of degrees has a
+   closed form (Abramowitz & Stegun 26.4.4-5): 2 Q(x) + sqrt(2/pi) x e^(-x^2/2) (1 + x^2/3), x = sqrt s -- Q(x), the
+   normal tail, phi(x) t (b1 + t (b2 + ... b5 t)), t = 1 / (1 + 0.2316419 x) (26.2.17: within 7.5e-8). So
+   p = e^(-s/2) sqrt(2/pi) (poly(t) + x (1 + s/3)) */
+s32 stat_chi2_5(s32 s)
 {
-    s32 sum = 0, d, st;
+    static const s32 B[5] = { 342933307L, -382857446L, 1912847369L, -1955558716L, 1428371292L };   /* Q2.30 */
+    s32 x, t, poly, e, a, term, p;
     int k;
-    for (k = 0; k < 3; k++) { d = (E->val[k] - FRAC_ONE / 3) >> 14; sum += mulsh(d, d, 16); }   /* Q16.16 */
-    st = mulsh(sum, FIX(15) / 2, 16);                    /* (15/2) sum, Q16.16; times n, saturating */
-    st = n > 0 && st > FIX(32767) / n ? FIX(32767) : st * (s32)n;
-    *level = st >= 988676L /* 15.086 */ ? 1 : st >= 725484L /* 11.070 */ ? 5 : 0;
+    if (s <= 0) return FIX(1);
+    if (s >= FIX(42)) return 0;                          /* (under 1e-7: no 65536th of it) */
+    x = (s32)isqrt32((u32)s << 8) << 4;                  /* sqrt s, Q16.16 (to 1/4096) */
+    t = divsh(FIX(1), FIX(1) + mulsh(x, 15181L /* 0.2316419 */, 16), 30);   /* Q2.30 */
+    for (poly = B[4], k = 3; k >= 0; k--) poly = B[k] + mulsh(t, poly, 30);
+    poly = mulsh(t, poly, 30);
+    a = mulsh(s >> 1, 94548L /* log2 e */, 16);          /* e^(-s/2) = 2^-a, a below 30.3 */
+    e = fix_exp2(FIX(14) - a);                           /* 2^(14-a) Q16.16: 2^-a in Q2.30 -- the small ones (e^-10 is 4.5e-5:
+                                                            three 65536ths) kept to the 2^30th, before the term multiplies them */
+    term = (poly >> 14) + mulsh(x, FIX(1) + s / 3, 16);
+    p = mulsh(mulsh(e, 52290L /* sqrt(2/pi) */, 16), term, 30);
+    return p < 0 ? 0 : p > FIX(1) ? FIX(1) : p;
+}
+s32 stat_bingham_test(const st_eigen *E, long n, int *level, s32 *p)
+{
+    s32 sum = 0, d, st = 0, q;
+    int k;
+    for (k = 0; k < 3; k++) { d = E->val[k] - FRAC_ONE / 3; sum += mulsh(d, d, 30); }   /* Q2.30: squared where the bits
+                                                            are (near uniform, S - 1/3 is a few hundredths) -- not after Q16.16 */
+    if (n > 0 && sum > 0) {                              /* (15n/2) sum, Q16.16 = sum (Q30) x 15n >> 15, at most 32 767 */
+        s32 m = (s32)(15L * (n > 100000000L ? 100000000L : n));
+        st = sum >= divsh(FIX(32767), m, 15) ? FIX(32767) : mulsh(sum, m, 15);
+    }
+    q = stat_chi2_5(st);
+    if (p) *p = q;
+    *level = q < FIX(1) / 100 ? 1 : q < FIX(1) / 20 ? 5 : 0;
     return st;
+}
+void stat_shape_tested(st_eigen *E, long n)
+{
+    int lev;
+    stat_bingham_test(E, n, &lev, 0);
+    if (!lev) E->shape = ST_UNIFORM;
 }
 
 static int cmp_s32(const void *a, const void *b) { s32 x = *(const s32 *)a, y = *(const s32 *)b; return x < y ? -1 : x > y; }

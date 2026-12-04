@@ -68,6 +68,7 @@ void analyse(void)
         st_fisher F;
         stat_tensor_w(dv, n, dw, T);
         st_eigen3(T, &E);
+        stat_shape_tested(&E, n);                        /* (uniform where Bingham's test can't rule it out) */
         K = st_woodcock(&E, &Kinf);
         if (stat_fisher(dv, n, dw, &F)) { mean = F.mean; rbar = F.rbar; }
         return;
@@ -75,6 +76,9 @@ void analyse(void)
 #endif
     st_tensor(dv, n, T);
     st_eigen3(T, &E);
+#ifndef FIELD_EDITION
+    stat_shape_tested(&E, n);                            /* (uniform where Bingham's test can't rule it out) */
+#endif
     K = st_woodcock(&E, &Kinf);
     st_mean(dv, n, &mean, &rbar);
 }

@@ -37,10 +37,12 @@ void stat_report_more(char *out, const char *nl)
     out += sprintf(out, "%sshape (Vollmer 1990)%s P %s  G %s  R %s  B %s%s C %s (Woodcock 1977)%s", nl, nl, a, b, c, d, nl, e, nl);
     fdec(a, S.i, 16, 2);
     out += sprintf(out, " intensity I %s (Lisle 1985: 0 uniform, 5 one direction)%s", a, nl);
-    st = stat_bingham_test(&E, n, &lev);
-    fdec(a, st, 16, 1);
-    out += sprintf(out, " uniformity (Bingham): %s, %s%s", a,
-                   lev == 1 ? "not uniform at 1%" : lev == 5 ? "not uniform at 5%" : "uniform can't be ruled out", nl);
+    {   s32 bp;
+        st = stat_bingham_test(&E, n, &lev, &bp);
+        fdec(a, st, 16, 1);
+        if (bp < 66) strcpy(b, "< 0.001"); else fdec(b, bp, 16, 3);   /* (66: a thousandth, in 65536ths) */
+        out += sprintf(out, " uniformity (Bingham): %s, p %s: %s%s", a, b,
+                       lev == 1 ? "not uniform at 1%" : lev == 5 ? "not uniform at 5%" : "uniform can't be ruled out", nl); }
     if (!stat_fisher(dv, n, dw, &F)) return;
     fatt(a, &F.mean, 0); fdec(b, F.rbar, 30, 4); fval(c, F.kappa);
     out += sprintf(out, "%sFisher (folded to S1)%s mean %s %s  R %s  kappa %s%s", nl, nl, akind ? "line" : "pole", a, b, c, nl);

@@ -93,7 +93,7 @@ const ghelp gcs_helps[] = {
     { "file.read", "file.read(path)", "a file's text", "s = file.read(\"notes.txt\")" },
     { "file.write", "file.write(path, text | list)", "text into a file (made, or written over); a list: its items, a line each", "file.write(\"x.txt\", [\"one\", \"two\"])" },
     { "file.exists", "file.exists(path)", "is there such a file?", "if file.exists(\"x.csv\") then ..." },
-    { "stats", "stats()", "the active layer's statistics: s1 s2 s3 (value, axis), k, shape, mean, r", "stats().k" },
+    { "stats", "stats()", "the active layer's statistics: s1 s2 s3 (value, axis), k, shape (uniform where Bingham's test can't rule it out), mean, r; uniform: s, p, rejected", "stats().uniform.p" },
     { "fisher", "fisher()", "Fisher's: n, mean, r, kappa, a95, t63", "fisher().kappa" },
     { "kent", "kent()", "Kent's (FB5): mean, major, minor, kappa, beta, e2, e3", "kent().beta" },
     { "bingham", "bingham()", "Bingham's: k2, k3, axes e1 e2 e3, values s1 s2 s3", "bingham().k3" },

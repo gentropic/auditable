@@ -155,6 +155,13 @@ static gval stats_rec(const st_eigen *e, s32 k, int kinf, const dvec *m, s32 rb,
     gr_set(r, "r", fixv(rb, 30));
     gr_set(r, "c", sh.c < 0 ? nanv() : fixv(sh.c, 16));
     gr_set(r, "p", fixv(sh.p, 16)); gr_set(r, "g", fixv(sh.g, 16)); gr_set(r, "b", fixv(sh.b, 16)); gr_set(r, "i", fixv(sh.i, 16));
+    {   grec *u = gr_new(3);                             /* uniform: Bingham's test -- its statistic, its p, and whether
+                                                            uniform is ruled out at 5% */
+        s32 st, bp;
+        int lev;
+        st = stat_bingham_test(e, nn, &lev, &bp);
+        gr_set(u, "s", fixv(st, 16)); gr_set(u, "p", fixv(bp, 16)); gr_set(u, "rejected", gv_bool(lev != 0));
+        gr_set(r, "uniform", gv_rec(u)); }
     return gv_rec(r);
 }
 #define NOTEXT gv_text("", 0)                     /* a missing text */
@@ -505,7 +512,7 @@ int ss_call(const gnode *at, const char *name, gval *a, int na, gval *out)
         if (na) {
             st_eigen e2; s32 T[6], k2; int kinf, kind; long nn;
             dvec *d = list_dirs(at, "stats", &a[0], 2, &nn, &kind);
-            st_tensor(d, nn, T); st_eigen3(T, &e2); k2 = st_woodcock(&e2, &kinf); st_mean(d, nn, &m, &rb);
+            st_tensor(d, nn, T); st_eigen3(T, &e2); stat_shape_tested(&e2, nn); k2 = st_woodcock(&e2, &kinf); st_mean(d, nn, &m, &rb);
             free(d);
             *out = stats_rec(&e2, k2, kinf, &m, rb, nn, kind); return 1;
         }

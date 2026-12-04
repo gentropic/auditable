@@ -28,6 +28,11 @@ const samples = {
   tocher: TOCHER.split('\n').filter((l) => /^\d/.test(l)).map((l) => l.split(',').slice(0, 2).map(Number)),
   cluster: Array.from({ length: 60 }, () => [(130 + (rnd() - 0.5) * 24 + 360) % 360, Math.min(89.5, 55 + (rnd() - 0.5) * 18)]),
   five: [[40, 30], [52, 35], [47, 28], [35, 33], [44, 40]],
+  // uniform on the sphere (dip from arccos of a uniform number): Bingham's p anywhere -- the test's middle, not its tail
+  uniform40: Array.from({ length: 40 }, () => [rnd() * 360, Math.acos(rnd()) / R]),
+  uniform300: Array.from({ length: 300 }, () => [rnd() * 360, Math.acos(rnd()) / R]),
+  // a weak preference: half of them loosely about one pole -- p near the 5% line
+  weak: Array.from({ length: 60 }, (_, i) => i % 2 ? [(200 + (rnd() - 0.5) * 120 + 360) % 360, Math.min(89.5, 40 + (rnd() - 0.5) * 70)] : [rnd() * 360, Math.acos(rnd()) / R]),
 };
 
 let fails = 0;
@@ -54,6 +59,8 @@ for (const [name, att] of Object.entries(samples)) {
   close('t63 (cos = 1 + ln 0.37 / kappa)', got.t63, fs_.kappa > 0.5 ? Math.acos(1 + Math.log(0.37) / fs_.kappa) / R : 180, 0.01);
   close('S1', got.l1, ev[0], 1e-5); close('S2', got.l2, ev[1], 1e-5); close('S3', got.l3, ev[2], 1e-5);
   close('Bingham statistic (relative)', got.bingham / ut.statistic, 1, 2e-3);
+  close('Bingham p (chi-square, 5 degrees; bearing\'s survival function)', got.p, ut.p, 3e-4);
+  close('... its level from p: 1 below 0.01, 5 below 0.05', got.level, ut.p < 0.01 ? 1 : ut.p < 0.05 ? 5 : 0, 0);
   close('Vollmer P', got.P, ev[0] - ev[1], 2e-4); close('G', got.G, 2 * (ev[1] - ev[2]), 2e-4); close('R', got.R, 3 * ev[2], 2e-4);
   close('Woodcock C', got.C, Math.log(ev[0] / ev[2]), 2e-3);
   close('Lisle I = 7.5 sum (S - 1/3)^2', got.I, 7.5 * ev.reduce((a, l) => a + (l - 1 / 3) ** 2, 0), 5e-4);   // (dI/dS = 15(S - 1/3): the S tolerance, times ~9)

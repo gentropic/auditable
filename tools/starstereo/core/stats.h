@@ -31,8 +31,13 @@ typedef struct { s32 p, g, r, b, c, i; } st_shape;  /* (lower case: data.h has a
 void stat_shape(const st_eigen *E, st_shape *s);
 
 /* uniformity, Bingham's test for axial data: (15n/2) sum (Si - 1/3)^2 against chi-square with 5 degrees of freedom;
-   returns the statistic (Q16.16) and *level: 1 (significant at 1%), 5 (at 5%) or 0 (uniform can't be ruled out) */
-s32  stat_bingham_test(const st_eigen *E, long n, int *level);
+   returns the statistic (Q16.16), *p its chance under uniformity (Q16.16; p may be null) and *level: 1 (significant at
+   1%), 5 (at 5%) or 0 (uniform can't be ruled out) */
+s32  stat_bingham_test(const st_eigen *E, long n, int *level, s32 *p);
+s32  stat_chi2_5(s32 s);                         /* P(chi-square, 5 degrees >= s), Q16.16 both */
+/* the shape as the test allows: uniform where Bingham's can't rule it out at 5%, else E's own (cluster / girdle) --
+   so too few, or too scattered, measurements aren't called a girdle */
+void stat_shape_tested(st_eigen *E, long n);
 
 /* Terzaghi (1965): a plane met by a scanline or a hole at angle delta between its pole and the line is under-sampled
    by cos(delta); weight 1/|cos delta|, capped (Yow 1987) at wmax. The weight of one pole */
