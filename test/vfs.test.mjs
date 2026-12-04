@@ -499,6 +499,18 @@ describe('VFS mount table', () => {
     assert.deepEqual([...r], [11, 12, 13]);
   });
 
+  it('AbusBackend turns a remote error code back into a VFSError', async () => {
+    const { AbusBackend } = await import('../ext/vfs/index.js');
+    const bus = { async call(addr) {
+      if (addr.member === 'Exists') return false;
+      const e = new Error('no such file or directory: /p/x'); e.code = 'Error.Internal'; e.data = { code: 'ENOENT' }; throw e;
+    } };
+    const be = new AbusBackend({ bus, service: 'works', root: '' });
+    await assert.rejects(be.stat('/p/x'), (e) => e instanceof VFSError && e.code === 'ENOENT');
+    const plain = new AbusBackend({ bus: { async call() { throw new Error('down'); } } });
+    await assert.rejects(plain.readFile('/a'), (e) => !(e instanceof VFSError) && e.message === 'down', 'no code: the error passes as is');
+  });
+
   it('writeRange / truncate on a backend that cannot seek (read, splice, write back)', async () => {
     const vfs = await VFS.create();
     assert.equal(vfs.capabilities('/').rangeWritable, false);

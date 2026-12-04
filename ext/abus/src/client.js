@@ -99,7 +99,11 @@ export async function connect(port, opts = {}) {
       ok(result === undefined ? [] : [result]);
     } catch (e) {
       if (e instanceof AbusError) err(e.code, e.message, e.data);
-      else err(ERR.Internal, (e && e.message) || String(e));
+      // A thrown error's own string code (a VFSError's ENOENT, a Node errno)
+      // rides along as data.code, so the caller can tell "not found" from a
+      // real failure instead of seeing every error as Internal.
+      else err(ERR.Internal, (e && e.message) || String(e),
+        e && typeof e.code === 'string' && e.code ? { code: e.code } : undefined);
     }
   }
 

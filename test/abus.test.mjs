@@ -876,3 +876,18 @@ test('undeclareService: a running service is disconnected; a new declaration sta
     assert.deepEqual(h.broker.undeclareService('never'), { wasDeclared: false, disconnected: false });
   } finally { h.teardown(); }
 });
+
+test('errors: a thrown error\'s string code reaches the caller as data.code', async () => {
+  const h = harness();
+  try {
+    const svc = await h.join({ client: 'svc' });
+    await svc.bus.claim('fsvc');
+    svc.bus.expose('/', { F: { methods: { Read: () => { const e = new Error('no such file or directory: /x'); e.code = 'ENOENT'; throw e; }, Boom: () => { throw new Error('plain'); } } } });
+    const c = await h.join({ client: 'c' });
+    await settle();
+    await assert.rejects(c.bus.call({ to: 'fsvc', path: '/', interface: 'F', member: 'Read' }, []),
+      (e) => e.code === ERR.Internal && e.data && e.data.code === 'ENOENT' && /no such file/.test(e.message));
+    await assert.rejects(c.bus.call({ to: 'fsvc', path: '/', interface: 'F', member: 'Boom' }, []),
+      (e) => e.code === ERR.Internal && e.data === undefined, 'no code, no data');
+  } finally { h.teardown(); }
+});

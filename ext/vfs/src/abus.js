@@ -1,4 +1,5 @@
 import { Backend } from './backend.js';
+import { VFSError } from './error.js';
 
 // An A-Bus-proxy VFS backend. Forwards every operation to a remote VFS
 // service (the Auditable Works `works` service) over an A-Bus connection.
@@ -27,10 +28,18 @@ class AbusBackend extends Backend {
     return this._root + p;
   }
 
-  _call(member, args) {
-    return this._bus.call(
-      { to: this._service, path: '/', interface: 'VFS', member },
-      args);
+  // A remote VFSError arrives as a bus error carrying its code in data.code
+  // (@gcu/abus 0.2.0+); rethrow it as the VFSError it was, so ENOENT stays
+  // ENOENT here too — exists(), create-if-missing and errno-mapping callers
+  // (a guest OS over 9p) depend on it.
+  async _call(member, args) {
+    try {
+      return await this._bus.call({ to: this._service, path: '/', interface: 'VFS', member }, args);
+    } catch (e) {
+      const code = e && e.data && typeof e.data.code === 'string' ? e.data.code : null;
+      if (code) throw new VFSError(code, args && args[0], e.message);
+      throw e;
+    }
   }
 
   async readFile(p, encoding) {
