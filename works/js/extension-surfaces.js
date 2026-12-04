@@ -18,6 +18,7 @@
 // context-menu entry.
 
 import { WKS } from './state.js';
+import { readTrusted } from './lib-trust.js';
 import {
   registerKind, unregisterKind, registerExtensionSurface,
   processSurfaceHtml, setSurfaceBlob, ensureLibSource,
@@ -80,19 +81,28 @@ function _buildRegistryBoot(reg, order) {
     '})();\n';
 }
 
+// Every file of an assembled surface must be what the shell installed: the
+// notebook package's module tree is loaded into EVERY notebook, so a module
+// rewritten in /lib would be persistent code in all of them.
+async function _trusted(libRoot, rel, vfs) {
+  const src = await readTrusted(libRoot, rel, vfs);
+  if (src == null) throw new Error(`assemble: ${libRoot}/${rel} is not what Works installed — reinstall the package`);
+  return src;
+}
+
 // Assemble an `assemble: true` surface into its final HTML. Reads the
 // package's assembly.json, resolves every entry to a source (own modules from
 // the package dir, `lib` entries from the shell via ensureLibSource, `fragment`
 // entries by splicing another package's module set), reads boot.html, and
 // substitutes the __GCU_CLASSIC_<name>__ / __GCU_REGISTRY__ marker slots.
 async function _assembleSurface(libRoot, vfs) {
-  const assembly = JSON.parse(await vfs.readFile(libRoot + '/assembly.json', 'utf8'));
+  const assembly = JSON.parse(await _trusted(libRoot, 'assembly.json', vfs));
   const order = [];
   const reg = {};   // registry name → source
 
   for (const e of (assembly.entries || [])) {
     if (e.kind === 'module') {
-      reg[e.name] = await vfs.readFile(libRoot + '/' + e.file, 'utf8');
+      reg[e.name] = await _trusted(libRoot, e.file, vfs);
       order.push(e.name);
     } else if (e.kind === 'lib') {
       const src = await ensureLibSource(e.name, vfs);
@@ -104,10 +114,10 @@ async function _assembleSurface(libRoot, vfs) {
       // Splice the fragment package's module set in at this position. One
       // level only (fragments don't nest) — its assembly.json is modules-only.
       const fragRoot = _libPathFor(e.package);
-      const fragAsm = JSON.parse(await vfs.readFile(fragRoot + '/assembly.json', 'utf8'));
+      const fragAsm = JSON.parse(await _trusted(fragRoot, 'assembly.json', vfs));
       for (const fe of (fragAsm.entries || [])) {
         if (fe.kind !== 'module') continue;
-        reg[fe.name] = await vfs.readFile(fragRoot + '/' + fe.file, 'utf8');
+        reg[fe.name] = await _trusted(fragRoot, fe.file, vfs);
         order.push(fe.name);
       }
     }
@@ -122,7 +132,7 @@ async function _assembleSurface(libRoot, vfs) {
     classics[c] = src;
   }
 
-  let html = await vfs.readFile(libRoot + '/boot.html', 'utf8');
+  let html = await _trusted(libRoot, 'boot.html', vfs);
   for (const c of (assembly.classics || [])) {
     html = html.replace('/*__GCU_CLASSIC_' + c + '__*/', () => classics[c]);
   }

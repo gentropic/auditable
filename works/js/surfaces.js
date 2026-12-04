@@ -13,8 +13,25 @@ let _activeTabId = null;       // the focused tab (last activated) — drives th
 // spawn (capability-security §4). Keyed by surface kind → the scoped caps that
 // kind legitimately needs to reach gated services. This is the TCB vouching for
 // built-ins; anything not listed gets no privileged capability. Keep it minimal.
+// (bus.js lists what is gated.) Notebooks and installed surfaces get nothing.
+const _shellMembers = (members) => members.map((member) => ({ to: 'works', interface: 'Shell', member }));
 const PRIVILEGED_GRANTS = {
   inspector: [{ to: 'works', interface: 'Inspect', member: '*' }],
+  // The terminal is the user at a prompt: geas `pkg` / `profile` install and
+  // provision, and it edits any file.
+  terminal: [{ to: 'works', interface: '*', member: '*' }],
+  // The user's text editor may open and save /etc/works.json and the like.
+  text: [{ to: 'works', interface: 'VFS', member: '*' }, { to: 'works', interface: 'Settings', member: 'Set' }],
+  // The Library adds sources, installs entries, applies profile entries.
+  library: _shellMembers(['RegistryAddSource', 'RegistryRemoveSource', 'RegistryInstall',
+    'ProfileProvision', 'ProfileProvisionSpec']),
+  // Settings: preferences, mounts, the agent panel, PWA updates.
+  settings: [
+    { to: 'works', interface: 'Settings', member: 'Set' },
+    { to: 'works', interface: 'Mcp', member: '*' },
+    { to: 'works', interface: 'Updates', member: '*' },
+    ..._shellMembers(['UnmountAt']),
+  ],
 };
 
 // The focused surface record (or null) — the tab the shell menubar acts on.
@@ -180,7 +197,9 @@ export function createSurface(tabId, kind, opts = {}) {
   // One A-Bus channel per surface: the shell keeps port1 (broker side),
   // the surface receives port2 in its welcome.
   const ch = new MessageChannel();
-  const uniqueName = WKS.broker.connect(ch.port1);
+  // A surface's identity is the shell's assignment ('surface:<kind>'), not
+  // what its Hello claims — it can't pose as an agent or as the shell.
+  const uniqueName = WKS.broker.connect(ch.port1, { clientId: 'surface:' + kind });
   _byUnique.set(uniqueName, tabId);
 
   // Capability-security §4: the shell (the TCB) vouches for its own built-in

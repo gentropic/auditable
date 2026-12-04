@@ -14,6 +14,8 @@ import { mergeExamplesFromExtension } from './examples-loader.js';
 import { evaluateWorksScript } from './extension-loader.js';
 import { declarePackageServices } from './extension-services.js';
 import { registerPackageSurfaceTools } from './surface-tools.js';
+import { trustPackage } from './lib-trust.js';
+import { installRequiresClosure } from './registry.js';
 
 const basename = (p) => p.split('/').filter(Boolean).pop() || p;
 const parentOf = (p) => {
@@ -622,7 +624,10 @@ export async function installExtensionWithConsent(bytes, filename, kind = 'exten
     setStatus(`install cancelled — ${descriptor.name}`);
     return { cancelled: true, name: descriptor.name };
   }
-  await installGcupkgBytes(u8, filename);
+  const r = await installGcupkgBytes(u8, filename);
+  // A dropped or delegated package gets its dependencies too, as a registry
+  // install does (it was the only path that did).
+  await installRequiresClosure(r.libPath).catch((e) => console.warn('[works] dependency closure:', e));
   return { installed: true, name: descriptor.name, version: descriptor.version, integrityOk: parsed.integrity.ok };
 }
 
@@ -645,6 +650,8 @@ export async function installGcupkgBytes(bytes, filename) {
     vfs:              WKS.vfs,
     installedModules: typeof window !== 'undefined' ? window._installedModules : null,
   });
+  // Record what the shell just installed: only these bytes run in the shell.
+  await trustPackage(result.libPath);
 
   // Merge the extension's examples (if any) into the Help → Open example
   // picker. Without this, the examples land on disk but stay invisible

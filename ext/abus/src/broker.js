@@ -17,6 +17,29 @@
 
 import { PROTOCOL_VERSION, ERR, BUS_NAME, isValidName } from './protocol.js';
 
+// Normalize a slash path the way a VFS resolves it: collapse '//' and '.',
+// apply '..' (never above the root). Always absolute; no trailing slash.
+export function normalizeBusPath(p) {
+  const out = [];
+  for (const seg of String(p).split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') out.pop();
+    else out.push(seg);
+  }
+  return '/' + out.join('/');
+}
+// Is `p` the directory `prefix` or inside it? Both are normalized first, and
+// the match is on a segment boundary ('/a/b' is under '/a', '/ab' is not).
+export function pathUnder(p, prefix) {
+  const np = normalizeBusPath(p), nx = normalizeBusPath(prefix);
+  return nx === '/' || np === nx || np.startsWith(nx + '/');
+}
+
+// Identities only the host may assign. A peer's Bus.Hello can't claim one: an
+// agent's grants are keyed by its clientId, so a surface saying
+// "agent:default" would otherwise inherit them.
+const RESERVED_CLIENT_PREFIXES = ['agent:', 'surface:', 'shell'];
+
 // Create a broker. Returns { connect, disconnect, stats }.
 export function createBroker() {
   let nextUnique = 1;          // counter for ':N' unique names
@@ -26,6 +49,7 @@ export function createBroker() {
   const ports = new Map();     // uniqueName -> Port
   const owners = new Map();    // wellKnownName -> uniqueName
   const clientIds = new Map(); // uniqueName -> clientId string
+  const lockedIds = new Set(); // uniqueNames whose clientId the host assigned
   const subs = [];             // { subscriber, filter, subId }
   const pendingCalls = new Map(); // `${callerUnique}|${callId}` -> targetUnique
   // Cold-service declarations (works-contribution-registry-spec): wellKnownName ->
@@ -47,15 +71,31 @@ export function createBroker() {
   const grants = [];              // { id, grantee, to, interface, member, scope }
   let nextGrantId = 0;
 
+  // A path scope compares NORMALIZED paths on a segment boundary. A raw
+  // startsWith let '/projects/foo/../../lib/x' pass a '/projects/foo/' grant
+  // (the VFS resolves the '..'), and a prefix without a trailing slash matched
+  // sibling folders ('/projects/foo' covered '/projects/foobar').
   function scopeOk(scope, msg) {
     if (!scope) return true;
-    // Seed scope predicate: a path prefix matched against the first string arg.
-    // Real per-service scope predicates arrive with the migrating services.
     if (scope.pathPrefix != null) {
-      const a0 = msg.args && msg.args[0];
-      if (typeof a0 !== 'string' || !a0.startsWith(scope.pathPrefix)) return false;
+      const args = (msg.args || []);
+      // Every path argument must be in scope: a Move's destination as well as its source.
+      const n = msg.member === 'Move' ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        if (typeof args[i] !== 'string' || !pathUnder(args[i], scope.pathPrefix)) return false;
+      }
     }
     return true;
+  }
+  // Does a policy's `paths` filter cover this call? (A policy without `paths`
+  // covers every call it otherwise matches.)
+  function policyPathsMatch(policy, msg) {
+    if (!policy.paths) return true;
+    const idx = policy.pathArgs || [0];
+    return idx.some((i) => {
+      const a = msg.args && msg.args[i];
+      return typeof a === 'string' && policy.paths.some((p) => pathUnder(a, p));
+    });
   }
   // Does a single gate policy cover this call? Each filter is optional and
   // narrows (omitted = matches all): interfaces / members restrict to listed
@@ -67,6 +107,7 @@ export function createBroker() {
     if (policy.interfaces && !policy.interfaces.includes(msg.interface)) return false;
     if (policy.members && !policy.members.includes(msg.member)) return false;
     if (policy.principals && !policy.principals.some((p) => callerClientId && callerClientId.startsWith(p))) return false;
+    if (!policyPathsMatch(policy, msg)) return false;
     return true;
   }
   // The gated service this call hits: msg.to as a gated well-known name, or a
@@ -246,7 +287,7 @@ export function createBroker() {
           emitTraffic({ kind: 'denied', from: fromUnique, to: msg.to,
             path: msg.path, interface: msg.interface, member: msg.member, msgId: msg.id });
           replyErr(msg, fromUnique, ERR.AccessDenied,
-            `not authorized to call ${msg.to}.${msg.interface}.${msg.member}`);
+            `not authorized to call ${msg.to}.${msg.interface}.${msg.member}` + (typeof (msg.args && msg.args[0]) === 'string' && msg.args[0].startsWith('/') ? ` on ${msg.args[0]}` : ''));
           return;
         }
         if (!target) {
@@ -300,9 +341,14 @@ export function createBroker() {
         const info = (msg.args && msg.args[0]) || {};
         // Take the client tag (Hello carries it as `client`; the spec also
         // permits explicit `clientId` for back-compat with older callers).
-        const clientId = typeof info.clientId === 'string' ? info.clientId
-                       : typeof info.client === 'string'   ? info.client
-                       : '';
+        let clientId = typeof info.clientId === 'string' ? info.clientId
+                     : typeof info.client === 'string'   ? info.client
+                     : '';
+        if (lockedIds.has(fromUnique)) {
+          clientId = clientIds.get(fromUnique);          // the host's word stands
+        } else if (RESERVED_CLIENT_PREFIXES.some((p) => clientId.startsWith(p))) {
+          clientId = 'unverified:' + clientId;           // can't claim a host identity
+        }
         clientIds.set(fromUnique, clientId);
         replyOk(msg, fromUnique, [{
           uniqueName: fromUnique,
@@ -421,9 +467,16 @@ export function createBroker() {
   // ── connection lifecycle ─────────────────────────────────────────────
 
   // Attach a peer's port to the bus. Returns the assigned unique name.
-  function connect(port) {
+  // `opts.clientId` is a host-assigned identity: it is final (a Hello can't
+  // change it) and it may use a reserved prefix. Without it, the peer names
+  // itself in Hello, outside the reserved prefixes.
+  function connect(port, opts = {}) {
     const unique = `:${nextUnique++}`;
     ports.set(unique, port);
+    if (typeof opts.clientId === 'string' && opts.clientId) {
+      clientIds.set(unique, opts.clientId);
+      lockedIds.add(unique);
+    }
     port.onmessage = (ev) => route(unique, ev && 'data' in ev ? ev.data : ev);
     if (typeof port.start === 'function') port.start();
     // Node MessagePorts emit 'close'; browser ports don't — there the host
@@ -467,6 +520,7 @@ export function createBroker() {
     }
     ports.delete(unique);
     clientIds.delete(unique);
+    lockedIds.delete(unique);
     emitMonitorSignal('PeerLeft', [unique, clientId]);
   }
 

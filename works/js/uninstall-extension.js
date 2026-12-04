@@ -24,6 +24,9 @@ import {
   unregisterExtensionContextMenu,
 } from './context-menu-registry.js';
 import { refreshTree } from './tree.js';
+import { metaGet, metaSet } from './meta.js';
+import { untrustPackage } from './lib-trust.js';
+import { forgetInstalled } from './gcudat-install.js';
 
 function _libPathFor(name) {
   return /^@[\w.-]+\/[\w.-]+$/.test(name) ? '/lib/' + name : '/lib/local/' + name;
@@ -76,6 +79,13 @@ export async function uninstallExtension(pkgName) {
   const lockPath = '/lib/.gcu-lock.json';
   try {
     const lock = JSON.parse(await WKS.vfs.readFile(lockPath, 'utf8'));
+    // A builtin the user removed stays removed: without this note the next
+    // boot's builtin loader sees no lock entry and puts it straight back.
+    if (lock.modules && lock.modules[pkgName] && lock.modules[pkgName].kind === 'builtin') {
+      const removed = new Set((await metaGet('builtins.removed').catch(() => null)) || []);
+      removed.add(pkgName);
+      await metaSet('builtins.removed', [...removed]).catch(() => {});
+    }
     if (lock.modules && lock.modules[pkgName]) {
       delete lock.modules[pkgName];
       // Also drop a `<pkg>/adder` secondary entry if present.
@@ -84,6 +94,11 @@ export async function uninstallExtension(pkgName) {
       await WKS.vfs.writeFile(lockPath, JSON.stringify(lock, null, 2));
     }
   } catch { /* no lockfile or unreadable — fine */ }
+
+  // 3b. Forget its trust record and its registry-ledger entry (so an exported
+  //     profile no longer lists it).
+  await untrustPackage(libPath).catch(() => {});
+  await forgetInstalled(pkgName).catch(() => {});
 
   // 4. Notify any open notebook surface that /lib changed so it can
   //    diff _installedModules and drop the now-orphaned gcupkg entries.

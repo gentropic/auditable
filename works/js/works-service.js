@@ -16,9 +16,9 @@ import { showAbout } from './about.js';
 import { aggregateFromBuildLicenses } from '#licenses';
 import { archive } from '#archive';
 import { Dialog } from '#dialog';
-import { installExtensionWithConsent } from './file-ops.js';
+import { installExtensionWithConsent, installGcupkgBytes } from './file-ops.js';
 import { metaGet, metaSet } from './meta.js';
-import { getSources, addSourceSilent, removeSource, fetchRegistry, installByName, entryStatuses, checkUpdates } from './registry.js';
+import { getSources, addSourceSilent, removeSource, fetchRegistry, installByName, entryStatuses, checkUpdates, installRequiresClosure } from './registry.js';
 import { listProfiles, getProvisioned, provisionProfile, provisionProfileSpec, exportProfileSpec, getCatalogUrl } from './provision.js';
 import { bookDir, dataDir } from './paths.js';
 
@@ -56,7 +56,10 @@ export async function installLicensesToVfs(vfs) {
 
 export async function setupWorksService() {
   const ch = new MessageChannel();
-  WKS.broker.connect(ch.port1);
+  // The shell's own peer: host-assigned identity 'shell', granted everything on
+  // 'works' (bus.js gates the privileged members for everyone else).
+  const shellUnique = WKS.broker.connect(ch.port1, { clientId: 'shell' });
+  WKS.broker.grant(shellUnique, { to: 'works' });
   const bus = await connect(ch.port2, { client: 'works-shell' });
   WKS.worksBus = bus;
 
@@ -235,6 +238,15 @@ export async function setupWorksService() {
           installExtensionWithConsent(bytes, filename, kind || 'extension'),
 
         // ── Content registry (Library surface drives these over A-Bus) ──
+        // The terminal's `pkg install <file.gcupkg>`: the user typed it, so no
+        // dialog — but the SHELL installs it (trust record, works.js, services,
+        // dependency closure). Gated (bus.js); only the terminal holds it.
+        InstallPackage:       async (bytes, filename) => {
+          const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+          const r = await installGcupkgBytes(u8, filename);
+          await installRequiresClosure(r.libPath).catch((e) => console.warn('[works] dependency closure:', e));
+          return r;
+        },
         RegistrySources:      () => getSources(),
         RegistryAddSource:    (url, name) => addSourceSilent(url, name),
         RegistryRemoveSource: (url) => removeSource(url),

@@ -13,6 +13,7 @@
 // share state.
 
 import { WKS } from './state.js';
+import { readTrusted } from './lib-trust.js';
 import {
   registerExtensionSurfaces, unregisterExtensionSurfaces,
 } from './extension-surfaces.js';
@@ -133,7 +134,7 @@ export async function evaluateWorksScript(name) {
   const libPath = _libPathFor(name);
   const worksPath = libPath + '/works.js';
   let source;
-  try { source = await WKS.vfs.readFile(worksPath, 'utf8'); }
+  try { source = await readTrusted(libPath, 'works.js'); }
   catch (e) {
     // ENOENT is normal — not every extension contributes shell-context
     // bits. Anything else (permission, decoding, etc.) is a real
@@ -144,6 +145,8 @@ export async function evaluateWorksScript(name) {
     console.warn(`[works] works.js read failed for "${name}" at ${worksPath}:`, e);
     return false;
   }
+
+  if (source == null) return false;   // not what the shell installed — readTrusted said why
 
   // Same blob-URL pattern the notebook iframe uses for its own
   // load() — the script evaluates as an ES module in the shell

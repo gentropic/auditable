@@ -6,6 +6,7 @@ import './fs-channel.js';  // @gcu/numen fs transport core — sets globalThis.G
 import './shim.js';   // @gcu/numen shim — installs navigator.modelContext (side-effect IIFE)
 import './paths.js';
 import './meta.js';
+import './lib-trust.js';    // /lib trust: hashes of what the shell installed, checked before shell-realm imports
 import './export-dialog.js';
 import './disk.js';
 import './persist.js';

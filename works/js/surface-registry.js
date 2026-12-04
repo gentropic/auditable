@@ -5,6 +5,8 @@
 // Surfaces are embedded in works.html as gzip+base64 payloads (§15.1, built
 // by build.js); surfaceUrl() decompresses one to a blob URL on first spawn.
 
+import { readTrusted } from './lib-trust.js';
+
 const KINDS = new Map();          // kind → { label, icon, extensions, … }
 const _surfaceBlobs = new Map();  // kind → blob URL (decompressed once)
 const _libSources = new Map();    // lib name → raw bundle source (string)
@@ -241,11 +243,13 @@ export async function ensureLibSource(name, vfs) {
   const cached = _libSources.get(name);
   if (cached) return cached;
   if (!vfs) return null;
-  for (const p of ['/lib/@gcu/' + name + '/source', '/usr/lib/@gcu/' + name + '/source']) {
-    let src = null;
-    try { src = await vfs.readFile(p, 'utf8'); } catch { /* try next */ }
-    if (src) { _libSources.set(name, src); return src; }
-  }
+  // An installed copy runs in the shell when a service requires it, so it must
+  // be what the shell installed (lib-trust). /usr/lib is the shell's own,
+  // rewritten from the build every boot (and gated against other writers).
+  let src = null;
+  try { src = await readTrusted('/lib/@gcu/' + name, 'source', vfs); } catch { /* not installed */ }
+  if (!src) { try { src = await vfs.readFile('/usr/lib/@gcu/' + name + '/source', 'utf8'); } catch { /* none */ } }
+  if (src) { _libSources.set(name, src); return src; }
   return null;
 }
 

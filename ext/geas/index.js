@@ -16079,6 +16079,21 @@ async function _installGcupkgFile(ctx, source) {
     if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
   }
 
+  // Inside Works the shell installs it: /lib is the shell's (its code runs in
+  // the shell realm), and only a shell install is recorded as trusted, runs
+  // its works.js, declares its services and pulls its dependencies.
+  if (typeof ctx.host === 'function') {
+    let r;
+    try { r = await ctx.host('InstallPackage', [bytes, source.split('/').pop() || 'package.gcupkg']); }
+    catch (e) { await ctx.stderr(`pkg: ${e.message}
+`); return 1; }
+    await ctx.stdout(`installed ${r.name}@${r.version} → ${r.libPath}${r.integrityOk === false ? ' (integrity mismatch)' : ''}
+`);
+    await ctx.stdout(`  load: load("${r.name}")
+`);
+    return 0;
+  }
+
   let parsed;
   try {
     parsed = await parseGcupkg(bytes, { archive });

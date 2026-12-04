@@ -15,6 +15,8 @@
 // gets the identical /lib shape — same code path, no special-casing.
 
 import { WKS } from './state.js';
+import { sha256Hex, trustPackage, isTrusted } from './lib-trust.js';
+import { metaGet } from './meta.js';
 
 const LOCK_PATH = '/lib/.gcu-lock.json';
 
@@ -25,17 +27,14 @@ function _libPathFor(name) {
   return '/lib/local/' + name;
 }
 
-// Numeric semver compare — true when `a` is strictly newer than `b`. Pre-1.0
-// so a dotted-numeric compare (ignoring pre-release tags) is enough.
-function _isNewer(a, b) {
-  if (!b) return true;
-  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] || 0, y = pb[i] || 0;
-    if (x !== y) return x > y;
+async function _filesMatch(vfs, libPath, files) {
+  for (const [rel, content] of Object.entries(files)) {
+    let cur;
+    try { cur = await vfs.readFile(libPath + '/' + rel, typeof content === 'string' ? 'utf8' : undefined); }
+    catch { return false; }
+    if (typeof content === 'string' ? cur !== content : String(cur) !== String(content)) return false;
   }
-  return false;
+  return true;
 }
 
 async function _decompressEl(el) {
@@ -67,17 +66,35 @@ export async function installBuiltinPackages(vfs) {
   const lock = await _readLock(vfs);
   if (!lock.modules || typeof lock.modules !== 'object') lock.modules = {};
   let wrote = 0, skipped = 0;
+  // Builtins the user uninstalled stay uninstalled (uninstall-extension.js).
+  let removed = [];
+  try { removed = (await metaGet('builtins.removed')) || []; } catch { /* none */ }
 
   for (const pkg of packages) {
     if (!pkg || !pkg.name || !pkg.files) continue;
     const existing = lock.modules[pkg.name];
+    if (removed.includes(pkg.name)) { skipped++; continue; }
     // A user-installed package of the same name owns the slot — never clobber it.
     if (existing && existing.kind !== 'builtin') { skipped++; continue; }
-    // Already at this version (or newer) — nothing to do.
-    if (existing && existing.kind === 'builtin' && !_isNewer(pkg.version, existing.version)) { skipped++; continue; }
-
+    // Keyed on CONTENT, not version: the builtin packages kept version numbers
+    // that rarely moved (0.1.0 for months, @gcu/air stuck while AIR changed), so
+    // a version check left existing workspaces running stale copies. The payload
+    // is the shell's own, so whenever it differs from what /lib holds, it wins.
+    const contentHash = await sha256Hex(JSON.stringify(pkg.files));
     const libPath = _libPathFor(pkg.name);
+    // Same payload as last time AND the files on disk still are that payload:
+    // nothing to do. A file changed on disk (an edit outside Works on a
+    // disk-folder home, or anything from before /lib was gated) is put back.
+    if (existing && existing.kind === 'builtin' && existing.contentHash === contentHash
+        && await _filesMatch(vfs, libPath, pkg.files)) {
+      if (!(await isTrusted(libPath))) await trustPackage(libPath, vfs);
+      skipped++; continue;
+    }
+
     try {
+      // Replace, don't overlay: files an older build shipped and this one
+      // doesn't must not linger (the slot is the shell's, never the user's).
+      await vfs.rm(libPath, { recursive: true }).catch(() => {});
       for (const [rel, content] of Object.entries(pkg.files)) {
         const full = libPath + '/' + rel;
         const slash = full.lastIndexOf('/');
@@ -88,9 +105,11 @@ export async function installBuiltinPackages(vfs) {
         alias:       pkg.name,
         kind:        'builtin',
         version:     pkg.version || '0.0.0',
+        contentHash,
         installedAt: new Date().toISOString(),
         builtin:     true,
       };
+      await trustPackage(libPath, vfs);
       wrote++;
     } catch (e) {
       console.warn(`[works] builtin-packages: install of ${pkg.name} failed:`, e);

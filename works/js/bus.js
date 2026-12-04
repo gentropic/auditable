@@ -27,4 +27,29 @@ export function setupBus() {
   // routes it to Mutate; the same per-folder grant + consent as VFS/Notebook
   // applies (path is the relay's first arg → the broker's scope check).
   WKS.broker.gate('works', { interfaces: ['SurfaceTools'], members: ['Mutate'], principals: ['agent:'] });
+
+  // ── The shell's own ground (2026-12-04 review) ──
+  // /etc holds the workspace settings, /home/.works the shell's state, /usr its
+  // built-in libraries.
+  // Before this, any surface — and so any notebook cell — could write all of
+  // them. Writes there are gated for EVERY caller; the shell's own peer and the
+  // trusted built-ins in surfaces.js PRIVILEGED_GRANTS hold grants.
+  // /lib stays writable, lockfile included: notebooks persist their own
+  // install()ed modules there (pkg-spec §3.1 — /lib/npm/…, /lib/@scope/name,
+  // .gcu-lock.json), and those run only inside sandboxed notebooks. What keeps /lib from being a way into
+  // the SHELL is lib-trust.js: nothing under /lib is imported by the shell, or
+  // assembled into a surface, unless the shell itself installed those bytes.
+  const SHELL_GROUND = ['/etc', '/usr', '/home/.works'];
+  WKS.broker.gate('works', { interfaces: ['VFS'], members: ['Write', 'MkDir', 'Delete'], paths: SHELL_GROUND });
+  WKS.broker.gate('works', { interfaces: ['VFS'], members: ['Move'], paths: SHELL_GROUND, pathArgs: [0, 1] });
+  // Members that install or run code, change where code comes from, change the
+  // workspace's settings or agent grants, or replace the shell itself.
+  WKS.broker.gate('works', { interfaces: ['Shell'], members: [
+    'RegistryAddSource', 'RegistryRemoveSource', 'RegistryInstall',
+    'ProfileProvision', 'ProfileProvisionSpec', 'UnmountAt', 'InstallPackage',
+  ] });
+  WKS.broker.gate('works', { interfaces: ['Extension'] });
+  WKS.broker.gate('works', { interfaces: ['Settings'], members: ['Set'] });
+  WKS.broker.gate('works', { interfaces: ['Mcp'], members: ['Connect', 'Disconnect', 'GrantAgent', 'RevokeAgent'] });
+  WKS.broker.gate('works', { interfaces: ['Updates'], members: ['SetAutoCheck', 'ApplyUpdate', 'Nuke'] });
 }

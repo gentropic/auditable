@@ -81,6 +81,19 @@ export async function parseGcupkg(bytes, archiveLib) {
   if (typeof meta.name !== 'string' || !meta.name) {
     throw new Error('parseGcupkg: meta.name is required');
   }
+  // The name becomes a /lib path, and the install wipes that path before it
+  // writes: a name with '..' (or a slash outside the scope) would point the
+  // wipe somewhere else. npm-shaped names only.
+  if (!/^(@[A-Za-z0-9][\w.-]*\/)?[A-Za-z0-9][\w.-]*$/.test(meta.name)
+      || meta.name.split('/').some((seg) => seg === '.' || seg === '..' || /^\.\.?$/.test(seg.replace(/^@/, '')))) {
+    throw new Error(`parseGcupkg: invalid package name ${JSON.stringify(meta.name)}`);
+  }
+  // Every archive entry lands under the package's own directory.
+  for (const p of Object.keys(files)) {
+    if (p.startsWith('/') || p.includes('\\') || p.split('/').some((seg) => seg === '..')) {
+      throw new Error(`parseGcupkg: archive entry escapes the package: ${JSON.stringify(p)}`);
+    }
+  }
   if (typeof meta.version !== 'string' || !meta.version) {
     throw new Error('parseGcupkg: meta.version is required');
   }

@@ -162,11 +162,14 @@ async function isPackageProvisioned(name) {
 
 // Find a catalog entry by exact name across every configured source. Returns the
 // first match (sources are user-ordered; the code source should precede others).
-async function resolveAcrossSources(name) {
+// `kind` (optional) restricts the match: a dependency is CODE, so the closure
+// asks for kind 'gcupkg' and never takes a same-named entry from a content
+// source that happens to be listed first.
+async function resolveAcrossSources(name, kind) {
   for (const s of await getSources()) {
     try {
       const { base, registry } = await fetchRegistry({ url: s.url });
-      const entry = (registry.entries || []).find((e) => e.name === name);
+      const entry = (registry.entries || []).find((e) => e.name === name && (!kind || e.kind === kind));
       if (entry) return { entry, base, sourceUrl: s.url };
     } catch { /* source unreachable — try the next */ }
   }
@@ -204,7 +207,7 @@ export async function installRequiresClosure(pkgLibPath, seen = new Set()) {
     if (seen.has(r)) continue;
     seen.add(r);
     if (await isLibProvisioned(r)) continue;
-    const found = await resolveAcrossSources('@gcu/' + r);
+    const found = await resolveAcrossSources('@gcu/' + r, 'gcupkg');
     if (!found) { console.warn(`[works] dep-closure: no source has @gcu/${r} (service may not activate)`); missing.push('@gcu/' + r); continue; }
     setStatus(`installing dependency @gcu/${r}…`);
     const dest = await installEntry(found.entry, found.base, found.sourceUrl, { skipConfirm: true, asDep: true, seen });
@@ -216,7 +219,7 @@ export async function installRequiresClosure(pkgLibPath, seen = new Set()) {
     if (seen.has(dep)) continue;
     seen.add(dep);
     if (await isPackageProvisioned(dep)) continue;
-    const found = await resolveAcrossSources(dep);
+    const found = await resolveAcrossSources(dep, 'gcupkg');
     if (!found) { console.warn(`[works] dep-closure: no source has ${dep}`); missing.push(dep); continue; }
     setStatus(`installing dependency ${dep}…`);
     const dest = await installEntry(found.entry, found.base, found.sourceUrl, { skipConfirm: true, asDep: true, seen });
@@ -257,13 +260,26 @@ async function installEntry(entry, base, sourceUrl, opts = {}) {
   const res = await fetch(url, { cache: 'no-cache' });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const bytes = new Uint8Array(await res.arrayBuffer());
+  // Integrity. CODE (a .gcupkg, a profile that installs code) must carry an SRI
+  // and match it: no entry hash, no way to compute one, or a mismatch means no
+  // install — never an "install anyway", and never silently. Inert content
+  // (.gcudat) without an SRI still installs; with one, a mismatch asks (or,
+  // with no one to ask, refuses).
+  const isCode = entry.kind === 'gcupkg' || entry.kind === 'profile';
+  if (isCode && !entry.integrity) {
+    throw new Error(`"${entry.name}" has no integrity hash in its registry, so Works won't install its code`);
+  }
   if (entry.integrity) {
     let got = '';
-    try { got = await sriOf(bytes); } catch { /* no subtle crypto — skip verify */ }
-    if (got && got !== entry.integrity) {
+    try { got = await sriOf(bytes); }
+    catch { throw new Error(`can't verify "${entry.name}": this browser has no Web Crypto here`); }
+    if (got !== entry.integrity) {
+      const detail = 'Expected ' + entry.integrity.slice(0, 24) + '…\nGot      ' + got.slice(0, 24) + '…';
+      if (isCode || opts.skipConfirm) {
+        throw new Error(`integrity check failed for "${entry.name}" — the download doesn't match its registry.\n${detail}`);
+      }
       const ok = await dlgConfirm(
-        'Integrity check failed for "' + entry.name + '".\n\nExpected ' + entry.integrity.slice(0, 24)
-        + '…\nGot      ' + got.slice(0, 24) + '…\n\nInstall anyway?',
+        'Integrity check failed for "' + entry.name + '".\n\n' + detail + '\n\nInstall anyway?',
         { title: 'Integrity mismatch', danger: true });
       if (!ok) { setStatus('install cancelled'); return null; }
     }

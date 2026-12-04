@@ -25,6 +25,7 @@ import { WKS } from './state.js';
 import { connect } from '#abus';
 import { getLibSource, ensureLibSource } from './surface-registry.js';
 import { enumerateInstalled } from './extension-loader.js';
+import { readTrusted } from './lib-trust.js';
 
 function _libPathFor(name) {
   if (/^@[\w.-]+\/[\w.-]+$/.test(name)) return '/lib/' + name;
@@ -55,8 +56,9 @@ function _makeActivator(pkgName, libPath, svc) {
     //    its own), so a bare blob-import resolves with no import map.
     const entryPath = libPath + '/' + (svc.entry || 'service.js');
     let entrySrc;
-    try { entrySrc = await WKS.vfs.readFile(entryPath, 'utf8'); }
+    try { entrySrc = await readTrusted(libPath, svc.entry || 'service.js'); }
     catch (e) { throw new Error(`service "${svc.name}" (${pkgName}): cannot read entry ${entryPath}: ${e.message}`); }
+    if (entrySrc == null) throw new Error(`service "${svc.name}" (${pkgName}): ${entryPath} is not what Works installed — reinstall the package`);
     const mod = await _blobImport(entrySrc);
     const setup = mod[svc.export || 'setupService'];
     if (typeof setup !== 'function') {

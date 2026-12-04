@@ -4,6 +4,7 @@
 // DOM, so the shell wires itself up immediately.
 
 import { WKS, setStatus } from './state.js';
+import { migrateLibTrust } from './lib-trust.js';
 import { setupBus } from './bus.js';
 import { setupWorkspace } from './workspace.js';
 import { migrateLibraryLayout } from './migrate-library.js';
@@ -44,6 +45,8 @@ async function boot() {
   await setupWorkspace();      // the workspace VFS (storage home)
   await migrateLibraryLayout(WKS.vfs)   // one-time pre-1.0: /home/.books → /home/library
     .catch((e) => console.warn('[works] migrate:', (e && e.message) || e));
+  await migrateLibTrust(WKS.vfs)        // first boot with /lib trust: adopt the lockfile's packages (once, BEFORE builtins record theirs)
+    .catch((e) => console.warn('[works] lib trust migration:', (e && e.message) || e));
   await restoreMounts();       // reconnect saved /mnt/* disk-folder mounts
   await decompressLibs();      // shared library payloads → source strings
   await installSharedLibsToVfs(WKS.vfs);   // expose them at /usr/lib as @gcu/*

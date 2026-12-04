@@ -405,7 +405,20 @@ export function makeModuleLoaders(cell, ctx, deps) {
   async function _installFromGcupkg(url) {
     const bytes = await _readGcupkgBytes(url);
     const parsed = await parseGcupkg(bytes, makeUnzipArchiveShim(unzipArchive));
-    const vfs = window._notebookVFS;
+    // In Works, the workspace /lib is the shell's: code there runs in the shell
+    // realm on every boot, so a cell may not write it. The shell installs it,
+    // behind its own consent prompt (and evaluates its works.js); this notebook
+    // keeps only an in-memory copy for load(). Standalone, the notebook's own
+    // VFS is the whole world and installs there as before.
+    const inWorks = !!(window._worksBus && typeof window._worksBus.call === 'function');
+    if (inWorks) {
+      const r = await window._worksBus.call(
+        { to: 'works', path: '/', interface: 'Shell', member: 'InstallExtension' },
+        [bytes, String(url).split('/').pop() || 'package.gcupkg', 'extension']);
+      if (r && r.cancelled) throw new Error(`install of ${parsed.meta.name} was declined`);
+      if (r && r.error) throw new Error(`install of ${parsed.meta.name} failed: ${r.error}`);
+    }
+    const vfs = inWorks ? null : window._notebookVFS;
     const result = await installGcupkg(parsed, {
       vfs: vfs || _makeMemoryVfsShim(),
       installedModules: window._installedModules,
@@ -430,23 +443,8 @@ export function makeModuleLoaders(cell, ctx, deps) {
     const mod = await import(blobUrl);
     window._importCache[engineKey] = mod;
 
-    // EXTENSION_SPEC §3.8.7 — if we're running inside Works (window._worksBus
-    // set during worksBoot), ask the shell to evaluate /lib/<pkg>/works.js
-    // in shell context so surfaces + contextMenu register immediately. The
-    // notebook iframe can't evaluate works.js itself (it's a shell-context
-    // file). Silent no-op when standalone (no bus) or when the extension
-    // ships no works.js.
-    if (window._worksBus && typeof window._worksBus.call === 'function') {
-      try {
-        await window._worksBus.call(
-          { to: 'works', path: '/', interface: 'Extension', member: 'EvaluateWorks' },
-          [engineKey]
-        );
-      } catch (e) {
-        console.warn(`[install] post-install works.js evaluation failed for "${engineKey}":`, e.message);
-      }
-    }
-
+    // (In Works the shell's InstallExtension already evaluated the package's
+    // works.js — EXTENSION_SPEC §3.8.7 — so its surfaces register at once.)
     return mod;
   }
 

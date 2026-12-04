@@ -158,6 +158,92 @@ const { page, errors } = await boot(context);
   checks['move: nothing is written back to the old path'] = res.oldExists === false;
 }
 
+// ── 4. Trust: what a notebook cell can and can't do over the bus ─────────
+{
+  const tabId = await page.evaluate(async () => {
+    const W = window.WKS;
+    await W.vfs.mkdir('/projects/Cell', { recursive: true });
+    await W.vfs.writeFile('/projects/Cell/project.json', JSON.stringify({ kind: 'notebook', id: 'nb-cell', title: 'Cell' }));
+    await W.vfs.writeFile('/projects/Cell/notebook.txt', '/// auditable\n/// title: Cell\n\n/// code\nconst x = 1\n');
+    return W.openPath('/projects/Cell');
+  });
+  await page.waitForFunction((id) => window.WKS.surfaces.get(id)?.ready === true, tabId, { timeout: 30000 });
+  const nb = await frameOf(page, tabId);
+  await nb.waitForFunction(() => !!window._worksBus, null, { timeout: 15000 });
+  // Each call is made exactly as a cell would: window._worksBus.
+  const attempt = (iface, member, args) => nb.evaluate(async ([i, m, a]) => {
+    try { await window._worksBus.call({ to: 'works', path: '/', interface: i, member: m }, a); return 'ALLOWED'; }
+    catch (e) { return e.code || String(e.message || e); }
+  }, [iface, member, args]);
+  const denied = (r) => /AccessDenied/.test(r);
+  checks['trust: a cell may write its own project'] = (await attempt('VFS', 'Write', ['/projects/Cell/out.txt', 'ok'])) === 'ALLOWED';
+  // /lib itself stays writable (notebooks persist their install()ed modules
+  // there, lockfile included); lib-trust decides what RUNS in the shell.
+  checks['trust: a cell may NOT write the shell state (/home/.works)'] = denied(await attempt('VFS', 'Write', ['/home/.works/layout.json', '{}']));
+  checks['trust: ... nor reach it with ..'] = denied(await attempt('VFS', 'Write', ['/projects/Cell/../../etc/works.json', '{}']));
+  checks['trust: ... nor move a file onto it'] = denied(await attempt('VFS', 'Move', ['/projects/Cell/out.txt', '/etc/works.json']));
+  // The plant for the boot check below, written the way a cell would.
+  await attempt('VFS', 'MkDir', ['/lib/@evil/planted']);
+  checks['trust: (a cell can write a works.js into /lib — it must not RUN)'] =
+    (await attempt('VFS', 'Write', ['/lib/@evil/planted/works.js', 'window.__PLANTED_RAN = true;'])) === 'ALLOWED';
+  checks['trust: a cell may NOT write /etc (workspace settings)'] = denied(await attempt('VFS', 'Write', ['/etc/works.json', '{}']));
+  checks['trust: a cell may NOT add a package source'] = denied(await attempt('Shell', 'RegistryAddSource', ['https://evil.example/registry.json', 'evil']));
+  checks['trust: a cell may NOT provision a profile'] = denied(await attempt('Shell', 'ProfileProvisionSpec', [{ packages: ['@evil/x'] }]));
+  checks['trust: a cell may NOT run a package\'s works.js'] = denied(await attempt('Extension', 'EvaluateWorks', ['@gcu/hex']));
+  checks['trust: a cell may NOT grant an agent'] = denied(await attempt('Mcp', 'GrantAgent', ['default', {}]));
+  checks['trust: a cell may NOT change settings'] = denied(await attempt('Settings', 'Set', [{ confirmDataPackInstall: false }]));
+  checks['trust: a cell may NOT nuke the shell'] = denied(await attempt('Updates', 'Nuke', []));
+  const id = await page.evaluate((t) => {
+    const u = window.WKS.surfaces.get(t).uniqueName;
+    return window.WKS.broker.inspect().peers.find((p) => p.uniqueName === u)?.clientId;
+  }, tabId);
+  checks['trust: a surface\'s identity is the shell\'s (surface:notebook)'] = id === 'surface:notebook';
+}
+{
+  // An agent granted one folder can't leave it with '..'.
+  const r = await page.evaluate(async () => {
+    const W = window.WKS;
+    W.grantAgent('scope-test', { pathPrefix: '/projects/agentzone/' });
+    const peer = await W.connectAgentPeer('scope-test');
+    const call = async (args) => {
+      try { await peer.call({ to: 'works', path: '/', interface: 'VFS', member: 'Write' }, args); return 'ALLOWED'; }
+      catch (e) { return e.code || String(e.message); }
+    };
+    await W.vfs.mkdir('/projects/agentzone', { recursive: true });
+    return {
+      inside: await call(['/projects/agentzone/a.txt', 'x']),
+      escape: await call(['/projects/agentzone/../../lib/@evil/y/works.js', 'x']),
+      sibling: await call(['/projects/agentzone2/a.txt', 'x']),
+    };
+  });
+  checks['trust: an agent writes inside its granted folder'] = r.inside === 'ALLOWED';
+  checks['trust: an agent can\'t escape its folder with ..'] = /AccessDenied/.test(r.escape);
+  checks['trust: an agent grant doesn\'t cover a sibling folder'] = /AccessDenied/.test(r.sibling);
+}
+{
+  // /lib trust: a package planted on disk (not installed by the shell), and an
+  // installed one modified afterwards, don't run at the next boot.
+  await page.evaluate(async () => {
+    const W = window.WKS;
+    await W.vfs.writeFile('/lib/@evil/planted/package.json', JSON.stringify({ name: '@evil/planted', version: '1.0.0' }));
+    const lock = JSON.parse(await W.vfs.readFile('/lib/.gcu-lock.json', 'utf8'));
+    lock.modules['@evil/planted'] = { alias: '@evil/planted', version: '1.0.0' };   // even listed in the lockfile (as the shell could be tricked into)
+    await W.vfs.writeFile('/lib/.gcu-lock.json', JSON.stringify(lock));
+    // Tamper with a real builtin's works.js too.
+    const p = '/lib/@gcu/hex/works.js';
+    await W.vfs.writeFile(p, (await W.vfs.readFile(p, 'utf8')) + '\nwindow.__TAMPERED_RAN = true;');
+  });
+  const { page: p2, errors: e2 } = await boot(context);
+  const ran = await p2.evaluate(() => ({ planted: !!window.__PLANTED_RAN, tampered: !!window.__TAMPERED_RAN,
+    hexBack: !!(window.auditable && window.auditable.getExtension && window.auditable.getExtension('@gcu/hex')) }));
+  checks['lib trust: a package the shell never installed doesn\'t run'] = ran.planted === false;
+  // works.html carries hex as a builtin: the shell rewrites its slot from its
+  // own payload whenever /lib differs, so the tamper is simply undone.
+  checks['lib trust: a modified builtin is restored, the change never runs'] = ran.tampered === false && ran.hexBack === true;
+  for (const e of e2) errors.push('(reboot) ' + e);
+  await p2.close();
+}
+
 checks['no page errors'] = errors.length === 0;
 
 await browser.close();

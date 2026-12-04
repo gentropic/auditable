@@ -280,7 +280,7 @@ bootSurface({
       // profile surfaces so a geas command can't drive arbitrary Shell
       // operations. Trust prompts (new sources, etc.) still run shell-side.
       host: (member, args) => {
-        if (!/^(Registry|Profile)/.test(String(member))) throw new Error(`host: "${member}" not permitted`);
+        if (!/^(Registry|Profile|InstallPackage$)/.test(String(member))) throw new Error(`host: "${member}" not permitted`);
         return bus.call({ to: 'works', path: '/', interface: 'Shell', member }, args || []);
       },
     });

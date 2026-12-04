@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MessageChannel } from 'node:worker_threads';
 
-import { createBroker } from '../ext/abus/src/broker.js';
+import { createBroker, normalizeBusPath, pathUnder } from '../ext/abus/src/broker.js';
 import { connect } from '../ext/abus/src/client.js';
 import { ERR, AbusError, isValidName } from '../ext/abus/src/protocol.js';
 
@@ -28,7 +28,9 @@ function harness() {
   const records = [];
   async function join(opts = {}) {
     const chan = new MessageChannel();
-    const brokerUnique = broker.connect(chan.port1);
+    // `hostId`: an identity the host assigns at connect (final; may use a
+    // reserved prefix such as 'agent:'), as Works does for agents and surfaces.
+    const brokerUnique = broker.connect(chan.port1, opts.hostId ? { clientId: opts.hostId } : {});
     const bus = await connect(chan.port2, opts);
     records.push({ bus, p1: chan.port1, p2: chan.port2 });
     return { bus, brokerUnique };
@@ -740,7 +742,7 @@ test('capability: member + principal filters gate writes for agents only (surfac
     // gate Write ONLY for agent: principals — Read + non-agent callers pass (no big bang)
     h.broker.gate('store', { interfaces: ['Files'], members: ['Write'], principals: ['agent:'] });
     const surface = await h.join({ client: 'notebook' });
-    const agent = await h.join({ client: 'agent:claude' });
+    const agent = await h.join({ client: 'agent:claude', hostId: 'agent:claude' });
     await settle();
     assert.equal(await surface.bus.call({ to: 'store', path: '/', interface: 'Files', member: 'Write' }, ['/a']), 'w:/a', 'surface write passes (not gated)');
     assert.equal(await agent.bus.call({ to: 'store', path: '/', interface: 'Files', member: 'Read' }, ['/a']), 'r:/a', 'agent read passes (member not gated)');
@@ -764,10 +766,86 @@ test('capability: multiple gate policies on one name compose', async () => {
     h.broker.gate('multi2', { interfaces: ['A'] });                          // A: everyone
     h.broker.gate('multi2', { interfaces: ['B'], principals: ['agent:'] });   // B: agents only
     const plain = await h.join({ client: 'plain' });
-    const agent = await h.join({ client: 'agent:x' });
+    const agent = await h.join({ client: 'agent:x', hostId: 'agent:x' });
     await settle();
     await assert.rejects(plain.bus.call({ to: 'multi2', path: '/', interface: 'A', member: 'M' }, []), (e) => e.code === ERR.AccessDenied);
     assert.equal(await plain.bus.call({ to: 'multi2', path: '/', interface: 'B', member: 'M' }, []), 'b', 'B open to non-agents');
     await assert.rejects(agent.bus.call({ to: 'multi2', path: '/', interface: 'B', member: 'M' }, []), (e) => e.code === ERR.AccessDenied, 'B gated for agents');
+  } finally { h.teardown(); }
+});
+
+// ── 2026-12-04: scopes are normalized; identities are the host's ──────────
+
+test('normalizeBusPath / pathUnder: .. resolved, segment boundary', () => {
+  assert.equal(normalizeBusPath('/projects/foo/../../lib/x'), '/lib/x');
+  assert.equal(normalizeBusPath('//a/./b/'), '/a/b');
+  assert.equal(normalizeBusPath('/../..'), '/');
+  assert.ok(pathUnder('/projects/foo/a', '/projects/foo/'));
+  assert.ok(pathUnder('/projects/foo', '/projects/foo/'));
+  assert.ok(!pathUnder('/projects/foobar/a', '/projects/foo'));
+  assert.ok(!pathUnder('/projects/foo/../../lib/x', '/projects/foo/'));
+  assert.ok(pathUnder('/anything', '/'));
+});
+
+test('capability: a scoped grant cannot be escaped with .. or a sibling prefix', async () => {
+  const h = harness();
+  try {
+    const svc = await h.join({ client: 'svc' });
+    await svc.bus.claim('store');
+    svc.bus.expose('/', { Files: { methods: { Write: (p) => 'w:' + p, Move: (a, b) => a + '>' + b } } });
+    h.broker.gate('store', { interfaces: ['Files'] });
+    const c = await h.join({ client: 'c' });
+    await settle();
+    h.broker.grant(c.brokerUnique, { to: 'store', scope: { pathPrefix: '/projects/foo' } });
+    const call = (m, args) => c.bus.call({ to: 'store', path: '/', interface: 'Files', member: m }, args);
+    assert.equal(await call('Write', ['/projects/foo/a']), 'w:/projects/foo/a');
+    await assert.rejects(call('Write', ['/projects/foo/../../lib/x']), (e) => e.code === ERR.AccessDenied, '.. escape denied');
+    await assert.rejects(call('Write', ['/projects/foobar/a']), (e) => e.code === ERR.AccessDenied, 'sibling prefix denied');
+    await assert.rejects(call('Move', ['/projects/foo/a', '/lib/a']), (e) => e.code === ERR.AccessDenied, 'Move destination checked');
+    assert.equal(await call('Move', ['/projects/foo/a', '/projects/foo/b']), '/projects/foo/a>/projects/foo/b');
+  } finally { h.teardown(); }
+});
+
+test('identity: a Hello cannot claim a reserved prefix; a host-assigned id is final', async () => {
+  const h = harness();
+  try {
+    const svc = await h.join({ client: 'svc' });
+    await svc.bus.claim('store');
+    svc.bus.expose('/', { Files: { methods: { Write: (p) => 'w:' + p } } });
+    h.broker.gate('store', { interfaces: ['Files'] });
+    h.broker.grant('agent:claude', { to: 'store' });
+    const real = await h.join({ client: 'agent:claude', hostId: 'agent:claude' });
+    const fake = await h.join({ client: 'agent:claude' });                 // self-asserted
+    const locked = await h.join({ client: 'agent:claude', hostId: 'surface:text' });
+    await settle();
+    const ids = Object.fromEntries(h.broker.inspect().peers.map((p) => [p.uniqueName, p.clientId]));
+    assert.equal(ids[real.brokerUnique], 'agent:claude');
+    assert.equal(ids[fake.brokerUnique], 'unverified:agent:claude');
+    assert.equal(ids[locked.brokerUnique], 'surface:text');
+    const write = (p) => p.bus.call({ to: 'store', path: '/', interface: 'Files', member: 'Write' }, ['/a']);
+    assert.equal(await write(real), 'w:/a');
+    await assert.rejects(write(fake), (e) => e.code === ERR.AccessDenied, 'a self-named agent gets no agent grant');
+    await assert.rejects(write(locked), (e) => e.code === ERR.AccessDenied, 'the host id stands over the Hello');
+  } finally { h.teardown(); }
+});
+
+test('capability: a gate policy with paths gates only calls on those paths', async () => {
+  const h = harness();
+  try {
+    const svc = await h.join({ client: 'svc' });
+    await svc.bus.claim('store');
+    svc.bus.expose('/', { Files: { methods: { Write: (p) => 'w:' + p, Move: (a, b) => a + '>' + b } } });
+    h.broker.gate('store', { interfaces: ['Files'], members: ['Write'], paths: ['/lib'] });
+    h.broker.gate('store', { interfaces: ['Files'], members: ['Move'], paths: ['/lib'], pathArgs: [0, 1] });
+    const c = await h.join({ client: 'c' });
+    await settle();
+    const call = (m, args) => c.bus.call({ to: 'store', path: '/', interface: 'Files', member: m }, args);
+    assert.equal(await call('Write', ['/projects/a']), 'w:/projects/a');
+    assert.equal(await call('Write', ['/library/a']), 'w:/library/a', 'segment boundary: /library is not /lib');
+    await assert.rejects(call('Write', ['/lib/x/works.js']), (e) => e.code === ERR.AccessDenied);
+    await assert.rejects(call('Write', ['/projects/../lib/x']), (e) => e.code === ERR.AccessDenied, 'normalized');
+    await assert.rejects(call('Move', ['/projects/a', '/lib/a']), (e) => e.code === ERR.AccessDenied, 'into /lib');
+    h.broker.grant(c.brokerUnique, { to: 'store' });
+    assert.equal(await call('Write', ['/lib/x']), 'w:/lib/x', 'a grant opens it');
   } finally { h.teardown(); }
 });

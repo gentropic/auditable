@@ -31,6 +31,13 @@ async function writeLedger(map) {
   await WKS.vfs.mkdir(LIBRARY, { recursive: true }).catch(() => {});
   await WKS.vfs.writeFile(LEDGER, JSON.stringify(map, null, 2));
 }
+// Drop a record (uninstall).
+export async function forgetInstalled(name) {
+  const map = await getInstalled();
+  if (!(name in map)) return;
+  delete map[name];
+  await writeLedger(map);
+}
 // Merge fields into an existing record (used by the registry layer to attach
 // source + integrity after a registry install).
 export async function patchInstalled(name, fields) {

@@ -14,7 +14,7 @@
 // action. numen's multichannel identity (one channel/folder per agent) maps each
 // agent to its own peer + grant set; the spine wires a single 'default' agent.
 
-import { connect } from '#abus';
+import { connect, pathUnder, normalizeBusPath } from '#abus';
 import { Dialog } from '#dialog';
 import { WKS } from './state.js';
 import { listSurfaceTools, getSurfaceTool, validateToolInput } from './surface-tools.js';
@@ -94,7 +94,8 @@ function withAudit(identity, tool) {
 // the identity so per-agent grants (granted by clientId) survive reconnects.
 export async function connectAgentPeer(identity) {
   const ch = new MessageChannel();
-  WKS.broker.connect(ch.port1);
+  // The identity is the HOST's assignment, final: no other peer can claim it.
+  WKS.broker.connect(ch.port1, { clientId: 'agent:' + (identity || 'default') });
   return connect(ch.port2, { client: 'agent:' + (identity || 'default') });
 }
 
@@ -404,6 +405,9 @@ export function worksTools(agentBus, identity = 'default') {
 // scope = the file's folder), or a falsy value (deny). Default scope offered is
 // the containing folder; the user can widen it to /projects.
 async function requestWriteConsent(identity, path) {
+  // Offer the folder the write REALLY lands in ('..' resolved), never the
+  // literal text of the path the agent sent.
+  path = normalizeBusPath(path);
   const dir = path.replace(/[^/]*$/, '') || '/';
   const applyGrant = (r) => {
     if (!r) return false;
@@ -474,13 +478,13 @@ async function requestWriteConsent(identity, path) {
   return applyGrant(await dialog.show());
 }
 
-// Does the agent already hold a grant whose scope covers `path`? Mirrors the
-// broker's scopeOk (startsWith pathPrefix) — used to confine a Move's
-// destination, which the broker's first-arg-only seed scope doesn't inspect.
+// Does the agent already hold a grant whose scope covers `path`? The same
+// test as the broker's scopeOk: normalized, on a segment boundary (a raw
+// startsWith let '/projects/x/../../lib' through a '/projects/x/' grant).
 function inScope(identity, path) {
   const grants = (WKS.broker.inspect().grants || [])
     .filter((g) => g.grantee === 'agent:' + (identity || 'default') && g.to === 'works');
-  return grants.some((g) => !g.scope || g.scope.pathPrefix == null || String(path).startsWith(g.scope.pathPrefix));
+  return grants.some((g) => !g.scope || g.scope.pathPrefix == null || pathUnder(String(path), g.scope.pathPrefix));
 }
 
 // Ensure `path` is in a granted write scope, prompting consent for its folder if
