@@ -168,7 +168,10 @@ check('the restored panel is still the panel', await page.evaluate(() => !!windo
     const f = (n) => { if (!n) return; if (n.children) n.children.forEach(f); else if (n !== panel) n.tabs.forEach((t) => ids.push(t.id)); };
     f(R.state.root);
     ids.forEach((id) => R.closeTab(id));
+    window.__closing = ids;
   });
+  // A surface tab closes after its CanClose → Flush round-trip, not synchronously.
+  await page.waitForFunction(() => window.__closing.every((id) => !window.WKS.surfaces.has(id)), null, { timeout: 15000 }).catch(() => {});
   check('only the panel is left', /^P\d$/.test(await shape()), await shape());
   await page.evaluate(() => window.WKS.spawnSurface('stub', { title: 'E' }));
   check('a new surface goes above the lone panel', (await shape()).startsWith('col(S1,P'), await shape());

@@ -69,6 +69,17 @@ async function isInstalled(entry) {
   return false;
 }
 
+// Is the registry's entry newer than what's installed? A different INTEGRITY
+// is enough: a package republished with new bytes under the same version number
+// (which happened — builtin packages sat at 0.1.0 for months while their code
+// changed) is still an update. Falls back to the version for records from
+// before the ledger kept integrity.
+function isNewer(entry, rec) {
+  if (!rec) return false;
+  if (entry.integrity && rec.integrity) return entry.integrity !== rec.integrity;
+  return !!rec.version && semverGt(entry.version, rec.version);
+}
+
 function semverGt(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
@@ -90,11 +101,11 @@ export async function entryStatus(entry) {
     const rec = (await getInstalled())[entry.name];
     const live = rec && rec.dest && await WKS.vfs.exists(rec.dest).catch(() => false);
     if (!live) return 'install';
-    return (rec.version && semverGt(entry.version, rec.version)) ? 'update' : 'installed';
+    return isNewer(entry, rec) ? 'update' : 'installed';
   }
   if (!(await isInstalled(entry))) return 'install';
   const rec = (await getInstalled())[entry.name];
-  if (rec && rec.version && semverGt(entry.version, rec.version)) return 'update';
+  if (isNewer(entry, rec)) return 'update';
   return 'installed';
 }
 // Batch for the surface: [{name, status}] in one A-Bus round-trip.
@@ -115,7 +126,7 @@ export async function checkUpdates() {
     const byName = Object.fromEntries((reg.entries || []).map((e) => [e.name, e]));
     for (const [name, rec] of items) {
       const e = byName[name];
-      if (e && semverGt(e.version, rec.version)) out.push({ name, title: e.title || name, from: rec.version, to: e.version, source: src });
+      if (e && isNewer(e, rec)) out.push({ name, title: e.title || name, from: rec.version, to: e.version, source: src });
     }
   }
   return out;
@@ -190,6 +201,18 @@ async function resolveAcrossSources(name, kind) {
 // names deps no configured source could provide (or whose install was declined/
 // failed), so a caller can tell a COMPLETE closure from an interrupted one
 // (re-runnable provisioning, #5). An already-provisioned dep counts as neither.
+// A dependency installed from a registry whose bytes there have since changed
+// (integrity differs) is stale: updating a package updates what it was built
+// against too (the notebook package and its @gcu/air fragment move together).
+// Baked dependencies have no ledger record and are kept fresh by the builtin
+// loader instead.
+async function _staleDep(name) {
+  const rec = (await getInstalled())[name];
+  if (!rec || !rec.source || !rec.integrity) return false;
+  const found = await resolveAcrossSources(name, 'gcupkg');
+  return !!(found && found.entry.integrity && found.entry.integrity !== rec.integrity);
+}
+
 export async function installRequiresClosure(pkgLibPath, seen = new Set()) {
   const installed = [], missing = [];
   let pkg;
@@ -206,7 +229,7 @@ export async function installRequiresClosure(pkgLibPath, seen = new Set()) {
   for (const r of reqs) {
     if (seen.has(r)) continue;
     seen.add(r);
-    if (await isLibProvisioned(r)) continue;
+    if (await isLibProvisioned(r) && !(await _staleDep('@gcu/' + r))) continue;
     const found = await resolveAcrossSources('@gcu/' + r, 'gcupkg');
     if (!found) { console.warn(`[works] dep-closure: no source has @gcu/${r} (service may not activate)`); missing.push('@gcu/' + r); continue; }
     setStatus(`installing dependency @gcu/${r}…`);
@@ -218,7 +241,7 @@ export async function installRequiresClosure(pkgLibPath, seen = new Set()) {
   for (const dep of (Array.isArray(gcu.dependencies) ? gcu.dependencies : [])) {
     if (seen.has(dep)) continue;
     seen.add(dep);
-    if (await isPackageProvisioned(dep)) continue;
+    if (await isPackageProvisioned(dep) && !(await _staleDep(dep))) continue;
     const found = await resolveAcrossSources(dep, 'gcupkg');
     if (!found) { console.warn(`[works] dep-closure: no source has ${dep}`); missing.push(dep); continue; }
     setStatus(`installing dependency ${dep}…`);

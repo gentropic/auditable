@@ -23,25 +23,26 @@ html, body { margin: 0; padding: 0; height: 100%; overflow: hidden;
   </div>
 </div>
 <script type="module">
-import { connect } from '../../ext/abus/index.js';
-import { bootSurface } from '../../ext/surface/index.js';
-import { VFS, AbusBackend } from '../../ext/vfs/index.js';
+import { connect } from '@gcu/abus';
+import { bootSurface } from '@gcu/surface';
+import { VFS, AbusBackend } from '@gcu/vfs';
 
 /* @theme-init */
-import { Terminal, DomRenderer, Input } from '../../ext/term/index.js';
-import { createGeasClient, createTermAdapter, procToWorker, tokenize } from '../../ext/geas/index.js';
-import { ProcessManager } from '../../ext/proc/index.js';
-import { createReadline } from '../../ext/readline/index.js';
+import { Terminal, DomRenderer, Input } from '@gcu/term';
+import { createGeasClient, createTermAdapter, procToWorker, tokenize } from '@gcu/geas';
+import { ProcessManager } from '@gcu/proc';
+import { createReadline } from '@gcu/readline';
 
-// Build the geas worker source from the inlined-lib-geas script the shell
-// adds at decompress time. We use proc's inline-service mode: the user
-// code is concatenated into proc's bootstrap blob so there's no cross-
-// blob dynamic import — Chromium under file:// gives each blob URL its
-// own unique opaque origin and module-mode workers can't import another
-// blob URL. Inline mode keeps bootstrap + user code in a single blob.
+// Build the geas worker source from the geas bundle TEXT: the page's import
+// map names it (a data: URL), so fetch it back. We use proc's inline-service
+// mode: the user code is concatenated into proc's bootstrap blob so there's no
+// cross-blob dynamic import — Chromium under file:// gives each blob URL its
+// own unique opaque origin and module-mode workers can't import another blob
+// URL. Inline mode keeps bootstrap + user code in a single blob.
 async function spawnGeasProc(pm) {
-  const raw = document.getElementById('inlined-lib-geas')?.textContent;
-  if (!raw) throw new Error('terminal: no inlined geas source for the worker');
+  let raw = null;
+  try { raw = await (await fetch(import.meta.resolve('@gcu/geas'))).text(); } catch { /* below */ }
+  if (!raw) throw new Error('terminal: the geas source is not available to the worker');
   // Strip the trailing `export { ... }` so the geas bundle's symbols
   // (createShell, isTyped, setupGeasWorker, geasProcEntry) land as
   // top-level bindings in the worker module. Then append the

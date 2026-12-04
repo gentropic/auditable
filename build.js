@@ -443,9 +443,9 @@ if (target === 'works' || target === 'works-all' || target === 'works-core') {
     'strata-app': 'tools/strata/js/app.js',
     // CM6 ships as a classic IIFE that sets `var CM6 = ...` (no ESM
     // exports). Surfaces using it can't `import { … } from '@gcu/cm6'`
-    // — they place a `/* @cm6-inline */` placeholder where the IIFE
-    // source should land, and `_inlineLibsIntoSurface` substitutes it
-    // at surface-decompression time. The lib payload itself ships via
+    // — they place the `/*__GCU_CM6_INLINE__*/` marker where the IIFE
+    // source should land, and processSurfaceHtml substitutes it at
+    // surface-decompression time. The lib payload itself ships via
     // the standard <script id="lib-cm6"> path; only the inlining
     // mechanism differs.
     cm6: 'ext/cm6/cm6.min.js',
@@ -456,50 +456,20 @@ if (target === 'works' || target === 'works-all' || target === 'works-core') {
     acorn: 'ext/acorn/acorn.min.js',
   };
 
-  // For SHARED_LIB_SOURCE_OVERRIDES entries (like 'markdown' from
-  // src/js/markdown.js) the import path doesn't follow the
-  // `ext/<dep>/index.js` convention. The rewrite logic accepts either
-  // the conventional path OR the explicit override path for those deps.
-  function _depImportPaths(dep) {
-    const paths = [`ext/${dep}/index.js`];
-    if (SHARED_LIB_SOURCE_OVERRIDES[dep]) {
-      paths.push(SHARED_LIB_SOURCE_OVERRIDES[dep]);
-    }
-    return paths;
-  }
-
-  function rewriteSurfaceToDynamic(html, name, allowDeps) {
-    // Rewrite each `ext/<dep>/index.js` import to a bare specifier
-    // '@gcu/<dep>' and inject a placeholder import map at the top of
-    // <head>. Stray imports (not in the allow-list) error out.
-    //
-    // Strip template literals before scanning — the terminal surface
-    // builds its worker source via a backtick string containing an
-    // `import` statement; that's text, not a real top-level import.
-    const scan = html.replace(/`[^`]*`/g, '``');
-    const imports = scan.match(/^\s*import\s[^\n]*$/gm) || [];
-    const stray = imports.filter((i) =>
-      !allowDeps.some((d) => _depImportPaths(d).some((p) => i.includes(p))));
+  // A core surface imports its libraries by bare specifier ('@gcu/abus'); the
+  // shell gives it an import map of them at spawn (surface-registry.js
+  // processSurfaceHtml). The build only CHECKS: every module import must be a
+  // declared dep, so a surface can't quietly need a lib works-core doesn't
+  // carry. Nothing is rewritten.
+  function checkSurfaceImports(html, name, allowDeps) {
+    const specs = [...html.matchAll(/^\s*import\s[^\n]*?from\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+    const stray = specs.filter((sp) => !(sp.startsWith('@gcu/') && allowDeps.includes(sp.slice(5))));
     if (stray.length) {
-      console.error(`Error: surface ${name} has stray imports — allow-list is `
-        + `[${allowDeps.join(', ')}]:\n  ` + stray.join('\n  '));
+      console.error(`Error: surface ${name} imports ${stray.join(', ')} — its deps are `
+        + `[${allowDeps.join(', ')}] (import them as '@gcu/<dep>')`);
       process.exit(1);
     }
-    let out = html;
-    for (const dep of allowDeps) {
-      for (const depPath of _depImportPaths(dep)) {
-        const escaped = depPath.replace(/[/.]/g, (c) => '\\' + c);
-        const re = new RegExp(`(['"])[^'"]*${escaped}\\1`, 'g');
-        out = out.replace(re, () => `'@gcu/${dep}'`);
-      }
-    }
-    const imports2 = Object.fromEntries(
-      allowDeps.map((d) => [`@gcu/${d}`, `##LIB_${d}##`]));
-    const importMap = '<script type="importmap">\n'
-      + JSON.stringify({ imports: imports2 }, null, 2) + '\n</script>';
-    // Insert the importmap as the very first child of <head> so the
-    // browser sees it before any <script type="module"> is parsed.
-    return out.replace(/<head>/, '<head>\n' + importMap);
+    return html;
   }
 
   function buildLibPayloads() {
@@ -875,7 +845,7 @@ if (target === 'works' || target === 'works-all' || target === 'works-core') {
       process.exit(1);
     }
     let surfaceHtml = fs.readFileSync(sp, 'utf8');
-    if (s.deps) surfaceHtml = rewriteSurfaceToDynamic(surfaceHtml, s.kind, s.deps);
+    if (s.deps) surfaceHtml = checkSurfaceImports(surfaceHtml, s.kind, s.deps);
     if (s.extras === 'terminal') surfaceHtml = buildTerminalSurfaceCss(surfaceHtml);
     surfaceHtml = injectSharedTheme(surfaceHtml);
     surfaceHtml = injectComponentCss(surfaceHtml, s.deps);

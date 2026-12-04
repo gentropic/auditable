@@ -4,7 +4,7 @@
 // DOM, so the shell wires itself up immediately.
 
 import { WKS, setStatus } from './state.js';
-import { migrateLibTrust } from './lib-trust.js';
+import { migrateLibTrust, trustPackage } from './lib-trust.js';
 import { setupBus } from './bus.js';
 import { setupWorkspace } from './workspace.js';
 import { migrateLibraryLayout } from './migrate-library.js';
@@ -102,6 +102,7 @@ async function boot() {
   WKS.getAuditLog = getAuditLog;                 // observability: the agent-action ledger
   WKS.registerSurfaceTools = registerSurfaceTools; // surface tools: programmatic registry add
   WKS.registerPackageSurfaceTools = registerPackageSurfaceTools; // surface tools: register one /lib package's gcu.agentTools (post-install)
+  WKS.trustPackage = trustPackage;              // record a /lib package as shell-installed (tests that plant packages by hand)
   WKS.refreshTree = refreshTree;
   WKS.newProject = newProject;
   WKS.duplicateProject = duplicateProject;

@@ -287,22 +287,6 @@ export async function installSharedLibsToVfs(vfs) {
   }
 }
 
-// Rewrite an ESM bundle's trailing `export { ... }` to top-level
-// `const X = Y;` aliases so the inlined code's exported names land as
-// locals in the surface module. Necessary for terser-mangled bundles
-// (xterm: `export{mn as FitAddon}`); concat bundles whose exports are
-// already top-level (geas/vfs/abus) produce harmless no-op `;`.
-function _rewriteExportToConsts(src) {
-  return src.replace(/export\s*\{([^}]+)\};?\s*$/, (_, body) => {
-    const aliases = body.split(',').map((s) => s.trim()).filter(Boolean)
-      .map((decl) => {
-        const m = decl.match(/^(\S+)\s+as\s+(\S+)$/);
-        return m ? `const ${m[2]} = ${m[1]};` : ';';
-      }).join('\n');
-    return '\n' + aliases + '\n';
-  });
-}
-
 // Substitute @theme-tokens / @theme-init placeholders with the decompressed
 // shared assets. Built-in surfaces don't carry the placeholder (build-time
 // injectSharedTheme already replaced it), so this is a no-op for them.
@@ -328,129 +312,85 @@ function _substituteThemePlaceholders(text) {
   return text;
 }
 
-// Internal helper used by decompressSurfaces (built-in path) and by
-// works/js/extension-surfaces.js (extension path) — same lib-inlining +
-// theme-substitution pipeline applied to both. Exported as
-// processSurfaceHtml for external callers; the `kind` arg is unused
-// today but kept for future per-kind hooks (specialized inlining etc).
-export function processSurfaceHtml(text, kind) {
-  return _inlineLibsIntoSurface(text, kind);
+// ── Composing a surface page ─────────────────────────────────────────────
+// A surface is an opaque-origin sandboxed frame. It can't import the shell's
+// modules (a blob: URL belongs to the shell's origin; from file:// every blob
+// has its own), so each surface gets its libraries as an IMPORT MAP whose
+// entries are data: module URLs — `"@gcu/abus": "data:text/javascript;base64,…"`.
+// The surface's own `import { … } from '@gcu/abus'` then resolves natively,
+// and so does a library importing another by bare name. No import statement is
+// ever rewritten. (Until 2026-12 this pasted each library's source over the
+// import line with regexes, which needed a 12-pass fixpoint, two inlining
+// strategies, export-to-const rewriting and a list of special cases.)
+//
+// The map lists only what the page's imports reach: the bare `@gcu/<name>`
+// specifiers in the page, then in each library it names, transitively.
+// Discovery is a scan for specifier strings — a mention in a comment only
+// adds an unused entry; nothing is rewritten on the strength of it.
+
+const _dataUrls = new Map();   // lib name → data: URL (built once per boot)
+
+function _b64utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
 }
 
-function _inlineLibsIntoSurface(text, kind) {
-  // Theme tokens first — the substituted CSS may legitimately contain
-  // patterns the lib regex matches against (`import` mentions in comments),
-  // so the order matters less than landing both before iframe creation.
-  text = _substituteThemePlaceholders(text);
-  // The import map is decorative once we're inlining.
-  text = text.replace(/<script type="importmap">[\s\S]*?<\/script>\s*/, '');
-  // CM6 is IIFE-shaped (sets `var CM6 = …` at module scope) — surfaces
-  // place a unique marker token where the IIFE source goes and we splice
-  // it in here. No ESM-import sugar; the surface destructures from `CM6`
-  // directly. Closer to inlining a pre-built bundle than to importing a
-  // module.
-  //
-  // The marker is deliberately ugly (__GCU_CM6_INLINE__ wrapped in /*…*/)
-  // so it can't accidentally appear in source comments / docs / strings.
-  // An earlier iteration used `/* @cm6-inline */` and matched the first
-  // mention in a doc comment instead of the real placeholder — wedged the
-  // IIFE inside an HTML comment block where it never executes.
-  const CM6_MARKER = '/*__GCU_CM6_INLINE__*/';
-  if (text.includes(CM6_MARKER) && _libSources.has('cm6')) {
-    const cm6Src = _libSources.get('cm6').replace(/<\/script>/g, '<\\/script>');
-    text = text.replace(CM6_MARKER,
-      () => `/* @gcu/cm6 — inlined IIFE from the works lib store */\n${cm6Src}\n`);
+function _libDataUrl(name) {
+  let u = _dataUrls.get(name);
+  if (!u) {
+    u = 'data:text/javascript;base64,' + _b64utf8(_libSources.get(name));
+    _dataUrls.set(name, u);
   }
+  return u;
+}
 
-  // For each lib imported by bare specifier in this surface, inline the
-  // bundle (with its exports rewritten to locals).
-  //
-  // Fixpoint: a flat-inlined bundle that carries its OWN top-level
-  // `import {…} from '@gcu/x'` lines (e.g. strata-app → @gcu/strata/loom/over)
-  // introduces NEW bare imports mid-pass. _libSources iteration order does NOT
-  // guarantee a provider precedes its consumer — the built-in path leans on
-  // SHARED_LIBS_BASE order, but the package path resolves libs in
-  // ensureLibSource/cache order. So re-scan until no inlinable @gcu import
-  // remains. A replaced import vanishes from the text, so no lib inlines twice;
-  // the pass cap bounds chain depth.
-  let inlinedGeas = false;
-  let _inlinePass = 0, _inlineChanged = true;
-  while (_inlineChanged && _inlinePass++ < 12) {
-  _inlineChanged = false;
-  for (const [name, src] of _libSources) {
-    // Anchor to start of line (with multiline flag) so the regex only
-    // matches real top-level import statements. Bundles often have
-    // example imports embedded in JSDoc comments — `// import { Foo }
-    // from '@gcu/term'` — which would otherwise match the substring,
-    // recursively pulling in libs the surface never asked for and
-    // colliding on shared identifiers (e.g. xterm + term both export
-    // `Terminal`).
-    const re = new RegExp(
-      `^\\s*import\\s*\\{([^}]*)\\}\\s*from\\s*['"]@gcu/${name}['"];?`, 'm');
-    if (!re.test(text)) continue;
-    _inlineChanged = true;
-    if (name === 'geas') inlinedGeas = true;
-    // Inlined source lives inside the surface's <script type="module">
-    // tag; any literal `</script>` in the source (even inside a JS //
-    // comment) would terminate the surrounding script tag early and
-    // dump the rest as HTML text. Escape it. (markdown.js has a
-    // `<script>foo</script>` reference inside a comment that hit this.)
-    //
-    // SCOPED inlining (preferred): wrap the bundle in an IIFE returning its
-    // export object and destructure ONLY what the surface's import clause
-    // names (aliases honored). Two libs exporting the same name (markdown's
-    // `render` vs template's `render`) can then coexist in one surface —
-    // previously a duplicate-declaration SyntaxError, and `x as y` aliases
-    // silently vanished. NOT scopable: bundles with interior top-level
-    // `import` lines (strata-app's bare @gcu/* imports must land at module
-    // scope so the later loop iterations inline them — the chained pattern
-    // this loop's ordering comment describes); those keep the legacy flat
-    // inline + post-hoc alias consts.
-    const exportM = src.match(/export\s*\{([^}]+)\};?\s*$/);
-    const canScope = exportM && !/^[ \t]*import[\s{]/m.test(src);
-    if (canScope) {
-      const ret = exportM[1].split(',').map((s) => s.trim()).filter(Boolean)
-        .map((d) => { const m2 = d.match(/^(\S+)\s+as\s+(\S+)$/); return m2 ? `${m2[2]}: ${m2[1]}` : d; })
-        .join(', ');
-      const body = (src.slice(0, exportM.index) + `\nreturn { ${ret} };`)
-        .replace(/<\/script>/g, '<\\/script>');
-      text = text.replace(re, (_m, clause) => {
-        const bind = String(clause || '').split(',').map((s) => s.trim()).filter(Boolean)
-          .map((s) => { const m2 = s.match(/^([\w$]+)\s+as\s+([\w$]+)$/); return m2 ? `${m2[1]}: ${m2[2]}` : s; })
-          .join(', ');
-        return `\nconst { ${bind} } = (() => {\n/* @gcu/${name} — inlined (scoped) from the works lib store */\n${body}\n})();\n`;
-      });
-    } else {
-      const inlined = _rewriteExportToConsts(src)
-        .replace(/<\/script>/g, '<\\/script>');
-      text = text.replace(re, (_m, clause) => {
-        const aliases = [];
-        for (const part of String(clause || '').split(',')) {
-          const am = part.trim().match(/^([\w$]+)\s+as\s+([\w$]+)$/);
-          if (am && am[1] !== am[2]) aliases.push(`const ${am[2]} = ${am[1]};`);
-        }
-        return `\n/* @gcu/${name} — inlined from the works lib store */\n${inlined}\n`
-          + (aliases.length ? aliases.join(' ') + '\n' : '');
-      });
+const _SPEC_RE = /(?:\bfrom|\bimport)\s*\(?\s*['"]@gcu\/([\w.-]+)['"]|import\.meta\.resolve\(\s*['"]@gcu\/([\w.-]+)['"]/g;
+
+// The @gcu libraries `text` reaches, transitively, that this shell has.
+function _reachedLibs(text) {
+  const seen = new Set();
+  const queue = [text];
+  while (queue.length) {
+    const src = queue.pop();
+    for (const m of src.matchAll(_SPEC_RE)) {
+      const name = m[1] || m[2];
+      if (seen.has(name) || !_libSources.has(name) || name === 'cm6' || name === 'acorn') continue;
+      seen.add(name);
+      queue.push(_libSources.get(name));
     }
   }
+  return [...seen];
+}
+
+const _IMPORTMAP_RE = /<script type="importmap">[\s\S]*?<\/script>\s*/;
+
+export function processSurfaceHtml(text, kind) { // eslint-disable-line no-unused-vars
+  text = _substituteThemePlaceholders(text);
+  // CM6 is a classic script (it sets `var CM6`), not a module: a surface puts
+  // the marker where the bundle goes, as the notebook package does with its
+  // classics. A fixed, ugly marker — never an import line.
+  const CM6_MARKER = '/*__GCU_CM6_INLINE__*/';
+  if (text.includes(CM6_MARKER) && _libSources.has('cm6')) {
+    const cm6Src = _libSources.get('cm6').replace(/<\/script>/gi, '<\\/script>');
+    text = text.replace(CM6_MARKER, () => `/* @gcu/cm6 — classic bundle from the works lib store */\n${cm6Src}\n`);
   }
-  // The terminal builds its worker source from the geas TEXT (not its
-  // symbols). After inlining, the bundle text is no longer directly
-  // accessible from the surface — provide it as a hidden script tag.
-  if (inlinedGeas) {
-    const geasSrc = _libSources.get('geas');
-    // FUNCTION replacement (not a string template) — String.prototype.replace
-    // interprets $&, $', $`, etc. in a *string* replacement as backref
-    // tokens, and the geas source contains literal `$'` (a `'$'` regex char
-    // class in a string literal). Function replacements use their return
-    // value verbatim.
-    const tag = `<script type="text/plain" id="inlined-lib-geas">\n${
-      geasSrc.replace(/<\/script>/g, '<\\/script>')
-    }\n</script>\n</body>`;
-    text = text.replace('</body>', () => tag);
+  const imports = {};
+  for (const name of _reachedLibs(text)) imports['@gcu/' + name] = _libDataUrl(name);
+  const map = '<script type="importmap">' + JSON.stringify({ imports }) + '</script>\n';
+  // Any import map the page carries (a dev map, a build placeholder) is replaced.
+  text = text.replace(_IMPORTMAP_RE, '');
+  // The map must come before the first module script: right after <head>, or
+  // at the very start of a page without one.
+  const head = text.search(/<head[^>]*>/i);
+  if (head >= 0) {
+    const end = text.indexOf('>', head) + 1;
+    return text.slice(0, end) + '\n' + map + text.slice(end);
   }
-  return text;
+  return map + text;
 }
 
 // Decompress every embedded surface payload to a blob URL. Run once at shell
@@ -469,7 +409,7 @@ export async function decompressSurfaces() {
     const el = document.getElementById('surface-' + kind);
     if (!el) { console.warn('[works] no embedded payload for surface:', kind); continue; }
     let text = await _decompressEl(el);
-    text = _inlineLibsIntoSurface(text, kind);
+    text = processSurfaceHtml(text, kind);
     _surfaceBlobs.set(kind, URL.createObjectURL(new Blob([text], { type: 'text/html' })));
   }
   _notifySurfacesChanged();   // built-in payloads now available (boot-time)
