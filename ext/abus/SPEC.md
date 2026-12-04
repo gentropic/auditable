@@ -153,6 +153,8 @@ Error.Internal             — unhandled exception in peer handler
 
 Peer-specific codes use a peer-prefixed namespace by convention (e.g. `dee.Error.SceneNotFound`) — convention only, not enforced.
 
+When a handler throws an `Error` with a string `code` of its own (a VFS `ENOENT`, a Node errno), the bus error stays `Error.Internal` but carries that code as `error.data.code` (0.2.0), so the caller can tell "not found" from a real failure. `@gcu/vfs`'s `AbusBackend` uses it to rethrow the original `VFSError`.
+
 ## Handshake
 
 On `connect(port, opts)`:
@@ -163,7 +165,9 @@ On `connect(port, opts)`:
 4. Client verifies protocol match; aborts with `Error.UnsupportedProtocol` if not.
 5. Client is now ready; `connect()` resolves.
 
-Handshake timeout defaults to 5 s (overridable via `opts.handshakeTimeout`). If a `clientId` is supplied, the broker echoes it back unchanged — useful for peers that survive page reloads (a SharedWorker peer can recognize the same logical client across reconnects).
+Handshake timeout defaults to 5 s (overridable via `opts.handshakeTimeout`). If a `clientId` is supplied, the broker echoes it back — useful for peers that survive page reloads (a SharedWorker peer can recognize the same logical client across reconnects).
+
+**Host-assigned identities (0.2.0).** The host may fix a peer's identity when it attaches the port — `broker.connect(port, { clientId })` — and then the Hello's claim is ignored: the host's word stands. A peer the host didn't name can't claim a **reserved** prefix (`agent:`, `surface:`, `shell`); such a claim is recorded as `unverified:<claim>`. Grants keyed by clientId (an agent's) can therefore only be held by the peer the host connected under that id.
 
 ## Broker-implemented `Bus` interface
 
@@ -229,15 +233,26 @@ For long-running broker-mediated streams, `bus.openStream(addr, args, handlers)`
 
 The convention: a stream-producing method `Foo(streamId, ...args)` emits `FooData(streamId, chunk)` signals until done, then `FooEnd(streamId, summary)` or `FooError(streamId, err)`. The caller cancels via `Cancel<Method>(streamId)`.
 
+## Host API: capabilities, identities, cold services
+
+Not on the wire — the host (the process that owns the broker; in Auditable Works, the shell) calls these on the object `createBroker()` returns.
+
+- `connect(port, { clientId? })` → the peer's unique name. With `clientId`, a host-assigned, final identity (see Handshake).
+- `gate(name, policy?)` — make a well-known name default-deny for the calls a policy matches. Policy filters, all optional (omitted = all): `interfaces`, `members`, `principals` (clientId prefixes), `paths` (+ `pathArgs`, default `[0]`: the call is gated only when one of those string arguments is under one of the paths). Call it repeatedly to add policies; a call is gated if any matches. Gating also covers calls addressed to the owner's `:N` directly.
+- `grant(grantee, { to, interface?, member?, scope? })` → id; `revoke(id)`, `revokeAll(grantee)`. A grantee is a unique name (a session grant, dropped on disconnect) or a clientId (survives reconnects). `scope.pathPrefix` confines a grant to calls whose path arguments (the first; a `Move`'s destination too) are under that prefix.
+- **Paths are compared normalized and on a segment boundary** (0.2.0): `normalizeBusPath(p)` resolves `.`/`..`/`//`, and `pathUnder(p, prefix)` is true for the prefix itself or anything inside it. Before, a raw `startsWith` let `/projects/foo/../../lib/x` through a `/projects/foo/` grant and `/projects/foo` match `/projects/foobar`. Both helpers are exported.
+- `declareService(name, { activator, permission? })` — a cold service: a call to the unowned name runs the activator (which connects a peer that claims the name), then routes. `undeclareService(name)` (0.2.0) withdraws it: the declaration goes and a running service's peer is disconnected, so a later declaration starts cold (a package reinstall gets its new code). `permission` is recorded, not enforced (no model yet).
+- `disconnect(unique)`, `inspect()` (peers, names, subscriptions, gate policies, grants), `stats()`.
+
 ## Threat model
 
 A-Bus runs **inside the same trust boundary** as its peers. Peers are not mutually distrusting: a malicious peer can call any other peer's exposed methods, subscribe to any signals, and impersonate well-known names if it gets there first. This is the same trust model as D-Bus's session bus.
 
 A-Bus is NOT:
 
-- A capability-system. Method calls are open to anyone; access control is each peer's responsibility (the peer's handler can throw `Error.AccessDenied`).
+- A capability-system **by default**. Method calls are open to anyone unless the host gates a name (Host API above); otherwise access control is each peer's responsibility (the peer's handler can throw `Error.AccessDenied`). Auditable Works gates its `works` service this way.
 - A sandbox. Use the browser's existing sandboxes (iframe `sandbox=""`, COOP/COEP) at the realm boundary. A-Bus assumes the broker connects only peers you trust.
-- An authentication layer. The broker stamps `from` authoritatively (peers can't spoof it within the bus), but the broker can't verify that a connecting peer is "really" peer X — only that the MessagePort came from somewhere.
+- An authentication layer. The broker stamps `from` authoritatively (peers can't spoof it within the bus), but the broker can't verify that a connecting peer is "really" peer X — only that the MessagePort came from somewhere. What it can do is let the HOST, which created the port, name the peer (`connect(port, { clientId })`), and refuse self-claimed reserved identities.
 
 ## Architecture
 

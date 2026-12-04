@@ -121,6 +121,10 @@ streaming is **native-only** — only backends with real streaming support (OPFS
 
 A consumer doing its *own* multi-GB streaming (own line-splitter / parser, off-main-thread in a worker) doesn't want decoded chunks — it wants the **native source**. `toFile(path)` resolves a path to a `File` it can `File.stream()`/parse and `postMessage`-transfer into a worker; `readRange(path, offset, length)` does a random-access seek (parquet row groups, a sidecar index, a windowed grid scroll). This is *"vfs is the phonebook, the consumer owns the pipe."* On FSAA/OPFS these are **lazy** (off the file handle — no read), flagged `nativeFile` / `rangeReadable`; on memory/idb `toFile` falls back to a wrap-of-bytes (works, not lazy → `nativeFile` false) and `readRange` returns `null` where the backend can't seek (the consumer checks the flag and **never** silently reads a 2 GB file). See `spec_inbox/vfs-streaming-spec.md`.
 
+### offset writes: `writeRange` / `truncate` (0.10.0)
+
+`vfs.writeRange(path, offset, bytes)` writes `bytes` at a byte offset and leaves the rest of the file alone (a POSIX `pwrite`): past the end the gap is zero-filled, and a missing file is created. `vfs.truncate(path, size)` sets a file's length — shorter cuts, longer zero-pads, missing creates. Both emit `write`. A backend that can change bytes in place advertises `rangeWritable` and implements `writeRange`/`truncate` itself: FSAA/OPFS (`createWritable({ keepExistingData: true })` + one positioned write), Node (`r+` open + positioned write, `ftruncate`), A-Bus (the remote service's `WriteRange`/`Truncate`). Everywhere else the router reads the file, splices and writes it back whole — correct, but O(file size) per call; check `capabilities(p).rangeWritable` before a hot loop of small writes to a big file. The motivating consumer: a guest OS mounting a VFS over 9p (unkernel) writes at offsets.
+
 **Fail loud, never silently buffer.** `vfs.requireStreamable(path)` throws `ENOTSUP` (with the mount + type) unless the backend is `streamable || nativeFile`, returning the capabilities on success. A consumer commits a huge file to a mount / enters its hot path *behind* this guard, so a 2 GB file on a non-streaming mount fails fast instead of OOM-ing the tab.
 
 **Streaming writes carry backpressure.** `createWriter` returns the native sink (FSAA/OPFS `FileSystemWritableFileStream`) whose `write(chunk)` resolves on sink readiness — so a multi-GB export blocks the producer correctly when you `await writer.write(chunk)`. The `writeFrom(path, iterable)` helper awaits each write for the same reason (a fire-and-forget loop would re-OOM on the write side).
@@ -248,6 +252,8 @@ const caps = vfs.capabilities("/home");
 //   exportable: true,      // export() works
 //   portable: false,       // data travels with the document (only comment backend)
 //   symlinks: false,       // symlink/readlink/lstat supported
+//   rangeReadable: false,  // readRange seeks instead of reading the whole file
+//   rangeWritable: false,  // writeRange/truncate change bytes in place (else: splice + rewrite)
 // }
 
 const caps = vfs.capabilities("/data");
@@ -311,6 +317,9 @@ all operations throw on failure. errors have a `code` property matching POSIX co
 | `EACCES` | permission denied (read-only backend, FSAA permission revoked) |
 | `EXDEV` | cross-device operation (rename across mount boundaries) |
 | `ENOTSUP` | operation not supported (symlinks on a backend without symlink support) |
+| `EINVAL` | an invalid argument (a negative `writeRange` offset or `truncate` size) |
+
+These codes survive a trip over A-Bus: the `@gcu/abus` client sends a thrown error's string `code` as the bus error's `data.code`, and `AbusBackend` rethrows it as the `VFSError` it was — so `ENOENT` from a remote VFS is still `ENOENT` (0.10.0; before, every remote failure arrived as a generic bus error).
 
 ```js
 import { VFSError } from "@gcu/vfs";
@@ -381,6 +390,8 @@ class Backend {
   async toFile(path)                        // → native File (escape hatch: own-stream + worker-transfer)
   async resolveHandle(path)                 // → backend-native handle (FSAA FileSystemFileHandle), or null
   async readRange(path, offset, length)     // → Uint8Array byte range, or null (can't seek)
+  async writeRange(path, offset, bytes)     // optional — in-place pwrite; absent ⇒ the router splices + rewrites
+  async truncate(path, size)                // optional — in-place resize; absent ⇒ the router rewrites
 
   // capability flags (static or getter)
   static type = "typename"                  // e.g. "memory", "idb", "opfs", "fsaa"
@@ -389,6 +400,7 @@ class Backend {
   get streamable()                          // default: false — createReadStream/createWriter work natively
   get nativeFile()                          // default: false — toFile yields a LAZY native handle (no full read)
   get rangeReadable()                       // default: false — readRange seeks (no full read)
+  get rangeWritable()                       // default: false — writeRange/truncate change bytes in place
   get estimatable()                         // default: false — estimate() returns real numbers
   get exportable()                          // default: true — export/import work
   get portable()                            // default: false — travels with the document
@@ -669,6 +681,10 @@ Nextcloud, Apache, nginx (with dav module), ownCloud, Seafile, and many NAS devi
 
 - **fetch** — read-only, GET/HEAD only, mount a CDN or static server.
 - **rest** — read-write, simple verb mapping, bring your own tiny server.
+
+### backend: abus (a remote VFS over A-Bus)
+
+`new AbusBackend({ bus, service: 'works', root: '' })` forwards every operation to a remote VFS service over an A-Bus connection — how an Auditable Works surface reaches the workspace (`works.VFS`: Read, Write, List, Stat, MkDir, Exists, Move, Delete, plus ReadRange, WriteRange and Truncate). Duck-typed on the bus (any object with `.call()`), so @gcu/vfs takes no dependency on @gcu/abus. `root` is prepended to every path, so the backend can be mounted at one path while addressing another subtree. Ranged reads and writes cross the bus as only the range (the service slices or splices on its side when its own backend can't seek); errors come back with their codes (see errors).
 
 ### backend: overlay (composable)
 

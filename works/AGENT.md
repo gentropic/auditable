@@ -64,7 +64,8 @@ agent action. A tool that reaches into `WKS` bypasses the capability model. Don'
    principals, finds no matching grant → throws `Error.AccessDenied`.
 5. `gated()` catches it (via `isAccessDenied`), calls `requestWriteConsent` →
    the `@gcu/dialog` prompt. On **Allow**, it issues `grantAgent(identity,
-   {pathPrefix})` and retries the call — now authorized.
+   {pathPrefix})` (grants on VFS, Notebook and SurfaceTools, scoped to that
+   folder) and retries the call — now authorized.
 6. `withAudit` (wrapping every tool) logs the outcome and fires `AuditChanged`.
 
 A *read* tool (`worksTree`) skips 4–5: its interface/member isn't gated, so
@@ -77,14 +78,24 @@ A *read* tool (`worksTree`) skips 4–5: its interface/member isn't gated, so
 Host-only API on the broker object — **never on the wire**, so peers can't read,
 forge, enumerate, or self-grant:
 
+- `connect(port, { clientId })` — the HOST names the peer, finally. Works
+  connects every agent peer as `agent:<identity>`, every surface as
+  `surface:<kind>`, its own peer as `shell`. A peer the host didn't name can't
+  claim a reserved prefix in its Hello (it becomes `unverified:…`) — so a
+  surface can't pose as an agent and inherit its clientId-keyed grants.
 - `gate(name, policy)` — mark a well-known service's calls default-deny. Policy
-  is `{ interfaces?, members?, principals? }`, each optional (omitted = matches
-  all). **Additive** — multiple `gate()` calls on one name compose (OR).
-  `principals` matches a caller's clientId by **prefix** (`'agent:'`).
+  is `{ interfaces?, members?, principals?, paths?, pathArgs? }`, each optional
+  (omitted = matches all). **Additive** — multiple `gate()` calls on one name
+  compose (OR). `principals` matches a caller's clientId by **prefix**
+  (`'agent:'`); `paths` gates only calls whose path arguments (`pathArgs`,
+  default `[0]`) fall under one of them.
 - `grant(grantee, { to, interface?, member?, scope? }) → id` — authorize a peer.
   `grantee` is a unique `:N` (session) or a clientId (survives reconnect);
   `interface`/`member` default `'*'`; `scope.pathPrefix` is matched against the
-  call's **first string arg** (`scopeOk`).
+  call's first string arg (and a `Move`'s destination) **normalized and on a
+  segment boundary** (`pathUnder`): `/projects/foo/../../lib/x` is not under
+  `/projects/foo/`, and `/projects/foobar` is not under `/projects/foo`.
+  `requestWriteConsent` likewise offers the folder the write really lands in.
 - `revoke(id)` / `revokeAll(grantee)` — session grants auto-purge on disconnect.
 - `authorize(fromUnique, msg, targetUnique)` — `gatedNameFor` reverse-resolves
   the target's well-known name (so a direct `:N` call can't dodge the gate),
@@ -103,6 +114,26 @@ WKS.broker.gate('works', { interfaces: ['Notebook'],
 
 The `principals: ['agent:']` filter is why surfaces — which share `works.VFS`
 but aren't `agent:` principals — pass freely. No big-bang gate of the hot path.
+
+Since 2026-12-04 `bus.js` also gates, for **every** caller: VFS writes
+(`Write`, `WriteRange`, `Truncate`, `MkDir`, `Delete`, and `Move` on either end)
+under `/etc`, `/usr` and `/home/.works`; Shell `RegistryAddSource`,
+`RegistryRemoveSource`, `RegistryInstall`, `ProfileProvision(Spec)`,
+`UnmountAt`, `InstallPackage`; `Extension.*`; `Settings.Set`; `Mcp`
+`Connect`/`Disconnect`/`GrantAgent`/`RevokeAgent`; `Updates`
+`SetAutoCheck`/`ApplyUpdate`/`Nuke`. The shell's own peer holds a grant for all
+of `works`, and `PRIVILEGED_GRANTS` in `works/js/surfaces.js` gives the
+built-ins that need them theirs at spawn (terminal: all; text: VFS + settings;
+library: registry/profile; settings: settings, Mcp, Updates, UnmountAt;
+inspector: Inspect).
+
+**What an agent's consent grants.** `grantAgent(identity, { pathPrefix })` issues
+one grant per interface the consent covers — `VFS`, `Notebook`, `SurfaceTools` —
+scoped to the folder (or unscoped for "entire workspace"). Never `interface:
+'*'`: before 2026-12-04 it was, and an unscoped grant then also reached the gated
+Shell / Extension / Settings / Mcp / Updates members (install packages, grant
+agents, replace the shell). `listAgentGrants()` folds the three into one row per
+(agent, folder). Guard: `test/works-lifecycle-smoke.mjs`.
 
 ---
 
@@ -162,12 +193,13 @@ gates are additive, a new gate never disturbs existing ones.
   Returns `false` (deny) or issues `grantAgent` (allow). Tests/automation
   override the dialog via `window.__agentConsent__` — a function returning a
   pathPrefix / `true` / falsy (same shape as `__NO_AUTO_SETUP__`).
-- **`grantAgent(identity, {pathPrefix})`** — `broker.grant('agent:'+identity,
-  { to:'works', interface:'*', member:'*', scope })`. `interface:'*'` is
-  deliberate: **one** folder grant covers VFS writes *and* Notebook edits in
-  scope (Inspect has no path arg, so its `scopeOk` fails → still denied). Fires
-  `GrantsChanged`.
-- **`revokeAgent` / `listAgentGrants`** — back the Settings grants list.
+- **`grantAgent(identity, {pathPrefix})`** — one `broker.grant('agent:'+identity,
+  { to:'works', interface, member:'*', scope })` for each of `VFS`, `Notebook`
+  and `SurfaceTools`: **one** consent covers file writes, cell edits and surface
+  tool mutations in scope, and nothing else (not `interface:'*'` — see "What an
+  agent's consent grants" above). Fires `GrantsChanged`.
+- **`revokeAgent` / `listAgentGrants`** — back the Settings grants list
+  (`listAgentGrants` shows one row per agent and folder).
 - **`withAudit(identity, tool)`** — wraps every tool; pushes `{ts, tool,
   identity, summary, ok, error}` to a bounded in-memory ledger and fires
   `AuditChanged`. `getAuditLog()` reads it. In-memory only — a session ledger.

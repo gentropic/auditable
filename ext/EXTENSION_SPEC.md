@@ -398,7 +398,7 @@ window.auditable.registerExtension({
     extensions:  ['.parquet', '.arrow'], // fast-path file routing
     detect:      async (path, peek) => /* content-based routing (optional) — see §3.8.3 */,
     openAction:  true,                 // auto-inject "Open in <label>" context-menu item
-    requires:    ['abus', 'menu'],     // shared libs to inline at spawn time; defaults to ['abus']
+    requires:    ['abus', 'menu'],     // shared libs the page imports (loaded before it's composed); defaults to ['abus']
   }],
 });
 ```
@@ -410,7 +410,7 @@ window.auditable.registerExtension({
 - `extensions`: lowercase, dot-prefixed. Matched first by `kindForPath` before any `detect()` fallback (cheap; no I/O).
 - `detect`: optional callback for content-based routing. Receives `(path, peek)`; returns `true` if this surface should claim the path. See §3.8.3.
 - `openAction`: `true` is sugar for a context-menu entry that spawns this surface on the matched file. Equivalent to declaring it manually under `contextMenu`; the host injects the item with label `'Open in <kind.label>'`.
-- `requires`: shared-lib names the surface's `<script type="module">` block imports via bare specifiers (`@gcu/abus`, `@gcu/menu`, `@gcu/cm6`, …). Host inlines these at spawn time (see §3.8.5). `'abus'` is always implicit — every surface needs the A-Bus client to talk to `works:`.
+- `requires`: shared-lib names the surface's `<script type="module">` block imports via bare specifiers (`@gcu/abus`, `@gcu/menu`, `@gcu/cm6`, …). The host makes them importable at spawn time (see §3.8.5). `'abus'` is always implicit — every surface needs the A-Bus client to talk to `works:`.
 
 #### 3.8.2 Context menus (`manifest.contextMenu`)
 
@@ -489,9 +489,9 @@ The detect-pass budget is `~1 MB total` across all surfaces in one resolution; i
 
 After install, the installer writes the whole gcupkg verbatim to `/lib/<pkg>/`. Surface HTML files end up at `/lib/<pkg>/surface.html` etc. The host's spawn step reads from there each time the surface opens (no per-instance caching of the HTML beyond the blob URL — re-opening picks up an edited file).
 
-#### 3.8.5 Shared-lib inlining (the existing mechanism)
+#### 3.8.5 Shared libraries: an import map of data: URLs
 
-Extension surfaces use the same shared-lib inlining as in-tree surfaces. The `requires: ['abus', 'menu']` list tells the host which `@gcu/<name>` bare specifiers in the surface's `import` statements should be replaced with their inlined source. The shell's `_inlineLibsIntoSurface` runs against the extension surface's HTML before iframe creation — same code path as `text.html`, `preview.html`, etc.
+Extension surfaces get their libraries exactly as in-tree surfaces do. Before the iframe is created, the shell's `processSurfaceHtml` gives the page a real `<script type="importmap">` whose entries are `data:` module URLs — one per `@gcu/<name>` the page's imports reach, transitively through the libraries' own bare imports (so a library may import another by bare name). Nothing in your source is rewritten; any import map the page already carries is replaced. (A sandboxed, opaque-origin frame can't import the shell's blob URLs, which is why the libraries travel as `data:` URLs. Until 2026-12 this was done by pasting each library's source over its import line.) `requires` makes sure each library is loaded — from the build, or from `/lib` when it was provisioned — before the page is composed. The classic (non-module) CodeMirror bundle goes where the `/*__GCU_CM6_INLINE__*/` marker sits.
 
 Standard lib aliases (`abus`, `vfs`, `menu`, `dialog`, `cm6`, …) are pre-bundled in works.html. Extension surfaces requesting an alias that isn't in the host build fail to spawn with a clear error — the user gets a status-bar message.
 
@@ -653,7 +653,8 @@ This pins the theme for the FIRST PAINT before A-Bus delivers the workspace's ac
 - **Install** — `installGcupkg` writes the archive contents to `/lib/<pkg>/` (engine `source`, `adder/source`, `package.json`, `LICENSE`, plus any custom top-level files: `works.js`, `surface.html`, asset trees, …). Immediately afterwards, the shell's loader evaluates `/lib/<pkg>/works.js` in the shell context if it exists. The script's `window.auditable.registerExtension({...})` call runs synchronously — surfaces, context-menu items, and any future shell-context capabilities are live the moment the install finishes. No notebook needs to be open.
 - **Boot** — when Works boots and the workspace VFS is ready, the shell's loader walks `/lib/<scope>/<pkg>/` and `/lib/local/<pkg>/` looking for `works.js`. Each one evaluates in shell context, in installation order. Same registration path as install — the user sees the same UI state every reload.
 - **Replace** — re-installing at a new version triggers `installGcupkg`'s clean-replace step that wipes `/lib/<pkg>/`, then writes the new contents. The shell's loader evaluates the new `works.js`; `registerExtension` sees the name is already registered, calls the existing unregister hooks (revokes blob URL, drops kind, removes openAction items), and re-registers with the new declaration. No tab reload required — open tabs of an unrelated surface kind survive untouched.
-- **Uninstall** — `pkg remove <name>` in geas drops `/lib/<pkg>/`. The current session's surfaces stay alive (they hold the blob URL); on next reload the surface kind is gone because `works.js` is no longer there to evaluate. A future VFS-watcher could fire unregister hooks live; for v1 "takes effect on next reload" is acceptable.
+- **Uninstall** (the tree's Uninstall, `WKS.uninstallExtension`) — the shell unregisters the package's surfaces and context-menu items, **withdraws its services** (a running one is disconnected), wipes `/lib/<pkg>/` and its examples/docs, and forgets its lockfile entry, trust record and install-ledger entry. A builtin package the user uninstalls stays uninstalled. Open tabs of its surfaces keep their page until closed. (`pkg remove` in geas only drops the files; the kind goes at the next reload.)
+- **Trust** — only bytes the shell installed run in the shell. At install the shell records a SHA-256 of every file of the package in its own IndexedDB store; before importing `works.js` or a service entry, using an installed lib's `source`, or assembling a package surface, it checks the file against that record. A package copied into `/lib` by hand, or a file changed since install, isn't run — reinstall it (drop the `.gcupkg`, or `pkg install` in the terminal). Updates follow content: a registry entry whose integrity differs from what was installed is an update, whatever its version says.
 
 The notebook-context entry (`index.js`) follows its own separate lifecycle (§2.5 + §4.5) — loaded lazily by the notebook iframe when a cell needs it. Shell-context and notebook-context lifecycles don't interact.
 
@@ -661,7 +662,7 @@ The notebook-context entry (`index.js`) follows its own separate lifecycle (§2.
 
 Surface iframes run in their own opaque-origin context (per-blob origin under `file://`). They can only act through A-Bus calls to `works:` — there's no direct DOM access to the shell, no cross-surface DOM access, no `localStorage` shared with the workspace. The fence is the same as for in-tree surfaces; extension surfaces inherit it for free.
 
-Trust model: same as npm — installing a gcupkg means trusting it. The extension's surface CAN call any A-Bus method `works:` exposes (VFS reads, settings reads/writes, spawn surfaces). Future capability-gating (§9 open question) could restrict this; for v1 the model is "install = full trust."
+Trust model: same as npm — installing a gcupkg means trusting its `works.js` and services (they run in the shell). Its SURFACE, though, is an ordinary peer with identity `surface:<kind>` and no grants: it can read the workspace and write outside the shell's own ground, but the gated `works` members (writes under `/etc`, `/usr`, `/home/.works`; installing or provisioning packages and adding sources; `Extension.*`; `Settings.Set`; agent grants; `Updates`) answer `Error.AccessDenied`. See works/SURFACES.md §6.5.
 
 #### 3.8.10 What's NOT in v1
 
@@ -672,7 +673,7 @@ Deliberately out of scope; raise as follow-ups if they bite:
 - **Cross-surface DOM bridges.** Surfaces communicate only via A-Bus; no shared in-memory state across iframe boundaries.
 - **MIME type tables.** No central `mime → kind` map. Use `extensions` + `detect()`; mimics work fine.
 - **Surface preview / picker UI.** Beyond "right-click → Open in <kind>", there's no kind picker for ambiguous files. Could land later — `kindForPath` could return a list of matches and the shell offers a chooser.
-- **Per-workspace capability gating.** A `works.js` runs with full shell access — every A-Bus method `works:` exposes is reachable. v1 trust model is "install = full trust." Future capability flags in `.gcupkg-meta.json` could let the user grant or deny categories (VFS-read, VFS-write, mounts, spawn-surface) at install time.
+- **Per-package capability grants.** A `works.js` runs with full shell access; a package surface gets no grants (§3.8.9). Capability flags in `.gcupkg-meta.json` could let the user grant a package's surface specific gated members at install time — not designed yet.
 
 #### 3.8.11 The host-side guide
 
@@ -736,7 +737,7 @@ Declare services under `gcu.services` in the package's `package.json`:
         "entry":      "service.js",      // the entry module, relative to /lib/<pkg>/
         "export":     "setupService",    // the named export the activator calls (default: setupService)
         "requires":   ["flowsheet", "sluice", "recon", "proc"],  // lib deps to inject (see below)
-        "permission": "open"             // recorded for the install-time gate
+        "permission": "open"             // recorded, NOT enforced yet: no permission model is defined (open / consent / shell proposed)
       }
     ]
   }
@@ -746,6 +747,8 @@ Declare services under `gcu.services` in the package's `package.json`:
 At boot the shell scans every installed package's `gcu.services` and declares each on the broker **cold** (lazy). No code runs until the **first call** to the service name, at which point the broker activates it (cold→hot) — so an installed-but-unused service costs nothing.
 
 ### The entry — `setupService(ctx)`
+
+**Lifecycle.** Declared cold at boot and right after an install. Reinstalling a package first **withdraws** its services (`broker.undeclareService`: the declaration goes and a running service's peer is disconnected), then declares the new version's, so the next call runs the new code rather than the old peer keeping the name until a reload. Uninstall withdraws them too. The entry module is read only if it is what the shell installed (lib-trust, §3.8.8).
 
 The entry module exports `async function setupService(ctx)`. It imports **nothing**; every dependency arrives through `ctx` (dependency injection), so the same module runs identically whether it's shell-bundled or blob-imported from `/lib`, and needs no post-boot import map.
 
@@ -1331,7 +1334,7 @@ The `examples/defs/<category>/<name>.txt` system is the host's smoke-test corpus
 
 - **MCP tools as a manifest field.** See §3.7. `manifest.mcpTools` will replace the imperative `navigator.modelContext.registerTool` pattern with re-registration + audit-log + access-control baked in.
 - **Settings / preferences.** An extension contributing UI configuration (default themes for a language tag, API keys, feature toggles) has no convention today. Likely shape: `manifest.settings: { schema, defaults }` auto-populating a per-extension Settings panel tab. Pre-design.
-- **Works surface contributions + context-menu actions.** Specced in §3.8. Implementation pending — wires `manifest.surfaces` + `manifest.contextMenu` into `works/js/surface-registry.js` and the tree menu builder; rides on the existing `_inlineLibsIntoSurface` for shared-lib reuse.
+- **Works surface contributions + context-menu actions.** Specced in §3.8. Implementation pending — wires `manifest.surfaces` + `manifest.contextMenu` into `works/js/surface-registry.js` and the tree menu builder; libraries reach the page through an import map (§3.8.5).
 - **Asset bundling in `.gcupkg`.** A tagged language wanting to ship a custom CM6 theme, an icon for the cell-type chip, or a font has no current slot. Likely path: `assets/` directory in the gcupkg, written to `/usr/share/assets/<extension>/`. Out of scope for v1 of the gcupkg format.
 - **Naming convention.** `@gcu/<slug>` is conventional but not enforced. Lowercase, no whitespace, semver-tag friendly — but the validator accepts anything that's a string. A linter pass would help here but isn't a runtime concern.
 - **Permissions / capability gating.** Extensions today have full window access. A capability-token model would let users audit what an extension touches (FS / DOM / network / clipboard / …) before approving install. Pre-design; no implementation plan. (Related but distinct: **notebook → A-Bus access** — letting notebook *cells* publish/subscribe topics, call notebook-scriptable surface interfaces (§3.8.12), and opt into the raw bus under a `%mcp`-style consent. **Shipped** — `notebook.tag` / `notebook.call` / `notebook.requestBus`; design in `spec_inbox/notebook-abus-access-spec.md`.)
