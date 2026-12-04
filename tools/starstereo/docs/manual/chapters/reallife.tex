@@ -1,0 +1,111 @@
+% In Real Life (appendix): the real Brazilian stereonet programs of the 1980s -- TRADE, TRADE-AP, the Turbo Pascal
+% port, ESTER -- and their contemporaries. NOT lore: real people, real dates, sourced (Carneiro 1996, IPT 2377; Terrae
+% Didatica 2018, 2019; the contemporaries as spec_inbox/../br-stereonet-lineage-2 checked them). Arthur reads it
+% before it is published: it names real people, two of them his co-authors (Arthur, 2026-12-04: no mention of that -- "it's about them, not me"; keep the dedication). Keep the "unverified" marks.
+\chapter{In Real Life}
+\label{ap:reallife}
+\index{TRADE}\index{ESTER}\index{IPT}\index{history}% (index)
+
+\textbf{This appendix is not part of StarStereo's story.} StarStereo is a work of fiction: written in 2026, it
+imagines the stereonet program a 1993 software house might have made with a game studio's budget and its best
+programmer locked in a room. The programs below are not fiction. Real geologists wrote them, on the machines they had,
+in the years StarStereo only pretends to come from---and in Brazil, under the market reserve, which made every one of
+those machines harder to get.
+
+\section{São Paulo, 1982--1996}
+
+Computer work on structural data began at the Instituto de Pesquisas Tecnológicas (IPT) in São Paulo in 1982, in the
+research programme on the structural analysis of the São Roque Group. In 1983 and 1984 IPT's Geology Division wrote
+programs for Arthaud's and Angelier and Mechler's methods of finding the stresses from faults, for its studies of the
+rift basins of southeastern Brazil. They were written in BASIC, on a Tektronix.
+
+\begin{description}[font=\sffamily\bfseries\small, leftmargin=1.6em, style=nextline, itemsep=2pt]
+  \item[1984: TRADE] \emph{Tratamento de Dados Estruturais}, by Jorge Kazuo Yamamoto and Pereira Jr., in BASIC on a
+    Tektronix 4052 desktop computer: Schmidt--Lambert diagrams with counting and contouring. Its counting centred a
+    circle of 1\% of the hemisphere on each pole and marked the nodes of a grid that fell inside it (Mellis's method,
+    of 1942, which its authors chose because it was simpler to program); its contours followed Kalkani and von
+    Freese (1980).
+  \item[1987: TRADE-AP] by Ginaldo Campanha and Jorge Yamamoto, in BASIC for ``Apple-type microcomputers'', as the
+    book puts it. It added the statistics: the orientation tensor's eigenvalues and eigenvectors, and two indices of
+    its own from their ratios---\(C\), the dispersion, 0 for a uniform spread and nearer 1 the stronger the
+    preferred orientation, and \(F\), the shape, from \(-1\) (a single cluster) through 0 to \(+1\) (a girdle). They
+    are the same kind of numbers this guide's Chapter~\ref{ch:statistics} reports.
+  \item[1988: TRADE for the IBM PC] by Campanha and others, in Turbo Pascal.
+  \item[1996: ESTER] TRADE's programs gathered into one, for the IBM PC, XT and AT and their compatibles, in
+    QuickBASIC and Clipper (Summer~'87), by Shintaro Furumoto, Naohiko Nagata, Ginaldo Campanha, Genis Garcia
+    Pereira, Jorge Yamamoto, José Antonio Albino, Carlos César Tanaka and Celso Dal Ré Carneiro. It drew on the
+    screen, a dot-matrix printer or a plotter, and came with a book on stereographic projection---its theory,
+    exercises, and the programs---printed by IPT, UNICAMP and the Serviço Geológico do Brasil in 600 copies. It
+    asked for an IBM PC/XT, AT~286 or 386 with 640~KB and half a megabyte free on a hard disk---or ran straight
+    from the floppy---and a maths coprocessor was recommended; it was developed on a Monydata Nyda 386~SC with an
+    80387SX, printed in Epson's code (a Rima XT~180, say) and plotted in Houston's (a Digicon TDD-21). Typing
+    \typed{ESTER} ran \typed{ESTER.BAT}, which called \typed{ESTER\_CL.EXE} (the Clipper part), the title screen
+    \typed{ABERTURA.EXE} and \typed{.PIC}, and \typed{BTRADE.EXE}. The book called
+    ESTER an alpha version and asked its users to write down the cases where it failed and send them to the team:
+    a public beta test, in 1996, by post.
+\end{description}
+
+ESTER did not stop there. Ported to Windows at UNICAMP (Mizuno and Carneiro, 2007--2008) and rewritten as ESTER~2.1,
+with a new tangent diagram for telling conical folds
+from cylindrical ones, it was compared in 2018 with Stereonet, Dips, QuickPlot and OpenStereo and found to draw
+similar diagrams; in 2019 it was teaching stereographic projection to petroleum engineers at the Federal University
+of Amazonas.
+
+\section{The market reserve}
+\index{market reserve}% (index)
+
+From 1984 the Política Nacional de Informática (Law 7.232) reserved Brazil's market for computers to Brazilian
+makers, until the early 1990s; imports had been controlled, case by case, since the 1970s. Brazilians computed on
+Brazilian machines---many of them clones of the Apple~II and other foreign designs---and on whatever an institute
+could import by going through the forms. As a 2019 paper on ESTER puts it, IPT's programs were in Portuguese and of
+national technology, and gave the geologist independence from foreign software.
+
+We don't know how IPT came by its Tektronix 4052, or which Apple-type machine TRADE-AP first ran on: the sources
+here don't say, and this appendix won't guess.
+
+\section{The rest of the world}
+
+Of the stereonet programs for small computers that can be dated, TRADE is among the very first. Before it came
+FORTRAN packages for mainframes, such as Godpp (Cooper and Nuttall, 1981). Rick Allmendinger began writing his
+Stereonet for the Macintosh in the mid-1980s (the year isn't recorded in what we found). In 1987, the year of
+TRADE-AP, Peter Guth published MICRONET, another net for microcomputers. After them came Frederick
+Vollmer's Orient for DOS (1986), DIPS from the University of Toronto (1988, first called StdPlot), and QuickPlot from
+Memorial University of Newfoundland (1990); by 1996 there were enough of them for a book surveying the field (De Paor,
+\emph{Structural Geology and Personal Computers}). Brazil was not behind: under the market reserve, it was early.
+
+The line goes on in OpenStereo, by Carlos Grohmann and Ginaldo Campanha (about 2010), free and open source---the
+real program to use, where StarStereo is the story.
+
+\section{Why this is here}
+
+StarStereo had what no one in 1984 had: emulators of every machine it runs on, a test suite that checks every number
+on every one of them, and an artificial collaborator---a language model---that writes the C on request. TRADE had a Tektronix, BASIC and the people who
+sat down and made it work. StarStereo is a counterfactual; they are the fact. StarStereo and this guide are dedicated to them.
+
+\subsection*{References}
+{\small\setlength{\parindent}{-1.2em}\setlength{\leftskip}{1.2em}\setlength{\parskip}{3pt}
+
+Carneiro, C. Dal Ré (coord.) 1996. \emph{Projeção estereográfica para análise de estruturas: programas ESTER e
+TRADE. Fundamentos teóricos, exercícios e aplicações em microcomputador, laboratório e campo.} IPT, São Paulo;
+Instituto de Geociências, UNICAMP, Campinas; CPRM, Rio de Janeiro. Publicação IPT 2377. ISBN 85-85369-04-3. (Its
+Chapter~IV, by Furumoto, Nagata, Campanha, Pereira, Yamamoto, Albino, Tanaka and Carneiro, tells the history above;
+TRADE, TRADE-AP and the Turbo Pascal version are cited there as Yamamoto \& Pereira Jr.\ 1984, Campanha \& Yamamoto
+1987 and Campanha et al.\ 1988.)
+
+Carneiro, C.D.R., Guimarães, G.A., Souza, J.P.P., Miguel, G.F. 2018. Diagrama tangente: útil recurso do programa
+Ester~2.1 para projeção estereográfica em geologia. \emph{Terræ Didatica} 14(1), 15--26.
+doi:10.20396/td.v14i1.8652044.
+
+Cooper, M.A., Nuttall, D.J.H. 1981. Godpp. \emph{Computers \& Geosciences} 7(3), 267--285.
+
+De Paor, D.G. (ed.) 1996. \emph{Structural Geology and Personal Computers}. Pergamon, Oxford.
+
+Guth, P.L. 1987. MICRONET. \emph{Computers \& Geosciences} 13(5), 541--543.
+
+Simas, J.L., Miguel, G.F. 2019. Uso de \emph{software} de projeção estereográfica como recurso para a aprendizagem
+significativa em um curso de Engenharia de Petróleo e Gás. \emph{Terræ Didatica} 15, e019045.
+doi:10.20396/td.v15i0.8657549.
+
+van Everdingen, D.A., van Gool, J.A.M., Vissers, R.L.M. 1992. QuickPlot. \emph{Computers \& Geosciences} 18.
+
+\par}
