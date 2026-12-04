@@ -12,7 +12,7 @@
 // working copy and the rest is an A-Bus proxy onto the shared workspace,
 // and a save that flushes the copy back to that workspace.
 
-import { VFS, CommentBackend, MemoryBackend, AbusBackend, FSAABackend, IDBBackend, path } from './vfs.js';
+import { VFS, CommentBackend, MemoryBackend, AbusBackend, path } from './vfs.js';
 import * as hooks from './hooks.js';
 import { hydrateModulesFromVfs } from './persist.js';
 import { applyTheme, applyFontSize } from './settings.js';
@@ -132,12 +132,13 @@ export function createWorksHost({ bus, projectPath, syncToVfs, home }) {
   // per-notebook A-Bus grants (notebook.requestBus consent).
   window._worksProjectPath = projectPath || null;
 
-  // The `/` mount: a direct backend when the workspace home is delegatable —
-  // a disk folder, or an IndexedDB store a same-origin surface can open
-  // itself — else the A-Bus relay proxy.
+  // The `/` mount is always the A-Bus relay proxy. Direct delegation (an FSAA
+  // handle or the shell's IndexedDB opened here) assumed a same-origin surface;
+  // surfaces have been opaque-origin sandboxed frames since 2026-06-20, where
+  // IndexedDB is denied and a directory handle can't be received at all. The
+  // shell sends only the home's kind (`home` is kept for diagnostics).
+  void home;
   function rootDescriptor() {
-    if (home && home.kind === 'fsaa') return { kind: 'handle', mount: '/', handle: home.handle };
-    if (home && home.kind === 'idb')  return { kind: 'idb',    mount: '/', name: home.name };
     return { kind: 'proxy', mount: '/', root: '' };
   }
 
@@ -159,41 +160,11 @@ export function createWorksHost({ bus, projectPath, syncToVfs, home }) {
     ];
   }
 
-  // Delegated direct-I/O backends can fail to open in the surface even when
-  // the same backend works in the shell — most commonly, Chrome blocks
-  // IndexedDB inside a blob:file:// iframe even though file:// itself can use
-  // it, so a file://-opened works.html with an IDB home cannot delegate to
-  // the notebook surface. Fall back to the A-Bus relay proxy on any
-  // init failure; correctness wins over the delegation speed-up.
-  function _proxyFallback() {
-    return new AbusBackend({ bus, service: 'works', root: '' });
-  }
-
   async function backendFor(d) {
     switch (d.kind) {
       case 'local-copy': return _makeProjectBackend();
       case 'proxy':      return new AbusBackend({ bus, service: 'works', root: d.root || '' });
       case 'memory':     return new MemoryBackend();
-      case 'handle': {   // a delegated FSAA disk folder — direct I/O, no relay
-        try {
-          const b = new FSAABackend({ handle: d.handle });
-          await b.init();
-          return b;
-        } catch (e) {
-          console.warn('[host] FSAA delegation failed; routing via A-Bus proxy:', e.message);
-          return _proxyFallback();
-        }
-      }
-      case 'idb': {      // a delegated IndexedDB store — direct I/O, no relay
-        try {
-          const b = new IDBBackend({ name: d.name });
-          await b.init();
-          return b;
-        } catch (e) {
-          console.warn('[host] IDB delegation failed; routing via A-Bus proxy:', e.message);
-          return _proxyFallback();
-        }
-      }
       default: throw new Error('Works Host: unimplemented mount kind "' + d.kind + '"');
     }
   }

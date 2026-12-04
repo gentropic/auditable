@@ -8,7 +8,7 @@
 import { createRails, findTab } from '#rails';
 import { Menu } from '#menu';
 import { WKS } from './state.js';
-import { createSurface, spawnSurface, moveTabToPanel, moveTabToMain } from './surfaces.js';
+import { createSurface, spawnSurface, moveTabToPanel, moveTabToMain, canCloseTab } from './surfaces.js';
 
 const LAYOUT_PATH = '/home/.works/layout.json';
 let _saveTimer = null;
@@ -20,19 +20,32 @@ export function setupLayout() {
     initialState: { root: null, floats: [] },
     newTabButton: true,   // "+" at the end of every strip → opens the Launcher
 
+    // §5.1 step 4 — a surface tab closes only after CanClose → Flush.
+    canCloseTab,
+
     renderPanel(tab) {
+      let missing = null;
       if (tab.kind === 'surface') {
         let rec = WKS.surfaces.get(tab.id);
         if (!rec && tab.surfaceKind) {
-          // A tab restored from a saved layout — create its surface now.
-          rec = createSurface(tab.id, tab.surfaceKind,
-            { path: tab.path, title: tab.title });
+          // A tab restored from a saved layout — create its surface now. Its
+          // kind may be gone (a package uninstalled, or one that failed to
+          // assemble): show that in the tab rather than throwing out of rails
+          // and breaking the rest of the layout restore.
+          try {
+            rec = createSurface(tab.id, tab.surfaceKind,
+              { path: tab.path, title: tab.title });
+          } catch (e) {
+            console.warn('[works] cannot restore ' + tab.surfaceKind + ' tab:', e);
+            missing = 'The ' + tab.surfaceKind + ' surface isn\'t available — '
+              + (e && e.message ? e.message : 'it may have been uninstalled') + '.';
+          }
         }
         if (rec) return rec.iframe;
       }
       const d = document.createElement('div');
       d.className = 'works-panel-placeholder';
-      d.textContent = tab.title || 'surface';
+      d.textContent = missing || tab.title || 'surface';
       return d;
     },
 

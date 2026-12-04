@@ -4,7 +4,7 @@
 
 import { connect } from '#abus';
 import { WKS } from './state.js';
-import { openPath, listSurfaces, runNotebookAt, callNotebookAt, callSurfaceAt, spawnSurface, closeSurfaceAt } from './surfaces.js';
+import { openPath, listSurfaces, runNotebookAt, callNotebookAt, callSurfaceAt, spawnSurface, closeSurfaceAt, moveEntry } from './surfaces.js';
 import { searchDocs, suggestDocs, listExamples } from './docs-search.js';
 import { launchItems, launch } from './launcher.js';
 import { onSurfacesChanged, kindDef } from './surface-registry.js';
@@ -180,7 +180,7 @@ export async function setupWorksService() {
         Stat:   (p) => vfs.stat(p),
         MkDir:  (p) => vfs.mkdir(p, { recursive: true }),
         Exists: (p) => vfs.exists(p),
-        Move:   (from, to) => vfs.rename(from, to),
+        Move:   (from, to) => moveEntry(from, to),
         Delete: (p) => vfs.rm(p, { recursive: true }),
       },
       signals: ['Changed'],
@@ -201,7 +201,7 @@ export async function setupWorksService() {
           ? { ok: true, kind, tabId: spawnSurface(kind, title ? { title } : {}) }
           : { ok: false, reason: 'unknown surface kind: ' + kind },
         NewNotebook:  async (title) => ({ ok: true, path: await newProject('/projects', title || 'Untitled') }),
-        CloseSurface: (p) => ({ ok: closeSurfaceAt(p) }),
+        CloseSurface: async (p) => ({ ok: await closeSurfaceAt(p) }),
         // The Launcher (works/surfaces/launcher.html) drives these: the curated,
         // availability-filtered creatables + the dispatch. Logic in launcher.js.
         LaunchItems: () => launchItems(),

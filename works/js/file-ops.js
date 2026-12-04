@@ -7,7 +7,7 @@ import { importNotebook } from './import.js';
 import { importEpubBytes } from './book-import.js';
 import { installGcudatBytes } from './gcudat-install.js';
 import { readSettings } from './settings-store.js';
-import { openPath } from './surfaces.js';
+import { openPath, moveEntry } from './surfaces.js';
 import { archive } from '#archive';
 import { parseGcupkg, installGcupkg, gcupkgConsentDescriptor, gcupkgConsentPrompt } from '#gcupkg';
 import { mergeExamplesFromExtension } from './examples-loader.js';
@@ -38,7 +38,7 @@ export async function moveTo(srcPath, destDir) {
     return null;
   }
   try {
-    await WKS.vfs.rename(srcPath, dest);
+    await moveEntry(srcPath, dest);
     setStatus('moved → ' + dest);
     return dest;
   } catch (e) {

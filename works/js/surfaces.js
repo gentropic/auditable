@@ -85,10 +85,19 @@ export async function runNotebookAt(path) {
 }
 
 // Close the surface (tab) showing `path`, if open. Goes through rails' normal
-// close (which flushes via the Surface contract). Returns whether one closed.
-export function closeSurfaceAt(path) {
+// close, which runs the Surface close protocol (CanClose → Flush). Resolves to
+// whether it actually closed — false when none was open or the surface vetoed.
+export async function closeSurfaceAt(path) {
   for (const r of WKS.surfaces.values()) {
-    if (r.path === path) { WKS.rails.closeTab(r.tabId); return true; }
+    if (r.path !== path) continue;
+    const tabId = r.tabId;
+    WKS.rails.closeTab(tabId);
+    const t0 = Date.now();
+    while (WKS.surfaces.has(tabId) && WKS.surfaces.get(tabId).closing
+           && Date.now() - t0 < CLOSE_STEP_MS * 2 + 500) {
+      await new Promise((res) => setTimeout(res, 50));
+    }
+    return !WKS.surfaces.has(tabId);
   }
   return false;
 }
@@ -195,7 +204,12 @@ export function createSurface(tabId, kind, opts = {}) {
         type: 'abus:welcome',
         port: ch.port2,
         tab: { id: tabId, path: rec.path, kind },
-        home: WKS.home,   // the storage-home descriptor — surfaces may mount it directly
+        // The home's KIND only. Surfaces are opaque-origin sandboxed frames: they
+        // can't open the shell's IndexedDB, and a FileSystemDirectoryHandle can't
+        // even be posted to them — it fails to deserialize, the frame gets a
+        // `messageerror` instead of this welcome, and no surface boots at all on a
+        // disk-folder home. All workspace I/O goes through works.VFS.
+        home: WKS.home ? { kind: WKS.home.kind } : null,
       },
       '*', [ch.port2]);
   });
@@ -418,6 +432,98 @@ export async function openPath(p, target) {
   return spawnSurface(kind, { path: p, title }, target);
 }
 
+// ── Closing a surface (§5.1 step 4: CanClose → Flush → disconnect) ─────────
+// rails asks canCloseTab synchronously; the Surface contract is async. So the
+// first ask always answers "not yet" and starts the protocol: CanClose (the
+// surface may veto — e.g. the user cancels a discard prompt), then Flush (an
+// edit still inside the surface's self-flush debounce lands now instead of
+// being lost), then the close is replayed with the protocol marked done.
+// A surface that never became Ready, or that doesn't answer in time (crashed,
+// hung), can't hold its tab hostage: no answer counts as "yes".
+const CLOSE_STEP_MS = 4000;
+const _closeApproved = new Set();   // tab ids whose close protocol has finished
+
+function _surfaceCall(rec, member, args = []) {
+  return Promise.race([
+    WKS.worksBus.call({ to: rec.uniqueName, path: '/', interface: 'Surface', member }, args),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), CLOSE_STEP_MS)),
+  ]);
+}
+
+export function canCloseTab(tab) {
+  if (!tab || tab.kind !== 'surface' || tab.preserveOnClose) return true;
+  if (_closeApproved.has(tab.id)) return true;
+  const rec = WKS.surfaces.get(tab.id);
+  if (!rec || !rec.ready || !rec.uniqueName) return true;
+  if (rec.closing) return false;            // protocol already running
+  rec.closing = true;
+  (async () => {
+    let ok = true;
+    try { ok = (await _surfaceCall(rec, 'CanClose')) !== false; }
+    catch { ok = true; }                    // unresponsive: it can't veto
+    if (ok) {
+      try { await _surfaceCall(rec, 'Flush'); }
+      catch (e) {
+        console.warn('[works] flush on close failed for ' + rec.path + ':', e);
+        setStatus('Closed ' + rec.title + ' — its last edits may not have been saved');
+      }
+    }
+    rec.closing = false;
+    if (!ok) return;
+    _closeApproved.add(tab.id);
+    try { WKS.rails.closeTab(tab.id); }
+    finally { _closeApproved.delete(tab.id); }
+  })();
+  return false;
+}
+
+// Close every surface tab, running each one's close protocol. Resolves once
+// they're all gone (or vetoed). Used by tests and by shell actions that need a
+// clean desktop.
+export async function closeAllSurfaces() {
+  const ids = [...WKS.surfaces.keys()];
+  for (const id of ids) WKS.rails.closeTab(id);
+  const t0 = Date.now();
+  while ([...WKS.surfaces.values()].some((r) => r.closing) && Date.now() - t0 < CLOSE_STEP_MS * 2 + 500) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+// Move a workspace entry and keep open surfaces on it. Surfaces at or under
+// `from` flush FIRST (an unsaved edit would otherwise self-flush to the old path
+// after the move and resurrect it), then the entry moves, then each surface is
+// told its new path. Every shell-side move goes through here.
+export async function moveEntry(from, to) {
+  const base = from.endsWith('/') ? from : from + '/';
+  const under = [...WKS.surfaces.values()].filter((r) =>
+    r.ready && r.uniqueName && (r.path === from || r.path.startsWith(base)));
+  await Promise.all(under.map((r) => _surfaceCall(r, 'Flush').catch(() => {})));
+  await WKS.vfs.rename(from, to);
+  relocateSurfaces(from, to);
+}
+
+// A file or directory moved from `from` to `to`: every open surface at that
+// path or under it is told its new path (Surface.Relocated) and its record +
+// tab follow. Returns the number of surfaces relocated.
+export function relocateSurfaces(from, to) {
+  const base = from.endsWith('/') ? from : from + '/';
+  let n = 0;
+  for (const rec of WKS.surfaces.values()) {
+    let np = null;
+    if (rec.path === from) np = to;
+    else if (rec.path.startsWith(base)) np = to + rec.path.slice(from.length);
+    if (np == null) continue;
+    rec.path = np;
+    WKS.rails.updateTab(rec.tabId, { path: np });
+    if (rec.ready && rec.uniqueName) {
+      WKS.worksBus.call({ to: rec.uniqueName, path: '/', interface: 'Surface', member: 'Relocated' }, [np])
+        .catch((e) => console.warn('[works] Relocated failed for ' + np + ':', e));
+    }
+    n++;
+  }
+  return n;
+}
+
 // Reflect a surface's Surface-interface signals onto its tab + record.
 export function setupSurfaces() {
   WKS.worksBus.subscribe({ interface: 'Surface' }, (msg) => {
@@ -437,19 +543,28 @@ export function setupSurfaces() {
   });
 
   // When a tab is genuinely closed (not just moved between stacks), drop
-  // the surface record + broker uniqueName mapping. Without this, openPath
-  // sees the stale record on a later request for the same path, calls
-  // WKS.rails.activateTab on a tab id rails has already discarded, and the
-  // user sees nothing happen. That broke "close preview surface → recreate
-  // the underlying file → reopen" workflows for volatile paths like /sys/*.
+  // the surface record + broker uniqueName mapping, and DISCONNECT the peer
+  // (§5.1 step 4). Browser MessagePorts never fire 'close', so without the
+  // explicit disconnect a closed surface keeps its names, subscriptions and
+  // session grants in the broker for the rest of the session, and a call in
+  // flight to it never settles. (The record drop also stops openPath reusing a
+  // tab rails has already discarded — "close preview → recreate the file →
+  // reopen" for volatile paths like /sys/*.)
   WKS.rails.on('tab:close', ({ tab, preserved }) => {
     if (preserved || !tab) return;          // dnd move between stacks
     if (tab.id === _activeTabId) _activeTabId = null;
     const rec = WKS.surfaces.get(tab.id);
     if (!rec) return;
-    if (rec.uniqueName) _byUnique.delete(rec.uniqueName);
+    if (rec.uniqueName) {
+      _byUnique.delete(rec.uniqueName);
+      try { WKS.broker.disconnect(rec.uniqueName); } catch (e) { console.warn('[works] disconnect failed:', e); }
+    }
     WKS.surfaces.delete(tab.id);
   });
+
+  // Tell open surfaces when their file or project moves (§5.2 Relocated).
+  // tree.js renames emit this; a surface under the moved path gets its new path.
+  WKS.relocateSurfaces = relocateSurfaces;
 
   // Track the focused tab so the menubar's contextual surface actions (Run All
   // on the active notebook, etc.) know what to act on.

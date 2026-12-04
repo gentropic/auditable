@@ -9,7 +9,7 @@ import { WKS, setStatus } from './state.js';
 import { Menu } from '#menu';
 import { prompt as dlgPrompt, confirm as dlgConfirm } from '#dialog';
 import { kindDef, kindForExtension, kindsForRouting } from './surface-registry.js';
-import { openPath, spawnSurface, spawnInPanel, sideTarget } from './surfaces.js';
+import { openPath, spawnSurface, spawnInPanel, sideTarget, moveEntry } from './surfaces.js';
 import { itemsForNode as extMenuItemsForNode, dispatch as extMenuDispatch } from './context-menu-registry.js';
 import { prompt as dlgPrompt2, alert as dlgAlert2, confirm as dlgConfirm2 } from '#dialog';
 import { metaGet, metaSet } from './meta.js';
@@ -825,17 +825,11 @@ async function renameEntry(path, type) {
         setStatus('rename: "' + sanitize(trimmed) + '" already exists');
         return;
       }
-      await WKS.vfs.rename(path, newPath);
-      // Walk WKS.surfaces and patch any tab whose path was under the
-      // renamed dir. Updates rec.path so subsequent openPath dedups
-      // correctly + updates the rails tab title for projects. Doesn't
-      // rebind the surface iframe — the file content lives at the new
-      // path now, but the iframe's in-memory state is unaffected by
-      // the rename (it doesn't know its own path).
-      for (const [tabId, rec] of WKS.surfaces) {
-        if (rec.path === path || rec.path.startsWith(path + '/')) {
-          rec.path = newPath + rec.path.slice(path.length);
-          if (rec.path === newPath && type === 'project') {
+      // Flush → rename → Surface.Relocated for every open surface under it.
+      await moveEntry(path, newPath);
+      if (type === 'project') {
+        for (const [tabId, rec] of WKS.surfaces) {
+          if (rec.path === newPath) {
             rec.title = trimmed;
             try { WKS.rails.updateTab(tabId, { title: trimmed }); } catch {}
           }

@@ -81,7 +81,7 @@ function bootSurface({ connect, client, makeHost, mount, onConnect }) {
 // origin) and dataset-scope (same path only).
 
 function createWorksHost(bus, tab, caps = {}) {
-  const path = tab.path;
+  let path = tab.path;   // follows Surface.Relocated
   const readMostly = !!caps.readMostly;
   const selfFlushMs = caps.selfFlushMs ?? 1500;
   let dirty = false, flushCb = null, flushTimer = null, flushP = null, selEpoch = 0;
@@ -116,6 +116,7 @@ function createWorksHost(bus, tab, caps = {}) {
     onFlush(cb) { flushCb = cb; },
     flush: doFlush,
     canClose: () => true,
+    relocate(p) { path = p; tab.path = p; },   // Surface.Relocated: save + selection follow the move
 
     selection: {
       publish(payload) {
