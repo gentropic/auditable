@@ -365,7 +365,7 @@ export function createStrataApp(host) {
   }
   // Turn a per-column fragment into a full expression: an operator-prefixed
   // fragment (">  2") → "col > 2"; a bare token ("ox") → "col == ox" (quoted if
-  // non-numeric). Parsed by the same sift engine as the global box.
+  // non-numeric). Parsed by the same expr predicate as the global box.
   function litTok(v) {
     const u = v.replace(/^["']|["']$/g, '');
     const n = Number(u);
@@ -651,7 +651,7 @@ export function createStrataApp(host) {
     if (parts.length) addCheck(`${name} in range`, parts.join(' && '));
   }
   // Filter the grid to JUST the failing rows: rows where ANY check fails = OR of
-  // each check's negation (reusing the same sift engine). Clears other filters
+  // each check's negation (reusing the same expr predicate). Clears other filters
   // first so it shows exactly the failures, not failures∩current-filter.
   function filterToFailures() {
     const cs = table ? table.checks : [];

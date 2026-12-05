@@ -132,7 +132,7 @@ export function createTable({ schema, columns, nrows }) {
     },
 
     // ── validation (the trust layer) ──
-    // A check is a sift predicate that MUST hold; checks travel with the doc.
+    // A check is an expr predicate that MUST hold; checks travel with the doc.
     // addCheck parses + keeps the rule (throws on bad syntax). runChecks
     // evaluates every check over the WHOLE table (all rows, effective values
     // incl. edits + derived) → per-check failed counts + the COMPLETE failing-row

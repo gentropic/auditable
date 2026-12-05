@@ -24,7 +24,7 @@
 
 // Keyword operators / words — matched case-insensitively. A column literally named
 // one of these needs the `…` backtick escape.
-const RESERVED = new Set(['and', 'or', 'not', 'between', 'contains', 'in', 'like', 'matches', 'is', 'blank', 'filled', 'true', 'false']);
+const RESERVED = new Set(['and', 'or', 'not', 'between', 'contains', 'in', 'like', 'matches', 'is', 'blank', 'filled', 'true', 'false', 'null']);
 
 // Pure total functions: name → [minArgs, maxArgs]. `if` is special (lazy branches)
 // but listed for arity + call-syntax recognition.
@@ -89,7 +89,7 @@ function checkInterp(args) {
 // digit-leading and hyphenated names work: `${1st_pass}`, `${fe-pct}`.
 // Strings: "double" (canonical) or 'single' (tolerated). Numbers: ints, decimals,
 // leading-dot (.5) and scientific (1e4, 2.5e-3). `^` and `**` are power.
-const TOKEN_RE = /(\s+)|(#[^\n]*)|(\[\s*"[^"]*"\s*\]|`(?:[^`\\]|\\.)*`|\$\{[A-Za-z0-9_.-]+\})|("[^"]*"|'[^']*')|(&&|\|\||\*\*|==|<>|<=|>=|!=|!~|<|>|=|~)|([-+*/(),^])|((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)/y;
+const TOKEN_RE = /(\s+)|(#[^\n]*)|(\[\s*"[^"]*"\s*\]|`(?:[^`\\]|\\.)*`|\$\{[A-Za-z0-9_.-]+\})|("[^"]*"|'[^']*')|(===|!==|&&|\|\||\*\*|==|<>|<=|>=|!=|!~|<|>|=|~|!)|([-+*/(),^])|((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)/y;
 
 // Lex into tokens carrying source positions. `tolerant` (for highlighting) emits a
 // 1-char 'err' token on an unexpected character instead of throwing.
@@ -262,7 +262,7 @@ function parse(src, opts) {
       i++;
       if (lw === 'true') return { t: 'bool', v: true };
       if (lw === 'false') return { t: 'bool', v: false };
-      if (lw === 'blank') return { t: 'blank' };                        // the blank LITERAL: if(AU = -99, blank, AU)
+      if (lw === 'blank' || lw === 'null') return { t: 'blank' };      // the blank LITERAL: if(AU = -99, blank, AU); `null` = the C spelling
       if (RESERVED.has(lw)) fail(`unexpected keyword '${t.v}'`);
       return { t: 'field', name: t.v };                                 // bare ident → column (original case kept)
     }
@@ -299,8 +299,8 @@ function parse(src, opts) {
     const st = toks[i] ? toks[i].start : 0;                               // clause EXTENT: widget UIs rewrite whole
     const fin = (n) => { if (n && n.start == null) { n.start = st; n.end = toks[i - 1] ? toks[i - 1].end : st; } return n; };   // leaves (op conversions, grouping)
     const l = add();
-    if (op('<') || op('>') || op('<=') || op('>=') || op('=') || op('==') || op('!=') || op('<>')) {
-      const ot = toks[i]; let o = ot.v; i++; if (o === '==') o = '='; if (o === '<>') o = '!=';     // tolerate C / SQL not-equal
+    if (op('<') || op('>') || op('<=') || op('>=') || op('=') || op('==') || op('===') || op('!=') || op('!==') || op('<>')) {
+      const ot = toks[i]; let o = ot.v; i++; if (o === '==' || o === '===') o = '='; if (o === '<>' || o === '!==') o = '!=';     // tolerate C / JS / SQL spellings
       return fin({ t: 'cmp', op: o, l, r: add(), opStart: ot.start, opEnd: ot.end });   // op token span → op dropdowns
     }
     if (op('~')) { i++; return fin({ t: 'contains', l, r: add() }); }
@@ -324,7 +324,7 @@ function parse(src, opts) {
     }
     return l;
   }
-  function notE() { if (word('not')) { i++; return { t: 'not', e: comparison() }; } return comparison(); }
+  function notE() { if (word('not') || op('!')) { i++; return { t: 'not', e: comparison() }; } return comparison(); }   // `!` = the C spelling
   function andE() { let l = notE(); while (word('and') || op('&&')) { const jt = toks[i]; i++; l = { t: 'and', l, r: notE(), jStart: jt.start, jEnd: jt.end }; } return l; }
   function orE() { let l = andE(); while (word('or') || op('||')) { const jt = toks[i]; i++; l = { t: 'or', l, r: andE(), jStart: jt.start, jEnd: jt.end }; } return l; }
   function expr() { const st = toks[i] ? toks[i].start : 0; const n = orE(); if (n && typeof n === 'object' && n.start == null) { n.start = st; n.end = toks[i - 1] ? toks[i - 1].end : st; } return n; }   // extent on anything span-less (args, and/or)
@@ -360,6 +360,7 @@ function tokenize(src, opts) {
     else {
       const lw = String(t.v).toLowerCase();
       if (lw === 'true' || lw === 'false') kind = 'boolean';
+      else if (lw === 'null') kind = 'boolean';
       else if (lw === 'blank') {
         const p1 = prevAt(i), w1 = wordAt(p1);
         kind = (w1 === 'is' || (w1 === 'not' && wordAt(prevAt(p1)) === 'is')) ? 'keyword' : 'boolean';
@@ -1357,6 +1358,78 @@ function complete(src, pos, ctx = {}) {
   return { from, to, options: opts.slice(0, 50) };
 }
 
+// ── src/predicate.js ──
+
+// @gcu/expr — predicate: the travelling filter. A predicate is the expression's
+// SOURCE text, `{ form: 'expr', src }` — plain JSON, structuredClone-safe — and
+// what crosses a realm (a kind:"filter" selection, a saved recipe) is only that
+// text. Every receiver re-parses it, so the parser's guards (totality, the
+// catastrophic-pattern check) run on the receiving side and an AST built by
+// someone else is never walked. The parsed AST is a per-object cache.
+//
+// This is what @gcu/sift used to be (a separate JS-flavoured predicate language);
+// it folded into expr so the GCU has ONE filter language. The function names are
+// sift's, so its consumers (strata, plate, gsjs recipes) moved over unchanged.
+//
+// Semantics are expr's: blank = blank is true, `x != y` is true when exactly one
+// side is blank, a bare column filters only when its value is `true`, and
+// numeric-looking strings compare as numbers.
+
+
+const _cache = new WeakMap();   // predicate object → { ast, cols, values }
+
+function _entry(pred) {
+  let e = _cache.get(pred);
+  if (!e) {
+    const ast = parse(_src(pred));
+    e = { ast, cols: deps(ast), values: Object.create(null) };   // no prototype: a column may be named __proto__
+    _cache.set(pred, e);
+  }
+  return e;
+}
+
+function _src(pred) {
+  if (!pred || pred.form !== 'expr' || typeof pred.src !== 'string') {
+    throw new Error("predicate: expected { form: 'expr', src: string }");
+  }
+  return pred.src;
+}
+
+/** Parse a filter string → `{ form: 'expr', src }`. Throws ExprParseError on bad syntax. */
+function parsePredicate(str) {
+  const pred = { form: 'expr', src: String(str) };
+  _entry(pred);                 // parse now, so a bad string fails at the author
+  return pred;
+}
+
+/**
+ * Evaluate a predicate against one row.
+ * @param {{form:'expr', src:string}} pred
+ * @param {(col:string)=>*} get  resolves a column name → the row's value
+ * @returns {boolean}
+ */
+function evaluatePredicate(pred, get) {
+  const e = _entry(pred), V = e.values;
+  for (const c of e.cols) { const v = get(c); V[c] = v === undefined ? null : v; }
+  return evaluate(e.ast, V) === true;
+}
+
+/** The column names a predicate references (can this receiver satisfy it?). */
+function predicateColumns(pred) {
+  return _entry(pred).cols.slice();
+}
+
+/** Check a predicate's shape and syntax; throws when it isn't one. Returns true. */
+function validatePredicate(pred) {
+  _entry(pred);
+  return true;
+}
+
+/** The predicate as text (display, audit, round-trip): its source. */
+function predicateToString(pred) {
+  return _src(pred);
+}
+
 // ── src/main.js ──
 
 // @gcu/expr — a small, total, CSP-safe expression calculus over one record's
@@ -1391,4 +1464,9 @@ export {
   num,
   FN,
   aggregate,
+  parsePredicate,
+  evaluatePredicate,
+  predicateColumns,
+  validatePredicate,
+  predicateToString,
 };

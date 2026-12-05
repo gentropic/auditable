@@ -12,7 +12,7 @@ distinctly ours. *(The extra that went over the top.)*
 | **Build (planned)** | concat (like the other ext libs) |
 | **Lowers via** | `@gcu/air` (a frontend alongside adder + soft) |
 | **Produces** | a `@gcu/strata` / Workbench table→table transform |
-| **Uses (native)** | `@gcu/sluice` (windows), `@gcu/units` (units), `@gcu/sift` (filter predicates) |
+| **Uses (native)** | `@gcu/sluice` (windows), `@gcu/units` (units), `@gcu/expr` (filter predicates) |
 | **Lineage** | Datamine Studio EXTRA (EXpression TRAnslator); origin jot: `spec_inbox/strata-extra-spec.md` |
 
 ---
@@ -436,8 +436,8 @@ breaking compat fidelity). Seed roster (from EXTRA):
   + the view pipeline; does not replace them.
 - **AIR** — the third language frontend (after adder/soft). One IR, one emitter.
 - **sluice** — the window two-pass uses its mergeable accumulators (parallel-ready).
-- **units / sift** — native units carry through; a `delete`/retrieval predicate can
-  emit a `sift` spec for the selection/linking contract.
+- **units / expr** — native units carry through; a `delete`/retrieval predicate can
+  emit an expr predicate for the selection/linking contract.
 - **Workbench / flowsheet** — an OVER node is a lineage-tracked table transform.
 
 ---

@@ -3,8 +3,8 @@
 A small, **total**, **CSP-safe** expression calculus over the fields of one record.
 The shared "small tier" of the GCU expression stack — `@gcu/over` is the heavy
 cross-record DSL; this is the single-record calculus that powers lamina's
-calc-columns and filters (and, in time, strata derived columns, BMA calcols, and
-`@gcu/sift`).
+calc-columns and filters, micro's, strata's filters and checks, and the
+`kind:"filter"` predicates surfaces send each other (it absorbed `@gcu/sift`).
 
 Carried from [hopper](https://github.com/gentropic/hopper)'s rule engine
 (`SPEC-hopper-rules`), then adapted for the GCU data stack.

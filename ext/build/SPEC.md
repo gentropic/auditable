@@ -116,7 +116,7 @@ No `node_modules` traversal. No `package.json` `exports` field consultation. No 
 
 ### 4.2 Inlined externals — the shared-primitive pattern (`inline`)
 
-The default rule (§4) makes anything outside `src/` *external* (preserved verbatim). But GCU composes **zero-dependency shared primitives by inlining them at build time, not depending on them at runtime**: `@gcu/over` inlines `@gcu/dimensions`, `@gcu/strata` inlines `@gcu/sift` (was `predicate.js`). The default rule would *break* these — it would leave the import as external and emit a single-file bundle that doesn't actually contain dimensions. So the bundler takes an explicit opt-in list:
+The default rule (§4) makes anything outside `src/` *external* (preserved verbatim). But GCU composes **zero-dependency shared primitives by inlining them at build time, not depending on them at runtime**: `@gcu/over` inlines `@gcu/dimensions`, `@gcu/strata` inlines `@gcu/expr`'s predicate. The default rule would *break* these — it would leave the import as external and emit a single-file bundle that doesn't actually contain dimensions. So the bundler takes an explicit opt-in list:
 
 ```js
 bundle({
@@ -131,7 +131,7 @@ Semantics:
 - The inlined package's modules join the bundle's module set and go through the **same rename-on-collision pass** (§6) as the host's own modules. So a shared primitive that collides with the host (or with another inlined primitive) is renamed deterministically — *the inline path is collision-safe by construction*, which is exactly the property the hand-rolled inlining lacked.
 - Only the **names the host imports** from the inlined package are needed as bindings; the package's own unused exports are still emitted (no tree-shaking, §2) but contribute to collision detection.
 - An inlined package's *own* `inline`/external deps are followed transitively (dimensions has none; in general, resolve recursively, deduping already-included modules).
-- `inline` is the GCU answer to "how do shared primitives compose without a runtime dependency *or* a collision." It replaces the ad-hoc `externalDeps` hack in `ext/over/build.js` and the `'../../sift/src/predicate.js'` manifest entry in `ext/strata/build.js`.
+- `inline` is the GCU answer to "how do shared primitives compose without a runtime dependency *or* a collision." It replaces the ad-hoc `externalDeps` hack in `ext/over/build.js` and a hand-listed predicate manifest entry `ext/strata/build.js` once had.
 
 This is **phase 2** (the per-package builds that need it — over, strata — are the ones being migrated then). Phase 1 packages have no inlines.
 
@@ -912,7 +912,7 @@ For quick reference and in case Claude Code or a future reviewer wants the decis
 
 - **Architecture: a pure I/O-free core (`bundleModules`) + thin adapters (node-fs, @gcu/vfs, memory). Browser-native by construction — the core touches no `fs`, acorn+air already run in the browser. This is the keystone; everything else is plumbing.**
 - **Big idea: the self-hosting build layer of an owned stack — builds itself, runs in the browser on the GCU platform, rebuildable from source forever. "Owned and legible all the way down" made true at the bottom.**
-- **Inlined externals (`inline` option): GCU shares zero-dep primitives by inlining at build (dimensions→over, sift→strata), collision-safe via the same rename pass. Not a runtime dep.**
+- **Inlined externals (`inline` option): GCU shares zero-dep primitives by inlining at build (dimensions→over, expr→strata), collision-safe via the same rename pass. Not a runtime dep.**
 - **Two collision sites, one pass: per-package (intra-bundle) AND the Works surface inliner (inter-bundle, over×loom). `renameCollisions` is a public pass; `mergeBundles` (merge mode) applies it to pre-built bundles so the inliner stops being a footgun.**
 - **Drift `--check`: every committed `index.js` reproducible from source; a CI invariant. Import-graph manifest (not a hand list) structurally prevents the "forgot a file" bug.**
 - **TS annotation elision: in (phase 2), cheap — acorn-typescript is already vendored. Elision only, no type-aware transform (still §2-compliant).**

@@ -52,7 +52,7 @@ table = createTable({ schema, columns, nrows })
   base     : columns[c][r]                 — immutable; never mutated
   overlay  : Map('r:c' → { value, base })  — sparse value patches (base cells only)
   derived  : Map(colIdx → { formula, deps, fn, cache })  — computed, not stored
-  checks   : [{ name, formula, pred }]     — validation rules (sift predicates that MUST hold)
+  checks   : [{ name, formula, pred }]     — validation rules (expr predicates that MUST hold)
   schema   : [{ name, type, unit?, role?, analyte?, derived?, formula? }]
 ```
 
@@ -107,8 +107,8 @@ list of underlying row indices. `createTableProvider(table, view)` renders loom
   `new Function`. This is the §7.2 unification: filter = (later) the cross-surface
   selection-predicate, **one safe spec**, structuredClone-portable over the bus.
   Full-JS power stays in *derived columns* (`compileFormula`, owner-only); filter
-  on the derived boolean flag. (Destined to extract to `@gcu/sift` when plate's
-  panels become the 2nd consumer.)
+  on the derived boolean flag. (Now an `@gcu/expr` predicate — the filter text is
+  what travels; receivers re-parse it.)
 - **Sort** is single-column, stable, **nulls-last regardless of direction**.
 - **Edits don't auto-re-sort/filter** (§4.3 #4) — the view is a snapshot;
   `reapply()` is explicit. (Out-of-order flagging is additive.)
@@ -155,7 +155,7 @@ previewOverTransform(table, overSrc, { compile })      → { columns, warnings, 
 
 ## Validation — the trust layer (v0.2)
 
-A **check** is a sift predicate that MUST hold (`FROM < TO`, `grade >= 0`). Checks
+A **check** is an expr predicate that MUST hold (`FROM < TO`, `grade >= 0`). Checks
 run over the WHOLE table and their failures are made VISIBLE in the grid — strata
 as the trust layer of an estimate.
 
@@ -166,7 +166,7 @@ table.runChecks() → { checks:[{name,formula,failed,columns}], failingRows:Set,
                       failingCells:Map(row→Set(col)), total }
 ```
 
-- Per-row sift eval (NOT OVER's 5-row `check` sample), so `runChecks` yields the
+- Per-row predicate eval (NOT OVER's 5-row `check` sample), so `runChecks` yields the
   **complete** failing set → every failing cell can be tinted. A throwing
   predicate counts as a failure. (OVER's `check`/`require` stays the report/
   transform-flow + interval-window tool.)

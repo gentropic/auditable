@@ -9,14 +9,14 @@
 // package, its own build) and is used only by the tests.
 //
 // gcu-make auto-discovers this as a @gcu/build package and orchestrates it in the
-// derived graph (@gcu/sift + scitra's kdtree are inlined collision-safe).
+// derived graph (@gcu/expr's predicate + scitra's kdtree are inlined collision-safe).
 
 import { bundle } from '../build/src/main.js';
 
 const r = await bundle({
   at: import.meta.url,
   inline: [
-    '../sift/src/predicate.js',          // the serializable `where` selector (recipe.js)
+    '../expr/src/predicate.js',          // the serializable `where` selector (recipe.js)
     '../scitra/src/spatial/kdtree.js',   // the neighbourhood's spatial index (neigh.js)
   ],
   sourcemap: false,

@@ -20,7 +20,7 @@ atra/WASM), not a backend lock.
 | CPU aggregations (stats / histogram / swath / grade-tonnage) | ✅ |
 | Swappable backend seam (`cpuBackend` default) | ✅ |
 | Recipe API (JSON spec + builder eDSL, `run`/`estimate`/`evaluate`) | ✅ |
-| Browser-loadable bundle (`@gcu/build` + gcu-make, sift inlined) | ✅ |
+| Browser-loadable bundle (`@gcu/build` + gcu-make, expr's predicate inlined) | ✅ |
 | Notebook examples (live top-cut · domains · artifact + swath/GT) | ✅ |
 | End-to-end dogfood (drillholes → domains → block kriging → GT) | ✅ |
 | Recipe DSL — per-hole cap · structural orientation (dip/dip-az/pitch) | ✅ |
@@ -115,7 +115,7 @@ const r = recipe({
   block_grid: { nx: 200, ny: 200, nz: 50, xmn: 5, ymn: 5, zmn: 50,
                 xsiz: 10, ysiz: 10, zsiz: 10, discretization: [3, 3, 1] },
   domains: [
-    { id: 'HG', where: "DOMAIN == 'HG'",          // sift predicate — serializable
+    { id: 'HG', where: "DOMAIN == 'HG'",          // expr predicate — serializable
       model: ok({
         variogram: variogram([{ type: 'spherical', cc: 0.7, aa: 80,
                                 anis: [0.5, 0.3], ang: [45, 0, 0] }], { c0: 0.1 }),
@@ -182,8 +182,8 @@ declustered mean = the average of the per-cell mean grades.
 
 **Canonical JSON** uses the compact GSLIB vocab (`{c0, structures:[{type, cc, aa,
 anis:[ay/ax,az/ax], ang:[strike,dip,plunge]}]}`); the executor translates it to
-`kriging()`'s verbose form. `where` is a **@gcu/sift** predicate (typed string →
-JSON spec) so the artifact stays self-contained — a raw JS-function `where` runs
+`kriging()`'s verbose form. `where` is an **@gcu/expr** predicate (typed string →
+`{form:'expr', src}`) so the artifact stays self-contained — a raw JS-function `where` runs
 in memory but `toJSON()` refuses it. Domains assign **samples** via `where` (over
 data rows) and **blocks** via host-supplied `ctx.blockDomains` (per-block id);
 unmatched blocks fall to `default_model` or stay `NOT_ATTEMPTED`. `run()` adds no
@@ -231,7 +231,7 @@ node ext/gsjs/build.js        # @gcu/build bundle → index.js (pure JS, no atra
 node --test test/gsjs.test.mjs
 ```
 
-`gsjs` is **pure JS** — its build is a single `@gcu/build` bundle (`@gcu/sift` + scitra's
+`gsjs` is **pure JS** — its build is a single `@gcu/build` bundle (`@gcu/expr`'s predicate + scitra's
 kd-tree inlined; gcu-make auto-discovers it). The GSLIB `kt3d` / `gamv` oracles it validates
 against live in `@gcu/gslib` (a separate, frozen package — never edited).
 
@@ -250,7 +250,7 @@ deterministic tie-break, bit-identical to a brute-force scan). The original M1 a
 superseded by `krige()`, so gsjs no longer carries any atra/wasm build stage. **π is a flag**
 (`{ faithful }`): default accurate `Math.PI`; `faithful: true` uses GSLIB's truncated π
 literal `3.141592654` for f64-ULP-identical kt3d parity (atra's sin/cos are JS `Math`, so π
-is the only divergence). Build: `@gcu/build` + gcu-make (sift + scitra's kdtree inlined).
+is the only divergence). Build: `@gcu/build` + gcu-make (expr's predicate + scitra's kdtree inlined).
 **Variography** is built (the engine: `experimental` == `gamv`, the lag-vector volume,
 `fitModel`, the closed-loop `scoreModel`) with an interactive notebook PoC. The variography
 **Works surface** — a traditional tool first, then the Our-Way stereonet + Cowan X-ray

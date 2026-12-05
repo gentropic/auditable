@@ -66,7 +66,7 @@ graph stays a DAG).
   @gcu/plot delegation for static chrome (log scales, legends) is a growth path.
 - **Zero-dep engine.** The predicate evaluator for `kind:"filter"` is *injected*
   (the surface passes strata's `evaluatePredicate`) so plate never imports a
-  predicate lib. That lib extracts to `@gcu/sift` once plate is its 2nd consumer.
+  predicate lib (strata's is `@gcu/expr`'s predicate facade).
 - **Linking is capability-optional.** `host.selection` absent (standalone) →
   linking is inert; the same engine runs linked (Works) and unlinked.
 

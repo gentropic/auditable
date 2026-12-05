@@ -8,7 +8,7 @@
 
 Real deposits aren't one population. A high-grade zone and its low-grade halo have different grade distributions and different continuity, so they get **estimated separately** — samples from one domain must not smear into the other.
 
-A `gsjs` recipe expresses this with `domains[]`. Each domain assigns its **samples** with a [`@gcu/sift`](ext/sift/README.md) `where` predicate (a *serializable* selector — it survives `toJSON()`, unlike a JS function) and its **blocks** with a host-supplied per-block domain code. Below: a HG core (short range, higher grade) inside an ellipse, a LG halo (longer range) outside. The **HG top-cut** slider re-realizes *only the HG domain*.
+A `gsjs` recipe expresses this with `domains[]`. Each domain assigns its **samples** with an [`@gcu/expr`](ext/expr/README.md) `where` predicate (a *serializable* selector — it survives `toJSON()`, unlike a JS function) and its **blocks** with a host-supplied per-block domain code. Below: a HG core (short range, higher grade) inside an ellipse, a LG halo (longer range) outside. The **HG top-cut** slider re-realizes *only the HG domain*.
 
 /// code collapsed
 // %collapsed
@@ -34,7 +34,7 @@ for (let i=0;i<N;i++){
 
 /// code
 // the domained recipe: HG and LG each get their own variogram + search. `where`
-// selects each domain's SAMPLES (a serializable sift predicate); the per-block
+// selects each domain's SAMPLES (a serializable expr predicate); the per-block
 // domain code (passed to estimate) selects each domain's BLOCKS.
 const gsjs = await load("@gcu/gsjs");
 const grid = { nx:50, ny:50, nz:1, xmn:5, ymn:5, zmn:0, xsiz:10, ysiz:10, zsiz:10 };
@@ -110,4 +110,4 @@ update(Math.round(vmax*0.6));
 /// md
 **What domaining buys you.** The LG halo samples (blue) never enter the HG estimate and vice-versa — `where` partitions the data, the block code partitions the targets, and `gsjs` runs an independent kriging system per domain with that domain's variogram and search. Capping the HG domain (the slider) leaves LG untouched, because `evaluate()`'s override is keyed by domain id: `{ HG: { transform_params: { cap } } }`.
 
-Because `where` is a structured sift predicate (not a JS arrow), the whole recipe is a **serializable artifact** — `r.toJSON()` round-trips through `gsjs.fromJSON()`, so it can be shipped, diffed, and reviewed. The [full-tour example](example_gsjs_tour.html) shows that artifact alongside swath and grade–tonnage QA. The single-domain [live top-cut](example_gsjs_cap.html) is the place to start.
+Because `where` is an expr predicate — plain text, not a JS arrow, the whole recipe is a **serializable artifact** — `r.toJSON()` round-trips through `gsjs.fromJSON()`, so it can be shipped, diffed, and reviewed. The [full-tour example](example_gsjs_tour.html) shows that artifact alongside swath and grade–tonnage QA. The single-domain [live top-cut](example_gsjs_cap.html) is the place to start.

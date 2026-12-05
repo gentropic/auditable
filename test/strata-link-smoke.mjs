@@ -103,8 +103,8 @@ try {
     while (!isFilter() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
     return window._strataApp.lastSelection;
   });
-  (filt && filt.kind === 'filter' && filt.predicate && filt.predicate.form === 'spec' && filt.predicate.root.op === '>')
-    ? ok('B received A\'s filter as a structured predicate spec (no JS string on the bus)')
+  (filt && filt.kind === 'filter' && filt.predicate && filt.predicate.form === 'expr' && filt.predicate.src === '(grade > 1)')
+    ? ok('B received A\'s filter as an expr predicate (its text; B re-parses it, no JS on the bus)')
     : fail(`filter selection wrong: ${JSON.stringify(filt)}`);
 
   // The filter highlights EXACTLY the matching rows in B (grade>1 → base 0,2; not 1).

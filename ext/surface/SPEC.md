@@ -93,7 +93,7 @@ moment `Ready` fires. (`bootSurface` enforces the order.)
 ## The selection / linking contract (brushing across surfaces)
 
 This is how a brush in one surface lights up the matching rows in another (and the
-reason `@gcu/sift` exists). A selection is a small, **semantic, serializable**
+reason `@gcu/expr` has a predicate facade). A selection is a small, **semantic, serializable**
 description of *which rows of which dataset* a surface is highlighting, broadcast
 on a shared A-Bus channel and echo-suppressed.
 
@@ -109,7 +109,7 @@ Selection = {
   kind:    "rows" | "cols" | "cells" | "filter" | "none",
   rows?:   string[],      // kind:"rows"/"cells" — KEY VALUES, never positions
   cols?:   string[],      // kind:"cols"/"cells" — column names
-  predicate?: Predicate,  // kind:"filter" — a @gcu/sift structured spec (no JS string)
+  predicate?: Predicate,  // kind:"filter" — an @gcu/expr predicate { form:"expr", src }
 }
 ```
 
@@ -117,10 +117,11 @@ Selection = {
   *values*, never indices — a sort in the emitter must not scramble the receiver.
 - **The dual:** *enumerated* (`rows`/`cols`/`cells`) for small/lasso selections;
   *predicate* (`filter`) for large/rule-based ones. `kind:"none"` clears.
-- **The predicate is a `@gcu/sift` spec, never a JS string** — walked, never
-  `eval`'d, so an untrusted surface can act on it safely. Users type
-  `grade > 2`; the *emitter* parses to the spec (`@gcu/sift` `parsePredicate`);
-  only the spec travels. Full-JS power stays in owner-evaluated derived columns.
+- **The predicate is an `@gcu/expr` predicate, never JS** — `{ form: "expr", src }`,
+  the expression's source text. Users type `grade > 2`; the *emitter* checks it
+  (`parsePredicate`), only the text travels, and every *receiver* re-parses it, so
+  expr's totality guards run on the receiving side and an untrusted surface can act
+  on it safely (walked, never `eval`'d). Full-JS power stays in owner-evaluated derived columns.
 
 **The bus channel:**
 
@@ -163,7 +164,7 @@ the §5.2 lifecycle ABI and the selection/linking contract above are graduated h
 (out of internal design drafts) so a tool in *another* repo can read just this file
 and `works/SURFACES.md` to build a conforming surface. `tools/strata/HOST.md`
 remains the worked-example narrative (the contract's first derivation);
-`@gcu/sift`'s SPEC owns the predicate grammar that rides the selection channel.
+`@gcu/expr` owns the predicate grammar that rides the selection channel.
 Start at **`INTEROP.md`** (repo root) for the full reading order.
 
 ## Versioning

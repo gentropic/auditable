@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bundle ext/surface/src/ into ext/surface/index.js — a single ES module.
-// Concat strategy (like ext/sluice, ext/recon, ext/loom, ext/strata, ext/plate,
-// ext/sift): strip import/export, concatenate in manifest order, auto-collect the
+// Concat strategy (like ext/sluice, ext/recon, ext/loom, ext/strata,
+// ext/plate): strip import/export, concatenate in manifest order, auto-collect the
 // export footer. CRLF-safe.
 
 import fs from 'fs';

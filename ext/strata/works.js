@@ -18,7 +18,7 @@ if (typeof window !== 'undefined') {
     register({
       name: '@gcu/strata',
       version: STRATA_VERSION,
-      description: 'Strata — an auditable reactive column-table (immutable base + value-patch overlay; per-column formulas; sift filter; group-by; native .strata zip).',
+      description: 'Strata — an auditable reactive column-table (immutable base + value-patch overlay; per-column formulas; expr filter; group-by; native .strata zip).',
       surfaces: [
         {
           kind:       'strata',

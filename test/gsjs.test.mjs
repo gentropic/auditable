@@ -373,7 +373,7 @@ test('recipe — output.aggregations wired in run()', () => {
   assert.equal(res.aggregations.h.counts.length, 5);
 });
 
-test('recipe — multi-domain: sift `where` selects samples, blockDomains selects blocks', () => {
+test('recipe — multi-domain: expr `where` selects samples, blockDomains selects blocks', () => {
   const { nx, ny, nz } = SYNTH.grid;
   const nxyz = nx * ny * nz;
   const blockDomains = new Array(nxyz);
@@ -388,9 +388,9 @@ test('recipe — multi-domain: sift `where` selects samples, blockDomains select
     ],
     output: { aggregations: [{ kind: 'stats' }] },
   });
-  // `where` strings serialize to sift specs and round-trip
+  // `where` strings serialize to expr predicates (their source text) and round-trip
   const j = r.toJSON();
-  assert.equal(j.domains[0].where.form, 'spec');
+  assert.deepEqual(j.domains[0].where, { form: 'expr', src: "D == 'HG'" });
   assert.deepEqual(fromJSON(j).toJSON(), j);
 
   const res = run(r, { rows, blockDomains });

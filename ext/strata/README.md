@@ -16,7 +16,7 @@ the strata surface, usable standalone.
   can view, derive on, save, or group again; units propagate
 - **Undo/redo + column ops** — the overlay is the op-log (batched paste = one undo
   step); hide / show / reorder columns (a Columns… manager) + relabel column type
-- **Visible validation (the trust layer)** — checks are sift predicates that *must
+- **Visible validation (the trust layer)** — checks are expr predicates that *must
   hold*; failures tint the failing cells + flag the header (`⚠`), summarize in the
   footer, drive filter-to-failures, and persist in the `.strata`
 - **Native `.strata` document** — a zip (schema + base columns + overlay +
@@ -106,7 +106,7 @@ t.schema / t.nrows / t.cols / t.baseCount / t.isDerived(c)
 // undo/redo over overlay edits (the op-log) — beginTxn/endTxn collapse a batch
 t.undo() / t.redo() / t.canUndo() / t.canRedo() / t.beginTxn() / t.endTxn()
 
-// validation — checks are sift predicates that MUST hold (the trust layer)
+// validation — checks are expr predicates that MUST hold (the trust layer)
 t.addCheck({ name, formula }) / t.removeCheck(i) / t.clearChecks() / t.checks / t.checkCount
 t.runChecks()   // → { checks:[{name,formula,failed,columns}], failingRows:Set, failingCells:Map, total }
 ```
@@ -166,7 +166,7 @@ source column's unit; `count` is unitless.
 
 ## Validation — the trust layer
 
-A check is a [sift](../sift) predicate that *must hold*. `runChecks` evaluates
+A check is an [expr](../expr) predicate that *must hold*. `runChecks` evaluates
 every check over the whole table and returns the **complete** failing set, so the
 surface can tint every failing cell:
 

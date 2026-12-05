@@ -19,7 +19,7 @@
 
 // Keyword operators / words — matched case-insensitively. A column literally named
 // one of these needs the `…` backtick escape.
-const RESERVED = new Set(['and', 'or', 'not', 'between', 'contains', 'in', 'like', 'matches', 'is', 'blank', 'filled', 'true', 'false']);
+const RESERVED = new Set(['and', 'or', 'not', 'between', 'contains', 'in', 'like', 'matches', 'is', 'blank', 'filled', 'true', 'false', 'null']);
 
 // Pure total functions: name → [minArgs, maxArgs]. `if` is special (lazy branches)
 // but listed for arity + call-syntax recognition.
@@ -84,7 +84,7 @@ function checkInterp(args) {
 // digit-leading and hyphenated names work: `${1st_pass}`, `${fe-pct}`.
 // Strings: "double" (canonical) or 'single' (tolerated). Numbers: ints, decimals,
 // leading-dot (.5) and scientific (1e4, 2.5e-3). `^` and `**` are power.
-const TOKEN_RE = /(\s+)|(#[^\n]*)|(\[\s*"[^"]*"\s*\]|`(?:[^`\\]|\\.)*`|\$\{[A-Za-z0-9_.-]+\})|("[^"]*"|'[^']*')|(&&|\|\||\*\*|==|<>|<=|>=|!=|!~|<|>|=|~)|([-+*/(),^])|((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)/y;
+const TOKEN_RE = /(\s+)|(#[^\n]*)|(\[\s*"[^"]*"\s*\]|`(?:[^`\\]|\\.)*`|\$\{[A-Za-z0-9_.-]+\})|("[^"]*"|'[^']*')|(===|!==|&&|\|\||\*\*|==|<>|<=|>=|!=|!~|<|>|=|~|!)|([-+*/(),^])|((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)/y;
 
 // Lex into tokens carrying source positions. `tolerant` (for highlighting) emits a
 // 1-char 'err' token on an unexpected character instead of throwing.
@@ -257,7 +257,7 @@ export function parse(src, opts) {
       i++;
       if (lw === 'true') return { t: 'bool', v: true };
       if (lw === 'false') return { t: 'bool', v: false };
-      if (lw === 'blank') return { t: 'blank' };                        // the blank LITERAL: if(AU = -99, blank, AU)
+      if (lw === 'blank' || lw === 'null') return { t: 'blank' };      // the blank LITERAL: if(AU = -99, blank, AU); `null` = the C spelling
       if (RESERVED.has(lw)) fail(`unexpected keyword '${t.v}'`);
       return { t: 'field', name: t.v };                                 // bare ident → column (original case kept)
     }
@@ -294,8 +294,8 @@ export function parse(src, opts) {
     const st = toks[i] ? toks[i].start : 0;                               // clause EXTENT: widget UIs rewrite whole
     const fin = (n) => { if (n && n.start == null) { n.start = st; n.end = toks[i - 1] ? toks[i - 1].end : st; } return n; };   // leaves (op conversions, grouping)
     const l = add();
-    if (op('<') || op('>') || op('<=') || op('>=') || op('=') || op('==') || op('!=') || op('<>')) {
-      const ot = toks[i]; let o = ot.v; i++; if (o === '==') o = '='; if (o === '<>') o = '!=';     // tolerate C / SQL not-equal
+    if (op('<') || op('>') || op('<=') || op('>=') || op('=') || op('==') || op('===') || op('!=') || op('!==') || op('<>')) {
+      const ot = toks[i]; let o = ot.v; i++; if (o === '==' || o === '===') o = '='; if (o === '<>' || o === '!==') o = '!=';     // tolerate C / JS / SQL spellings
       return fin({ t: 'cmp', op: o, l, r: add(), opStart: ot.start, opEnd: ot.end });   // op token span → op dropdowns
     }
     if (op('~')) { i++; return fin({ t: 'contains', l, r: add() }); }
@@ -319,7 +319,7 @@ export function parse(src, opts) {
     }
     return l;
   }
-  function notE() { if (word('not')) { i++; return { t: 'not', e: comparison() }; } return comparison(); }
+  function notE() { if (word('not') || op('!')) { i++; return { t: 'not', e: comparison() }; } return comparison(); }   // `!` = the C spelling
   function andE() { let l = notE(); while (word('and') || op('&&')) { const jt = toks[i]; i++; l = { t: 'and', l, r: notE(), jStart: jt.start, jEnd: jt.end }; } return l; }
   function orE() { let l = andE(); while (word('or') || op('||')) { const jt = toks[i]; i++; l = { t: 'or', l, r: andE(), jStart: jt.start, jEnd: jt.end }; } return l; }
   function expr() { const st = toks[i] ? toks[i].start : 0; const n = orE(); if (n && typeof n === 'object' && n.start == null) { n.start = st; n.end = toks[i - 1] ? toks[i - 1].end : st; } return n; }   // extent on anything span-less (args, and/or)
@@ -355,6 +355,7 @@ export function tokenize(src, opts) {
     else {
       const lw = String(t.v).toLowerCase();
       if (lw === 'true' || lw === 'false') kind = 'boolean';
+      else if (lw === 'null') kind = 'boolean';
       else if (lw === 'blank') {
         const p1 = prevAt(i), w1 = wordAt(p1);
         kind = (w1 === 'is' || (w1 === 'not' && wordAt(prevAt(p1)) === 'is')) ? 'keyword' : 'boolean';

@@ -900,7 +900,7 @@ function normalizeType(t) {
 // @gcu/over — the `_over` runtime: the helpers + function registry the emitted row
 // function calls. Semantics (SPEC §6 / locked decisions):
 //   • absent PROPAGATES through arithmetic; comparisons with absent → false; absent
-//     is falsy in a guard. (Matches @gcu/sift's null semantics — one stack.)
+//     is falsy in a guard. (The null semantics @gcu/sift had; expr, which replaced it, differs on !=.)
 //   • bool ↔ number coerce both ways (Number(true)===1; truthy(0)===false).
 //
 // REPRESENTATION (the keystone, spec_inbox/lang/air-strategy-by-shape.md): numeric
@@ -916,7 +916,7 @@ function normalizeType(t) {
 // absent → NaN, anything else → its Number (NaN propagates; null does NOT become 0)
 function n(x) { return x == null ? NaN : Number(x); }
 
-// non-null/non-NaN comparison: numeric when both are numbers, else lexical (like sift)
+// non-null/non-NaN comparison: numeric when both are numbers, else lexical
 function _overCmp(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'boolean' || typeof b === 'boolean') return Number(a) - Number(b);

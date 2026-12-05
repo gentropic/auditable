@@ -33,8 +33,9 @@ beyond a bus, a filesystem, and a five-method contract.
    over. **`@gcu/vfs`** (`ext/vfs`) — the workspace filesystem. These are the
    "play nice in general" layer: even a tool that isn't a full surface can speak
    A-Bus to coordinate, and read/write the workspace via the `works` VFS service.
-5. **`@gcu/sift`** (`ext/sift`) — the safe structured predicate a `kind:"filter"`
-   selection carries (only if you brush by rule, not just enumerated rows).
+5. **`@gcu/expr`** (`ext/expr`) — the filter language; its predicate facade
+   (`parsePredicate`/`evaluatePredicate`) is what a `kind:"filter"` selection
+   carries (only if you brush by rule, not just enumerated rows).
 6. **`ext/EXTENSION_SPEC.md`** — packaging a standalone surface as an installable
    `.gcupkg` (manifest, capabilities, two-entry-point split, distribution).
 
@@ -91,8 +92,8 @@ write back on `Flush`.
   homes. `tools/strata/HOST.md` is the worked example of this discipline.
 - **Selections are semantic, predicates are safe.** Brush by **key values**, not
   row indices (a sort elsewhere must not scramble you). A rule-based selection
-  travels as a `@gcu/sift` spec (walked, never `eval`'d) so even an untrusted
-  surface can act on it. See `ext/surface/SPEC.md` § "The selection / linking
+  travels as an `@gcu/expr` predicate — its source text, re-parsed and walked by
+  the receiver, never `eval`'d — so even an untrusted surface can act on it. See `ext/surface/SPEC.md` § "The selection / linking
   contract".
 
 ## Worked examples to copy

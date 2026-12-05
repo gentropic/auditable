@@ -368,8 +368,8 @@ registerPanelKind('plot', plotPanel);
 // clears; kind:"filter" carries a structured predicate, evaluated over plate's
 // own data IF the host injected an evaluator (opts.evaluatePredicate) — so the
 // engine stays ZERO-DEP and the strata-flavoured predicate lib never imports
-// into it. (That predicate lib extracts to @gcu/sift once plate is its second
-// consumer; until then the surface passes strata's evaluatePredicate in.)
+// into it. (The surface passes strata's evaluatePredicate in — @gcu/expr's
+// predicate facade.)
 //
 // Zero imports beyond sibling modules; like the other @gcu base libs, plate runs
 // in any JS env with a DOM. opts.host.selection is capability-optional (absent

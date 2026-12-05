@@ -93,268 +93,876 @@ function compileFormula(formula, columnNames) {
   return { formula, deps, fn };
 }
 
-// ── ../sift/src/predicate.js ──
+// ── ../expr/src/parse.js ──
 
-// @gcu/sift — predicate: a structured, safe boolean-expression spec for filters
-// and cross-surface selections (the selection/linking contract §2).
+// @gcu/expr — parser. A small, *total*, pure expression calculus over the fields
+// of one record. Totality is the security boundary: no loops, recursion, I/O, or
+// unbounded ops; every expression terminates and (post-parse) never throws at eval
+// time. The canonical surface is SQL-WHERE-flavored — the dialect this audience
+// already reads ("filter rows") — with a terse `if()` for the value face, and the
+// blank model deliberately friendlier than SQL's NULL (blank = blank → true; no
+// `= NULL` trap). C-style spellings (&&, ==, ~, <>, single-quoted strings, parenless
+// `in`) still parse, silently tolerated, but the documented/highlighted form is one.
 //
-// A predicate is plain JSON (structuredClone-transferable), evaluated by WALKING
-// the tree — never eval / new Function — so any surface (even an untrusted one)
-// can apply it over its own data. Users TYPE a JS-flavoured string; the emitter
-// parses it to the spec; only the spec travels. Full-JS power lives in derived
-// columns (owner-evaluated), not here — a user who needs `Math.log(x)` makes a
-// derived boolean column and filters on it (a trivial, safe, travelling predicate).
+// Pipeline: lex → parse to an analyzable AST. `evaluate` (tree-walk reference) and
+// `compile` (positional closures, hot path) consume the AST; `deps`/`validate`/
+// `tokenize` analyze it. Blank is `null`.
 //
-// Extracted from strata (its filter engine) once plate became the second
-// consumer — the predicate lib the selection/linking contract rests on. strata
-// build-inlines this file (staying a self-contained leaf); plate consumes it
-// (via strata's re-export); a notebook can load('@gcu/sift') directly. Zero-dep.
-//
-// Spec shapes:
-//   Predicate = { form: 'spec', root: Expr }
-//   Expr (boolean): {op:'and'|'or', args:Expr[]} · {op:'not', arg:Expr}
-//     · {op:'=='|'!='|'<'|'<='|'>'|'>=', left:Term, right:Term}
-//     · {op:'in'|'notin', left:Term, set:Lit[]} · {op:'between', arg:Term, lo:Term, hi:Term}
-//     · {op:'isnull'|'notnull', arg:Term} · {op:'truthy', arg:Term}
-//   Term (value): {col:string} · {lit:value} · {op:'+'|'-'|'*'|'/', left,right} · {op:'neg', arg}
+// Precedence ladder (low→high): or < and < not < comparison < additive <
+// multiplicative < unary < power < primary. Power (`^` / `**`) is right-associative
+// and binds looser than unary on the left, tighter on the right — Python/pandas
+// semantics: -2^2 = -4, 2^-3 = 0.125, 2^3^2 = 512. (Excel disagrees on -2^2; the
+// Python convention wins because pandas.query is this audience's muscle memory.)
 
-const COMPARE = new Set(['==', '!=', '<', '<=', '>', '>=']);
-const ARITH = new Set(['+', '-', '*', '/']);
-const BOOL_OPS = new Set([...COMPARE, 'and', 'or', 'not', 'in', 'notin', 'between', 'isnull', 'notnull', 'truthy']);
+// Keyword operators / words — matched case-insensitively. A column literally named
+// one of these needs the `…` backtick escape.
+const RESERVED = new Set(['and', 'or', 'not', 'between', 'contains', 'in', 'like', 'matches', 'is', 'blank', 'filled', 'true', 'false', 'null']);
 
-function isValueNode(n) {
-  return n && (('col' in n) || ('lit' in n) || ARITH.has(n.op) || n.op === 'neg');
-}
-function isNullLit(n) { return n && ('lit' in n) && n.lit === null; }
+// Pure total functions: name → [minArgs, maxArgs]. `if` is special (lazy branches)
+// but listed for arity + call-syntax recognition.
+const CALLFNS = {
+  if: [3, 3], round: [1, 2], int: [1, 1], abs: [1, 1], floor: [1, 1], ceil: [1, 1], mod: [2, 2],
+  year: [1, 1], month: [1, 1], day: [1, 1],
+  log: [1, 1], log10: [1, 1], exp: [1, 1], sqrt: [1, 1], pow: [2, 2], min: [1, Infinity], max: [1, Infinity], clamp: [3, 3], bin: [2, 3],
+  lerp: [3, 3], remap: [5, 5], interp: [5, Infinity], smoothstep: [3, 3],
+  sin: [1, 1], cos: [1, 1], tan: [1, 1], asin: [1, 1], acos: [1, 1], atan: [1, 1], atan2: [2, 2], azimuth: [1, 1], angle: [4, 4],   // degrees
+  ifnum: [2, 2], coalesce: [1, Infinity], nullif: [2, 2], isnum: [1, 1], isnan: [1, 1], isblank: [1, 1], isfilled: [1, 1],
+  upper: [1, 1], lower: [1, 1], trim: [1, 1], len: [1, 1], left: [2, 2], right: [2, 2], substr: [2, 3], replace: [3, 3], concat: [1, Infinity],
+};
 
-// ── evaluator ──────────────────────────────────────────────────────────
-
-/**
- * Evaluate a predicate against one row.
- * @param {object} pred  a Predicate ({form,root}) or a bare Expr
- * @param {(col:string)=>*} get  resolves a column name → the row's value
- * @returns {boolean}
- */
-function evaluatePredicate(pred, get) {
-  return _bool(pred && pred.root ? pred.root : pred, get);
-}
-
-function _val(n, get) {
-  if (n == null) return null;
-  if ('col' in n) { const v = get(n.col); return v === undefined ? null : v; }
-  if ('lit' in n) return n.lit;
-  if (n.op === 'neg') { const a = _val(n.arg, get); return a == null ? null : -a; }
-  if (ARITH.has(n.op)) {
-    const a = _val(n.left, get), b = _val(n.right, get);
-    if (a == null || b == null) return null;
-    switch (n.op) { case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; }
-  }
-  return null;
+// Is `name` writable as a bare identifier? (Used by quoteIdent + complete.)
+const PLAIN_IDENT = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*$/;   // dots allowed: a name, not member access
+// Quote a column name for use in an expression: plain idents pass through, anything
+// else (spaces, hyphens, reserved words) gets the backtick escape with \` / \\.
+// Consumers that treat a column NAME as an expression (stats pickers, materialize)
+// MUST route through this — `OK-Indic` bare is subtraction now.
+function quoteIdent(name) {
+  const s = String(name);
+  return PLAIN_IDENT.test(s) && !RESERVED.has(s.toLowerCase()) ? s : '`' + s.replace(/\\/g, '\\\\').replace(/`/g, '\\`') + '`';
 }
 
-function _cmp(a, b) { // non-null comparison: numbers numeric, else lexical
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  const sa = String(a), sb = String(b);
-  return sa < sb ? -1 : sa > sb ? 1 : 0;
+class ExprParseError extends Error {
+  constructor(msg) { super('expr parse error: ' + msg); this.name = 'ExprParseError'; }
 }
-
-function _truthy(v) { return v != null && v !== false && v !== 0 && v !== ''; }
-
-function _bool(n, get) {
-  if (!n || typeof n.op !== 'string') throw new Error('predicate: not a boolean node');
-  switch (n.op) {
-    case 'and': return n.args.every((x) => _bool(x, get));
-    case 'or': return n.args.some((x) => _bool(x, get));
-    case 'not': return !_bool(n.arg, get);
-    case 'truthy': return _truthy(_val(n.arg, get));
-    case 'isnull': return _val(n.arg, get) == null;
-    case 'notnull': return _val(n.arg, get) != null;
-    case 'in': case 'notin': {
-      const v = _val(n.left, get);
-      const has = v != null && n.set.includes(v);
-      return n.op === 'in' ? has : (v != null && !has);
-    }
-    case 'between': {
-      const v = _val(n.arg, get); if (v == null) return false;
-      const lo = _val(n.lo, get), hi = _val(n.hi, get);
-      if (lo == null || hi == null) return false;
-      return _cmp(v, lo) >= 0 && _cmp(v, hi) <= 0;
-    }
-    default: {
-      if (!COMPARE.has(n.op)) throw new Error('predicate: unknown op "' + n.op + '"');
-      const a = _val(n.left, get), b = _val(n.right, get);
-      // == / != with a null operand → false (null-checks go through isnull/notnull).
-      if (n.op === '==') return a != null && b != null && a === b;
-      if (n.op === '!=') return a != null && b != null && a !== b;
-      if (a == null || b == null) return false;
-      const c = _cmp(a, b);
-      switch (n.op) { case '<': return c < 0; case '<=': return c <= 0; case '>': return c > 0; case '>=': return c >= 0; }
-    }
+function fail(msg) { throw new ExprParseError(msg); }
+// interp(x, x1, y1, x2, y2, …): x then PAIRS, at least two of them. When the knot xs
+// are literal numbers they must be strictly increasing — caught here, at compile
+// time, since an out-of-order literal curve is a typo. Non-literal knots (columns,
+// expressions) are sorted at runtime instead.
+const litNum = (n) => (n && n.t === 'num' ? Number(n.v) : n && n.t === 'neg' && n.e && n.e.t === 'num' ? -Number(n.e.v) : null);
+function checkInterp(args) {
+  if (args.length < 5) fail(`interp() needs x and at least two (xi, yi) pairs, e.g. interp(FE, 20, 2.7, 65, 4.3) — got ${args.length} argument(s)`);
+  if ((args.length - 1) % 2 !== 0) fail(`interp() expects x, then (xi, yi) pairs — got ${args.length - 1} value(s) after x, which is not a whole number of pairs`);
+  let prev = null;
+  for (let j = 1; j < args.length; j += 2) {
+    const xi = litNum(args[j]);
+    if (xi === null || !Number.isFinite(xi)) { prev = null; continue; }
+    if (prev !== null && !(xi > prev)) fail(`interp() knots must be in increasing x — ${xi} follows ${prev}`);
+    prev = xi;
   }
 }
 
-// ── deps + validate ────────────────────────────────────────────────────
+// ── lexer ──────────────────────────────────────────────────────────────────
+// Bare field refs are case-insensitive idents of [A-Za-z_][A-Za-z0-9_]*, and a
+// name MAY CONTAIN DOTS — `Fe.pct`, `g.cutoff` (v0.3). A dot is part of the NAME,
+// not an operator: there is no member access, values stay scalars, and the data
+// model is unchanged. Dotted names are how callers spell namespaces BY CONVENTION
+// (a routine's `$g.cutoff`, an assay table's `au.ppm`) without the language
+// growing objects. Unambiguous because numbers lex first and expression literals
+// are always dot-decimal (opts.decimal only affects reading DATA strings), so a
+// dot after a letter can never be part of a number. Strictly additive: `Fe.pct`
+// used to be a parse error unless backticked.
+// `-` is ALWAYS subtraction (v0.2; `AU-CU` is arithmetic, as pandas/SQL fingers expect).
+// Any other column name takes the BACKTICK escape — `Assay Au ppm` — the pandas
+// df.query() convention; \` escapes a literal backtick, \\ a backslash. The legacy
+// `["…"]` bracket form still parses (shipped lenses) but is undocumented. `${name}` —
+// XLSForm's own reference syntax — is a field ref in every dialect (`$` was an illegal
+// character before, so it's additive); inside the braces any of [A-Za-z0-9_.-], so
+// digit-leading and hyphenated names work: `${1st_pass}`, `${fe-pct}`.
+// Strings: "double" (canonical) or 'single' (tolerated). Numbers: ints, decimals,
+// leading-dot (.5) and scientific (1e4, 2.5e-3). `^` and `**` are power.
+const TOKEN_RE = /(\s+)|(#[^\n]*)|(\[\s*"[^"]*"\s*\]|`(?:[^`\\]|\\.)*`|\$\{[A-Za-z0-9_.-]+\})|("[^"]*"|'[^']*')|(===|!==|&&|\|\||\*\*|==|<>|<=|>=|!=|!~|<|>|=|~|!)|([-+*/(),^])|((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)/y;
 
-/** The column names a predicate references (for "can this receiver satisfy it?"). */
-function predicateColumns(pred) {
-  const out = new Set();
-  (function walk(n) {
-    if (!n || typeof n !== 'object') return;
-    if ('col' in n) out.add(n.col);
-    for (const k of ['arg', 'left', 'right', 'lo', 'hi']) if (n[k]) walk(n[k]);
-    if (n.args) n.args.forEach(walk);
-  })(pred && pred.root ? pred.root : pred);
-  return [...out];
-}
-
-/** Shape-check a predicate; throws on a malformed spec. Returns true. */
-function validatePredicate(pred) {
-  (function v(n, ctx) {
-    if (!n || typeof n !== 'object') throw new Error('predicate: expected a node');
-    if ('col' in n || 'lit' in n) return;
-    if (typeof n.op !== 'string') throw new Error('predicate: node needs an op');
-    if (ctx === 'bool' && !BOOL_OPS.has(n.op)) throw new Error('predicate: "' + n.op + '" is not a boolean op');
-    if (n.op === 'and' || n.op === 'or') { if (!Array.isArray(n.args)) throw new Error('predicate: and/or needs args[]'); n.args.forEach((a) => v(a, 'bool')); return; }
-    if (n.op === 'not' || n.op === 'truthy' || n.op === 'isnull' || n.op === 'notnull' || n.op === 'neg') { v(n.arg, n.op === 'not' ? 'bool' : 'val'); return; }
-    if (n.op === 'between') { v(n.arg, 'val'); v(n.lo, 'val'); v(n.hi, 'val'); return; }
-    if (n.op === 'in' || n.op === 'notin') { v(n.left, 'val'); if (!Array.isArray(n.set)) throw new Error('predicate: in/notin needs set[]'); return; }
-    if (COMPARE.has(n.op) || ARITH.has(n.op)) { v(n.left, 'val'); v(n.right, 'val'); return; }
-    throw new Error('predicate: unknown op "' + n.op + '"');
-  })(pred && pred.root ? pred.root : pred, 'bool');
-  return true;
-}
-
-// ── string → spec parser (authoring side only) ─────────────────────────
-// A JS-flavoured expression subset: && || ! , == === != !== < <= > >= ,
-// + - * / , parens, column idents, number/string/bool/null literals. Anything
-// outside (function calls, member access, …) is rejected — that's the safety.
-// `x == null` / `x != null` lower to isnull / notnull. A bare term in boolean
-// position becomes `truthy` (so a derived boolean column filters as `flag`).
-
-function tokenize(s) {
-  const toks = []; let i = 0;
-  while (i < s.length) {
-    const c = s[i];
-    if (/\s/.test(c)) { i++; continue; }
-    if (c === '"' || c === "'") {
-      let j = i + 1, out = '';
-      while (j < s.length && s[j] !== c) { if (s[j] === '\\') { out += s[j + 1]; j += 2; } else { out += s[j++]; } }
-      if (j >= s.length) throw new Error('sift: unterminated string');
-      toks.push({ t: 'lit', v: out }); i = j + 1; continue;
+// Lex into tokens carrying source positions. `tolerant` (for highlighting) emits a
+// 1-char 'err' token on an unexpected character instead of throwing.
+function lexAll(src, tolerant) {
+  const toks = [];
+  let last = 0;
+  while (last < src.length) {
+    TOKEN_RE.lastIndex = last;
+    const m = TOKEN_RE.exec(src);
+    if (!m) {
+      if (tolerant) { toks.push({ k: 'err', v: src[last], start: last, end: last + 1 }); last++; continue; }
+      fail(`unexpected character at ${last}: "${src.slice(last, last + 8)}"`);
     }
-    if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(s[i + 1] || ''))) {
-      let j = i; while (j < s.length && /[0-9.]/.test(s[j])) j++;
-      toks.push({ t: 'num', v: Number(s.slice(i, j)) }); i = j; continue;
+    const start = last; last = TOKEN_RE.lastIndex;
+    if (m[1] !== undefined) continue;                                        // whitespace
+    if (m[2] !== undefined) {                                                // # comment → end of line (pandas-style;
+      if (tolerant) toks.push({ k: 'comment', v: m[2], start, end: last }); //  '#' was an illegal char pre-v0.2, so
+      continue;                                                              //  this is purely additive). parse skips;
+    }                                                                        //  tokenize keeps them for highlighting.
+    let k, v;
+    let q;                                                                   // how a field was written (see aggPath)
+    if (m[3] !== undefined) {
+      k = 'field';
+      if (m[3][0] === '$') { v = m[3].slice(2, -1); q = 'brace'; }           // ${name} — XLSForm's reference form
+      else if (m[3][0] === '`') { v = m[3].slice(1, -1).replace(/\\([`\\])/g, '$1'); q = 'tick'; }   // `…` backtick escape (canonical)
+      else { v = m[3].replace(/^\[\s*"/, '').replace(/"\s*\]$/, ''); q = 'tick'; }                   // ["…"] legacy bracket form
     }
-    if (/[A-Za-z_$]/.test(c)) {
-      let j = i; while (j < s.length && /[A-Za-z0-9_$]/.test(s[j])) j++;
-      toks.push({ t: 'ident', v: s.slice(i, j) }); i = j; continue;
-    }
-    const three = s.slice(i, i + 3), two = s.slice(i, i + 2);
-    if (three === '===' || three === '!==') { toks.push({ t: 'op', v: three === '===' ? '==' : '!=' }); i += 3; continue; }
-    if (['&&', '||', '==', '!=', '<=', '>='].includes(two)) { toks.push({ t: 'op', v: two }); i += 2; continue; }
-    if ('!<>+-*/'.includes(c)) { toks.push({ t: 'op', v: c }); i++; continue; }
-    if (c === '(') { toks.push({ t: 'lparen' }); i++; continue; }
-    if (c === ')') { toks.push({ t: 'rparen' }); i++; continue; }
-    throw new Error('sift: unexpected character "' + c + '"');
+    else if (m[4] !== undefined) { k = 'str'; v = m[4].slice(1, -1); }       // "double" or 'single'
+    else if (m[5] !== undefined) { k = 'op'; v = m[5]; }
+    else if (m[6] !== undefined) { k = 'op'; v = m[6]; }
+    else if (m[7] !== undefined) { k = 'num'; v = parseFloat(m[7]); }
+    else { k = 'word'; v = m[8]; }
+    toks.push(q ? { k, v, q, start, end: last } : { k, v, start, end: last });
   }
   return toks;
 }
 
-function asBool(node) { return isValueNode(node) ? { op: 'truthy', arg: node } : node; }
+// ── dialect options ──────────────────────────────────────────────────────────
+// The default dialect is the record calculus above. Options switch on additions a
+// host asks for; with every option off, nothing parses differently.
+//   aggregates: true  — repeat aggregates over a field holding a LIST OF INSTANCE
+//                       OBJECTS (an XLSForm repeat): count(r), total(r.f) (alias
+//                       sum), mean / min / max (r.f). See aggPath for the syntax.
+//   profile: 'form'   — the bundle for form engines (Hopper): aggregates on.
+// An explicit flag beats the profile's default.
+const PROFILES = { form: { aggregates: true } };
+function dialect(opts) {
+  const base = (opts && PROFILES[opts.profile]) || {};
+  return { aggregates: !!(opts && opts.aggregates !== undefined ? opts.aggregates : base.aggregates) };
+}
+// Aggregate name → canonical fn. `sum` is an alias of `total` (empty → 0, as in Hopper).
+const AGGREGATES = { count: 'count', total: 'total', sum: 'total', mean: 'mean', min: 'min', max: 'max' };
 
-/** Parse a filter string → { form:'spec', root }. Throws on disallowed syntax. */
+// ── pattern guard ────────────────────────────────────────────────────────────
+// `matches "…"` hands a pattern to a backtracking regex engine, and a pattern like
+// `(a+)+$` or `(x|xx)+y` takes exponential time on a crafted value — a frozen tab,
+// which breaks the totality promise (every expression terminates). Rejected at parse,
+// conservatively: an unbounded or ranged quantifier (`*`, `+`, `{n,}`, `{n,m}`) on a
+// group that itself contains a quantifier or an alternation, and backreferences
+// (`\1`, `\k<name>`). `?` and `{n}` on such a group are fine (bounded repetition).
+// An invalid pattern is a parse error too (it used to match nothing, silently).
+// Residual: several `.*` in sequence are polynomial, not exponential — slow only on
+// long values.
+function checkPattern(src) {
+  try { new RegExp(src); } catch (e) { fail(`invalid pattern "${src}": ${e.message}`); }
+  const groups = [];                       // open groups: { inner: has quantifier or alternation }
+  let lastGroup = null;                    // the group that just closed, if the next token may quantify it
+  const unsafe = () => fail(`pattern "${src}" can backtrack catastrophically (a repeated group containing a quantifier or '|') — rewrite it without nesting`);
+  const mark = () => { if (groups.length) groups[groups.length - 1].inner = true; };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '\\') {
+      const d = src[i + 1];
+      if (/[1-9]/.test(d) || (d === 'k' && src[i + 2] === '<')) fail(`pattern "${src}" uses a backreference — not supported (it can backtrack catastrophically)`);
+      i++; lastGroup = null; continue;
+    }
+    if (c === '[') {                       // character class: skip to its unescaped ']'
+      let j = i + 1; if (src[j] === '^') j++; if (src[j] === ']') j++;
+      while (j < src.length && src[j] !== ']') { if (src[j] === '\\') j++; j++; }
+      i = j; lastGroup = null; continue;
+    }
+    if (c === '(') {
+      groups.push({ inner: false }); lastGroup = null;
+      if (src[i + 1] === '?') {            // group modifier, not a quantifier: (?: (?= (?! (?<= (?<! (?<name>
+        if (src[i + 2] === '<' && src[i + 3] !== '=' && src[i + 3] !== '!') { const e = src.indexOf('>', i); i = e < 0 ? src.length : e; }
+        else i += src[i + 2] === '<' ? 3 : 2;
+      }
+      continue;
+    }
+    if (c === ')') { lastGroup = groups.pop() || null; if (lastGroup && lastGroup.inner) mark(); continue; }
+    if (c === '|') { mark(); lastGroup = null; continue; }
+    let q = null;                          // quantifier at i: '?', 'n' (exact {n}), or 'many'
+    if (c === '*' || c === '+') q = 'many';
+    else if (c === '?') q = '?';
+    else if (c === '{') { const m = /^\{(\d+)(,(\d*))?\}/.exec(src.slice(i)); if (m) { q = m[2] ? 'many' : 'n'; i += m[0].length - 1; } }
+    if (q) {
+      if (q === 'many' && lastGroup && lastGroup.inner) unsafe();
+      mark();
+      if (src[i + 1] === '?') i++;         // lazy suffix
+      lastGroup = null; continue;
+    }
+    lastGroup = null;
+  }
+}
+
+// SQL LIKE pattern → an anchored RegExp source (% = any run, _ = one char).
+function likeToRegex(pat) {
+  const esc = String(pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // escape regex specials (NOT % or _)
+  return '^' + esc.replace(/%/g, '.*').replace(/_/g, '.') + '$';
+}
+
+// ── parser ───────────────────────────────────────────────────────────────────
+// The argument of a repeat aggregate is ONE field token naming a path `r` or `r.f`:
+// `samples`, `samples.fe_pct`, or `${samples.fe-pct}` (the brace form allows any name
+// characters). It splits at the first dot — `r` is the repeat (a field whose value is
+// a list of instance objects), `f` the field read off each instance. A backticked
+// name is never split (that's the escape for a repeat whose name has a dot).
+function aggPath(tok) {
+  if (!tok || (tok.k !== 'word' && tok.k !== 'field')) return null;
+  if (tok.q === 'tick') return [tok.v];
+  const d = tok.v.indexOf('.');
+  return d < 0 ? [tok.v] : [tok.v.slice(0, d), tok.v.slice(d + 1)];
+}
+
+function parse(src, opts) {
+  const D = dialect(opts);
+  const toks = lexAll(src, false);
+  let i = 0;
+  const op = (v) => toks[i] && toks[i].k === 'op' && toks[i].v === v;
+  const word = (v) => toks[i] && toks[i].k === 'word' && toks[i].v.toLowerCase() === v;       // keywords are case-insensitive
+  const peekWord = (v) => toks[i + 1] && toks[i + 1].k === 'word' && toks[i + 1].v.toLowerCase() === v;
+  const eatOp = (v) => { if (!op(v)) fail(`expected '${v}'`); i++; };
+  const eatStr = () => { if (!toks[i] || toks[i].k !== 'str') fail('expected a quoted string'); const v = toks[i].v; i++; return v; };
+  // `in (a, b, …)` — parens optional (SQL canonical with; tolerated without).
+  const inList = () => { const paren = op('('); if (paren) i++; const set = [add()]; while (op(',')) { i++; set.push(add()); } if (paren) eatOp(')'); return set; };
+
+  function primary() {
+    const t = toks[i];
+    if (!t) fail('unexpected end of expression');
+    if (t.k === 'op' && t.v === '(') { i++; const e = expr(); eatOp(')'); if (e && typeof e === 'object') { e.gStart = t.start; e.gEnd = toks[i - 1].end; } return e; }   // paren-group extent → grouping UIs
+    if (t.k === 'num') { i++; return { t: 'num', v: t.v, start: t.start, end: t.end }; }   // literals carry SOURCE SPANS
+    if (t.k === 'str') { i++; return { t: 'str', v: t.v, start: t.start, end: t.end }; }   // (widget UIs rewrite them surgically)
+    if (t.k === 'field') { i++; return { t: 'field', name: t.v }; }     // ["…"] bracket escape
+    if (t.k === 'word') {
+      const lw = t.v.toLowerCase();
+      const opens = toks[i + 1] && toks[i + 1].k === 'op' && toks[i + 1].v === '(';
+      // repeat aggregate (dialect option): count(r) · total|sum|mean|min|max(r.f).
+      // min/max are aggregates only for exactly one DOTTED path — `min(a, b)` and
+      // `min(x)` stay the scalar functions.
+      if (D.aggregates && opens && AGGREGATES[lw]) {
+        const fn = AGGREGATES[lw], arg = toks[i + 2], close = toks[i + 3];
+        const path = aggPath(arg), single = !!(path && close && close.k === 'op' && close.v === ')');
+        if (fn === 'min' || fn === 'max' ? (single && path.length === 2) : true) {
+          if (!single) fail(`${lw}() expects ${fn === 'count' ? 'a repeat name, e.g. count(samples)' : `a repeat field, e.g. ${lw}(samples.fe_pct)`}`);
+          if (fn !== 'count' && path.length < 2) fail(`${lw}() expects a repeat field r.f, e.g. ${lw}(${path[0]}.fe_pct) — got '${path[0]}'`);
+          i += 4;
+          return { t: 'agg', fn, path, start: t.start, end: close.end };
+        }
+      }
+      if (CALLFNS[lw] && opens) {
+        i += 2;
+        const args = [];
+        if (!op(')')) { args.push(expr()); while (op(',')) { i++; args.push(expr()); } }
+        eatOp(')');
+        if (lw === 'interp') checkInterp(args);
+        const [lo, hi] = CALLFNS[lw];
+        if (args.length < lo || args.length > hi) fail(`${lw}() expects ${lo === hi ? lo : (hi === Infinity ? `${lo}+` : `${lo}–${hi}`)} argument(s), got ${args.length}`);
+        return { t: 'call', fn: lw, args, start: t.start, end: toks[i - 1].end };   // full call extent
+      }
+      i++;
+      if (lw === 'true') return { t: 'bool', v: true };
+      if (lw === 'false') return { t: 'bool', v: false };
+      if (lw === 'blank' || lw === 'null') return { t: 'blank' };      // the blank LITERAL: if(AU = -99, blank, AU); `null` = the C spelling
+      if (RESERVED.has(lw)) fail(`unexpected keyword '${t.v}'`);
+      return { t: 'field', name: t.v };                                 // bare ident → column (original case kept)
+    }
+    fail(`unexpected '${t.v}'`);
+  }
+  // power: right-assoc, desugars to the existing pow() call (zero new eval code).
+  // The exponent re-enters unary so 2^-3 works; -2^2 = -(2^2) (Python/pandas).
+  function power() {
+    const l = primary();
+    if (op('^') || op('**')) { i++; return { t: 'call', fn: 'pow', args: [l, unary()] }; }
+    return l;
+  }
+  function unary() {
+    if (op('-') || op('+')) {
+      const neg = op('-'), at = toks[i].start; i++; const e = unary();
+      if (!neg) return e;
+      const n2 = { t: 'neg', e };
+      if (e.end != null) { n2.start = at; n2.end = e.end; }              // span covers the sign (surgical rewrites)
+      return n2;
+    }
+    return power();
+  }
+  function mul() {
+    let l = unary();
+    while (op('*') || op('/')) { const o = toks[i].v; i++; l = { t: o, l, r: unary() }; }
+    return l;
+  }
+  function add() {
+    let l = mul();
+    while (op('+') || op('-')) { const o = toks[i].v; i++; l = { t: o, l, r: mul() }; }
+    return l;
+  }
+  function comparison() {
+    const st = toks[i] ? toks[i].start : 0;                               // clause EXTENT: widget UIs rewrite whole
+    const fin = (n) => { if (n && n.start == null) { n.start = st; n.end = toks[i - 1] ? toks[i - 1].end : st; } return n; };   // leaves (op conversions, grouping)
+    const l = add();
+    if (op('<') || op('>') || op('<=') || op('>=') || op('=') || op('==') || op('===') || op('!=') || op('!==') || op('<>')) {
+      const ot = toks[i]; let o = ot.v; i++; if (o === '==' || o === '===') o = '='; if (o === '<>' || o === '!==') o = '!=';     // tolerate C / JS / SQL spellings
+      return fin({ t: 'cmp', op: o, l, r: add(), opStart: ot.start, opEnd: ot.end });   // op token span → op dropdowns
+    }
+    if (op('~')) { i++; return fin({ t: 'contains', l, r: add() }); }
+    if (op('!~')) { i++; return fin({ t: 'not', e: { t: 'contains', l, r: add() } }); }
+    if (word('between')) { const kt = toks[i]; i++; const lo = add(); if (!(word('and') || op('&&'))) fail("expected 'and' in between"); i++; return fin({ t: 'between', e: l, lo, hi: add(), opStart: kt.start, opEnd: kt.end }); }
+    if (word('contains')) { const kt = toks[i]; i++; return fin({ t: 'contains', l, r: add(), opStart: kt.start, opEnd: kt.end }); }
+    if (word('in')) { const kt = toks[i]; i++; return fin({ t: 'in', e: l, set: inList(), opStart: kt.start, opEnd: kt.end }); }
+    if (word('like')) { const kt = toks[i]; i++; return fin({ t: 'matches', e: l, re: likeToRegex(eatStr()), opStart: kt.start, opEnd: kt.end }); }
+    if (word('matches')) { const kt = toks[i]; i++; const re = eatStr(); checkPattern(re); return fin({ t: 'matches', e: l, re, opStart: kt.start, opEnd: kt.end }); }
+    if (word('not')) {                                                    // postfix negation: `x not in/contains/like …`
+      if (peekWord('in')) { i += 2; return fin({ t: 'not', e: { t: 'in', e: l, set: inList() } }); }
+      if (peekWord('contains')) { i += 2; return fin({ t: 'not', e: { t: 'contains', l, r: add() } }); }
+      if (peekWord('like')) { i += 2; return fin({ t: 'not', e: { t: 'matches', e: l, re: likeToRegex(eatStr()) } }); }
+    }
+    if (word('is')) {
+      i++;
+      let neg = false; if (word('not')) { neg = true; i++; }              // `is not blank` / `is not filled`
+      if (word('blank')) { i++; return fin(neg ? { t: 'isfilled', e: l } : { t: 'isblank', e: l }); }
+      if (word('filled')) { i++; return fin(neg ? { t: 'isblank', e: l } : { t: 'isfilled', e: l }); }
+      fail("'is' must be followed by 'blank' or 'filled'");
+    }
+    return l;
+  }
+  function notE() { if (word('not') || op('!')) { i++; return { t: 'not', e: comparison() }; } return comparison(); }   // `!` = the C spelling
+  function andE() { let l = notE(); while (word('and') || op('&&')) { const jt = toks[i]; i++; l = { t: 'and', l, r: notE(), jStart: jt.start, jEnd: jt.end }; } return l; }
+  function orE() { let l = andE(); while (word('or') || op('||')) { const jt = toks[i]; i++; l = { t: 'or', l, r: andE(), jStart: jt.start, jEnd: jt.end }; } return l; }
+  function expr() { const st = toks[i] ? toks[i].start : 0; const n = orE(); if (n && typeof n === 'object' && n.start == null) { n.start = st; n.end = toks[i - 1] ? toks[i - 1].end : st; } return n; }   // extent on anything span-less (args, and/or)
+
+  const ast = expr();
+  if (i < toks.length) fail(`trailing input near '${toks[i].v}'`);
+  return ast;
+}
+
+const asAst = (x, opts) => (typeof x === 'string' ? parse(x, opts) : x);
+
+// ── tokenize: classified, positioned tokens for syntax highlighting + completion.
+// Best-effort (tolerant lexer) so it works on a half-typed expression. kinds:
+// column · string · number · operator · punct · keyword · function · boolean · error.
+function tokenize(src, opts) {
+  const D = dialect(opts);
+  const raw = lexAll(String(src == null ? '' : src), true);
+  // one-token lookaround (skipping comments) so classification matches the PARSER:
+  // a CALLFNS word is a 'function' only when a '(' follows (else it's a column,
+  // e.g. a column literally named `round`); `blank` is a 'keyword' only inside
+  // `is [not] blank` — elsewhere it's the value LITERAL (painted like true/false).
+  const prevAt = (j) => { for (let q = j - 1; q >= 0; q--) if (raw[q].k !== 'comment') return q; return -1; };
+  const nextAt = (j) => { for (let q = j + 1; q < raw.length; q++) if (raw[q].k !== 'comment') return q; return -1; };
+  const wordAt = (q) => (q >= 0 && raw[q].k === 'word' ? String(raw[q].v).toLowerCase() : null);
+  return raw.map((t, i) => {
+    let kind;
+    if (t.k === 'err') kind = 'error';
+    else if (t.k === 'comment') kind = 'comment';
+    else if (t.k === 'str') kind = 'string';
+    else if (t.k === 'num') kind = 'number';
+    else if (t.k === 'field') kind = 'column';
+    else if (t.k === 'op') kind = (t.v === '(' || t.v === ')' || t.v === ',') ? 'punct' : 'operator';
+    else {
+      const lw = String(t.v).toLowerCase();
+      if (lw === 'true' || lw === 'false') kind = 'boolean';
+      else if (lw === 'null') kind = 'boolean';
+      else if (lw === 'blank') {
+        const p1 = prevAt(i), w1 = wordAt(p1);
+        kind = (w1 === 'is' || (w1 === 'not' && wordAt(prevAt(p1)) === 'is')) ? 'keyword' : 'boolean';
+      }
+      else if (CALLFNS[lw] || (D.aggregates && AGGREGATES[lw])) { const n = nextAt(i); kind = (n >= 0 && raw[n].k === 'op' && raw[n].v === '(') ? 'function' : 'column'; }
+      else kind = RESERVED.has(lw) ? 'keyword' : 'column';
+    }
+    return { kind, value: src.slice(t.start, t.end), start: t.start, end: t.end };
+  });
+}
+
+// ── ../expr/src/runtime.js ──
+
+// @gcu/expr — runtime helpers shared by the tree-walk evaluator (eval.js) and the
+// closure compiler (compile.js). Keeping the value semantics in ONE place is what
+// makes the two paths bit-identical (the compiler's correctness oracle asserts it).
+//
+// The model: blank ≡ `null`, and a single `absent` notion folds null/undefined/''/
+// empty-array AND NaN together (the `x !== x` keystone), so a missing grade and a
+// NaN behave identically — and NEVER auto-cast to 0 (that silently corrupts means /
+// estimates; the ifnum/coalesce casts are the *explicit* opt-out). Every helper is
+// total: bad input → blank, never a throw.
+//
+// `num` is the single numeric-coercion point; eval/compile pass a decimal-bound
+// `N` (= makeNum(decimal)) into the helpers so a comma-decimal file (BR/EU) reads
+// numerically. The default is dot-decimal — existing callers are unaffected.
+
+function isBlank(v) {
+  return v === null || v === undefined || v === '' || v !== v || (Array.isArray(v) && v.length === 0);
+}
+// Coerce to a finite number or null. Booleans/arrays/blank → null. A comma-decimal
+// string is honoured only when decimal === ',' (and only for STRING values — an
+// actual number is used directly, so 3.5 never becomes 35).
+function num(v, decimal) {
+  if (isBlank(v) || typeof v === 'boolean' || Array.isArray(v)) return null;
+  if (decimal === ',' && typeof v === 'string') { const n = Number(v.replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; }
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+// A decimal-bound num for the hot path (compile binds it once; the per-row closures
+// close over it, no per-call decimal arg).
+function makeNum(decimal) { return decimal === ',' ? (v) => num(v, ',') : num; }
+
+function ord(a, b, o) { return o === '<' ? a < b : o === '>' ? a > b : o === '<=' ? a <= b : a >= b; }
+function eq(a, b, N = num) {
+  if (isBlank(a) && isBlank(b)) return true;       // blank = blank → true
+  if (isBlank(a) || isBlank(b)) return false;      // x = blank → false
+  const na = N(a), nb = N(b);
+  return (na !== null && nb !== null) ? na === nb : String(a) === String(b);
+}
+function compare(a, b, o, N = num) {
+  if (o === '=') return eq(a, b, N);
+  if (o === '!=') return !eq(a, b, N);
+  if (isBlank(a) || isBlank(b)) return null;       // ordering on blank → blank
+  const na = N(a), nb = N(b);
+  return (na !== null && nb !== null) ? ord(na, nb, o) : ord(String(a), String(b), o);
+}
+
+const fin = (x) => (Number.isFinite(x) ? x : null);   // ±Inf / NaN → blank (totality)
+// String coercion: blank/boolean/object → blank; numbers stringify. The single
+// string-coercion point (the S to num's N). NB '' folds to blank in this model, so
+// string results that come out empty are returned as blank (|| null below).
+const S = (v) => (isBlank(v) || typeof v === 'boolean' || typeof v === 'object' ? null : String(v));
+
+// Eager pure functions: name → (args[], N) => value. Args are already-evaluated
+// values; N is the decimal-bound num. `if` is NOT here (lazy branches — handled in
+// each path). Every fn returns blank on bad/blank input unless it's an explicit cast.
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const FN = {
+  round: (a, N) => { const x = N(a[0]); if (x === null) return null; const d = a.length > 1 ? Math.trunc(N(a[1]) || 0) : 0; const f = Math.pow(10, d); return Math.round(x * f) / f; },
+  int: (a, N) => { const x = N(a[0]); return x === null ? null : Math.trunc(x); },
+  abs: (a, N) => { const x = N(a[0]); return x === null ? null : Math.abs(x); },
+  log: (a, N) => { const x = N(a[0]); return x === null ? null : fin(Math.log(x)); },
+  exp: (a, N) => { const x = N(a[0]); return x === null ? null : fin(Math.exp(x)); },
+  sqrt: (a, N) => { const x = N(a[0]); return x === null ? null : fin(Math.sqrt(x)); },
+  pow: (a, N) => { const x = N(a[0]), y = N(a[1]); return (x === null || y === null) ? null : fin(Math.pow(x, y)); },
+  min: (a, N) => { const ns = a.map((v) => N(v)).filter((x) => x !== null); return ns.length ? Math.min(...ns) : null; },
+  max: (a, N) => { const ns = a.map((v) => N(v)).filter((x) => x !== null); return ns.length ? Math.max(...ns) : null; },
+  clamp: (a, N) => { const x = N(a[0]), lo = N(a[1]), hi = N(a[2]); return (x === null || lo === null || hi === null) ? null : Math.min(Math.max(x, lo), hi); },
+  lerp: (a, N) => { const x = N(a[0]), y = N(a[1]), t = N(a[2]); return (x === null || y === null || t === null) ? null : lerpK(x, y, t); },
+  remap: (a, N) => { const v = a.map((u) => N(u)); return v.some((u) => u === null) ? null : remapK(v[0], v[1], v[2], v[3], v[4]); },
+  smoothstep: (a, N) => { const lo = N(a[0]), hi = N(a[1]), x = N(a[2]); return (lo === null || hi === null || x === null) ? null : smoothK(lo, hi, x); },
+  interp: (a, N) => {                                     // piecewise-linear through (xi, yi) pairs; flat beyond the ends
+    const x = N(a[0]); if (x === null) return null;
+    const k = (a.length - 1) >> 1, xs = new Array(k), ys = new Array(k);
+    for (let j = 0; j < k; j++) { const xi = N(a[1 + 2 * j]), yi = N(a[2 + 2 * j]); if (xi === null || yi === null) return null; xs[j] = xi; ys[j] = yi; }
+    sortKnots(xs, ys);
+    return interpK(x, xs, ys);
+  },
+  bin: (a, N) => { const x = N(a[0]), w = N(a[1]); if (x === null || w === null || w <= 0) return null; const o = a.length > 2 ? (N(a[2]) || 0) : 0; return Math.floor((x - o) / w) * w + o; },   // lower edge of x's bin (width w, optional origin)
+  year: (a) => datePart(a[0], 1),
+  month: (a) => datePart(a[0], 2),
+  day: (a) => datePart(a[0], 3),
+  floor: (a, N) => { const x = N(a[0]); return x === null ? null : Math.floor(x); },   // int() truncates — differs on negatives
+  ceil: (a, N) => { const x = N(a[0]); return x === null ? null : Math.ceil(x); },
+  mod: (a, N) => { const x = N(a[0]), y = N(a[1]); return (x === null || y === null || y === 0) ? null : ((x % y) + y) % y; },   // FLOORED (Excel MOD): mod(-7,3)=2
+  log10: (a, N) => { const x = N(a[0]); return x === null ? null : fin(Math.log10(x)); },
+  // TRIGONOMETRY IN DEGREES — attitudes are degrees, and an expression full of *pi()/180 is a bug waiting
+  sin: (a, N) => { const x = N(a[0]); return x === null ? null : fin(Math.sin(x * D2R)); },
+  cos: (a, N) => { const x = N(a[0]); return x === null ? null : fin(Math.cos(x * D2R)); },
+  tan: (a, N) => { const x = N(a[0]); return x === null ? null : fin(Math.tan(x * D2R)); },
+  asin: (a, N) => { const x = N(a[0]); return x === null || x < -1 || x > 1 ? null : Math.asin(x) * R2D; },
+  acos: (a, N) => { const x = N(a[0]); return x === null || x < -1 || x > 1 ? null : Math.acos(x) * R2D; },
+  atan: (a, N) => { const x = N(a[0]); return x === null ? null : Math.atan(x) * R2D; },
+  atan2: (a, N) => { const y = N(a[0]), x = N(a[1]); return (y === null || x === null) ? null : Math.atan2(y, x) * R2D; },
+  azimuth: (a, N) => { const x = N(a[0]); return x === null ? null : ((x % 360) + 360) % 360; },   // any angle → 0–360
+  // the AXIAL angle (0–90) between two directions given as trend/plunge — a line and its opposite are one axis
+  angle: (a, N) => {
+    const v = a.slice(0, 4).map((u) => N(u)); if (a.length < 4 || v.some((u) => u === null)) return null;
+    const d = (t, p) => [Math.cos(p * D2R) * Math.sin(t * D2R), Math.cos(p * D2R) * Math.cos(t * D2R), -Math.sin(p * D2R)];
+    const u = d(v[0], v[1]), w = d(v[2], v[3]), c = Math.abs(u[0] * w[0] + u[1] * w[1] + u[2] * w[2]);
+    return Math.acos(Math.min(1, c)) * R2D;
+  },   // log() is ln; grades are lognormal — log10 is the geochem transform
+  ifnum: (a, N) => { const x = N(a[0]); return x === null ? a[1] : x; },          // x if numeric, else the default
+  coalesce: (a) => { for (const v of a) if (!isBlank(v)) return v; return null; }, // first non-blank
+  nullif: (a, N) => (eq(a[0], a[1], N) ? null : a[0]),    // sentinel scrub: nullif(AU, -99)
+  isnum: (a, N) => N(a[0]) !== null,
+  isnan: (a, N) => !isBlank(a[0]) && N(a[0]) === null,    // present but not a number (junk cell)
+  isblank: (a) => isBlank(a[0]),
+  isfilled: (a) => !isBlank(a[0]),
+  // ── strings (hole-ID munging, join-key cleanup). Blank in → blank out, except
+  // where noted; empty results fold to blank ('' ≡ blank in this model).
+  upper: (a) => { const s = S(a[0]); return s === null ? null : s.toUpperCase(); },
+  lower: (a) => { const s = S(a[0]); return s === null ? null : s.toLowerCase(); },
+  trim: (a) => { const s = S(a[0]); return s === null ? null : (s.trim() || null); },
+  len: (a) => { const s = S(a[0]); return s === null ? null : s.length; },        // len(blank) = blank, not 0
+  left: (a, N) => { const s = S(a[0]), n = N(a[1]); return (s === null || n === null) ? null : (s.slice(0, Math.max(0, Math.trunc(n))) || null); },
+  right: (a, N) => { const s = S(a[0]), n = N(a[1]); return (s === null || n === null || n <= 0) ? null : (s.slice(-Math.trunc(n)) || null); },
+  substr: (a, N) => {                                     // 1-BASED start (SQL/Excel MID), optional length
+    const s = S(a[0]), st = N(a[1]); if (s === null || st === null) return null;
+    const b = Math.max(0, Math.trunc(st) - 1); const ln = a.length > 2 ? N(a[2]) : null;
+    return (ln === null ? s.slice(b) : s.slice(b, b + Math.max(0, Math.trunc(ln)))) || null;
+  },
+  replace: (a) => {                                       // literal replace-ALL. find blank → unchanged; repl blank → delete
+    const s = S(a[0]); if (s === null) return null;
+    const f = S(a[1]); if (f === null) return s;
+    return s.split(f).join(S(a[2]) ?? '') || null;
+  },
+  concat: (a) => a.map((v) => S(v) ?? '').join('') || null,   // blanks skipped (join-key building); all-blank → blank
+};
+
+// ── interpolation kernels: plain finite numbers in (callers have already turned
+// blanks away), number-or-blank out. Shared by FN (the row paths) and compile-chunk's
+// f64 fast loops, so the columnar engine can't drift from the reference.
+function lerpK(a, b, t) { return fin(a + (b - a) * t); }
+function remapK(x, a1, b1, a2, b2) { return a1 === b1 ? null : fin(a2 + (x - a1) * (b2 - a2) / (b1 - a1)); }
+// GLSL smoothstep: t = clamp((x − a)/(b − a), 0, 1) → 3t² − 2t³. a = b is a STEP
+// (0 below a, 1 at/above) — GLSL leaves it undefined; a step is what it tends to.
+function smoothK(a, b, x) {
+  if (a === b) return x < a ? 0 : 1;
+  let t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return t * t * (3 - 2 * t);
+}
+// Knots in increasing x (stable — equal xi keep their order). Cheap when already sorted.
+function sortKnots(xs, ys) {
+  let sorted = true;
+  for (let j = 1; j < xs.length; j++) if (xs[j] < xs[j - 1]) { sorted = false; break; }
+  if (sorted) return;
+  const ord = xs.map((_, j) => j).sort((p, q) => xs[p] - xs[q] || p - q);
+  const X = ord.map((j) => xs[j]), Y = ord.map((j) => ys[j]);
+  for (let j = 0; j < xs.length; j++) { xs[j] = X[j]; ys[j] = Y[j]; }
+}
+// xs sorted ascending. Below the first knot → y1, above the last → yN; between, the
+// segment with the LARGEST xk <= x (so a duplicated knot is right-continuous and no
+// segment ever has zero width). x exactly on a knot returns that knot's y exactly.
+function interpK(x, xs, ys) {
+  const last = xs.length - 1;
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[last]) return ys[last];
+  let lo = 0, hi = last;                                  // invariant: xs[lo] <= x < xs[hi]
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
+  return fin(ys[lo] + (x - xs[lo]) * (ys[hi] - ys[lo]) / (xs[hi] - xs[lo]));
+}
+
+function datePart(v, g) {
+  const m = isBlank(v) ? null : /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v));
+  return m ? Number(m[g]) : null;
+}
+
+// Shared non-function node ops (used by both paths so semantics can't drift).
+function arith(t, a, b) {
+  if (a === null || b === null) return null;
+  if (t === '+') return a + b;
+  if (t === '-') return a - b;
+  if (t === '*') return a * b;
+  return b === 0 ? null : a / b;                  // ÷0 → blank, never throws
+}
+function contains(a, b) {
+  if (isBlank(a)) return false;
+  const s = String(b);
+  return Array.isArray(a) ? a.map(String).includes(s) : String(a).includes(s);
+}
+// Set membership: the value (stringified) is one of the listed members (stringified).
+function inSet(a, members) {
+  if (isBlank(a)) return false;
+  const s = String(a);
+  return members.some((m) => !isBlank(m) && String(m) === s);
+}
+function matches(a, re) {       // re = a precompiled RegExp or null (invalid pattern)
+  if (isBlank(a) || !re) return false;
+  return re.test(String(a));
+}
+function makeRegExp(src) { try { return new RegExp(src); } catch { return null; } }
+
+// Repeat aggregate (dialect option `aggregates`): `list` is the value of the repeat
+// field — an array of instance objects; `field` the instance field to read (absent for
+// count). A blank or non-list repeat has no instances. Non-numeric values are skipped
+// (the blank model: a missing grade is not a 0). count/total of nothing → 0; mean/min/
+// max of nothing → blank. Loops, not Math.min(...xs): a long repeat can't blow the stack.
+function aggregate(fn, list, field, N = num) {
+  const insts = Array.isArray(list) ? list : [];
+  if (fn === 'count') return insts.length;
+  let n = 0, sum = 0, lo = Infinity, hi = -Infinity;
+  for (const inst of insts) {
+    const x = N(inst !== null && typeof inst === 'object' ? inst[field] : undefined);
+    if (x === null) continue;
+    n++; sum += x; if (x < lo) lo = x; if (x > hi) hi = x;
+  }
+  if (fn === 'total') return sum;
+  if (n === 0) return null;
+  return fn === 'min' ? lo : fn === 'max' ? hi : sum / n;
+}
+
+// ── ../expr/src/eval.js ──
+
+// @gcu/expr — tree-walk evaluator. The REFERENCE path: walks the AST over a
+// name-keyed record `values` (exact-case field lookup), used for interactive
+// preview and as the compiler's correctness oracle. The hot per-row path is
+// compile.js (positional closures); both share runtime.js so they agree.
+
+
+function ev(n, V, N) {
+  switch (n.t) {
+    case 'num': case 'str': case 'bool': return n.v;
+    case 'blank': return null;                            // the blank literal
+    case 'field': { const x = V[n.name]; return x === undefined ? null : x; }
+    case 'agg': return aggregate(n.fn, V[n.path[0]], n.path[1], N);   // repeat aggregate (dialect option)
+    case 'neg': { const a = N(ev(n.e, V, N)); return a === null ? null : -a; }
+    case '+': case '-': case '*': case '/': return arith(n.t, N(ev(n.l, V, N)), N(ev(n.r, V, N)));
+    case 'cmp': return compare(ev(n.l, V, N), ev(n.r, V, N), n.op, N);
+    case 'between': {
+      const ge = compare(ev(n.e, V, N), ev(n.lo, V, N), '>=', N), le = compare(ev(n.e, V, N), ev(n.hi, V, N), '<=', N);
+      return (ge === null || le === null) ? null : (ge && le);
+    }
+    case 'contains': return contains(ev(n.l, V, N), ev(n.r, V, N));
+    case 'in': return inSet(ev(n.e, V, N), n.set.map((m) => ev(m, V, N)));
+    case 'matches': { if (n._re === undefined) n._re = makeRegExp(n.re); return matches(ev(n.e, V, N), n._re); }
+    case 'call':
+      if (n.fn === 'if') return ev(n.args[0], V, N) === true ? ev(n.args[1], V, N) : ev(n.args[2], V, N);   // lazy branches
+      return FN[n.fn](n.args.map((a) => ev(a, V, N)), N);
+    case 'isblank': return isBlank(ev(n.e, V, N));
+    case 'isfilled': return !isBlank(ev(n.e, V, N));
+    case 'not': return ev(n.e, V, N) !== true;
+    case 'and': return ev(n.l, V, N) === true && ev(n.r, V, N) === true;
+    case 'or': return ev(n.l, V, N) === true || ev(n.r, V, N) === true;
+  }
+  return null;
+}
+
+// Raw value: boolean, number, string, set, or `null` (blank). For a calc-column.
+// opts.decimal === ',' reads comma-decimal field strings numerically.
+function evaluate(exprOrAst, values, opts = {}) {
+  const r = ev(asAst(exprOrAst, opts), values || {}, makeNum(opts.decimal));
+  return r === undefined ? null : r;
+}
+
+// Boolean reading (blank → false): for a filter / predicate body.
+function evalBool(exprOrAst, values, opts) { return evaluate(exprOrAst, values, opts) === true; }
+
+// A value is constraint-valid iff it is blank OR the constraint holds (carried
+// from hopper — a useful "validation column" primitive; blank is require's job).
+function constraintValid(exprOrAst, values, target, opts) {
+  if (isBlank((values || {})[target])) return true;
+  return evaluate(exprOrAst, values, opts) === true;
+}
+
+// ── ../expr/src/analyze.js ──
+
+// @gcu/expr — static analysis over the AST: `deps` (the free column references, for
+// reactive wiring + column-pushdown projection), `validate` (parse + unknown-column
+// check with did-you-mean, for the filter box / calc editor's live feedback), and
+// `canMatch` (conservative interval analysis for chunk/row-group push-down — "could
+// any row in a chunk with these per-column stats match this predicate?").
+
+
+// Free field references — the expression's source columns (original case, deduped).
+function deps(exprOrAst, opts) {
+  const out = new Set();
+  (function descend(n) {
+    if (!n || typeof n !== 'object') return;
+    if (n.t === 'field') { out.add(n.name); return; }
+    if (n.t === 'agg') { out.add(n.path[0]); return; }              // depends on the whole repeat
+    if (Array.isArray(n.args)) for (const a of n.args) descend(a);   // function-call args
+    if (Array.isArray(n.set)) for (const a of n.set) descend(a);     // `in` set members
+    for (const k of ['e', 'l', 'r', 'lo', 'hi']) if (n[k]) descend(n[k]);
+  })(asAst(exprOrAst, opts));
+  return [...out];
+}
+
+// Small bounded Levenshtein for did-you-mean (early-out above `cap`).
+function editDist(a, b, cap = 3) {
+  if (Math.abs(a.length - b.length) > cap) return cap + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > cap) return cap + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+// Parse + (when `columns` is given) check every field ref resolves, case-insensitively.
+// → { ok, errors: [{ kind, message, name?, suggestion? }] }. Never throws. Unknown
+// columns get a did-you-mean: nearest known name by edit distance, or — the hyphen
+// migration case — a known name that *starts with* the unknown + '-' (`OK` typed
+// bare where `OK-Indic` exists → suggest the backticked form; `-` is subtraction).
+function validate(exprOrAst, columns, opts) {
+  let ast;
+  try { ast = asAst(exprOrAst, opts); }
+  catch (e) { return { ok: false, errors: [{ kind: 'parse', message: (e instanceof ExprParseError ? e.message : String(e && e.message || e)) }] }; }
+  const errors = [];
+  if (columns) {
+    const names = (columns || []).map((c) => String(typeof c === 'string' ? c : (c && c.name)));
+    const known = new Set(names.map((n) => n.toLowerCase()));
+    const seen = new Set();
+    for (const name of deps(ast)) {
+      const key = name.toLowerCase();
+      if (known.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      let best = null, bestD = 3;                                     // fuzzy: nearest known within distance 2
+      for (const k of names) {
+        if (k.toLowerCase().startsWith(key + '-')) { best = k; break; }   // the hyphen case wins outright
+        const d = editDist(key, k.toLowerCase(), 2);
+        if (d < bestD) { bestD = d; best = k; }
+      }
+      const suggestion = best ? quoteIdent(best) : undefined;
+      errors.push({ kind: 'column', name, suggestion, message: `unknown column: ${name}${suggestion ? ` — did you mean ${suggestion}?` : ''}` });
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+// ── canMatch: chunk push-down ────────────────────────────────────────────────
+// canMatch(expr, ranges) → false ONLY when provably no row in the chunk can match;
+// true means "must scan". `ranges` = { columnName → { min, max, hasBlank? } } from
+// chunk/row-group stats (Parquet footers, .dm band sidecars); lookup is
+// case-insensitive (the language is). Conservative by construction: unknown node
+// shapes, non-constant compare sides, parse errors, missing stats → true.
+//
+// Soundness note (`!=`): a BLANK row matches `AU != 5` (eq(blank,5) is false), and
+// min/max stats don't describe blanks — so `!=` prunes only when the stats assert
+// `hasBlank: false`. (Hand-rolled pushdowns typically miss this.)
+//
+// A CATEGORY column's stats are the set of values present: { values: [...] } (a
+// blank is the value ''). `=`, `!=` and `in` against constants test the set with
+// the evaluator's own equality (runtime eq / inSet), so the two can't disagree; anything
+// else on such a column must scan.
+const FLIP = { '<': '>', '>': '<', '<=': '>=', '>=': '<=', '=': '=', '!=': '!=' };
+function canMatch(exprOrAst, ranges, opts) {
+  let ast;
+  try { ast = asAst(exprOrAst, opts); } catch { return true; }
+  const R = new Map(Object.entries(ranges || {}).map(([k, v]) => [String(k).toLowerCase(), v]));
+  const rangeOf = (n) => (n && n.t === 'field' ? (R.get(n.name.toLowerCase()) || null) : null);
+  const cnum = (n) => {                                               // constant-fold a field-free subtree to a finite number
+    if (deps(n).length) return null;
+    const v = evaluate(n, {});
+    return (typeof v === 'number' && Number.isFinite(v)) ? v : null;
+  };
+  const usable = (fr) => fr && Number.isFinite(fr.min) && Number.isFinite(fr.max);
+  const cval = (n) => {                                               // a field-free subtree's value, or undefined
+    if (deps(n).length) return undefined;
+    try { return evaluate(n, {}); } catch { return undefined; }
+  };
+  const valuesOf = (n) => { const fr = rangeOf(n); return fr && Array.isArray(fr.values) ? fr.values : null; };
+  function m(n) {
+    switch (n.t) {
+      case 'and': return m(n.l) && m(n.r);                            // either side impossible → the conjunction is
+      case 'or': return m(n.l) || m(n.r);
+      case 'cmp': {
+        if (n.op === '=' || n.op === '!=') {                          // a category column: its value set
+          let vs = valuesOf(n.l), side = n.r;
+          if (!vs) { vs = valuesOf(n.r); side = n.l; }
+          if (vs) {
+            const k = cval(side);
+            if (k === undefined) return true;
+            return n.op === '=' ? vs.some((v) => eq(v, k)) : vs.some((v) => !eq(v, k));
+          }
+        }
+        let fr = rangeOf(n.l), k = cnum(n.r), o = n.op;
+        if (!usable(fr) || k === null) {
+          const fr2 = rangeOf(n.r), k2 = cnum(n.l);
+          if (usable(fr2) && k2 !== null) { fr = fr2; k = k2; o = FLIP[o]; }
+          else return true;
+        }
+        switch (o) {
+          case '>': return fr.max > k;
+          case '>=': return fr.max >= k;
+          case '<': return fr.min < k;
+          case '<=': return fr.min <= k;
+          case '=': return fr.min <= k && k <= fr.max;
+          case '!=': return fr.hasBlank === false ? !(fr.min === k && fr.max === k) : true;
+          default: return true;
+        }
+      }
+      case 'between': {
+        const fr = rangeOf(n.e), lo = cnum(n.lo), hi = cnum(n.hi);
+        return (usable(fr) && lo !== null && hi !== null) ? (fr.max >= lo && fr.min <= hi) : true;
+      }
+      case 'in': {
+        const vs = valuesOf(n.e);
+        if (vs) {                                                     // the evaluator's in (runtime inSet), over the value set
+          const ks = n.set.map(cval);
+          return ks.some((k) => k === undefined) || vs.some((v) => inSet(v, ks));
+        }
+        const fr = rangeOf(n.e); if (!usable(fr)) return true;
+        return n.set.some((s) => { const k = cnum(s); return k === null ? true : (fr.min <= k && k <= fr.max); });
+      }
+      default: return true;                                           // not / contains / matches / calls / is blank — no pruning
+    }
+  }
+  return m(ast);
+}
+
+// ── ../expr/src/predicate.js ──
+
+// @gcu/expr — predicate: the travelling filter. A predicate is the expression's
+// SOURCE text, `{ form: 'expr', src }` — plain JSON, structuredClone-safe — and
+// what crosses a realm (a kind:"filter" selection, a saved recipe) is only that
+// text. Every receiver re-parses it, so the parser's guards (totality, the
+// catastrophic-pattern check) run on the receiving side and an AST built by
+// someone else is never walked. The parsed AST is a per-object cache.
+//
+// This is what @gcu/sift used to be (a separate JS-flavoured predicate language);
+// it folded into expr so the GCU has ONE filter language. The function names are
+// sift's, so its consumers (strata, plate, gsjs recipes) moved over unchanged.
+//
+// Semantics are expr's: blank = blank is true, `x != y` is true when exactly one
+// side is blank, a bare column filters only when its value is `true`, and
+// numeric-looking strings compare as numbers.
+
+
+const _cache = new WeakMap();   // predicate object → { ast, cols, values }
+
+function _entry(pred) {
+  let e = _cache.get(pred);
+  if (!e) {
+    const ast = parse(_src(pred));
+    e = { ast, cols: deps(ast), values: Object.create(null) };   // no prototype: a column may be named __proto__
+    _cache.set(pred, e);
+  }
+  return e;
+}
+
+function _src(pred) {
+  if (!pred || pred.form !== 'expr' || typeof pred.src !== 'string') {
+    throw new Error("predicate: expected { form: 'expr', src: string }");
+  }
+  return pred.src;
+}
+
+/** Parse a filter string → `{ form: 'expr', src }`. Throws ExprParseError on bad syntax. */
 function parsePredicate(str) {
-  const toks = tokenize(str);
-  let p = 0;
-  const peek = () => toks[p];
-  const isOp = (v) => peek() && peek().t === 'op' && peek().v === v;
-
-  function flatten(op, a, b) { const r = []; for (const x of [a, b]) { if (x.op === op) r.push(...x.args); else r.push(x); } return r; }
-
-  function parseOr() { let l = parseAnd(); while (isOp('||')) { p++; l = { op: 'or', args: flatten('or', l, parseAnd()) }; } return l; }
-  function parseAnd() { let l = asBool(parseCmp()); while (isOp('&&')) { p++; l = { op: 'and', args: flatten('and', l, asBool(parseCmp())) }; } return l; }
-  function parseCmp() {
-    const left = parseAdd();
-    if (peek() && peek().t === 'op' && COMPARE.has(peek().v)) {
-      const op = peek().v; p++;
-      const right = parseAdd();
-      if ((op === '==' || op === '!=') && isNullLit(right)) return { op: op === '==' ? 'isnull' : 'notnull', arg: left };
-      if ((op === '==' || op === '!=') && isNullLit(left)) return { op: op === '==' ? 'isnull' : 'notnull', arg: right };
-      return { op, left, right };
-    }
-    return left;
-  }
-  function parseAdd() { let l = parseMul(); while (isOp('+') || isOp('-')) { const op = peek().v; p++; l = { op, left: l, right: parseMul() }; } return l; }
-  function parseMul() { let l = parseUnary(); while (isOp('*') || isOp('/')) { const op = peek().v; p++; l = { op, left: l, right: parseUnary() }; } return l; }
-  function parseUnary() {
-    if (isOp('!')) { p++; return { op: 'not', arg: asBool(parseUnary()) }; }
-    if (isOp('-')) { p++; return { op: 'neg', arg: parseUnary() }; }
-    return parsePrimary();
-  }
-  function parsePrimary() {
-    const t = peek();
-    if (!t) throw new Error('sift: unexpected end of expression');
-    if (t.t === 'num') { p++; return { lit: t.v }; }
-    if (t.t === 'lit') { p++; return { lit: t.v }; }
-    if (t.t === 'lparen') { p++; const e = parseOr(); if (!peek() || peek().t !== 'rparen') throw new Error('sift: expected ")"'); p++; return e; }
-    if (t.t === 'ident') {
-      p++;
-      if (t.v === 'true') return { lit: true };
-      if (t.v === 'false') return { lit: false };
-      if (t.v === 'null') return { lit: null };
-      if (peek() && peek().t === 'lparen') throw new Error('sift: function calls are not allowed — use a derived column for full-JS logic');
-      return { col: t.v };
-    }
-    throw new Error('sift: unexpected token "' + (t.v != null ? t.v : t.t) + '"');
-  }
-
-  const root = asBool(parseOr());
-  if (p < toks.length) throw new Error('sift: unexpected token after expression');
-  return { form: 'spec', root };
+  const pred = { form: 'expr', src: String(str) };
+  _entry(pred);                 // parse now, so a bad string fails at the author
+  return pred;
 }
 
-// ── spec → string (for display / audit / round-trip) ───────────────────
+/**
+ * Evaluate a predicate against one row.
+ * @param {{form:'expr', src:string}} pred
+ * @param {(col:string)=>*} get  resolves a column name → the row's value
+ * @returns {boolean}
+ */
+function evaluatePredicate(pred, get) {
+  const e = _entry(pred), V = e.values;
+  for (const c of e.cols) { const v = get(c); V[c] = v === undefined ? null : v; }
+  return evaluate(e.ast, V) === true;
+}
 
-const PARENS = new Set(['and', 'or']);
+/** The column names a predicate references (can this receiver satisfy it?). */
+function predicateColumns(pred) {
+  return _entry(pred).cols.slice();
+}
 
+/** Check a predicate's shape and syntax; throws when it isn't one. Returns true. */
+function validatePredicate(pred) {
+  _entry(pred);
+  return true;
+}
+
+/** The predicate as text (display, audit, round-trip): its source. */
 function predicateToString(pred) {
-  return _str(pred && pred.root ? pred.root : pred);
+  return _src(pred);
 }
-function _str(n) {
-  if (!n) return '';
-  if ('col' in n) return n.col;
-  if ('lit' in n) { const v = n.lit; return typeof v === 'string' ? JSON.stringify(v) : String(v); }
-  switch (n.op) {
-    case 'and': return n.args.map(_wrap).join(' && ');
-    case 'or': return n.args.map(_wrap).join(' || ');
-    case 'not': return '!' + _wrap(n.arg);
-    case 'neg': return '-' + _wrap(n.arg);
-    case 'truthy': return _str(n.arg);
-    case 'isnull': return _str(n.arg) + ' == null';
-    case 'notnull': return _str(n.arg) + ' != null';
-    case 'in': return _str(n.left) + ' in [' + n.set.map((x) => JSON.stringify(x)).join(', ') + ']';
-    case 'notin': return _str(n.left) + ' notin [' + n.set.map((x) => JSON.stringify(x)).join(', ') + ']';
-    case 'between': return _str(n.arg) + ' between ' + _str(n.lo) + ' and ' + _str(n.hi);
-    default: return _str(n.left) + ' ' + n.op + ' ' + _str(n.right);
-  }
-}
-function _wrap(n) { return n && PARENS.has(n.op) ? '(' + _str(n) + ')' : _str(n); }
 
 // ── src/predicate.js ──
 
-// @gcu/strata — predicate: re-export of @gcu/sift.
+// @gcu/strata — predicate: re-export of @gcu/expr's predicate facade.
 //
-// The predicate lib was EXTRACTED to @gcu/sift (ext/sift) once @gcu/plate became
-// its second consumer (the selection/linking contract's safe structured filter).
-// strata keeps using it through this re-export so view.js / its public API are
-// unchanged — but the SOURCE OF TRUTH is now sift:
-//   • dev/node: this stub re-exports sift's src (relative import resolves).
-//   • build: strata/build.js's `files` list points at ../sift/src/predicate.js
-//     directly (build-inline), so strata's bundle stays a self-contained leaf and
-//     re-exports the same symbols — no source duplication.
-// Surfaces that need the evaluator (plate) get it via @gcu/strata's re-export, so
-// they never double-inline sift alongside strata.
+// strata's filter box, its checks and the kind:"filter" selections it publishes
+// are all expr predicates ({ form: 'expr', src }). This stub keeps view.js /
+// table.js / the public API unchanged:
+//   • dev/node: re-exports expr's src (the relative import resolves).
+//   • build: strata/build.js INLINES ../expr/src/predicate.js (and the expr
+//     modules it imports), so strata's bundle stays a self-contained leaf.
+// plate gets the evaluator through strata's re-export, never a second copy.
 
 // ── src/table.js ──
 
@@ -489,7 +1097,7 @@ function createTable({ schema, columns, nrows }) {
     },
 
     // ── validation (the trust layer) ──
-    // A check is a sift predicate that MUST hold; checks travel with the doc.
+    // A check is an expr predicate that MUST hold; checks travel with the doc.
     // addCheck parses + keeps the rule (throws on bad syntax). runChecks
     // evaluates every check over the WHOLE table (all rows, effective values
     // incl. edits + derived) → per-check failed counts + the COMPLETE failing-row
@@ -1357,10 +1965,10 @@ export {
   detectCsvDelimiter,
   builtinSniff,
   tableFromCsv,
+  parsePredicate,
   evaluatePredicate,
   predicateColumns,
   validatePredicate,
-  parsePredicate,
   predicateToString,
   createView,
   AGG_OPS,

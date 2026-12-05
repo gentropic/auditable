@@ -130,8 +130,8 @@ try {
     while (Date.now() < deadline) { h = inst().getHighlight(); if (h && h.slice().sort().join(',') === '3,4') break; await new Promise((r) => setTimeout(r, 50)); }
     return { h, last: window._plateSurface.plate.lastSelection };
   });
-  (pf.h && pf.h.slice().sort().join(',') === '3,4' && pf.last && pf.last.kind === 'filter' && pf.last.predicate && pf.last.predicate.form === 'spec')
-    ? ok('strata filter (x>3) tints exactly the matching points in plate (structured predicate, no JS string on the bus)')
+  (pf.h && pf.h.slice().sort().join(',') === '3,4' && pf.last && pf.last.kind === 'filter' && pf.last.predicate && pf.last.predicate.form === 'expr')
+    ? ok('strata filter (x>3) tints exactly the matching points in plate (an expr predicate re-parsed by plate, no JS on the bus)')
     : fail(`plate filter-highlight wrong: ${JSON.stringify(pf)}`);
 
   // ── the Linked toggle gates incoming selections (opt-in + visible §7) ──

@@ -36,7 +36,7 @@ short version:
    template + reference surfaces in reading order.
 3. **`@gcu/abus`** (`ext/abus`) — the message bus surfaces coordinate over; **`@gcu/vfs`**
    (`ext/vfs`) — the workspace filesystem they read/write.
-4. **`@gcu/sift`** (`ext/sift`) — the safe predicate lib a `kind:"filter"` selection
+4. **`@gcu/expr`** (`ext/expr`) — the filter language whose predicate a `kind:"filter"` selection
    carries (only if you brush by rule, not just by enumerated rows).
 5. **`ext/EXTENSION_SPEC.md`** — packaging a standalone surface as a `.gcupkg`.
 

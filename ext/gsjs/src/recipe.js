@@ -8,13 +8,13 @@
 //
 // @gcu/build bundles src/ into a self-contained ESM, so this module imports
 // what it uses (kriging, realize, the aggregations) from siblings normally. The
-// `where` selector is @gcu/sift, imported from its source so @gcu/build's `inline`
+// `where` selector is an @gcu/expr predicate, imported from its source so @gcu/build's `inline`
 // pass folds it into the bundle collision-safe (the over↔dimensions pattern).
 //
 // Canonical JSON (compact GSLIB vocab, per SPEC §"Core data structures"):
 //   { data: { columns:{x,y,z,value,domain?,sk_mean?,dh_id?}, source? },
 //     block_grid: { nx,ny,nz, xmn,ymn,zmn, xsiz,ysiz,zsiz, discretization:[a,b,c] },
-//     domains?: [ { id, where, model } ],      where = sift predicate (string→spec)
+//     domains?: [ { id, where, model } ],      where = expr predicate (string → {form:'expr',src})
 //     default_model?: <DomainEstimation>,
 //     output: { distances?, aggregations?: [<AggregationSpec>] } }
 //   DomainEstimation = { ktype:'OK'|'SK'|'SK_LVM', sk_mean?, variogram, search, realization }
@@ -27,7 +27,7 @@
 // cheap tail: estimate() (expensive — search+solve, per domain) → evaluate()
 // (cheap — realize + aggregate). Spec: spec_inbox/gsjs-SPEC.md §"Recipe API".
 
-import { parsePredicate, evaluatePredicate, validatePredicate } from '../../sift/src/predicate.js';
+import { parsePredicate, evaluatePredicate, validatePredicate } from '../../expr/src/predicate.js';
 import { stats, histogram, swath, gradeTonnage } from './aggregate.js';
 import { realize, STATUS } from './realize.js';
 import { krige } from './krige.js';
@@ -106,16 +106,16 @@ export function ok(m) { return _model('OK', m); }
 export function sk(m) { return _model('SK', { sk_mean: m.sk_mean ?? 0, ...m }); }
 export function sk_lvm(m) { return _model('SK_LVM', m); }
 
-// ── where selector (sift predicate, serializable) ───────────────────────────
-// Accepts a string ("DOMAIN == 'HG'" → parsed to a sift spec), a sift spec
-// object ({form:'spec',root} or a bare Expr), or a JS function (in-memory escape
+// ── where selector (expr predicate, serializable) ───────────────────────────
+// Accepts a string ("DOMAIN == 'HG'" → an expr predicate), a predicate
+// object ({form:'expr',src}), or a JS function (in-memory escape
 // hatch that does NOT round-trip — toJSON refuses it).
 function _normalizeWhere(where) {
   if (where == null) return null;
   if (typeof where === 'string') return parsePredicate(where);
   if (typeof where === 'function') return { _fn: where };
   if (typeof where === 'object') { validatePredicate(where); return where; }
-  throw new Error('gsjs: domain `where` must be a string, sift predicate, or function');
+  throw new Error('gsjs: domain `where` must be a string, an expr predicate, or a function');
 }
 function _whereFn(nw) {
   if (nw == null) return () => true;
@@ -168,7 +168,7 @@ function _validateAgg(a) {
 // ── recipe() — normalize + validate, return a live recipe with toJSON() ─────
 
 // recipe(spec) accepts the eDSL/JSON shape and returns a live object carrying the
-// normalized spec (where-selectors parsed to sift specs) + a toJSON() that emits
+// normalized spec (where-selectors parsed to expr predicates) + a toJSON() that emits
 // the canonical, serializable artifact. Validation runs at construction time.
 export function recipe(spec) {
   if (!spec || !spec.data || !spec.data.columns) throw new Error('gsjs.recipe: need data.columns');
@@ -201,7 +201,7 @@ export function recipe(spec) {
       const out = JSON.parse(JSON.stringify({ ...norm, domains: undefined }));
       if (norm.domains) {
         out.domains = norm.domains.map((d) => {
-          if (d.where && d.where._fn) throw new Error(`gsjs.recipe.toJSON: domain '${d.id}' uses a JS function selector that can't be serialized — use a sift predicate string instead`);
+          if (d.where && d.where._fn) throw new Error(`gsjs.recipe.toJSON: domain '${d.id}' uses a JS function selector that can't be serialized — use a predicate string instead`);
           return { id: d.id, ...(d.where ? { where: d.where } : {}), model: d.model };
         });
       }
@@ -211,7 +211,7 @@ export function recipe(spec) {
 }
 
 // fromJSON(spec) — rebuild an executable recipe from canonical JSON. Idempotent
-// with toJSON(): where-selectors are already sift specs, recipe() re-validates.
+// with toJSON(): where-selectors are already expr predicates, recipe() re-validates.
 export function fromJSON(spec) { return recipe(spec); }
 
 // ── translation: compact recipe vocab → kriging() verbose opts ──────────────

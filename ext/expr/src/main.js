@@ -10,3 +10,4 @@ export { compileChunk, compileChunkBool } from './compile-chunk.js';
 export { deps, validate, canMatch } from './analyze.js';
 export { complete, FNDOC } from './complete.js';
 export { isBlank, num, FN, aggregate } from './runtime.js';
+export { parsePredicate, evaluatePredicate, predicateColumns, validatePredicate, predicateToString } from './predicate.js';

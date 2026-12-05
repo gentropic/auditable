@@ -34,7 +34,7 @@ are local too — the browser hosts them, no network.
  ├─ the notebook ───────────────────────────────────────┤
  │  cells · reactive DAG · AIR compiler · builtins       │   src/js
  ├─ foundation libs (@gcu/*) ───────────────────────────┤
- │  vfs · abus · rails · surface · menu · dialog · sift  │   ext/*
+ │  vfs · abus · rails · surface · menu · dialog · expr  │   ext/*
  ├─ runtime + build ────────────────────────────────────┤
  │  ES modules via blob URLs + an import map; one file   │   build.js
  └──────────────────────────────────────────────────────┘
@@ -80,7 +80,7 @@ has the detail.
 
 | Group | Packages | Role |
 |---|---|---|
-| **Foundation** | `vfs` · `abus` · `rails` · `surface` · `menu` · `dialog` · `sift` | filesystem, bus, layout, surface contract, UI chrome, safe predicates |
+| **Foundation** | `vfs` · `abus` · `rails` · `surface` · `menu` · `dialog` · `expr` | filesystem, bus, layout, surface contract, UI chrome, the filter/predicate language |
 | **Compiler / languages** | `air` · adder · soft · atra | the SSA compiler + the languages that lower to it |
 | **Numerics / compute** | `line` · `scitra` · `learn` · `natra` · `proc` | BLAS, scipy-shaped, sklearn-shaped, ndarrays, Web-Worker processes |
 | **Streaming / large data** | `sluice` · `recon` · `flowsheet` | online stats, data sniffing, lazy lineage pipelines |
