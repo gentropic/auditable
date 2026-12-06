@@ -314,7 +314,13 @@ static void lat_draw(canvas *c, int method, int fill)
     if (px && py) for (i = 0; i < nn; i++) {
         dvec d;
         if (proj == ST_EQUAL_AREA && !st_turned) lat_disc(i, &px[i], &py[i]);
-        else if (lat_dir(i, &d)) st_project(&d, proj, &px[i], &py[i]);
+        else if (lat_dir(i, &d)) {
+            if (d.u > 0) d.u = 0;                        /* (a rim node is on the rim as rounded, a hair outside it: its
+                                                            direction a hair above the horizon, which st_project would
+                                                            turn to its other end -- across the net, and every band and
+                                                            line of the triangles round it with it) */
+            st_project(&d, proj, &px[i], &py[i]);
+        }
         else px[i] = py[i] = 0;
     }
     if (!fill) {                                         /* (a segment a triangle at most, for any level) */
