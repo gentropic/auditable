@@ -18,6 +18,7 @@ import { runEd } from '../../ed/src/api.js';
 import { archiveBuiltins } from './builtins-archive.js';
 import { textBuiltins } from './builtins-text.js';
 import { sedCmd } from './sed.js';
+import { coreutilsBuiltins } from './builtins-coreutils.js';
 import { readerFor } from './stream.js';
 import { manCmd, opCmd } from './ops.js';   // the op doc-projection (man pages + the registry catalog)
 
@@ -71,6 +72,7 @@ export function defaultBuiltins() {
     // Text wranglers: builtins-text.js (streaming)
     ...textBuiltins(),
     sed:      sedCmd,
+    ...coreutilsBuiltins(),
     // Disk / hash / encoding
     du:       _du,
     df:       _df,
@@ -2078,7 +2080,13 @@ async function _sleep(argv, ctx) {
   const n = parseFloat(m[1]);
   const unit = m[2] || 's';
   const mult = unit === 'm' ? 60 : unit === 'h' ? 3600 : unit === 'd' ? 86400 : 1;
-  await new Promise(r => setTimeout(r, n * mult * 1000));
+  // an abort (timeout, an interrupt) ends the sleep early
+  await new Promise((r) => {
+    const t = setTimeout(done, n * mult * 1000);
+    function done() { clearTimeout(t); if (ctx.signal) ctx.signal.removeEventListener?.('abort', done); r(); }
+    if (ctx.signal) { if (ctx.signal.aborted) return done(); ctx.signal.addEventListener?.('abort', done); }
+  });
+  if (ctx.signal && ctx.signal.aborted) return 130;
   return 0;
 }
 

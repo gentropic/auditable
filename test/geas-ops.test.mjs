@@ -41,7 +41,7 @@ test('man <cmd> renders the descriptor incl. the facet-derived EFFECT line', asy
 test('op list is a queryable catalog (filter by facet)', async () => {
   const h = cap(); await opCmd(['op', 'list', '--writes=fs'], h.ctx);
   const names = h.out().trim().split('\n').map((l) => l.split(/\s+/)[0]).sort();
-  assert.deepEqual(names, ['cp', 'mkdir', 'mv', 'rm', 'tee', 'touch']);   // exactly the fs writers
+  assert.deepEqual(names, ['cp', 'mkdir', 'mktemp', 'mv', 'rm', 'rmdir', 'split', 'tee', 'touch', 'truncate', 'unlink']);   // exactly the fs writers
 });
 
 test('the doc projection renders the full descriptor — synopsis(array), multi-line doc, examples, see-also', async () => {

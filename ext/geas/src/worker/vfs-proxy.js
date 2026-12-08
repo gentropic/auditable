@@ -28,6 +28,7 @@ const VFS_METHODS = [
   // streaming (stream.js): read and write a file a chunk at a time, and ask
   // whether the backend behind the proxy can seek
   'capabilities', 'readRange', 'writeRange', 'truncate',
+  'lstat', 'readlink',
 ];
 
 // Run on the side that OWNS the real VFS. Listens for vfs-call messages
