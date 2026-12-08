@@ -137,7 +137,14 @@ export const GEAS_OPS = {
     synopsis: 'tr [-cdst] set1 [set2]',
     doc: 'Translate characters of stdin from SET1 to SET2 (SET2 is padded with its last character). Sets take ranges (a-z), classes ([:alpha:] [:digit:] [:space:] [:upper:] [:lower:] [:punct:] …), escapes (\\n \\t \\NNN) and repeats ([x*] fills, [x*3]). `-d` deletes SET1, `-s` squeezes runs, `-c` complements SET1, `-t` truncates SET1 to SET2\'s length.',
     examples: ["tr '[:lower:]' '[:upper:]'", 'tr -d "\\r"', "tr -s ' '", "tr -c '[:alnum:]\\n' _"],
-    seeAlso: ['cut'],
+    seeAlso: ['cut', 'sed'],
+  },
+  sed: {
+    effect: 'pure', summary: 'stream editor: filter and transform text',
+    synopsis: ['sed [-nEsz] [-l n] script [file ...]', 'sed [-nEsz] -e script ... [-f scriptfile ...] [file ...]', 'sed -i[suffix] [options] script file ...'],
+    doc: 'Run a sed SCRIPT over each line of the input (FILEs as one stream, or stdin), a line at a time — GNU sed\'s language, checked against GNU sed 4.9.\n\nAddresses: `N`, `$`, `/re/` (`I` ignore case, `M` multi-line), `\\cREc`, `first~step`, ranges `a,b`, `a,+N`, `a,~N`, `0,/re/`, and `!` to negate. Regexes are POSIX basic (`-E` extended); an empty regex reuses the last.\n\nCommands: `s/re/repl/flags` (flags `g`, `N`, `p`, `i`, `m`, `w file`; in REPL `&`, `\\1`–`\\9`, `\\n`, `\\U` `\\L` `\\u` `\\l` `\\E`), `y/abc/xyz/`, `p` `P` `d` `D` `n` `N` `g` `G` `h` `H` `x` `z`, `a` `i` `c text` (or `a\\` + lines), `=`, `l [n]`, `q [code]` `Q [code]`, `r file` `R file` `w file` `W file`, `F`, `b` `t` `T [label]`, `:label`, `{ … }`, `#` comments.\n\nOptions: `-n` no automatic printing, `-e`/`-f` add script, `-E`/`-r` extended regexps, `-s` files are separate (line numbers and `$` per file), `-z` NUL-separated lines, `-i[SUFFIX]` edit files in place (through a temporary file; SUFFIX keeps a backup, `*` in it stands for the name), `-l N` line width for `l`. The `e` command (run a shell command) is not supported.',
+    examples: ["sed 's/foo/bar/g' in.txt > out.txt", "sed -n '10,20p' big.log", "sed -i.bak '/^#/d' config", "sed -E 's/([0-9]+)-([0-9]+)/\\2-\\1/'", "sed '$!N;s/\\n/ /'", "sed -n '/start/,/end/{//!p}'"],
+    seeAlso: ['grep', 'tr', 'cut'],
   },
   base64: {
     effect: 'pure', summary: 'base64 encode/decode',

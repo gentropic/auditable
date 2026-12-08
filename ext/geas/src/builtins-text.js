@@ -66,6 +66,7 @@ export function parseOpts(argv, spec, cfg = {}) {
       if (spec[k].arg) {
         const rest = a.slice(j + 1);
         if (rest) set(k, rest);
+        else if (spec[k].optArg !== undefined) set(k, spec[k].optArg);   // optional: attached only (sed -i.bak)
         else if (i + 1 < argv.length) set(k, argv[++i]);
         else return { o, pos, err: `option requires an argument -- '${ch}'` };
         break;
@@ -990,12 +991,12 @@ async function _trCmd(argv, ctx) {
     set1 = _trSet(pos[0]);
     if (pos.length > 1) set2 = _trSet(pos[1], set1.length);
   } catch (e) { return usageError(ctx, 'tr', e.message); }
+  const translating = !o.d && set2 !== null;
+  if (translating && o.t && !comp) set1 = set1.slice(0, set2.length);
   const in1 = new Set(set1);
   const inSet1 = comp ? (c) => !in1.has(c) : (c) => in1.has(c);
-  const translating = !o.d && set2 !== null;
   let map = null, compTo = null;
   if (translating) {
-    if (o.t && !comp) set1 = set1.slice(0, set2.length);
     if (!set2.length) return usageError(ctx, 'tr', 'when not truncating set1, string2 must be non-empty');
     if (comp) compTo = set2[set2.length - 1];
     else {

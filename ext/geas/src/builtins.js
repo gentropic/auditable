@@ -17,6 +17,7 @@ import { _profile } from './profile-cmd.js';
 import { runEd } from '../../ed/src/api.js';
 import { archiveBuiltins } from './builtins-archive.js';
 import { textBuiltins } from './builtins-text.js';
+import { sedCmd } from './sed.js';
 import { readerFor } from './stream.js';
 import { manCmd, opCmd } from './ops.js';   // the op doc-projection (man pages + the registry catalog)
 
@@ -69,6 +70,7 @@ export function defaultBuiltins() {
     tree:     _tree,
     // Text wranglers: builtins-text.js (streaming)
     ...textBuiltins(),
+    sed:      sedCmd,
     // Disk / hash / encoding
     du:       _du,
     df:       _df,
