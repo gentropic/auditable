@@ -6,7 +6,7 @@
 // (test / [). More complete coverage lives in `@gcu/coreutils` (separate
 // package, dispatched via ctx.onCommand when geas doesn't recognise a name).
 //
-// Built-ins MUST read input from ctx.stdin (a string in v0) and write
+// Built-ins read input from ctx.stdin (a string, or a stream of chunks: see stream.js) and write
 // output through `await ctx.stdout(...)` / `ctx.stderr(...)` rather than
 // any other channel — that's how pipeline routing reaches them.
 
@@ -16,6 +16,8 @@ import { _pkg } from './pkg-cmd.js';
 import { _profile } from './profile-cmd.js';
 import { runEd } from '../../ed/src/api.js';
 import { archiveBuiltins } from './builtins-archive.js';
+import { textBuiltins } from './builtins-text.js';
+import { readerFor } from './stream.js';
 import { manCmd, opCmd } from './ops.js';   // the op doc-projection (man pages + the registry catalog)
 
 // Construct a fresh map of the default builtins. Returns a new Map per call
@@ -40,13 +42,14 @@ export function defaultBuiltins() {
     command:  _command,
     local:    _local,
     return:   _return,
+    break:    _loopCmd('break'),
+    continue: _loopCmd('continue'),
     shift:    _shift,
     clear:    _clear,
     eval:     _eval,
     source:   _source,
     '.':      _source,
     getopts:  _getopts,
-    cat:      _cat,
     ls:       _ls,
     test:     _test,
     '[':      _testBracket,
@@ -64,23 +67,11 @@ export function defaultBuiltins() {
     stat:     _stat,
     find:     _find,
     tree:     _tree,
-    // Text wranglers
-    head:     _head,
-    tail:     _tail,
-    wc:       _wc,
-    grep:     _grep,
-    sort:     _sort,
-    uniq:     _uniq,
-    cut:      _cut,
-    tee:      _tee,
-    xargs:    _xargs,
-    tr:       _tr,
+    // Text wranglers: builtins-text.js (streaming)
+    ...textBuiltins(),
     // Disk / hash / encoding
     du:       _du,
     df:       _df,
-    base64:   _base64,
-    md5sum:   _md5sum,
-    sha256sum: _sha256sum,
     // pkg-spec §5: install / list / freeze / remove modules into /lib.
     pkg:      _pkg,
     // gcu-distributions: list / current / export / provision (Works host bridge).
@@ -226,33 +217,6 @@ async function _exit(argv, _ctx) {
   const code = argv[1] !== undefined ? Number(argv[1]) : 0;
   // Thrown signal; _execProgram catches and stops the script.
   throw { exitCode: Number.isFinite(code) ? (code & 0xff) : 0, _exit: true };
-}
-
-async function _cat(argv, ctx) {
-  const files = argv.slice(1);
-  if (files.length === 0) {
-    // No args: pipe stdin through. _bReadInput handles both string stdin
-    // AND Typed stdin (via Typed.toString()), so a typed-pipe upstream
-    // degrades gracefully.
-    await ctx.stdout(await _bReadInput([], ctx));
-    return 0;
-  }
-  if (!ctx.vfs) {
-    await ctx.stderr('cat: no VFS configured\n');
-    return 1;
-  }
-  let anyError = 0;
-  for (const f of files) {
-    const path = _bResolvePath(f, ctx);
-    try {
-      const text = await ctx.vfs.readFile(path, 'text');
-      await ctx.stdout(text);
-    } catch (e) {
-      await ctx.stderr(`cat: ${f}: ${e.message || 'cannot read'}\n`);
-      anyError = 1;
-    }
-  }
-  return anyError;
 }
 
 async function _ls(argv, ctx) {
@@ -537,26 +501,6 @@ function _bParseArgs(argv, spec) {
     i += consumedNext ? 2 : 1;
   }
   return { opts, positionals };
-}
-
-// Read all of stdin or, when paths are given, the concatenated contents
-// of those VFS files. Common to head / tail / wc / grep / sort / uniq /
-// cut / tee / xargs.
-//
-// Typed-pipe contract: if stdin drains to a Typed object, fall back to
-// its text rendering via toString(). Builtins that don't know about
-// types transparently get the canonical text representation.
-async function _bReadInput(paths, ctx) {
-  if (!paths || paths.length === 0) {
-    const v = await drainInput(ctx);
-    return typeof v === 'string' ? v : String(v);
-  }
-  if (!ctx.vfs) throw new Error('VFS not configured');
-  const chunks = [];
-  for (const p of paths) {
-    chunks.push(await ctx.vfs.readFile(_bResolvePath(p, ctx), 'text'));
-  }
-  return chunks.join('');
 }
 
 // ── filesystem builtins ──
@@ -1241,320 +1185,6 @@ async function _touch(argv, ctx) {
 
 // ── text wranglers ──
 
-async function _head(argv, ctx) {
-  // BSD/GNU shorthand: `head -N` means `head -n N`. _bParseArgs has no
-  // way to express "digit run is a flag value," so normalize first.
-  const normalized = argv.map(a => /^-\d+$/.test(a) ? ['-n', a.slice(1)] : [a]).flat();
-  const { opts, positionals } = _bParseArgs(normalized, { n: { short: 'n', arg: true, default: '10' } });
-  const n = Math.max(0, parseInt(opts.n, 10) || 0);
-  // Streaming path when reading from a pipe queue: pull chunks, emit
-  // complete lines as they arrive, throw _pipeClosed back upstream once
-  // we have N. This is what makes `find /huge | head -1` early-return
-  // — upstream's next push sees a closed queue, bails, returns 0.
-  const stdinIsQueue = positionals.length === 0
-    && ctx.stdin
-    && typeof ctx.stdin === 'object'
-    && typeof ctx.stdin[Symbol.asyncIterator] === 'function';
-  if (stdinIsQueue) {
-    return await _headStream(ctx.stdin, n, ctx);
-  }
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const lines = text.split('\n');
-    const trailingNL = text.endsWith('\n');
-    const effective = trailingNL ? lines.slice(0, -1) : lines;
-    const take = effective.slice(0, n);
-    await ctx.stdout(take.join('\n') + (take.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`head: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _headStream(queue, n, ctx) {
-  let leftover = '';
-  let emitted = 0;
-  const out = [];
-  try {
-    for await (const chunk of queue) {
-      const text = typeof chunk === 'string' ? chunk : String(chunk);
-      const combined = leftover + text;
-      const parts = combined.split('\n');
-      leftover = parts.pop(); // tail without trailing \n stays in leftover
-      for (const line of parts) {
-        out.push(line);
-        emitted++;
-        if (emitted >= n) break;
-      }
-      if (emitted >= n) {
-        // Close the queue so upstream's next push sees _pipeClosed.
-        if (typeof queue.close === 'function') queue.close();
-        break;
-      }
-    }
-    if (emitted < n && leftover.length > 0) {
-      out.push(leftover);
-      emitted++;
-    }
-  } catch (e) {
-    if (!e || !e._pipeClosed) {
-      await ctx.stderr(`head: ${e.message || e}\n`);
-      return 1;
-    }
-  }
-  if (out.length > 0) await ctx.stdout(out.join('\n') + '\n');
-  return 0;
-}
-
-async function _tail(argv, ctx) {
-  const normalized = argv.map(a => /^-\d+$/.test(a) ? ['-n', a.slice(1)] : [a]).flat();
-  const { opts, positionals } = _bParseArgs(normalized, { n: { short: 'n', arg: true, default: '10' } });
-  // POSIX: `-n +K` starts AT line K (1-based) — "skip the header" is `tail -n +2`;
-  // a bare or minus count is the last N lines.
-  const fromStart = /^\+/.test(String(opts.n));
-  const n = Math.max(0, parseInt(String(opts.n).replace(/^[+-]/, ''), 10) || 0);
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const lines = text.split('\n');
-    const trailingNL = text.endsWith('\n');
-    const effective = trailingNL ? lines.slice(0, -1) : lines;
-    const take = fromStart ? effective.slice(Math.max(0, n - 1)) : effective.slice(Math.max(0, effective.length - n));
-    await ctx.stdout(take.join('\n') + (take.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`tail: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _wc(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    l: { short: 'l' }, w: { short: 'w' }, c: { short: 'c' },
-  });
-  // Default (no flags) prints lines, words, bytes.
-  const showAll = !opts.l && !opts.w && !opts.c;
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const lines = text.endsWith('\n')
-      ? text.split('\n').length - 1
-      : (text.length === 0 ? 0 : text.split('\n').length);
-    const words = text.trim() === '' ? 0 : text.trim().split(/\s+/).length;
-    const bytes = text.length;
-    const parts = [];
-    if (opts.l || showAll) parts.push(String(lines).padStart(8));
-    if (opts.w || showAll) parts.push(String(words).padStart(8));
-    if (opts.c || showAll) parts.push(String(bytes).padStart(8));
-    await ctx.stdout(parts.join('') + '\n');
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`wc: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _grep(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    i: { short: 'i' }, v: { short: 'v' }, n: { short: 'n' },
-    F: { short: 'F' }, c: { short: 'c' }, o: { short: 'o' },
-  });
-  if (positionals.length === 0) {
-    await ctx.stderr('grep: missing pattern\n');
-    return 2;
-  }
-  const pattern = positionals[0];
-  const files = positionals.slice(1);
-  let regex;
-  try {
-    regex = opts.F
-      ? new RegExp(_escapeRe(pattern), opts.i ? 'i' : '')
-      : new RegExp(pattern, opts.i ? 'i' : '');
-  } catch (e) {
-    await ctx.stderr(`grep: bad pattern: ${e.message}\n`);
-    return 2;
-  }
-  try {
-    const text = await _bReadInput(files, ctx);
-    const lines = text.split('\n');
-    const trailing = text.endsWith('\n');
-    const effective = trailing ? lines.slice(0, -1) : lines;
-    let count = 0;
-    const out = [];
-    for (let i = 0; i < effective.length; i++) {
-      const line = effective[i];
-      const matched = regex.test(line);
-      if (opts.v ? !matched : matched) {
-        count++;
-        if (opts.o && !opts.c) {
-          // -o: each (non-empty) match on its own line; with -v there is no match to print (GNU)
-          if (!opts.v) {
-            const g = new RegExp(regex.source, regex.flags + 'g');
-            for (const m of line.matchAll(g)) if (m[0] !== '') out.push(opts.n ? `${i + 1}:${m[0]}` : m[0]);
-          }
-        } else if (!opts.c) {
-          out.push(opts.n ? `${i + 1}:${line}` : line);
-        }
-      }
-    }
-    if (opts.c) await ctx.stdout(`${count}\n`);
-    else if (out.length > 0) await ctx.stdout(out.join('\n') + '\n');
-    return count > 0 ? 0 : 1;
-  } catch (e) {
-    await ctx.stderr(`grep: ${e.message}\n`);
-    return 2;
-  }
-}
-
-function _escapeRe(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-async function _sort(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    r: { short: 'r' }, n: { short: 'n' }, u: { short: 'u' },
-  });
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const trailing = text.endsWith('\n');
-    let lines = (trailing ? text.slice(0, -1) : text).split('\n');
-    if (opts.n) {
-      lines.sort((a, b) => {
-        const na = parseFloat(a), nb = parseFloat(b);
-        if (Number.isNaN(na) && Number.isNaN(nb)) return a.localeCompare(b);
-        if (Number.isNaN(na)) return -1;
-        if (Number.isNaN(nb)) return 1;
-        return na - nb;
-      });
-    } else {
-      lines.sort();
-    }
-    if (opts.r) lines.reverse();
-    if (opts.u) lines = [...new Set(lines)];
-    await ctx.stdout(lines.join('\n') + (lines.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`sort: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _uniq(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    c: { short: 'c' }, d: { short: 'd' }, u: { short: 'u' },
-  });
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const trailing = text.endsWith('\n');
-    const lines = (trailing ? text.slice(0, -1) : text).split('\n');
-    const out = [];
-    let prev = null, runCount = 0;
-    const emit = () => {
-      if (prev === null) return;
-      if (opts.d && runCount < 2) return;
-      if (opts.u && runCount >= 2) return;
-      if (opts.c) out.push(`${String(runCount).padStart(4)} ${prev}`);
-      else out.push(prev);
-    };
-    for (const l of lines) {
-      if (l === prev) { runCount++; continue; }
-      emit();
-      prev = l;
-      runCount = 1;
-    }
-    emit();
-    await ctx.stdout(out.join('\n') + (out.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`uniq: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _cut(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    d: { short: 'd', arg: true, default: '\t' },
-    f: { short: 'f', arg: true },
-    c: { short: 'c', arg: true },
-  });
-  if (!opts.f && !opts.c) {
-    await ctx.stderr('cut: must specify -f or -c\n');
-    return 1;
-  }
-  const ranges = _parseRanges(opts.f || opts.c);
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const trailing = text.endsWith('\n');
-    const lines = (trailing ? text.slice(0, -1) : text).split('\n');
-    const out = [];
-    for (const line of lines) {
-      if (opts.f) {
-        const fields = line.split(opts.d);
-        const picked = ranges.flatMap(([a, b]) => {
-          const lo = Math.max(1, a) - 1;
-          const hi = (b === Infinity ? fields.length : b);
-          return fields.slice(lo, hi);
-        });
-        out.push(picked.join(opts.d));
-      } else {
-        const picked = ranges.flatMap(([a, b]) => {
-          const lo = Math.max(1, a) - 1;
-          const hi = (b === Infinity ? line.length : b);
-          return [line.slice(lo, hi)];
-        });
-        out.push(picked.join(''));
-      }
-    }
-    await ctx.stdout(out.join('\n') + (out.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`cut: ${e.message}\n`);
-    return 1;
-  }
-}
-
-// "1,3-5,7-" → [[1,1], [3,5], [7,Infinity]]
-function _parseRanges(spec) {
-  return spec.split(',').map(part => {
-    if (part.includes('-')) {
-      const [a, b] = part.split('-');
-      return [
-        a === '' ? 1 : parseInt(a, 10),
-        b === '' ? Infinity : parseInt(b, 10),
-      ];
-    }
-    const n = parseInt(part, 10);
-    return [n, n];
-  });
-}
-
-async function _tee(argv, ctx) {
-  if (!ctx.vfs && argv.length > 1) {
-    await ctx.stderr('tee: no VFS configured for file targets\n');
-    return 1;
-  }
-  const { opts, positionals } = _bParseArgs(argv, { a: { short: 'a' } });
-  // _bReadInput handles Typed stdin via toString fallback.
-  const input = await _bReadInput([], ctx);
-  await ctx.stdout(input);
-  let anyError = 0;
-  for (const p of positionals) {
-    try {
-      const path = _bResolvePath(p, ctx);
-      if (opts.a) {
-        let prior;
-        try { prior = await ctx.vfs.readFile(path, 'text'); } catch { prior = ''; }
-        await ctx.vfs.writeFile(path, prior + input);
-      } else {
-        await ctx.vfs.writeFile(path, input);
-      }
-    } catch (e) {
-      await ctx.stderr(`tee: ${p}: ${e.message || 'cannot write'}\n`);
-      anyError = 1;
-    }
-  }
-  return anyError;
-}
-
 // ── set — shell options ──
 //
 // POSIX set covers two responsibilities: flipping shell options (`-e` /
@@ -1914,13 +1544,20 @@ async function _read(argv, ctx) {
   }
   const vars = argv.slice(i);
   const varNames = vars.length > 0 ? vars : ['REPLY'];
-  // `read` is line-oriented and needs to mutate the consumed stdin. If
-  // stdin arrived as a stream queue (from a pipeline), drain to text
-  // first; subsequent `read` calls in the same command keep slicing
-  // ctx.stdin string.
+  // A stream (a pipe, `< file`): take one record off it and leave the rest
+  // for the next `read` — or the next command — without reading ahead more
+  // than a chunk. The reader lives on the stream (readerFor), so copies of ctx share it.
   if (typeof ctx.stdin !== 'string') {
-    const v = await drainInput(ctx);
-    ctx.stdin = typeof v === 'string' ? v : String(v);
+    const reader = readerFor(ctx.stdin);
+    if (await reader.empty()) {
+      if (prompt) { try { await ctx.stderr(prompt); } catch { /* ignore */ } }
+      return 1;
+    }
+    if (prompt) { try { await ctx.stderr(prompt); } catch { /* ignore */ } }
+    const rec = nChars >= 0
+      ? await reader.readChars(nChars)
+      : await reader.readRecord(delim.length > 0 ? delim[0] : '');
+    return await _readBindVars(rec ?? '', ctx, varNames, raw);
   }
   // No stdin queued? Fall through to the interactive `readLine` hook
   // if the host wired one up — that's the path the worker shim uses
@@ -2293,6 +1930,23 @@ async function _return(argv, ctx) {
   throw { exitCode: code, _return: true };
 }
 
+// break [N] / continue [N] — leave (or go round) the Nth enclosing loop.
+// The executor's loops catch the signal (executor.js _loopSignal). Outside a
+// loop: bash's message, status 0.
+function _loopCmd(kind) {
+  return async (argv, ctx) => {
+    const raw = argv[1] ?? '1';
+    const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
+    if (!(n >= 1)) { await ctx.stderr(`${kind}: ${raw}: loop count out of range\n`); return 1; }
+    const depth = ctx._loopDepth || 0;
+    if (depth === 0) {
+      await ctx.stderr(`${kind}: only meaningful in a 'for', 'while', or 'until' loop\n`);
+      return 0;
+    }
+    throw { _geasLoop: kind, levels: Math.min(n, depth) };
+  };
+}
+
 // shift [N] — drop the first N positional parameters (default 1).
 // Returns 1 if N is larger than the current count (no shift performed),
 // matching POSIX. Useful with `local x=$1; shift` to consume args.
@@ -2484,87 +2138,6 @@ function _dayOfYear(d) {
   return Math.floor((d - start) / 86400000);
 }
 
-// ── tr — character translate / delete ──
-//
-// tr SET1 SET2        translate each SET1 char to the corresponding SET2 char
-// tr -d SET           delete every SET char from input
-// tr -s SET           squeeze runs of SET chars into one
-// tr -c SET1 SET2     complement (operate on chars NOT in SET1)
-//
-// SET supports character ranges via `-` (e.g. `a-z`, `0-9`) and POSIX
-// classes via `[:class:]` (alpha, digit, lower, upper, space, alnum,
-// punct, xdigit). Anything more elaborate (escapes, [=eq=]) is v0-future.
-async function _tr(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    d: { short: 'd' }, s: { short: 's' }, c: { short: 'c' },
-  });
-  if (positionals.length === 0) {
-    await ctx.stderr('tr: missing operand\n');
-    return 1;
-  }
-  let set1 = _trExpandSet(positionals[0]);
-  if (opts.c) {
-    // Complement: build the "set of chars NOT in set1" lazily via a predicate.
-    const inSet1 = new Set(set1);
-    set1 = null; // signal "complement mode" downstream
-    var inSet = (ch) => !inSet1.has(ch);
-  } else {
-    const s1 = new Set(set1);
-    var inSet = (ch) => s1.has(ch);
-  }
-  const text = await _bReadInput([], ctx);
-  let out = '';
-  if (opts.d) {
-    // Delete chars in set.
-    for (const ch of text) if (!inSet(ch)) out += ch;
-  } else if (positionals.length >= 2) {
-    // Translate set1 → set2.
-    const set2 = _trExpandSet(positionals[1]);
-    const last2 = set2[set2.length - 1] || '';
-    const set1Arr = set1 || []; // complement+translate uncommon; skip
-    const map = new Map();
-    if (set1Arr.length > 0) {
-      for (let k = 0; k < set1Arr.length; k++) {
-        map.set(set1Arr[k], set2[k] ?? last2);
-      }
-    }
-    for (const ch of text) {
-      if (inSet(ch)) {
-        // In complement mode, any out-of-set char maps to the last char of set2.
-        out += set1 ? (map.get(ch) ?? ch) : last2;
-      } else {
-        out += ch;
-      }
-    }
-  } else if (opts.s) {
-    // Squeeze runs of set chars.
-    let prev = '';
-    for (const ch of text) {
-      if (inSet(ch) && ch === prev) continue;
-      out += ch;
-      prev = ch;
-    }
-  } else {
-    await ctx.stderr('tr: need SET2 unless -d or -s\n');
-    return 1;
-  }
-  // Optional squeeze pass after translate.
-  if (opts.s && positionals.length >= 2 && !opts.d) {
-    let squeezed = '';
-    let prev = '';
-    const set2 = _trExpandSet(positionals[1]);
-    const sq = new Set(set2);
-    for (const ch of out) {
-      if (sq.has(ch) && ch === prev) continue;
-      squeezed += ch;
-      prev = ch;
-    }
-    out = squeezed;
-  }
-  await ctx.stdout(out);
-  return 0;
-}
-
 const _TR_CLASSES = {
   alpha: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
   alnum: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
@@ -2575,38 +2148,6 @@ const _TR_CLASSES = {
   punct: '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~',
   xdigit: '0123456789ABCDEFabcdef',
 };
-
-function _trExpandSet(spec) {
-  // Expand POSIX classes first, then ranges. Returns an array of chars.
-  let s = spec;
-  s = s.replace(/\[:(\w+):\]/g, (_, cls) => _TR_CLASSES[cls] || '');
-  const out = [];
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === '\\' && i + 1 < s.length) {
-      // Common escapes.
-      const next = s[i + 1];
-      if (next === 'n') out.push('\n');
-      else if (next === 't') out.push('\t');
-      else if (next === 'r') out.push('\r');
-      else if (next === '\\') out.push('\\');
-      else out.push(next);
-      i++;
-      continue;
-    }
-    if (i + 2 < s.length && s[i + 1] === '-') {
-      // Range a-z.
-      const from = s.charCodeAt(i);
-      const to = s.charCodeAt(i + 2);
-      if (to >= from) {
-        for (let cc = from; cc <= to; cc++) out.push(String.fromCharCode(cc));
-        i += 2;
-        continue;
-      }
-    }
-    out.push(s[i]);
-  }
-  return out;
-}
 
 // ── du / df — disk usage ──
 //
@@ -2686,210 +2227,4 @@ function _humanSize(n) {
   let i = 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
   return (v < 10 ? v.toFixed(1) : Math.round(v)) + units[i];
-}
-
-// ── base64 / md5sum / sha256sum — encoding & hashing ──
-//
-// base64 [-d]           encode (default) or decode stdin/file
-// md5sum [FILE...]      MD5 hash via Web Crypto (when available; fallback
-//                       to a pure-JS minimal impl)
-// sha256sum [FILE...]   SHA-256 via Web Crypto (always-available in Node 16+
-//                       and modern browsers)
-async function _base64(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, { d: { short: 'd' } });
-  const text = await _bReadInput(positionals, ctx);
-  if (opts.d) {
-    // Decode.
-    let result;
-    try {
-      const stripped = text.replace(/\s+/g, '');
-      if (typeof atob === 'function') {
-        result = atob(stripped);
-      } else {
-        result = Buffer.from(stripped, 'base64').toString('binary');
-      }
-    } catch (e) {
-      await ctx.stderr(`base64: decode error: ${e.message}\n`);
-      return 1;
-    }
-    await ctx.stdout(result);
-    return 0;
-  }
-  // Encode.
-  let encoded;
-  if (typeof btoa === 'function') {
-    encoded = btoa(text);
-  } else {
-    encoded = Buffer.from(text, 'binary').toString('base64');
-  }
-  // Wrap at 76 chars per RFC; bash's base64 does this by default.
-  const lines = [];
-  for (let i = 0; i < encoded.length; i += 76) lines.push(encoded.slice(i, i + 76));
-  await ctx.stdout(lines.join('\n') + '\n');
-  return 0;
-}
-
-async function _md5sum(argv, ctx) {
-  return await _hashCmd('md5', argv, ctx);
-}
-
-async function _sha256sum(argv, ctx) {
-  return await _hashCmd('sha256', argv, ctx);
-}
-
-async function _hashCmd(algorithm, argv, ctx) {
-  // Multiple files: each line shows `<hex>  <name>`. Stdin: `<hex>  -`.
-  const files = argv.slice(1);
-  if (files.length === 0) {
-    const text = await _bReadInput([], ctx);
-    const hex = await _hashHex(algorithm, text);
-    await ctx.stdout(`${hex}  -\n`);
-    return 0;
-  }
-  let anyError = 0;
-  for (const f of files) {
-    try {
-      const text = await ctx.vfs.readFile(_bResolvePath(f, ctx), 'text');
-      const hex = await _hashHex(algorithm, text);
-      await ctx.stdout(`${hex}  ${f}\n`);
-    } catch (e) {
-      await ctx.stderr(`${algorithm}sum: ${f}: ${e.message || 'cannot read'}\n`);
-      anyError = 1;
-    }
-  }
-  return anyError;
-}
-
-async function _hashHex(algorithm, text) {
-  // Web Crypto: SHA-256 always works in modern Node + browsers. MD5
-  // isn't supported by Web Crypto (deprecated for security), so for
-  // md5 we use a pure-JS implementation inline. SHA-1 / SHA-512 would
-  // route to Web Crypto if added later.
-  if (algorithm === 'md5') return _md5Hex(text);
-  const algoName = algorithm === 'sha256' ? 'SHA-256'
-                 : algorithm === 'sha1'   ? 'SHA-1'
-                 : 'SHA-512';
-  const enc = new TextEncoder();
-  const buf = await crypto.subtle.digest(algoName, enc.encode(text));
-  const bytes = new Uint8Array(buf);
-  let hex = '';
-  for (const b of bytes) hex += b.toString(16).padStart(2, '0');
-  return hex;
-}
-
-// Minimal pure-JS MD5 — RFC 1321. Not cryptographically safe; we ship
-// it because md5sum is common in scripts as a checksum (not a cipher).
-function _md5Hex(text) {
-  // Convert string to UTF-8 bytes.
-  const enc = new TextEncoder();
-  const bytes = enc.encode(text);
-  const len = bytes.length;
-  // Pad: append 0x80, then zeros until length ≡ 56 mod 64, then 64-bit length.
-  const padLen = (len % 64 < 56 ? 56 : 120) - (len % 64);
-  const total = len + padLen + 8;
-  const buf = new Uint8Array(total);
-  buf.set(bytes, 0);
-  buf[len] = 0x80;
-  // Length in BITS, little-endian, 64 bits (high 32 bits zero — we won't
-  // hash >4GB strings).
-  const bitLen = len * 8;
-  buf[total - 8] = bitLen & 0xff;
-  buf[total - 7] = (bitLen >>> 8) & 0xff;
-  buf[total - 6] = (bitLen >>> 16) & 0xff;
-  buf[total - 5] = (bitLen >>> 24) & 0xff;
-  // Process 64-byte blocks.
-  let a = 0x67452301, b = 0xefcdab89, c = 0x98badcfe, d = 0x10325476;
-  const k = [
-    0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
-    0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
-    0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
-    0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
-    0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
-    0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
-    0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
-    0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
-  ];
-  const s = [
-    7,12,17,22, 7,12,17,22, 7,12,17,22, 7,12,17,22,
-    5, 9,14,20, 5, 9,14,20, 5, 9,14,20, 5, 9,14,20,
-    4,11,16,23, 4,11,16,23, 4,11,16,23, 4,11,16,23,
-    6,10,15,21, 6,10,15,21, 6,10,15,21, 6,10,15,21,
-  ];
-  const rotl = (x, n) => (x << n) | (x >>> (32 - n));
-  const F = (x, y, z) => (x & y) | (~x & z);
-  const G = (x, y, z) => (x & z) | (y & ~z);
-  const H = (x, y, z) => x ^ y ^ z;
-  const I = (x, y, z) => y ^ (x | ~z);
-  for (let i = 0; i < total; i += 64) {
-    const m = new Array(16);
-    for (let j = 0; j < 16; j++) {
-      const off = i + j * 4;
-      m[j] = (buf[off]) | (buf[off + 1] << 8) | (buf[off + 2] << 16) | (buf[off + 3] << 24);
-    }
-    let A = a, B = b, C = c, D = d;
-    for (let j = 0; j < 64; j++) {
-      let f, g;
-      if      (j < 16) { f = F(B, C, D); g = j; }
-      else if (j < 32) { f = G(B, C, D); g = (5 * j + 1) % 16; }
-      else if (j < 48) { f = H(B, C, D); g = (3 * j + 5) % 16; }
-      else             { f = I(B, C, D); g = (7 * j) % 16; }
-      const tmp = D;
-      D = C;
-      C = B;
-      B = (B + rotl((A + f + k[j] + m[g]) | 0, s[j])) | 0;
-      A = tmp;
-    }
-    a = (a + A) | 0; b = (b + B) | 0; c = (c + C) | 0; d = (d + D) | 0;
-  }
-  const toHexLE = (n) => {
-    let h = '';
-    for (let i = 0; i < 4; i++) h += ((n >>> (i * 8)) & 0xff).toString(16).padStart(2, '0');
-    return h;
-  };
-  return toHexLE(a) + toHexLE(b) + toHexLE(c) + toHexLE(d);
-}
-
-// xargs: build commands from stdin tokens. v0 supports -n (batch size)
-// and uses the dispatch in ctx to invoke the named command.
-async function _xargs(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    n: { short: 'n', arg: true },
-    I: { short: 'I', arg: true },
-    zero: { short: '0' },
-  });
-  const cmdArgv = positionals.length === 0 ? ['echo'] : positionals;
-  // Drain via the typed-aware helper — handles streaming-queue input
-  // (the common pipeline shape) plus plain string / typed values.
-  const stdinDrained = await drainInput(ctx);
-  const stdin = typeof stdinDrained === 'string' ? stdinDrained : String(stdinDrained);
-  // `-0` reads NUL-separated input — the canonical pairing for
-  // `find -print0 | xargs -0`, which is the only safe way to pass
-  // filenames containing whitespace or quotes through xargs.
-  const tokens = opts.zero
-    ? stdin.split('\0').filter(Boolean)
-    : stdin.split(/\s+/).filter(Boolean);
-  const batchSize = opts.n ? Math.max(1, parseInt(opts.n, 10)) : tokens.length;
-  let lastExit = 0;
-  for (let i = 0; i < tokens.length; i += batchSize) {
-    const batch = tokens.slice(i, i + batchSize);
-    let argvCall;
-    if (opts.I) {
-      // Substitute the placeholder in cmdArgv.
-      argvCall = cmdArgv.map(a => a === opts.I ? batch.join(' ') : a);
-    } else {
-      argvCall = [...cmdArgv, ...batch];
-    }
-    const name = argvCall[0];
-    if (ctx.builtins.has(name)) {
-      const r = await ctx.builtins.get(name)(argvCall, ctx);
-      lastExit = typeof r === 'number' ? r : 0;
-    } else if (ctx.onCommand) {
-      lastExit = await ctx.onCommand(name, argvCall, ctx);
-    } else {
-      await ctx.stderr(`xargs: ${name}: command not found\n`);
-      lastExit = 127;
-    }
-    if (tokens.length === 0) break;
-  }
-  return lastExit;
 }

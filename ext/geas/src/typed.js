@@ -43,6 +43,7 @@ export function toText(v) {
   if (v == null) return '';
   if (typeof v === 'string') return v;
   if (isTyped(v)) return v.toString();
+  if (v instanceof Uint8Array) return new TextDecoder().decode(v);
   return String(v);
 }
 
@@ -59,17 +60,24 @@ export function toText(v) {
 // Builtins that want a string call this then `String(v)`; builtins
 // that understand typed values inspect the return.
 export async function drainInput(ctx) {
-  const s = ctx.stdin;
+  let s = ctx.stdin;
+  if (s && s._gsReader) s = s._gsReader;   // `read` has taken some of it (stream.js readerFor)
   if (s == null) return '';
   if (typeof s === 'string') return s;
   if (isTyped(s)) return s;
+  if (s instanceof Uint8Array) return new TextDecoder().decode(s);
   if (s && typeof s[Symbol.asyncIterator] === 'function') {
+    // Chunks may be bytes (a file, a binary producer): decode them as one stream, so a
+    // character split across two chunks survives.
+    const dec = new TextDecoder();
     let typed = null;
     let text = '';
     for await (const v of s) {
       if (isTyped(v)) typed = v;
-      else text += typeof v === 'string' ? v : String(v);
+      else if (v instanceof Uint8Array) text += dec.decode(v, { stream: true });
+      else text += dec.decode() + (typeof v === 'string' ? v : String(v));
     }
+    text += dec.decode();
     return typed != null ? typed : text;
   }
   return String(s);

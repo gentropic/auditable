@@ -51,11 +51,10 @@ export function createLoopback() {
   return { mainSide: main, workerSide: worker };
 }
 
-// Mimic structured clone: anything JSON-safe round-trips identically;
-// anything not (functions, DOM nodes, …) errors at the boundary, matching
-// real postMessage semantics. ArrayBuffer / Map / Set get downgraded for v0
-// (real structured clone preserves them; loopback's v0 doesn't matter for
-// our message shapes which are plain JSON).
+// Real structured clone where the runtime has it (Node 17+, browsers): bytes
+// (Uint8Array), Maps and Dates cross intact and functions throw at the
+// boundary, exactly as postMessage does. JSON is the fallback.
 function _clone(v) {
+  if (typeof structuredClone === 'function') return structuredClone(v);
   return JSON.parse(JSON.stringify(v));
 }

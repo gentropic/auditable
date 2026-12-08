@@ -10,6 +10,9 @@ import './lexer.js';
 import './word-parts.js';
 import './parser.js';
 import './typed.js';
+import './stream.js';
+import './posix-re.js';
+import './hash.js';
 import './executor.js';
 import './builtins-typed.js';
 import './pkg-cmd.js';
@@ -20,6 +23,7 @@ import '../../ed/src/regex.js';
 import '../../ed/src/address.js';
 import '../../ed/src/commands.js';
 import '../../ed/src/api.js';
+import './builtins-text.js';
 import './ops.js';   // op descriptors + the man/op doc-projection — must precede builtins.js (it imports manCmd/opCmd)
 import './builtins.js';
 import './adapters/headless.js';

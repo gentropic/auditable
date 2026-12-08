@@ -9,7 +9,7 @@
 //               Required if any redirect or filesystem builtin runs.
 //   env       — Map<string,string>. Defaults to empty.
 //   cwd       — string. Defaults to '/'.
-//   stdin     — string | AsyncIterable<string>. Defaults to ''.
+//   stdin     — string | AsyncIterable of chunks (Uint8Array | string | Typed). Defaults to ''.
 //   stdout    — async (text) => void. Defaults to throw if not provided.
 //   stderr    — async (text) => void. Defaults to ctx.stdout if absent.
 //   builtins  — Map<name, async (argv, subctx) => exitCode>. Empty default.
@@ -24,13 +24,13 @@
 //   - Subshell isolation (Subshell runs in the same scope as a brace group)
 //   - Glob expansion (patterns stay literal except inside `case`)
 //   - Field splitting on $IFS (unquoted expansions stay single fields)
-//   - Real streaming pipes (each stage's stdout buffers before the next runs)
 //   - Process substitution `<(...)` / `>(...)`
 //   - Job control / signals beyond Ctrl+C-style abort via thrown promises
 //
 // These are sized-by-need additions; the architecture leaves room.
 
 import { NODE } from './ast-nodes.js';
+import { stdioTextSink, fileSource, openFileSink, utf8Stream } from './stream.js';
 
 export async function execute(ast, ctx) {
   const c = _normalize(ctx);
@@ -63,8 +63,10 @@ function _normalize(ctx) {
     env:        ctx.env instanceof Map ? ctx.env : new Map(Object.entries(ctx.env || {})),
     cwd:        ctx.cwd ?? '/',
     stdin:      ctx.stdin ?? '',
-    stdout:     ctx.stdout ?? (() => { throw new Error('geas: no stdout sink configured'); }),
-    stderr:     ctx.stderr ?? ctx.stdout ?? (() => { throw new Error('geas: no stderr sink configured'); }),
+    // The outermost sinks are text (a terminal, a test buffer); commands may write bytes,
+    // which are decoded here, at the very end of the line (stream.js).
+    stdout:     stdioTextSink(ctx.stdout ?? (() => { throw new Error('geas: no stdout sink configured'); })),
+    stderr:     stdioTextSink(ctx.stderr ?? ctx.stdout ?? (() => { throw new Error('geas: no stderr sink configured'); })),
     builtins:   ctx.builtins instanceof Map ? ctx.builtins : new Map(Object.entries(ctx.builtins || {})),
     onCommand:  ctx.onCommand ?? (async (name) => 127),
     functions:  ctx.functions instanceof Map ? ctx.functions : new Map(Object.entries(ctx.functions || {})),
@@ -287,6 +289,10 @@ async function _execPipeline(node, ctx) {
       }
     } finally {
       if (outQueue) outQueue.close();
+      // A stage that is done reading (head, grep -q, sed q, or one that never
+      // read at all) closes its input: the producer's next write sees the
+      // pipe closed and stops, instead of blocking on a full queue forever.
+      if (inQueue) inQueue.close();
     }
   }));
 
@@ -433,6 +439,14 @@ async function _execSimpleCommand(node, ctx) {
     // `_exit` or threw — `> file` should land its bytes either way.
     // A redirect that couldn't land fails the command (bash gives status 1), beyond the message.
     if (subCtx !== ctx && !(await _flushRedirects(subCtx))) exitCode = 1;
+    // `IFS=, read a b`: the prefix assignment lives only for this command, but
+    // what the command itself sets (read's a and b, a function's globals) is
+    // the shell's. Carry every change except the prefix names back.
+    if (subCtx.env !== ctx.env) {
+      const scoped = new Set(assignmentBindings.map(([n]) => n));
+      for (const [k, v] of subCtx.env) if (!scoped.has(k) && ctx.env.get(k) !== v) ctx.env.set(k, v);
+      for (const k of [...ctx.env.keys()]) if (!scoped.has(k) && !subCtx.env.has(k)) ctx.env.delete(k);
+    }
   }
   ctx.lastStatus = exitCode;
   return { exitCode };
@@ -486,19 +500,39 @@ async function _execFor(node, ctx) {
       }
     }
     let exitCode = 0;
-    for (const v of values) {
-      ctx.env.set(node.name, v);
-      try {
-        const r = await _exec(node.body, ctx);
-        exitCode = r.exitCode;
-      } catch (e) {
-        if (e === ctx._BREAK) return { exitCode };
-        if (e === ctx._CONTINUE) continue;
-        throw e;
+    ctx._loopDepth = (ctx._loopDepth || 0) + 1;
+    try {
+      for (const v of values) {
+        ctx.env.set(node.name, v);
+        try {
+          const r = await _exec(node.body, ctx);
+          exitCode = r.exitCode;
+        } catch (e) {
+          const sig = _loopSignal(e, ctx);
+          if (sig === 'break') return { exitCode: 0 };
+          if (sig === 'continue') continue;
+          throw e;
+        }
       }
+    } finally {
+      ctx._loopDepth--;
     }
     return { exitCode };
   });
+}
+
+// break / continue arrive as a thrown signal: { _geasLoop: 'break' | 'continue',
+// levels }. The innermost loop acts on levels 1; deeper ones are passed outwards one
+// level less (`continue 2` ends the inner loop and continues the outer one). The bare
+// _BREAK / _CONTINUE symbols mean one level.
+function _loopSignal(e, ctx) {
+  if (e === ctx._BREAK) return 'break';
+  if (e === ctx._CONTINUE) return 'continue';
+  if (e && e._geasLoop) {
+    if (e.levels > 1) throw { _geasLoop: e._geasLoop, levels: e.levels - 1 };
+    return e._geasLoop;
+  }
+  return null;
 }
 
 async function _execWhile(node, ctx) {
@@ -516,13 +550,17 @@ async function _execWhile(node, ctx) {
       }
       const cond = await _withCondition(node.cond, ctx);
       if (cond.exitCode !== 0) break;
+      ctx._loopDepth = (ctx._loopDepth || 0) + 1;
       try {
         const r = await _exec(node.body, ctx);
         exitCode = r.exitCode;
       } catch (e) {
-        if (e === ctx._BREAK) break;
-        if (e === ctx._CONTINUE) continue;
+        const sig = _loopSignal(e, ctx);
+        if (sig === 'break') { exitCode = 0; break; }
+        if (sig === 'continue') continue;
         throw e;
+      } finally {
+        ctx._loopDepth--;
       }
     }
     return { exitCode };
@@ -540,13 +578,17 @@ async function _execUntil(node, ctx) {
       }
       const cond = await _withCondition(node.cond, ctx);
       if (cond.exitCode === 0) break;
+      ctx._loopDepth = (ctx._loopDepth || 0) + 1;
       try {
         const r = await _exec(node.body, ctx);
         exitCode = r.exitCode;
       } catch (e) {
-        if (e === ctx._BREAK) break;
-        if (e === ctx._CONTINUE) continue;
+        const sig = _loopSignal(e, ctx);
+        if (sig === 'break') { exitCode = 0; break; }
+        if (sig === 'continue') continue;
         throw e;
+      } finally {
+        ctx._loopDepth--;
       }
     }
     return { exitCode };
@@ -676,10 +718,10 @@ async function _callFunction(fnDef, args, ctx) {
 
 async function _applyRedirects(redirects, ctx) {
   if (!redirects || redirects.length === 0) return;
-  // Each write redirect buffers its chunks into a local array; the
-  // single VFS write happens in `_flushRedirects` at the command (or
-  // brace/subshell) boundary. The previous per-call read+rewrite cost
-  // O(n²) for hot loops like `for i in ...; do echo $i >> file; done`.
+  // Each write redirect opens a file sink (stream.js openFileSink): output
+  // lands as it is produced where the backend writes in place, else once;
+  // the sink is closed in `_flushRedirects` at the command (or
+  // brace/subshell) boundary.
   const ensureFlushQueue = () => {
     if (!ctx._redirectFlush) ctx._redirectFlush = [];
     return ctx._redirectFlush;
@@ -691,32 +733,24 @@ async function _applyRedirects(redirects, ctx) {
     if (isWrite) {
       _requireVfs(ctx, `redirect ${r.op}`);
       const path = _resolvePath(target, ctx);
-      const buf = [];
-      const sink = (text) => {
-        buf.push(typeof text === 'string' ? text : String(text));
-      };
+      // The file is written as the command produces output (a chunk at a time where the
+      // backend can write in place, else once at the end) — bytes as they are, never
+      // re-encoded. `>` truncates even when nothing is written.
+      const fileSink = await openFileSink(ctx.vfs, path, { append: r.op === '>>' });
+      const sink = (v) => fileSink.write(v);
       // POSIX defaults: `>` / `>|` route fd 1 (stdout) to the file;
       // `2>` routes fd 2; other fd numbers are not modeled in v0.
       if (fd === 2) ctx.stderr = sink;
       else          ctx.stdout = sink;
-      const appendMode = r.op === '>>';
-      ensureFlushQueue().push(async () => {
-        const out = buf.join('');
-        if (appendMode) {
-          let prior = '';
-          try { prior = await ctx.vfs.readFile(path, 'text'); } catch { /* missing file → start fresh */ }
-          await ctx.vfs.writeFile(path, prior + out);
-        } else {
-          // `>` truncates: even with zero output, the file is created/emptied.
-          await ctx.vfs.writeFile(path, out);
-        }
-      });
+      ensureFlushQueue().push(() => fileSink.close());
       continue;
     }
     if (r.op === '<') {
       _requireVfs(ctx, 'redirect <');
       const path = _resolvePath(target, ctx);
-      ctx.stdin = await ctx.vfs.readFile(path, 'text');
+      const st = await ctx.vfs.stat(path);   // a missing file fails here, before the command runs
+      if (st && st.type === 'directory') throw new Error(`${target}: Is a directory`);
+      ctx.stdin = fileSource(ctx.vfs, path);
       continue;
     }
     if (r.op === '<<' || r.op === '<<-') {

@@ -11972,6 +11972,19 @@ async function parseGcupkg(bytes, archiveLib) {
   if (typeof meta.name !== 'string' || !meta.name) {
     throw new Error('parseGcupkg: meta.name is required');
   }
+  // The name becomes a /lib path, and the install wipes that path before it
+  // writes: a name with '..' (or a slash outside the scope) would point the
+  // wipe somewhere else. npm-shaped names only.
+  if (!/^(@[A-Za-z0-9][\w.-]*\/)?[A-Za-z0-9][\w.-]*$/.test(meta.name)
+      || meta.name.split('/').some((seg) => seg === '.' || seg === '..' || /^\.\.?$/.test(seg.replace(/^@/, '')))) {
+    throw new Error(`parseGcupkg: invalid package name ${JSON.stringify(meta.name)}`);
+  }
+  // Every archive entry lands under the package's own directory.
+  for (const p of Object.keys(files)) {
+    if (p.startsWith('/') || p.includes('\\') || p.split('/').some((seg) => seg === '..')) {
+      throw new Error(`parseGcupkg: archive entry escapes the package: ${JSON.stringify(p)}`);
+    }
+  }
   if (typeof meta.version !== 'string' || !meta.version) {
     throw new Error('parseGcupkg: meta.version is required');
   }
@@ -13908,6 +13921,7 @@ function toText(v) {
   if (v == null) return '';
   if (typeof v === 'string') return v;
   if (isTyped(v)) return v.toString();
+  if (v instanceof Uint8Array) return new TextDecoder().decode(v);
   return String(v);
 }
 
@@ -13924,17 +13938,24 @@ function toText(v) {
 // Builtins that want a string call this then `String(v)`; builtins
 // that understand typed values inspect the return.
 async function drainInput(ctx) {
-  const s = ctx.stdin;
+  let s = ctx.stdin;
+  if (s && s._gsReader) s = s._gsReader;   // `read` has taken some of it (stream.js readerFor)
   if (s == null) return '';
   if (typeof s === 'string') return s;
   if (isTyped(s)) return s;
+  if (s instanceof Uint8Array) return new TextDecoder().decode(s);
   if (s && typeof s[Symbol.asyncIterator] === 'function') {
+    // Chunks may be bytes (a file, a binary producer): decode them as one stream, so a
+    // character split across two chunks survives.
+    const dec = new TextDecoder();
     let typed = null;
     let text = '';
     for await (const v of s) {
       if (isTyped(v)) typed = v;
-      else text += typeof v === 'string' ? v : String(v);
+      else if (v instanceof Uint8Array) text += dec.decode(v, { stream: true });
+      else text += dec.decode() + (typeof v === 'string' ? v : String(v));
     }
+    text += dec.decode();
     return typed != null ? typed : text;
   }
   return String(s);
@@ -14033,6 +14054,755 @@ function formatTable(table, opts = {}) {
   return lines.join('\n') + (lines.length > 0 ? '\n' : '');
 }
 
+// -- stream.js --
+
+// stream.js — what flows through geas: bytes.
+//
+// A pipe carries chunks. A chunk is a Uint8Array (bytes), a string (UTF-8 text, the
+// common case for commands that print text), or a Typed value (from-csv and friends).
+// A command that reads its input never sees that mix: it asks for bytes
+// (`inputChunks`), text (`textChunks`) or lines (`lineBatches`), and the helpers here
+// convert. Files are read the same way, a chunk at a time, so `grep x big.log` never
+// holds big.log in memory:
+//
+//   - a backend that streams (`createReadStream`: disk folders, OPFS, Node, fetch) streams;
+//   - one that can seek (`readRange`: the bus proxy, IndexedDB…) is read 1 MiB at a time;
+//   - the rest (the in-memory backends) are read once — their bytes are resident anyway.
+//
+// Text is decoded as UTF-8 with replacement (never throws); a multi-byte character split
+// across two chunks decodes correctly because the decoder is streaming.
+//
+// Only the terminal turns bytes into text, at the very end (`stdioTextSink`), and so
+// does $(…). A redirect to a file writes the bytes as they are.
+
+
+const STREAM_CHUNK = 1 << 20;
+
+const _gsEnc = new TextEncoder();
+
+function bytesOf(v) {
+  if (v instanceof Uint8Array) return v;
+  if (typeof v === 'string') return _gsEnc.encode(v);
+  if (v instanceof ArrayBuffer) return new Uint8Array(v);
+  if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  return _gsEnc.encode(v == null ? '' : String(v));
+}
+
+function concatBytes(list) {
+  if (list.length === 1) return list[0];
+  let n = 0;
+  for (const b of list) n += b.length;
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const b of list) { out.set(b, o); o += b.length; }
+  return out;
+}
+
+// A streaming UTF-8 decoder: push(bytes) → the text that is complete so far; end() → the
+// rest (a dangling partial character becomes U+FFFD).
+function utf8Stream() {
+  const dec = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true });
+  return {
+    push(b) { return dec.decode(b, { stream: true }); },
+    end() { return dec.decode(); },
+  };
+}
+
+// Wrap a text sink (the terminal, a test's buffer) so it accepts bytes too: bytes are
+// decoded with a decoder that lives as long as the sink, so a character split over two
+// writes still prints whole. A string arriving after bytes first flushes the decoder.
+function stdioTextSink(fn) {
+  if (typeof fn !== 'function' || fn._gsTextSink) return fn;
+  let dec = null;
+  const sink = (v) => {
+    if (v instanceof Uint8Array) {
+      if (!dec) dec = utf8Stream();
+      const t = dec.push(v);
+      return t ? fn(t) : undefined;
+    }
+    if (dec) {
+      const rest = dec.end();
+      dec = null;
+      if (rest) {
+        const r = fn(rest);
+        if (r && typeof r.then === 'function') return r.then(() => fn(v));
+      }
+    }
+    return fn(v);
+  };
+  sink._gsTextSink = true;
+  return sink;
+}
+
+// ── reading files ──
+
+async function _gsCaps(vfs, path) {
+  if (typeof vfs.capabilities !== 'function') return null;
+  try { return await vfs.capabilities(path); } catch { return null; }
+}
+
+// Yield a file's bytes a chunk at a time. Throws (before yielding) if it doesn't exist
+// or is a directory, with the usual message.
+export async function* fileChunks(vfs, path, chunk = STREAM_CHUNK) {
+  let st;
+  try { st = await vfs.stat(path); }
+  catch { throw new Error('No such file or directory'); }
+  if (st && st.type === 'directory') throw new Error('Is a directory');
+  const caps = await _gsCaps(vfs, path);
+  if (caps && caps.streamable && typeof vfs.createReadStream === 'function') {
+    const s = vfs.createReadStream(path);
+    if (s && typeof s[Symbol.asyncIterator] === 'function') {
+      for await (const c of s) if (c && c.length) yield bytesOf(c);
+      return;
+    }
+  }
+  if (caps && caps.rangeReadable && caps.type !== 'memory' && typeof vfs.readRange === 'function'
+      && typeof st.size === 'number') {
+    for (let off = 0; off < st.size; off += chunk) {
+      const b = await vfs.readRange(path, off, Math.min(chunk, st.size - off));
+      if (b == null) break;
+      const bytes = bytesOf(b);
+      if (!bytes.length) break;
+      yield bytes;
+    }
+    return;
+  }
+  const all = bytesOf(await vfs.readFile(path, 'bytes'));
+  for (let off = 0; off < all.length; off += chunk) yield all.subarray(off, off + chunk);
+}
+
+// A lazy file source for `< file` — iterable, opened on first read.
+function fileSource(vfs, path) {
+  return { [Symbol.asyncIterator]() { return fileChunks(vfs, path)[Symbol.asyncIterator](); } };
+}
+
+// ── reading stdin ──
+
+// Yield stdin as bytes: a string, a pipe queue, a file source, a StdinReader, a Typed value.
+export async function* stdinChunks(ctx) {
+  let s = ctx.stdin;
+  if (s && s._gsReader) s = s._gsReader;   // `read` has taken some of it already
+  if (s == null || s === '') return;
+  if (typeof s === 'string') { yield _gsEnc.encode(s); return; }
+  if (s instanceof Uint8Array) { yield s; return; }
+  if (isTyped(s)) { yield _gsEnc.encode(String(s)); return; }
+  if (typeof s[Symbol.asyncIterator] === 'function') {
+    for await (const v of s) {
+      if (v == null) continue;
+      const b = isTyped(v) ? _gsEnc.encode(String(v)) : bytesOf(v);
+      if (b.length) yield b;
+    }
+    return;
+  }
+  yield bytesOf(s);
+}
+
+// The input of a command that takes FILE operands: the files in order ('-' is stdin),
+// or stdin when there are none. A file that can't be read is reported through
+// `onError(name, err)` (which prints the message) and skipped, as cat and grep do.
+export async function* inputChunks(paths, ctx, onError) {
+  if (!paths || paths.length === 0) { yield* stdinChunks(ctx); return; }
+  for (const p of paths) {
+    if (p === '-') { yield* stdinChunks(ctx); continue; }
+    if (!ctx.vfs) throw new Error('VFS not configured');
+    const full = p.startsWith('/') ? p : (ctx.cwd.endsWith('/') ? ctx.cwd + p : ctx.cwd + '/' + p);
+    try { yield* fileChunks(ctx.vfs, full); }
+    catch (e) {
+      if (!onError) throw e;
+      await onError(p, e);
+    }
+  }
+}
+
+export async function* textChunks(byteIter) {
+  const dec = utf8Stream();
+  for await (const b of byteIter) {
+    const t = dec.push(b);
+    if (t) yield t;
+  }
+  const rest = dec.end();
+  if (rest) yield rest;
+}
+
+// Lines, a batch per chunk (each without its '\n'). A last line with no newline is
+// still a line; `state.unterminated` says whether it had one, for the few commands
+// that must preserve that (cat-like ones don't use lines at all).
+export async function* lineBatches(byteIter, state = {}, sep = '\n') {
+  let carry = '';
+  state.unterminated = false;
+  for await (const t of textChunks(byteIter)) {
+    const s = carry + t;
+    const parts = s.split(sep);
+    carry = parts.pop();
+    if (parts.length) yield parts;
+  }
+  if (carry !== '') { state.unterminated = true; yield [carry]; }
+}
+
+async function readAllBytes(byteIter) {
+  const list = [];
+  for await (const b of byteIter) list.push(b);
+  return list.length ? concatBytes(list) : new Uint8Array(0);
+}
+
+async function readAllText(byteIter) {
+  let s = '';
+  for await (const t of textChunks(byteIter)) s += t;
+  return s;
+}
+
+// A stdin that `read` consumes a record at a time without draining the rest — so
+// `big | while read l; do …; done` streams. It is itself a byte source: whatever `read`
+// didn't take flows on to the next command (`{ read header; cat; }`).
+class StdinReader {
+  constructor(source) {
+    this._src = source;
+    this._it = null;
+    this._dec = utf8Stream();
+    this._buf = '';
+    this._eof = false;
+    this._gsStdinReader = true;
+  }
+  async _fill() {
+    if (this._eof) return false;
+    if (!this._it) {
+      const s = this._src;
+      this._it = (s && typeof s[Symbol.asyncIterator] === 'function'
+        ? (async function* () { for await (const v of s) if (v != null) yield isTyped(v) ? _gsEnc.encode(String(v)) : bytesOf(v); })()
+        : (async function* () { if (s != null && s !== '') yield bytesOf(isTyped(s) ? String(s) : s); })())[Symbol.asyncIterator]();
+    }
+    const r = await this._it.next();
+    if (r.done) { this._eof = true; this._buf += this._dec.end(); return false; }
+    this._buf += this._dec.push(r.value);
+    return true;
+  }
+  async empty() {
+    while (this._buf === '' && await this._fill()) { /* pull */ }
+    return this._buf === '';
+  }
+  // Up to (not including) the first `delim` character; '' delim = to EOF. null at EOF.
+  async readRecord(delim) {
+    for (;;) {
+      const i = delim ? this._buf.indexOf(delim) : -1;
+      if (i >= 0) { const out = this._buf.slice(0, i); this._buf = this._buf.slice(i + 1); return out; }
+      if (!(await this._fill())) {
+        if (this._buf === '') return null;
+        const out = this._buf; this._buf = ''; return out;
+      }
+    }
+  }
+  async readChars(n) {
+    while ([...this._buf].length < n && await this._fill()) { /* pull */ }
+    const cps = [...this._buf];
+    if (!cps.length) return null;
+    const out = cps.slice(0, n).join('');
+    this._buf = cps.slice(n).join('');
+    return out;
+  }
+  async *[Symbol.asyncIterator]() {
+    if (this._buf) { const b = this._buf; this._buf = ''; yield _gsEnc.encode(b); }
+    if (this._eof) return;
+    if (!this._it) { yield* stdinChunks({ stdin: this._src }); this._eof = true; return; }
+    for (;;) {
+      const r = await this._it.next();
+      if (r.done) { this._eof = true; return; }
+      yield r.value;
+    }
+  }
+}
+
+// The reader for a stream source, made once and kept ON the source: every context that
+// shares the stream (a command with `IFS=, read …` gets a copy of its context) shares
+// the read position, and a later `cat` continues after what `read` took.
+function readerFor(src) {
+  if (src && src._gsStdinReader) return src;
+  if (src && typeof src === 'object') {
+    if (!src._gsReader) src._gsReader = new StdinReader(src);
+    return src._gsReader;
+  }
+  return new StdinReader(src);
+}
+
+// ── writing files ──
+
+// A byte sink onto a file, for `>`/`>>` (and tee): where the backend can write in place
+// it lands a chunk every STREAM_CHUNK bytes, so a long-running producer never holds its
+// whole output; otherwise it writes once, at close.
+async function openFileSink(vfs, path, { append = false } = {}) {
+  const caps = await _gsCaps(vfs, path);
+  const inPlace = !!(caps && caps.rangeWritable && typeof vfs.writeRange === 'function');
+  let offset = 0;
+  if (append) {
+    try { const st = await vfs.stat(path); offset = st.size || 0; } catch { offset = 0; }
+  }
+  const pending = [];
+  let pendingBytes = 0;
+  let started = false;
+  const flush = async () => {
+    if (!pendingBytes) return;
+    const data = concatBytes(pending);
+    pending.length = 0; pendingBytes = 0;
+    await vfs.writeRange(path, offset, data);
+    offset += data.length;
+  };
+  return {
+    async write(v) {
+      const b = bytesOf(isTyped(v) ? String(v) : v);
+      if (!b.length) return;
+      pending.push(b); pendingBytes += b.length;
+      if (inPlace && pendingBytes >= STREAM_CHUNK) {
+        if (!started && !append) { await vfs.truncate(path, 0); started = true; }
+        await flush();
+      }
+    },
+    async close() {
+      if (inPlace) {
+        if (!started && !append) { await vfs.truncate(path, 0); started = true; }
+        await flush();
+        return;
+      }
+      const data = pending.length ? concatBytes(pending) : new Uint8Array(0);
+      if (append) {
+        if (!data.length && offset > 0) return;
+        try { await vfs.writeRange(path, offset, data); return; }
+        catch { /* no writeRange here: read, append, write */ }
+        let prior = new Uint8Array(0);
+        try { prior = bytesOf(await vfs.readFile(path, 'bytes')); } catch { /* new file */ }
+        await vfs.writeFile(path, concatBytes([prior, data]));
+      } else {
+        await vfs.writeFile(path, data);
+      }
+    },
+  };
+}
+
+// -- posix-re.js --
+
+// posix-re.js — POSIX regular expressions (BRE and ERE, GNU flavour) as JS RegExp.
+//
+// grep, sed and awk speak POSIX regexes; JS speaks its own. This translates, so the
+// pattern means what it means on a GNU system:
+//
+//   BRE (grep, sed):     \( \) groups, \{m,n\} intervals, \| \+ \? (GNU), * literal at
+//                        the start, ^ and $ anchors only at the ends, + ? ( ) { } | literal
+//   ERE (grep -E, sed -E, awk): ( ) | + ? {m,n} are operators, \ escapes them
+//   both:                bracket expressions with [:classes:] ([[:alpha:]_]), ] first is
+//                        literal, a backslash inside brackets is literal (GNU also takes
+//                        \n \t \\ \]); \< \> word edges; \b \B \w \W \s \S (GNU);
+//                        \1–\9 backreferences; \n \t; \` \' buffer edges
+//
+// The translation targets JS without the `u` flag (so `.` is a UTF-16 unit, which is what
+// the rest of geas sees too).
+
+const _PRE_CLASS = {
+  alpha: 'a-zA-Z', digit: '0-9', alnum: '0-9a-zA-Z', upper: 'A-Z', lower: 'a-z',
+  space: ' \\t\\n\\r\\f\\v', blank: ' \\t', punct: '!-\\/:-@\\[-`{-~',
+  print: ' -~', graph: '!-~', cntrl: '\\x00-\\x1f\\x7f', xdigit: '0-9A-Fa-f', word: '\\w',
+};
+
+const _PRE_JS_SPECIAL = new Set(['\\', '^', '$', '.', '|', '?', '*', '+', '(', ')', '[', ']', '{', '}', '/']);
+function _preLit(ch) { return _PRE_JS_SPECIAL.has(ch) ? '\\' + ch : ch; }
+function _preClassLit(ch) { return (ch === '\\' || ch === ']' || ch === '[' || ch === '^' || ch === '-') ? '\\' + ch : ch; }
+
+// Parse a bracket expression starting at src[i] === '['. → { js, end } (end = index after ']').
+function _preBracket(src, i) {
+  let j = i + 1;
+  let neg = false;
+  if (src[j] === '^') { neg = true; j++; }
+  const items = [];   // each: { lo, hi } chars or { cls } js text
+  let first = true;
+  while (j < src.length) {
+    const c = src[j];
+    if (c === ']' && !first) break;
+    first = false;
+    if (c === '[' && (src[j + 1] === ':' || src[j + 1] === '=' || src[j + 1] === '.')) {
+      const kind = src[j + 1];
+      const close = src.indexOf(kind + ']', j + 2);
+      if (close < 0) throw new Error('unterminated [' + kind);
+      const name = src.slice(j + 2, close);
+      j = close + 2;
+      if (kind === ':') {
+        if (!(name in _PRE_CLASS)) throw new Error(`invalid character class [:${name}:]`);
+        items.push({ cls: _PRE_CLASS[name] });
+      } else {
+        items.push({ lo: name, hi: name });   // [=a=] / [.a.]: the character itself
+      }
+      continue;
+    }
+    let ch = c;
+    if (c === '\\' && j + 1 < src.length && 'nt\\]'.includes(src[j + 1])) {
+      ch = { n: '\n', t: '\t', '\\': '\\', ']': ']' }[src[j + 1]];
+      j += 2;
+    } else {
+      j++;
+    }
+    if (src[j] === '-' && src[j + 1] !== undefined && src[j + 1] !== ']') {
+      let hi = src[j + 1];
+      j += 2;
+      if (hi === '[' && src[j] === '.') {               // [a-[.z.]]
+        const close = src.indexOf('.]', j + 1);
+        hi = src.slice(j + 1, close); j = close + 2;
+      }
+      items.push({ lo: ch, hi });
+    } else {
+      items.push({ lo: ch, hi: ch });
+    }
+  }
+  if (j >= src.length) throw new Error('unterminated [');
+  let body = '';
+  for (const it of items) {
+    if (it.cls) body += it.cls;
+    else if (it.lo === it.hi) body += _preClassLit(it.lo);
+    else body += _preClassLit(it.lo) + '-' + _preClassLit(it.hi);
+  }
+  if (!body) body = neg ? '' : '(?!)';
+  const js = neg ? (body ? `[^${body}]` : '[^]') : (body === '(?!)' ? body : `[${body}]`);
+  return { js, end: j + 1 };
+}
+
+// Translate a POSIX pattern to JS RegExp source. opts.ere: extended syntax.
+function posixToJs(src, opts = {}) {
+  const ere = !!opts.ere;
+  let out = '';
+  let i = 0;
+  let groups = 0;
+  // "at the start of an expression": where BRE's * and ERE's * + ? are literal and ^ anchors
+  let atStart = true;
+  const pushAtom = (s) => { out += s; atStart = false; };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '\\') {
+      const n = src[i + 1];
+      i += 2;
+      if (n === undefined) { pushAtom('\\\\'); continue; }
+      if (!ere && n === '(') { out += '('; groups++; atStart = true; continue; }
+      if (!ere && n === ')') { out += ')'; atStart = false; continue; }
+      if (!ere && n === '|') { out += '|'; atStart = true; continue; }
+      if (!ere && n === '{') {
+        const close = src.indexOf('\\}', i);
+        if (close < 0) throw new Error('unterminated \\{');
+        const iv = src.slice(i, close);
+        if (!/^\d*(,\d*)?$/.test(iv)) throw new Error('invalid interval \\{' + iv + '\\}');
+        out += '{' + (iv.startsWith(',') ? '0' + iv : iv) + '}';
+        i = close + 2;
+        continue;
+      }
+      if (!ere && (n === '+' || n === '?')) { if (atStart) pushAtom('\\' + n); else out += n; continue; }
+      if (n === '<') { pushAtom('\\b(?=\\w)'); continue; }
+      if (n === '>') { pushAtom('\\b(?<=\\w)'); continue; }
+      if (n === '`') { pushAtom('^'); continue; }
+      if (n === "'") { pushAtom('$'); continue; }
+      if ('bBwWsS'.includes(n)) { pushAtom('\\' + n); continue; }
+      if (n >= '1' && n <= '9') { pushAtom('\\' + n); continue; }
+      if (n === 'n') { pushAtom('\\n'); continue; }
+      if (n === 't') { pushAtom('\\t'); continue; }
+      pushAtom(_preLit(n));
+      continue;
+    }
+    if (c === '[') {
+      const { js, end } = _preBracket(src, i);
+      pushAtom(js);
+      i = end;
+      continue;
+    }
+    if (c === '^') {
+      if (ere || atStart) { out += '^'; } else { pushAtom('\\^'); }
+      i++;
+      continue;
+    }
+    if (c === '$') {
+      // BRE: an anchor only at the end of the pattern or of a group / alternative
+      const rest = src.slice(i + 1);
+      if (ere || rest === '' || rest.startsWith('\\)') || rest.startsWith('\\|')) out += '$';
+      else pushAtom('\\$');
+      i++;
+      continue;
+    }
+    if (c === '*') {
+      if (atStart) pushAtom('\\*'); else out += '*';
+      i++;
+      continue;
+    }
+    if (c === '.') {
+      // any character — newline and \r included, as in GNU sed's pattern space
+      // (JS's `.` stops at both)
+      pushAtom('[^]');
+      i++;
+      continue;
+    }
+    if (ere) {
+      if (c === '(') { out += '('; groups++; atStart = true; i++; continue; }
+      if (c === ')') { out += ')'; atStart = false; i++; continue; }
+      if (c === '|') { out += '|'; atStart = true; i++; continue; }
+      if (c === '+' || c === '?') { if (atStart) pushAtom('\\' + c); else out += c; i++; continue; }
+      if (c === '{') {
+        const m = /^\{(\d*)(,(\d*))?\}/.exec(src.slice(i));
+        if (m && !atStart && (m[1] !== '' || m[3])) {
+          out += '{' + (m[1] === '' ? '0' : m[1]) + (m[2] ? ',' + (m[3] ?? '') : '') + '}';
+          i += m[0].length;
+        } else {
+          pushAtom('\\{'); i++;
+        }
+        continue;
+      }
+    }
+    pushAtom(_preLit(c));
+    i++;
+  }
+  return out;
+}
+
+// A JS RegExp for a POSIX pattern. flags: JS flags ('i', 'g', 'm', …).
+function posixRegExp(src, opts = {}, flags = '') {
+  return new RegExp(posixToJs(src, opts), flags);
+}
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
+}
+
+// -- hash.js --
+
+// hash.js — incremental MD5, SHA-1, SHA-256, SHA-512 and the POSIX cksum CRC.
+//
+// md5sum & co. hash files of any size a chunk at a time; WebCrypto's digest() only takes
+// the whole input, so these are pure JS. createHasher(name) → { update(bytes), hex() }.
+// Not for security: checksums, the way scripts use them.
+
+function _hBlockHasher(blockSize, lenBytes, bigEndian, compress, finish) {
+  const block = new Uint8Array(blockSize);
+  let fill = 0;
+  let total = 0;          // bytes (a double: exact to 2^53)
+  return {
+    update(b) {
+      let i = 0;
+      total += b.length;
+      if (fill) {
+        const take = Math.min(blockSize - fill, b.length);
+        block.set(b.subarray(0, take), fill);
+        fill += take; i = take;
+        if (fill === blockSize) { compress(block, 0); fill = 0; }
+      }
+      for (; i + blockSize <= b.length; i += blockSize) compress(b, i);
+      if (i < b.length) { block.set(b.subarray(i), 0); fill = b.length - i; }
+      return this;
+    },
+    hex() {
+      const bits = total * 8;
+      const pad = new Uint8Array(((fill + 1 + lenBytes) > blockSize ? 2 : 1) * blockSize - fill);
+      pad[0] = 0x80;
+      const L = pad.length;
+      const hi = Math.floor(bits / 4294967296), lo = bits >>> 0;
+      if (bigEndian) {
+        pad[L - 1] = lo & 255; pad[L - 2] = (lo >>> 8) & 255; pad[L - 3] = (lo >>> 16) & 255; pad[L - 4] = lo >>> 24;
+        pad[L - 5] = hi & 255; pad[L - 6] = (hi >>> 8) & 255; pad[L - 7] = (hi >>> 16) & 255; pad[L - 8] = hi >>> 24;
+      } else {
+        pad[L - 8] = lo & 255; pad[L - 7] = (lo >>> 8) & 255; pad[L - 6] = (lo >>> 16) & 255; pad[L - 5] = lo >>> 24;
+        pad[L - 4] = hi & 255; pad[L - 3] = (hi >>> 8) & 255; pad[L - 2] = (hi >>> 16) & 255; pad[L - 1] = hi >>> 24;
+      }
+      const t = total;
+      this.update(pad);
+      total = t;
+      return finish();
+    },
+  };
+}
+
+const _hHex = (n) => (n >>> 0).toString(16).padStart(8, '0');
+const _hHexLE = (n) => { let s = ''; for (let i = 0; i < 4; i++) s += ((n >>> (i * 8)) & 255).toString(16).padStart(2, '0'); return s; };
+
+// ── MD5 (RFC 1321) ──
+const _MD5_K = new Int32Array(64).map((_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) | 0);
+const _MD5_S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+function _md5() {
+  let a0 = 0x67452301, b0 = 0xefcdab89 | 0, c0 = 0x98badcfe | 0, d0 = 0x10325476;
+  const M = new Int32Array(16);
+  return _hBlockHasher(64, 8, false, (b, o) => {
+    for (let j = 0; j < 16; j++) { const p = o + j * 4; M[j] = b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24); }
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let j = 0; j < 64; j++) {
+      let f, g;
+      if (j < 16) { f = (B & C) | (~B & D); g = j; }
+      else if (j < 32) { f = (D & B) | (~D & C); g = (5 * j + 1) & 15; }
+      else if (j < 48) { f = B ^ C ^ D; g = (3 * j + 5) & 15; }
+      else { f = C ^ (B | ~D); g = (7 * j) & 15; }
+      const s = _MD5_S[(j >> 4) * 4 + (j & 3)];
+      const x = (A + f + _MD5_K[j] + M[g]) | 0;
+      A = D; D = C; C = B;
+      B = (B + ((x << s) | (x >>> (32 - s)))) | 0;
+    }
+    a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+  }, () => _hHexLE(a0) + _hHexLE(b0) + _hHexLE(c0) + _hHexLE(d0));
+}
+
+// ── SHA-1 ──
+function _sha1() {
+  const H = new Int32Array([0x67452301, 0xefcdab89 | 0, 0x98badcfe | 0, 0x10325476, 0xc3d2e1f0 | 0]);
+  const W = new Int32Array(80);
+  return _hBlockHasher(64, 8, true, (b, o) => {
+    for (let j = 0; j < 16; j++) { const p = o + j * 4; W[j] = (b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]; }
+    for (let j = 16; j < 80; j++) { const x = W[j - 3] ^ W[j - 8] ^ W[j - 14] ^ W[j - 16]; W[j] = (x << 1) | (x >>> 31); }
+    let [a, bb, c, d, e] = H;
+    for (let j = 0; j < 80; j++) {
+      let f, k;
+      if (j < 20) { f = (bb & c) | (~bb & d); k = 0x5a827999; }
+      else if (j < 40) { f = bb ^ c ^ d; k = 0x6ed9eba1; }
+      else if (j < 60) { f = (bb & c) | (bb & d) | (c & d); k = 0x8f1bbcdc | 0; }
+      else { f = bb ^ c ^ d; k = 0xca62c1d6 | 0; }
+      const t = (((a << 5) | (a >>> 27)) + f + e + k + W[j]) | 0;
+      e = d; d = c; c = (bb << 30) | (bb >>> 2); bb = a; a = t;
+    }
+    H[0] += a; H[1] += bb; H[2] += c; H[3] += d; H[4] += e;
+  }, () => Array.from(H, _hHex).join(''));
+}
+
+// ── SHA-256 ──
+const _SHA256_K = new Int32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+function _sha256() {
+  const H = new Int32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const W = new Int32Array(64);
+  return _hBlockHasher(64, 8, true, (b, o) => {
+    for (let j = 0; j < 16; j++) { const p = o + j * 4; W[j] = (b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]; }
+    for (let j = 16; j < 64; j++) {
+      const x = W[j - 15], y = W[j - 2];
+      const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+      const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+      W[j] = (W[j - 16] + s0 + W[j - 7] + s1) | 0;
+    }
+    let a = H[0], bb = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let j = 0; j < 64; j++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const t1 = (h + S1 + ((e & f) ^ (~e & g)) + _SHA256_K[j] + W[j]) | 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const t2 = (S0 + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+    }
+    H[0] += a; H[1] += bb; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }, () => Array.from(H, _hHex).join(''));
+}
+
+// ── SHA-512 (64-bit words as hi/lo int32 pairs) ──
+const _SHA512_K = [
+  0x428a2f98, 0xd728ae22, 0x71374491, 0x23ef65cd, 0xb5c0fbcf, 0xec4d3b2f, 0xe9b5dba5, 0x8189dbbc,
+  0x3956c25b, 0xf348b538, 0x59f111f1, 0xb605d019, 0x923f82a4, 0xaf194f9b, 0xab1c5ed5, 0xda6d8118,
+  0xd807aa98, 0xa3030242, 0x12835b01, 0x45706fbe, 0x243185be, 0x4ee4b28c, 0x550c7dc3, 0xd5ffb4e2,
+  0x72be5d74, 0xf27b896f, 0x80deb1fe, 0x3b1696b1, 0x9bdc06a7, 0x25c71235, 0xc19bf174, 0xcf692694,
+  0xe49b69c1, 0x9ef14ad2, 0xefbe4786, 0x384f25e3, 0x0fc19dc6, 0x8b8cd5b5, 0x240ca1cc, 0x77ac9c65,
+  0x2de92c6f, 0x592b0275, 0x4a7484aa, 0x6ea6e483, 0x5cb0a9dc, 0xbd41fbd4, 0x76f988da, 0x831153b5,
+  0x983e5152, 0xee66dfab, 0xa831c66d, 0x2db43210, 0xb00327c8, 0x98fb213f, 0xbf597fc7, 0xbeef0ee4,
+  0xc6e00bf3, 0x3da88fc2, 0xd5a79147, 0x930aa725, 0x06ca6351, 0xe003826f, 0x14292967, 0x0a0e6e70,
+  0x27b70a85, 0x46d22ffc, 0x2e1b2138, 0x5c26c926, 0x4d2c6dfc, 0x5ac42aed, 0x53380d13, 0x9d95b3df,
+  0x650a7354, 0x8baf63de, 0x766a0abb, 0x3c77b2a8, 0x81c2c92e, 0x47edaee6, 0x92722c85, 0x1482353b,
+  0xa2bfe8a1, 0x4cf10364, 0xa81a664b, 0xbc423001, 0xc24b8b70, 0xd0f89791, 0xc76c51a3, 0x0654be30,
+  0xd192e819, 0xd6ef5218, 0xd6990624, 0x5565a910, 0xf40e3585, 0x5771202a, 0x106aa070, 0x32bbd1b8,
+  0x19a4c116, 0xb8d2d0c8, 0x1e376c08, 0x5141ab53, 0x2748774c, 0xdf8eeb99, 0x34b0bcb5, 0xe19b48a8,
+  0x391c0cb3, 0xc5c95a63, 0x4ed8aa4a, 0xe3418acb, 0x5b9cca4f, 0x7763e373, 0x682e6ff3, 0xd6b2b8a3,
+  0x748f82ee, 0x5defb2fc, 0x78a5636f, 0x43172f60, 0x84c87814, 0xa1f0ab72, 0x8cc70208, 0x1a6439ec,
+  0x90befffa, 0x23631e28, 0xa4506ceb, 0xde82bde9, 0xbef9a3f7, 0xb2c67915, 0xc67178f2, 0xe372532b,
+  0xca273ece, 0xea26619c, 0xd186b8c7, 0x21c0c207, 0xeada7dd6, 0xcde0eb1e, 0xf57d4f7f, 0xee6ed178,
+  0x06f067aa, 0x72176fba, 0x0a637dc5, 0xa2c898a6, 0x113f9804, 0xbef90dae, 0x1b710b35, 0x131c471b,
+  0x28db77f5, 0x23047d84, 0x32caab7b, 0x40c72493, 0x3c9ebe0a, 0x15c9bebc, 0x431d67c4, 0x9c100d4c,
+  0x4cc5d4be, 0xcb3e42b6, 0x597f299c, 0xfc657e2a, 0x5fcb6fab, 0x3ad6faec, 0x6c44198c, 0x4a475817,
+].map((x) => x | 0);
+function _sha512() {
+  const H = new Int32Array([
+    0x6a09e667, 0xf3bcc908, 0xbb67ae85, 0x84caa73b, 0x3c6ef372, 0xfe94f82b, 0xa54ff53a, 0x5f1d36f1,
+    0x510e527f, 0xade682d1, 0x9b05688c, 0x2b3e6c1f, 0x1f83d9ab, 0xfb41bd6b, 0x5be0cd19, 0x137e2179,
+  ]);
+  const W = new Int32Array(160);
+  // 64-bit add of (ah:al) + (bh:bl) → out[0] = hi, out[1] = lo
+  const add = (ah, al, bh, bl, out) => {
+    const lo = (al >>> 0) + (bl >>> 0);
+    out[0] = (ah + bh + (lo > 0xffffffff ? 1 : 0)) | 0;
+    out[1] = lo | 0;
+  };
+  const t1 = [0, 0], t2 = [0, 0], tmp = [0, 0];
+  return _hBlockHasher(128, 16, true, (b, o) => {
+    for (let j = 0; j < 32; j++) { const p = o + j * 4; W[j] = (b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]; }
+    for (let j = 16; j < 80; j++) {
+      const xh = W[(j - 15) * 2], xl = W[(j - 15) * 2 + 1];
+      // σ0 = rotr1 ^ rotr8 ^ shr7
+      const s0h = ((xh >>> 1) | (xl << 31)) ^ ((xh >>> 8) | (xl << 24)) ^ (xh >>> 7);
+      const s0l = ((xl >>> 1) | (xh << 31)) ^ ((xl >>> 8) | (xh << 24)) ^ ((xl >>> 7) | (xh << 25));
+      const yh = W[(j - 2) * 2], yl = W[(j - 2) * 2 + 1];
+      // σ1 = rotr19 ^ rotr61 ^ shr6
+      const s1h = ((yh >>> 19) | (yl << 13)) ^ ((yl >>> 29) | (yh << 3)) ^ (yh >>> 6);
+      const s1l = ((yl >>> 19) | (yh << 13)) ^ ((yh >>> 29) | (yl << 3)) ^ ((yl >>> 6) | (yh << 26));
+      add(W[(j - 16) * 2], W[(j - 16) * 2 + 1], s0h, s0l, tmp);
+      add(tmp[0], tmp[1], W[(j - 7) * 2], W[(j - 7) * 2 + 1], tmp);
+      add(tmp[0], tmp[1], s1h, s1l, tmp);
+      W[j * 2] = tmp[0]; W[j * 2 + 1] = tmp[1];
+    }
+    let ah = H[0], al = H[1], bh = H[2], bl = H[3], ch = H[4], cl = H[5], dh = H[6], dl = H[7];
+    let eh = H[8], el = H[9], fh = H[10], fl = H[11], gh = H[12], gl = H[13], hh = H[14], hl = H[15];
+    for (let j = 0; j < 80; j++) {
+      // Σ1(e) = rotr14 ^ rotr18 ^ rotr41
+      const S1h = ((eh >>> 14) | (el << 18)) ^ ((eh >>> 18) | (el << 14)) ^ ((el >>> 9) | (eh << 23));
+      const S1l = ((el >>> 14) | (eh << 18)) ^ ((el >>> 18) | (eh << 14)) ^ ((eh >>> 9) | (el << 23));
+      const chh = (eh & fh) ^ (~eh & gh), chl = (el & fl) ^ (~el & gl);
+      add(hh, hl, S1h, S1l, t1);
+      add(t1[0], t1[1], chh, chl, t1);
+      add(t1[0], t1[1], _SHA512_K[j * 2], _SHA512_K[j * 2 + 1], t1);
+      add(t1[0], t1[1], W[j * 2], W[j * 2 + 1], t1);
+      // Σ0(a) = rotr28 ^ rotr34 ^ rotr39
+      const S0h = ((ah >>> 28) | (al << 4)) ^ ((al >>> 2) | (ah << 30)) ^ ((al >>> 7) | (ah << 25));
+      const S0l = ((al >>> 28) | (ah << 4)) ^ ((ah >>> 2) | (al << 30)) ^ ((ah >>> 7) | (al << 25));
+      const mjh = (ah & bh) ^ (ah & ch) ^ (bh & ch), mjl = (al & bl) ^ (al & cl) ^ (bl & cl);
+      add(S0h, S0l, mjh, mjl, t2);
+      hh = gh; hl = gl; gh = fh; gl = fl; fh = eh; fl = el;
+      add(dh, dl, t1[0], t1[1], tmp); eh = tmp[0]; el = tmp[1];
+      dh = ch; dl = cl; ch = bh; cl = bl; bh = ah; bl = al;
+      add(t1[0], t1[1], t2[0], t2[1], tmp); ah = tmp[0]; al = tmp[1];
+    }
+    const v = [ah, al, bh, bl, ch, cl, dh, dl, eh, el, fh, fl, gh, gl, hh, hl];
+    for (let k = 0; k < 16; k += 2) { add(H[k], H[k + 1], v[k], v[k + 1], tmp); H[k] = tmp[0]; H[k + 1] = tmp[1]; }
+  }, () => Array.from(H, _hHex).join(''));
+}
+
+// ── POSIX cksum: CRC-32 (poly 0x04C11DB7, not reflected) over the bytes, then the length ──
+const _CKSUM_T = (() => {
+  const t = new Int32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i << 24;
+    for (let k = 0; k < 8; k++) c = (c & 0x80000000) ? (c << 1) ^ 0x04c11db7 : c << 1;
+    t[i] = c;
+  }
+  return t;
+})();
+function _cksum() {
+  let crc = 0, total = 0;
+  return {
+    update(b) {
+      for (let i = 0; i < b.length; i++) crc = (crc << 8) ^ _CKSUM_T[((crc >>> 24) ^ b[i]) & 255];
+      total += b.length;
+      return this;
+    },
+    // → "CRC SIZE" (decimal), what cksum prints before the name
+    hex() {
+      let n = total, c = crc;
+      while (n > 0) { c = (c << 8) ^ _CKSUM_T[((c >>> 24) ^ (n & 255)) & 255]; n = Math.floor(n / 256); }
+      return `${(~c) >>> 0} ${total}`;
+    },
+  };
+}
+
+const _HASHERS = { md5: _md5, sha1: _sha1, sha256: _sha256, sha512: _sha512, cksum: _cksum };
+
+function createHasher(name) {
+  const f = _HASHERS[name];
+  if (!f) throw new Error(`unknown hash ${name}`);
+  return f();
+}
+
 // -- executor.js --
 
 // Executor — walks a parsed geas AST against a context, producing output
@@ -14046,7 +14816,7 @@ function formatTable(table, opts = {}) {
 //               Required if any redirect or filesystem builtin runs.
 //   env       — Map<string,string>. Defaults to empty.
 //   cwd       — string. Defaults to '/'.
-//   stdin     — string | AsyncIterable<string>. Defaults to ''.
+//   stdin     — string | AsyncIterable of chunks (Uint8Array | string | Typed). Defaults to ''.
 //   stdout    — async (text) => void. Defaults to throw if not provided.
 //   stderr    — async (text) => void. Defaults to ctx.stdout if absent.
 //   builtins  — Map<name, async (argv, subctx) => exitCode>. Empty default.
@@ -14061,11 +14831,11 @@ function formatTable(table, opts = {}) {
 //   - Subshell isolation (Subshell runs in the same scope as a brace group)
 //   - Glob expansion (patterns stay literal except inside `case`)
 //   - Field splitting on $IFS (unquoted expansions stay single fields)
-//   - Real streaming pipes (each stage's stdout buffers before the next runs)
 //   - Process substitution `<(...)` / `>(...)`
 //   - Job control / signals beyond Ctrl+C-style abort via thrown promises
 //
 // These are sized-by-need additions; the architecture leaves room.
+
 
 
 async function execute(ast, ctx) {
@@ -14099,8 +14869,10 @@ function _normalize(ctx) {
     env:        ctx.env instanceof Map ? ctx.env : new Map(Object.entries(ctx.env || {})),
     cwd:        ctx.cwd ?? '/',
     stdin:      ctx.stdin ?? '',
-    stdout:     ctx.stdout ?? (() => { throw new Error('geas: no stdout sink configured'); }),
-    stderr:     ctx.stderr ?? ctx.stdout ?? (() => { throw new Error('geas: no stderr sink configured'); }),
+    // The outermost sinks are text (a terminal, a test buffer); commands may write bytes,
+    // which are decoded here, at the very end of the line (stream.js).
+    stdout:     stdioTextSink(ctx.stdout ?? (() => { throw new Error('geas: no stdout sink configured'); })),
+    stderr:     stdioTextSink(ctx.stderr ?? ctx.stdout ?? (() => { throw new Error('geas: no stderr sink configured'); })),
     builtins:   ctx.builtins instanceof Map ? ctx.builtins : new Map(Object.entries(ctx.builtins || {})),
     onCommand:  ctx.onCommand ?? (async (name) => 127),
     functions:  ctx.functions instanceof Map ? ctx.functions : new Map(Object.entries(ctx.functions || {})),
@@ -14323,6 +15095,10 @@ async function _execPipeline(node, ctx) {
       }
     } finally {
       if (outQueue) outQueue.close();
+      // A stage that is done reading (head, grep -q, sed q, or one that never
+      // read at all) closes its input: the producer's next write sees the
+      // pipe closed and stops, instead of blocking on a full queue forever.
+      if (inQueue) inQueue.close();
     }
   }));
 
@@ -14469,6 +15245,14 @@ async function _execSimpleCommand(node, ctx) {
     // `_exit` or threw — `> file` should land its bytes either way.
     // A redirect that couldn't land fails the command (bash gives status 1), beyond the message.
     if (subCtx !== ctx && !(await _flushRedirects(subCtx))) exitCode = 1;
+    // `IFS=, read a b`: the prefix assignment lives only for this command, but
+    // what the command itself sets (read's a and b, a function's globals) is
+    // the shell's. Carry every change except the prefix names back.
+    if (subCtx.env !== ctx.env) {
+      const scoped = new Set(assignmentBindings.map(([n]) => n));
+      for (const [k, v] of subCtx.env) if (!scoped.has(k) && ctx.env.get(k) !== v) ctx.env.set(k, v);
+      for (const k of [...ctx.env.keys()]) if (!scoped.has(k) && !subCtx.env.has(k)) ctx.env.delete(k);
+    }
   }
   ctx.lastStatus = exitCode;
   return { exitCode };
@@ -14522,19 +15306,39 @@ async function _execFor(node, ctx) {
       }
     }
     let exitCode = 0;
-    for (const v of values) {
-      ctx.env.set(node.name, v);
-      try {
-        const r = await _exec(node.body, ctx);
-        exitCode = r.exitCode;
-      } catch (e) {
-        if (e === ctx._BREAK) return { exitCode };
-        if (e === ctx._CONTINUE) continue;
-        throw e;
+    ctx._loopDepth = (ctx._loopDepth || 0) + 1;
+    try {
+      for (const v of values) {
+        ctx.env.set(node.name, v);
+        try {
+          const r = await _exec(node.body, ctx);
+          exitCode = r.exitCode;
+        } catch (e) {
+          const sig = _loopSignal(e, ctx);
+          if (sig === 'break') return { exitCode: 0 };
+          if (sig === 'continue') continue;
+          throw e;
+        }
       }
+    } finally {
+      ctx._loopDepth--;
     }
     return { exitCode };
   });
+}
+
+// break / continue arrive as a thrown signal: { _geasLoop: 'break' | 'continue',
+// levels }. The innermost loop acts on levels 1; deeper ones are passed outwards one
+// level less (`continue 2` ends the inner loop and continues the outer one). The bare
+// _BREAK / _CONTINUE symbols mean one level.
+function _loopSignal(e, ctx) {
+  if (e === ctx._BREAK) return 'break';
+  if (e === ctx._CONTINUE) return 'continue';
+  if (e && e._geasLoop) {
+    if (e.levels > 1) throw { _geasLoop: e._geasLoop, levels: e.levels - 1 };
+    return e._geasLoop;
+  }
+  return null;
 }
 
 async function _execWhile(node, ctx) {
@@ -14552,13 +15356,17 @@ async function _execWhile(node, ctx) {
       }
       const cond = await _withCondition(node.cond, ctx);
       if (cond.exitCode !== 0) break;
+      ctx._loopDepth = (ctx._loopDepth || 0) + 1;
       try {
         const r = await _exec(node.body, ctx);
         exitCode = r.exitCode;
       } catch (e) {
-        if (e === ctx._BREAK) break;
-        if (e === ctx._CONTINUE) continue;
+        const sig = _loopSignal(e, ctx);
+        if (sig === 'break') { exitCode = 0; break; }
+        if (sig === 'continue') continue;
         throw e;
+      } finally {
+        ctx._loopDepth--;
       }
     }
     return { exitCode };
@@ -14576,13 +15384,17 @@ async function _execUntil(node, ctx) {
       }
       const cond = await _withCondition(node.cond, ctx);
       if (cond.exitCode === 0) break;
+      ctx._loopDepth = (ctx._loopDepth || 0) + 1;
       try {
         const r = await _exec(node.body, ctx);
         exitCode = r.exitCode;
       } catch (e) {
-        if (e === ctx._BREAK) break;
-        if (e === ctx._CONTINUE) continue;
+        const sig = _loopSignal(e, ctx);
+        if (sig === 'break') { exitCode = 0; break; }
+        if (sig === 'continue') continue;
         throw e;
+      } finally {
+        ctx._loopDepth--;
       }
     }
     return { exitCode };
@@ -14712,10 +15524,10 @@ async function _callFunction(fnDef, args, ctx) {
 
 async function _applyRedirects(redirects, ctx) {
   if (!redirects || redirects.length === 0) return;
-  // Each write redirect buffers its chunks into a local array; the
-  // single VFS write happens in `_flushRedirects` at the command (or
-  // brace/subshell) boundary. The previous per-call read+rewrite cost
-  // O(n²) for hot loops like `for i in ...; do echo $i >> file; done`.
+  // Each write redirect opens a file sink (stream.js openFileSink): output
+  // lands as it is produced where the backend writes in place, else once;
+  // the sink is closed in `_flushRedirects` at the command (or
+  // brace/subshell) boundary.
   const ensureFlushQueue = () => {
     if (!ctx._redirectFlush) ctx._redirectFlush = [];
     return ctx._redirectFlush;
@@ -14727,32 +15539,24 @@ async function _applyRedirects(redirects, ctx) {
     if (isWrite) {
       _requireVfs(ctx, `redirect ${r.op}`);
       const path = _resolvePath(target, ctx);
-      const buf = [];
-      const sink = (text) => {
-        buf.push(typeof text === 'string' ? text : String(text));
-      };
+      // The file is written as the command produces output (a chunk at a time where the
+      // backend can write in place, else once at the end) — bytes as they are, never
+      // re-encoded. `>` truncates even when nothing is written.
+      const fileSink = await openFileSink(ctx.vfs, path, { append: r.op === '>>' });
+      const sink = (v) => fileSink.write(v);
       // POSIX defaults: `>` / `>|` route fd 1 (stdout) to the file;
       // `2>` routes fd 2; other fd numbers are not modeled in v0.
       if (fd === 2) ctx.stderr = sink;
       else          ctx.stdout = sink;
-      const appendMode = r.op === '>>';
-      ensureFlushQueue().push(async () => {
-        const out = buf.join('');
-        if (appendMode) {
-          let prior = '';
-          try { prior = await ctx.vfs.readFile(path, 'text'); } catch { /* missing file → start fresh */ }
-          await ctx.vfs.writeFile(path, prior + out);
-        } else {
-          // `>` truncates: even with zero output, the file is created/emptied.
-          await ctx.vfs.writeFile(path, out);
-        }
-      });
+      ensureFlushQueue().push(() => fileSink.close());
       continue;
     }
     if (r.op === '<') {
       _requireVfs(ctx, 'redirect <');
       const path = _resolvePath(target, ctx);
-      ctx.stdin = await ctx.vfs.readFile(path, 'text');
+      const st = await ctx.vfs.stat(path);   // a missing file fails here, before the command runs
+      if (st && st.type === 'directory') throw new Error(`${target}: Is a directory`);
+      ctx.stdin = fileSource(ctx.vfs, path);
       continue;
     }
     if (r.op === '<<' || r.op === '<<-') {
@@ -18116,6 +18920,1271 @@ async function runEd(argv, ctx) {
   return 0;
 }
 
+// -- builtins-text.js --
+
+// builtins-text.js — the text-processing commands, streaming.
+//
+// cat head tail wc grep sort uniq cut tee tr base64 md5sum sha1sum sha256sum sha512sum
+// cksum xargs. Each reads its input a chunk at a time (stream.js), writes as it goes,
+// and stops reading as soon as it has what it needs (head, grep -q/-m/-l), which closes
+// the pipe so the producer stops too. Bytes pass through untouched where the command
+// doesn't need text (cat, head -c, tail -c, tee, the hashes, base64).
+//
+// Options follow GNU coreutils: short clusters (-in), values attached or not (-n5, -n 5),
+// long options (--lines=5, --lines 5), options after operands (grep x file -i), `--`.
+
+
+
+// spec: { key: { s: 'n', l: 'lines', arg: true, multi: true, def } }
+function parseOpts(argv, spec, cfg = {}) {
+  const o = {};
+  for (const k of Object.keys(spec)) o[k] = spec[k].multi ? [] : (spec[k].def ?? (spec[k].arg ? null : false));
+  const pos = [];
+  const set = (k, v) => { if (spec[k].multi) o[k].push(v); else o[k] = v; };
+  const byShort = new Map(), byLong = new Map();
+  for (const [k, d] of Object.entries(spec)) {
+    if (d.s) byShort.set(d.s, k);
+    if (d.l) for (const l of [].concat(d.l)) byLong.set(l, k);
+  }
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') { pos.push(...argv.slice(i + 1)); break; }
+    if (a === '-' || !a.startsWith('-') || a.length === 1) {
+      if (cfg.stopAtOperand) { pos.push(...argv.slice(i)); break; }
+      pos.push(a);
+      continue;
+    }
+    if (a.startsWith('--')) {
+      const eq = a.indexOf('=');
+      const name = eq < 0 ? a.slice(2) : a.slice(2, eq);
+      let k = byLong.get(name);
+      if (!k) {
+        const cands = [...byLong.keys()].filter((l) => l.startsWith(name));
+        if (cands.length === 1) k = byLong.get(cands[0]);
+        else return { o, pos, err: cands.length ? `option '--${name}' is ambiguous` : `unrecognized option '${a}'` };
+      }
+      if (spec[k].arg) {
+        if (eq >= 0) set(k, a.slice(eq + 1));
+        else if (spec[k].optArg) set(k, spec[k].optArg);
+        else if (i + 1 < argv.length) set(k, argv[++i]);
+        else return { o, pos, err: `option '--${name}' requires an argument` };
+      } else {
+        if (eq >= 0) return { o, pos, err: `option '--${name}' doesn't allow an argument` };
+        set(k, true);
+      }
+      continue;
+    }
+    for (let j = 1; j < a.length; j++) {
+      const ch = a[j];
+      const k = byShort.get(ch);
+      if (!k) return { o, pos, err: `invalid option -- '${ch}'` };
+      if (spec[k].arg) {
+        const rest = a.slice(j + 1);
+        if (rest) set(k, rest);
+        else if (i + 1 < argv.length) set(k, argv[++i]);
+        else return { o, pos, err: `option requires an argument -- '${ch}'` };
+        break;
+      }
+      set(k, true);
+    }
+  }
+  return { o, pos };
+}
+
+async function usageError(ctx, cmd, err, code = 1) {
+  await ctx.stderr(`${cmd}: ${err}\nTry 'man ${cmd}' for more information.\n`);
+  return code;
+}
+
+function resolvePathIn(ctx, p) {
+  if (p.startsWith('/')) return p;
+  return ctx.cwd.endsWith('/') ? ctx.cwd + p : ctx.cwd + '/' + p;
+}
+
+// Open one operand: '-' is stdin; a file is stat-checked now (so the error comes before
+// any output for it) and then read lazily.
+async function openInput(name, ctx) {
+  if (name === '-') return stdinChunks(ctx);
+  if (!ctx.vfs) throw new Error('no VFS configured');
+  const full = resolvePathIn(ctx, name);
+  let st;
+  try { st = await ctx.vfs.stat(full); }
+  catch { throw new Error('No such file or directory'); }
+  if (st && st.type === 'directory') throw new Error('Is a directory');
+  return fileChunks(ctx.vfs, full);
+}
+
+// Buffered text output: one ctx.stdout per ~64 KiB instead of one per line.
+class TextOut {
+  constructor(ctx) { this.ctx = ctx; this.parts = []; this.n = 0; }
+  add(s) { this.parts.push(s); this.n += s.length; return this.n >= 65536; }
+  async flush() {
+    if (!this.n) return;
+    const s = this.parts.join('');
+    this.parts = []; this.n = 0;
+    await this.ctx.stdout(s);
+  }
+}
+
+function _txInt(v, what) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || !/^[+-]?\d+$/.test(String(v).trim())) throw new Error(`invalid ${what}: '${v}'`);
+  return n;
+}
+
+// GNU size suffixes for head -c / tail -c / split -b: 1K = 1024, KB = 1000, etc.
+function parseSize(v) {
+  const m = /^([+-]?\d+)([kKMGTPE]?)(i?B?)$/.exec(String(v).trim());
+  if (!m) throw new Error(`invalid number: '${v}'`);
+  const pow = { '': 0, k: 1, K: 1, M: 2, G: 3, T: 4, P: 5, E: 6 }[m[2]];
+  const base = m[3] === 'B' ? 1000 : 1024;
+  return Number(m[1]) * base ** pow;
+}
+
+const _NL = 10;
+
+// ── cat ──
+
+async function _catCmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(argv, {
+    A: { s: 'A', l: 'show-all' }, b: { s: 'b', l: 'number-nonblank' }, e: { s: 'e' },
+    E: { s: 'E', l: 'show-ends' }, n: { s: 'n', l: 'number' }, s: { s: 's', l: 'squeeze-blank' },
+    t: { s: 't' }, T: { s: 'T', l: 'show-tabs' }, u: { s: 'u' }, v: { s: 'v', l: 'show-nonprinting' },
+  });
+  if (err) return usageError(ctx, 'cat', err);
+  const showEnds = o.A || o.e || o.E, showTabs = o.A || o.t || o.T, showNp = o.A || o.e || o.t || o.v;
+  let rc = 0;
+  const onErr = async (name, e) => { await ctx.stderr(`cat: ${name}: ${e.message || 'cannot read'}\n`); rc = 1; };
+  if (!ctx.vfs && pos.some((p) => p !== '-')) { await ctx.stderr('cat: no VFS configured\n'); return 1; }
+  const src = inputChunks(pos, ctx, onErr);
+  if (!(o.b || o.n || o.s || showEnds || showTabs || showNp)) {
+    for await (const c of src) await ctx.stdout(c);
+    return rc;
+  }
+  const out = new TextOut(ctx);
+  let num = 0, blankRun = 0, carry = '';
+  const np = (s) => s.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, (c) => c === '\x7f' ? '^?' : '^' + String.fromCharCode(c.charCodeAt(0) + 64));
+  const emit = (line, nl) => {
+    if (o.s) {
+      if (line === '') { if (++blankRun > 1) return false; } else blankRun = 0;
+    }
+    let s = line;
+    if (showNp) s = np(s);
+    if (showTabs) s = s.replace(/\t/g, '^I');
+    if (o.b ? line !== '' : o.n) s = String(++num).padStart(6) + '\t' + s;
+    if (nl) s += showEnds ? '$\n' : '\n';
+    return out.add(s);
+  };
+  for await (const t of textChunks(src)) {
+    const parts = (carry + t).split('\n');
+    carry = parts.pop();
+    for (const l of parts) if (emit(l, true)) await out.flush();
+  }
+  if (carry !== '') emit(carry, false);
+  await out.flush();
+  return rc;
+}
+
+// ── head ──
+
+// `head -5` → `head -n 5` (and grep -5 → -C 5): the old count-as-option form. Not when
+// the number is an option's value (`head -n -8` is "all but the last 8").
+const _VALUE_OPTS = new Set(['-n', '-c', '--lines', '--bytes', '-A', '-B', '-C', '-m', '-e', '-f']);
+function _countShorthand(argv, re, map) {
+  const out = [argv[0]];
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') { out.push(...argv.slice(i)); break; }
+    if (re.test(a) && !_VALUE_OPTS.has(argv[i - 1])) out.push(...map(a));
+    else out.push(a);
+  }
+  return out;
+}
+function _numericShort(argv, flag) {
+  return _countShorthand(argv, /^-\d+$/, (a) => [`-${flag}`, a.slice(1)]);
+}
+
+async function _headCmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(_numericShort(argv, 'n'), {
+    n: { s: 'n', l: 'lines', arg: true }, c: { s: 'c', l: 'bytes', arg: true },
+    q: { s: 'q', l: ['quiet', 'silent'] }, v: { s: 'v', l: 'verbose' },
+  });
+  if (err) return usageError(ctx, 'head', err);
+  let mode = 'n', spec = o.n ?? '10';
+  if (o.c != null) { mode = 'c'; spec = o.c; }
+  let count, allBut;
+  try { allBut = String(spec).startsWith('-'); count = Math.abs(parseSize(spec)); }
+  catch (e) { await ctx.stderr(`head: invalid number of ${mode === 'c' ? 'bytes' : 'lines'}: '${spec}'\n`); return 1; }
+  const names = pos.length ? pos : ['-'];
+  const headers = o.v || (names.length > 1 && !o.q);
+  let rc = 0, first = true;
+  for (const name of names) {
+    let src;
+    try { src = await openInput(name, ctx); }
+    catch (e) { await ctx.stderr(`head: cannot open '${name}' for reading: ${e.message}\n`); rc = 1; continue; }
+    if (headers) { await ctx.stdout(`${first ? '' : '\n'}==> ${name === '-' ? 'standard input' : name} <==\n`); }
+    first = false;
+    if (mode === 'c' && !allBut) {
+      let left = count;
+      if (left > 0) for await (const b of src) {
+        if (b.length >= left) { await ctx.stdout(b.subarray(0, left)); break; }
+        await ctx.stdout(b); left -= b.length;
+      }
+    } else if (mode === 'c') {
+      // all but the last N bytes: hold N back
+      let held = [], heldN = 0;
+      for await (const b of src) {
+        held.push(b); heldN += b.length;
+        if (heldN > count) {
+          const all = concatBytes(held);
+          await ctx.stdout(all.subarray(0, all.length - count));
+          held = [all.subarray(all.length - count)]; heldN = count;
+        }
+      }
+    } else if (!allBut) {
+      let left = count;
+      if (left > 0) for await (const b of src) {
+        let i = -1, cut = -1;
+        while ((i = b.indexOf(_NL, i + 1)) >= 0) { if (--left === 0) { cut = i + 1; break; } }
+        if (cut >= 0) { await ctx.stdout(b.subarray(0, cut)); break; }
+        await ctx.stdout(b);
+      }
+    } else {
+      // all but the last N lines: keep N complete lines back
+      const ring = [];
+      let carry = '';
+      const out = new TextOut(ctx);
+      for await (const t of textChunks(src)) {
+        const parts = (carry + t).split('\n');
+        carry = parts.pop();
+        for (const l of parts) {
+          ring.push(l);
+          if (ring.length > count && out.add(ring.shift() + '\n')) await out.flush();
+        }
+      }
+      if (carry !== '') { ring.push(carry); if (ring.length > count) out.add(ring.shift() + '\n'); }
+      await out.flush();
+    }
+  }
+  return rc;
+}
+
+// ── tail ──
+
+async function _tailFromEnd(ctx, full, size, count, lines) {
+  // Seek: read backwards in blocks until enough newlines are found, then copy forward.
+  const BLK = 65536;
+  let start = 0;
+  if (!lines) start = Math.max(0, size - count);
+  else if (count === 0) start = size;
+  else {
+    let seen = 0, pos = size, skipLast = true;
+    outer: while (pos > 0) {
+      const from = Math.max(0, pos - BLK);
+      const b = bytesOf(await ctx.vfs.readRange(full, from, pos - from));
+      for (let i = b.length - 1; i >= 0; i--) {
+        if (b[i] !== _NL) { skipLast = false; continue; }
+        if (skipLast && from + i === size - 1) { skipLast = false; continue; }
+        if (++seen === count) { start = from + i + 1; break outer; }
+      }
+      pos = from;
+    }
+  }
+  for (let off = start; off < size; off += 1 << 20) {
+    await ctx.stdout(bytesOf(await ctx.vfs.readRange(full, off, Math.min(1 << 20, size - off))));
+  }
+}
+
+async function _tailCmd(argv, ctx) {
+  const norm = _countShorthand(argv, /^[-+]\d+$/, (a) => ['-n', a.startsWith('+') ? a : a.slice(1)]);
+  const { o, pos, err } = parseOpts(norm, {
+    n: { s: 'n', l: 'lines', arg: true }, c: { s: 'c', l: 'bytes', arg: true },
+    q: { s: 'q', l: ['quiet', 'silent'] }, v: { s: 'v', l: 'verbose' }, f: { s: 'f', l: 'follow' },
+  });
+  if (err) return usageError(ctx, 'tail', err);
+  let mode = 'n', spec = o.n ?? '10';
+  if (o.c != null) { mode = 'c'; spec = o.c; }
+  let count;
+  const fromStart = String(spec).startsWith('+');
+  try { count = Math.abs(parseSize(String(spec).replace(/^\+/, ''))); }
+  catch { await ctx.stderr(`tail: invalid number of ${mode === 'c' ? 'bytes' : 'lines'}: '${spec}'\n`); return 1; }
+  const names = pos.length ? pos : ['-'];
+  const headers = o.v || (names.length > 1 && !o.q);
+  let rc = 0, first = true;
+  for (const name of names) {
+    let src;
+    try { src = await openInput(name, ctx); }
+    catch (e) { await ctx.stderr(`tail: cannot open '${name}' for reading: ${e.message}\n`); rc = 1; continue; }
+    if (headers) await ctx.stdout(`${first ? '' : '\n'}==> ${name === '-' ? 'standard input' : name} <==\n`);
+    first = false;
+    if (fromStart) {
+      // from line/byte K on: skip K-1, pass the rest through
+      let skip = Math.max(0, count - 1);
+      for await (const b of src) {
+        if (skip === 0) { await ctx.stdout(b); continue; }
+        if (mode === 'c') {
+          if (b.length <= skip) { skip -= b.length; continue; }
+          await ctx.stdout(b.subarray(skip)); skip = 0; continue;
+        }
+        let i = -1, cut = -1;
+        while ((i = b.indexOf(_NL, i + 1)) >= 0) { if (--skip === 0) { cut = i + 1; break; } }
+        if (cut >= 0 && cut < b.length) await ctx.stdout(b.subarray(cut));
+      }
+      continue;
+    }
+    // A seekable file: read only its end.
+    if (name !== '-' && typeof ctx.vfs.readRange === 'function' && typeof ctx.vfs.capabilities === 'function') {
+      const full = resolvePathIn(ctx, name);
+      let caps = null, st = null;
+      try { caps = await ctx.vfs.capabilities(full); st = await ctx.vfs.stat(full); } catch { /* stream it */ }
+      if (caps && caps.rangeReadable && caps.type !== 'memory' && st && typeof st.size === 'number') {
+        await _tailFromEnd(ctx, full, st.size, count, mode === 'n');
+        continue;
+      }
+    }
+    if (mode === 'c') {
+      let held = [], heldN = 0;
+      for await (const b of src) {
+        held.push(b); heldN += b.length;
+        if (heldN > 2 * count + 65536) { const all = concatBytes(held); held = [all.subarray(all.length - count)]; heldN = count; }
+      }
+      const all = concatBytes(held.length ? held : [new Uint8Array(0)]);
+      await ctx.stdout(all.subarray(Math.max(0, all.length - count)));
+      continue;
+    }
+    // last N lines: a ring of chunks would do, lines are simpler and the ring is small
+    const ring = [];
+    let carry = '';
+    for await (const t of textChunks(src)) {
+      const parts = (carry + t).split('\n');
+      carry = parts.pop();
+      for (const l of parts) { ring.push(l + '\n'); if (ring.length > count) ring.shift(); }
+    }
+    if (carry !== '') { ring.push(carry); if (ring.length > count) ring.shift(); }
+    if (ring.length) await ctx.stdout(ring.join(''));
+  }
+  return rc;
+}
+
+// ── wc ──
+
+async function _wcCmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(argv, {
+    l: { s: 'l', l: 'lines' }, w: { s: 'w', l: 'words' }, c: { s: 'c', l: 'bytes' },
+    m: { s: 'm', l: 'chars' }, L: { s: 'L', l: 'max-line-length' },
+  });
+  if (err) return usageError(ctx, 'wc', err);
+  const none = !o.l && !o.w && !o.c && !o.m && !o.L;
+  const show = { l: o.l || none, w: o.w || none, m: o.m, c: o.c || none, L: o.L };
+  const names = pos.length ? pos : ['-'];
+  const rows = [];
+  const tot = { l: 0, w: 0, m: 0, c: 0, L: 0 };
+  let rc = 0;
+  for (const name of names) {
+    let src;
+    try { src = await openInput(name, ctx); }
+    catch (e) { await ctx.stderr(`wc: ${name}: ${e.message}\n`); rc = 1; continue; }
+    let l = 0, w = 0, m = 0, c = 0, L = 0, col = 0, inWord = false;
+    for await (const b of src) {
+      c += b.length;
+      for (let i = 0; i < b.length; i++) {
+        const x = b[i];
+        const cont = (x & 0xc0) === 0x80;
+        if (!cont) m++;
+        if (x === 10) { l++; if (col > L) L = col; col = 0; inWord = false; continue; }
+        if (x === 32 || (x >= 9 && x <= 13)) { inWord = false; if (x === 9) col = (col + 8) & ~7; else if (x === 32) col++; continue; }
+        if (!cont) col++;
+        if (!inWord) { w++; inWord = true; }
+      }
+    }
+    if (col > L) L = col;
+    rows.push({ name, l, w, m, c, L });
+    tot.l += l; tot.w += w; tot.m += m; tot.c += c; tot.L = Math.max(tot.L, L);
+  }
+  if (rows.length > 1) rows.push({ name: 'total', ...tot });
+  const keys = ['l', 'w', 'm', 'c', 'L'].filter((k) => show[k]);
+  // GNU: one column alone, from one file, prints unpadded; otherwise the width of the
+  // largest number (at least 7 when reading stdin).
+  let width = 1;
+  for (const r of rows) for (const k of keys) width = Math.max(width, String(r[k]).length);
+  if (names.includes('-') && !(keys.length === 1 && rows.length === 1)) width = Math.max(width, 7);
+  if (keys.length === 1 && rows.length === 1) width = 1;
+  let s = '';
+  for (const r of rows) {
+    s += keys.map((k) => String(r[k]).padStart(width)).join(' ');
+    s += r.name === '-' ? '\n' : ` ${r.name}\n`;
+  }
+  await ctx.stdout(s);
+  return rc;
+}
+
+// ── grep ──
+
+async function* _grepWalk(ctx, dir, display, o) {
+  let names;
+  try { names = await ctx.vfs.readdir(dir); } catch (e) { yield { error: `${display}: ${e.message || 'cannot read'}` }; return; }
+  names = [...names].sort();
+  for (const n of names) {
+    const full = dir.endsWith('/') ? dir + n : dir + '/' + n;
+    const disp = display === '.' && !o._dotExplicit ? n : (display.endsWith('/') ? display + n : display + '/' + n);
+    let st;
+    try { st = await ctx.vfs.stat(full); } catch { continue; }
+    if (st.type === 'directory') {
+      if (o['exclude-dir'].some((g) => _globTest(g, n))) continue;
+      yield* _grepWalk(ctx, full, disp, o);
+    } else {
+      if (o.include.length && !o.include.some((g) => _globTest(g, n))) continue;
+      if (o.exclude.some((g) => _globTest(g, n))) continue;
+      yield { name: disp, full };
+    }
+  }
+}
+
+function _globTest(glob, name) {
+  let re = '^';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*') re += '.*';
+    else if (c === '?') re += '.';
+    else if (c === '[') { const j = glob.indexOf(']', i + 1); if (j > i) { re += '[' + glob.slice(i + 1, j).replace(/^!/, '^').replace(/\\/g, '\\\\') + ']'; i = j; } else re += '\\['; }
+    else re += escapeRegExp(c);
+  }
+  return new RegExp(re + '$').test(name);
+}
+
+async function _grepCmd(argv, ctx) {
+  // -NUM is context, like -C NUM
+  const norm = _countShorthand(argv, /^-\d+$/, (a) => ['-C', a.slice(1)]);
+  const { o, pos, err } = parseOpts(norm, {
+    E: { s: 'E', l: 'extended-regexp' }, F: { s: 'F', l: 'fixed-strings' }, G: { s: 'G', l: 'basic-regexp' },
+    P: { s: 'P', l: 'perl-regexp' },
+    e: { s: 'e', l: 'regexp', arg: true, multi: true }, f: { s: 'f', l: 'file', arg: true, multi: true },
+    i: { s: 'i', l: 'ignore-case' }, y: { s: 'y' }, noi: { l: 'no-ignore-case' },
+    v: { s: 'v', l: 'invert-match' }, w: { s: 'w', l: 'word-regexp' }, x: { s: 'x', l: 'line-regexp' },
+    c: { s: 'c', l: 'count' }, l: { s: 'l', l: 'files-with-matches' }, L: { s: 'L', l: 'files-without-match' },
+    o: { s: 'o', l: 'only-matching' }, q: { s: 'q', l: ['quiet', 'silent'] }, s: { s: 's', l: 'no-messages' },
+    m: { s: 'm', l: 'max-count', arg: true }, n: { s: 'n', l: 'line-number' }, b: { s: 'b', l: 'byte-offset' },
+    H: { s: 'H', l: 'with-filename' }, h: { s: 'h', l: 'no-filename' }, label: { l: 'label', arg: true },
+    A: { s: 'A', l: 'after-context', arg: true }, B: { s: 'B', l: 'before-context', arg: true },
+    C: { s: 'C', l: 'context', arg: true },
+    r: { s: 'r', l: 'recursive' }, R: { s: 'R', l: 'dereference-recursive' },
+    include: { l: 'include', arg: true, multi: true }, exclude: { l: 'exclude', arg: true, multi: true },
+    'exclude-dir': { l: 'exclude-dir', arg: true, multi: true },
+    a: { s: 'a', l: 'text' }, I: { s: 'I' }, binaryFiles: { l: 'binary-files', arg: true },
+    color: { l: ['color', 'colour'], arg: true, optArg: 'auto' }, T: { s: 'T', l: 'initial-tab' },
+    Z: { s: 'Z', l: 'null' }, U: { s: 'U', l: 'binary' }, z: { s: 'z', l: 'null-data' },
+  });
+  if (err) return usageError(ctx, 'grep', err, 2);
+  const say = async (msg) => { if (!o.s) await ctx.stderr(`grep: ${msg}\n`); };
+  // patterns
+  let pats = [...o.e];
+  for (const f of o.f) {
+    try { pats.push(...(await readAllText(await openInput(f, ctx))).replace(/\n$/, '').split('\n')); }
+    catch (e) { await ctx.stderr(`grep: ${f}: ${e.message}\n`); return 2; }
+  }
+  let files = pos;
+  if (!o.e.length && !o.f.length) {
+    if (!pos.length) return usageError(ctx, 'grep', 'no pattern given', 2);
+    pats = [pos[0]]; files = pos.slice(1);
+  }
+  pats = pats.flatMap((p) => p.split('\n'));
+  const icase = (o.i || o.y) && !o.noi;
+  const flags = icase ? 'i' : '';
+  let res;
+  try {
+    res = pats.map((p) => {
+      let src = o.F ? escapeRegExp(p) : o.P ? p : posixRegExp(p, { ere: o.E }).source;
+      if (o.x) src = `^(?:${src})$`;
+      else if (o.w) src = `(?<![\\w])(?:${src})(?![\\w])`;
+      return new RegExp(src, flags);
+    });
+  } catch (e) { await ctx.stderr(`grep: ${e.message}\n`); return 2; }
+  const oneRe = res.length === 1 ? res[0] : null;
+  const matches = (line) => oneRe ? oneRe.test(line) : res.some((r) => r.test(line));
+  const allMatches = (line) => {
+    const found = [];
+    for (const r of res) {
+      const g = new RegExp(r.source, r.flags + 'g');
+      for (const m of line.matchAll(g)) if (m[0] !== '') found.push([m.index, m[0]]);
+    }
+    found.sort((a, b) => a[0] - b[0] || b[1].length - a[1].length);
+    const out = []; let end = -1;
+    for (const [i, s] of found) if (i >= end) { out.push(s); end = i + s.length; }
+    return out;
+  };
+  const after = o.A != null ? _txInt(o.A, 'context length') : (o.C != null ? _txInt(o.C, 'context length') : 0);
+  const before = o.B != null ? _txInt(o.B, 'context length') : (o.C != null ? _txInt(o.C, 'context length') : 0);
+  const maxCount = o.m != null ? _txInt(o.m, 'max count') : Infinity;
+  const recursive = o.r || o.R;
+  if (!files.length) files = recursive ? ['.'] : ['-'];
+  const multi = files.length > 1 || recursive;
+  const withName = o.H || (multi && !o.h);
+  const binMode = o.a ? 'text' : (o.I ? 'without-match' : (o.binaryFiles || 'binary'));
+  const sep0 = o.Z ? '\0' : null;
+
+  let selectedAny = false, errored = false, quitAll = false;
+  const out = new TextOut(ctx);
+
+  // inputs: operands, with directories expanded under -r
+  async function* inputs() {
+    for (const f of files) {
+      if (f === '-') { yield { name: o.label ?? '(standard input)', stdin: true }; continue; }
+      if (!ctx.vfs) { yield { error: `${f}: no VFS configured` }; continue; }
+      const full = resolvePathIn(ctx, f);
+      let st;
+      try { st = await ctx.vfs.stat(full); } catch { yield { error: `${f}: No such file or directory` }; continue; }
+      if (st.type === 'directory') {
+        if (!recursive) { yield { error: `${f}: Is a directory` }; continue; }
+        o._dotExplicit = files.length > 1 || pos.includes('.');
+        yield* _grepWalk(ctx, full, f, o);
+        continue;
+      }
+      yield { name: f, full };
+    }
+  }
+
+  for await (const inp of inputs()) {
+    if (quitAll) break;
+    if (inp.error) { errored = true; await say(inp.error); continue; }
+    const src = inp.stdin ? stdinChunks(ctx) : fileChunks(ctx.vfs, inp.full);
+    const prefix = (n, sepc) => (withName ? inp.name + (sep0 ?? sepc) : '') + (o.n ? n + sepc : '');
+    let count = 0, lineNo = 0, lastPrinted = 0, pendingAfter = 0;
+    const beforeBuf = [];
+    let binary = null, binaryChecked = false, stop = false;
+    let carry = '';
+    const dec = utf8Stream();
+    const handleLine = async (line) => {
+      lineNo++;
+      const sel = matches(line) !== !!o.v;
+      if (sel) {
+        count++;
+        selectedAny = true;
+        if (o.q) { quitAll = true; stop = true; return; }
+        if (o.l || o.L) { stop = true; return; }
+        if (binary) { stop = true; return; }
+        if (!o.c) {
+          if (before || after) {
+            if (lastPrinted && lineNo - beforeBuf.length > lastPrinted + 1) out.add('--\n');
+            for (const [bn, bl] of beforeBuf) out.add(prefix(bn, '-') + bl + '\n');
+            beforeBuf.length = 0;
+          }
+          if (o.o) { if (!o.v) for (const m of allMatches(line)) out.add(prefix(lineNo, ':') + m + '\n'); }
+          else out.add(prefix(lineNo, ':') + line + '\n');
+          lastPrinted = lineNo;
+          pendingAfter = after;
+        }
+        if (count >= maxCount) { stop = true; }
+      } else if (!o.c && !o.l && !o.L) {
+        if (pendingAfter > 0) { out.add(prefix(lineNo, '-') + line + '\n'); lastPrinted = lineNo; pendingAfter--; }
+        else if (before) { beforeBuf.push([lineNo, line]); if (beforeBuf.length > before) beforeBuf.shift(); }
+      }
+      if (out.n >= 65536) await out.flush();
+    };
+    try {
+      for await (const b of src) {
+        if (!binaryChecked) {
+          binaryChecked = true;
+          if (binMode !== 'text' && b.subarray(0, 32768).indexOf(0) >= 0) {
+            if (binMode === 'without-match') break;
+            binary = true;
+          }
+        }
+        const parts = (carry + dec.push(b)).split('\n');
+        carry = parts.pop();
+        for (const line of parts) { await handleLine(line); if (stop) break; }
+        if (stop) break;
+      }
+      if (!stop) {
+        const rest = carry + dec.end();
+        if (rest !== '') await handleLine(rest);
+      }
+      // trailing context after -m stops reading: GNU prints it; a stopped stream can't, so this is the one difference
+    } catch (e) {
+      errored = true; await say(`${inp.name}: ${e.message || 'cannot read'}`); continue;
+    }
+    if (o.q) { if (quitAll) break; continue; }
+    if (o.l) { if (count) out.add(inp.name + (sep0 ?? '\n')); }
+    else if (o.L) { if (!count) out.add(inp.name + (sep0 ?? '\n')); }
+    else if (o.c) out.add((withName ? inp.name + (sep0 ?? ':') : '') + count + '\n');
+    else if (binary && count) { await out.flush(); await ctx.stderr(`grep: ${inp.name}: binary file matches\n`); }
+    await out.flush();
+  }
+  await out.flush();
+  if (o.q && selectedAny) return 0;
+  if (errored) return 2;
+  if (o.L) return 0;
+  return selectedAny ? 0 : 1;
+}
+
+// ── sort ──
+
+const _MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+function _sortKeyDefs(keys, global) {
+  return keys.map((k) => {
+    const m = /^(\d+)(?:\.(\d+))?([bdfgiMhnRrV]*)(?:,(\d+)(?:\.(\d+))?([bdfgiMhnRrV]*))?$/.exec(k);
+    if (!m) throw new Error(`invalid key: '${k}'`);
+    const own = (m[3] || '') + (m[6] || '');
+    // a key with flags of its own ignores the global ones (GNU)
+    const flags = own ? Object.fromEntries([...own].map((c) => [c, true])) : { ...global };
+    return {
+      f1: +m[1], c1: m[2] ? +m[2] : 1, f2: m[4] ? +m[4] : Infinity, c2: m[5] ? +m[5] : 0,
+      b1: own.includes('b') || (!own && global.b), b2: m[6]?.includes('b') || (!own && global.b), flags,
+    };
+  });
+}
+
+function _sortFields(line, t) {
+  // → array of [start, end) offsets per field; without -t a field is its leading blanks + the non-blanks
+  const out = [];
+  if (t != null) {
+    let s = 0;
+    for (;;) { const i = line.indexOf(t, s); if (i < 0) { out.push([s, line.length]); break; } out.push([s, i]); s = i + t.length; }
+    return out;
+  }
+  let i = 0;
+  while (i < line.length) {
+    const s = i;
+    while (i < line.length && (line[i] === ' ' || line[i] === '\t')) i++;
+    while (i < line.length && line[i] !== ' ' && line[i] !== '\t') i++;
+    out.push([s, i]);
+  }
+  if (!out.length) out.push([0, 0]);
+  return out;
+}
+
+function _sortExtract(line, k, t) {
+  const fs = _sortFields(line, t);
+  const blank = (s, i) => { while (i < s.length && (s[i] === ' ' || s[i] === '\t')) i++; return i; };
+  if (k.f1 > fs.length) return '';
+  let [s0] = fs[k.f1 - 1];
+  if (k.b1) s0 = blank(line, s0);
+  s0 = Math.min(s0 + k.c1 - 1, line.length);
+  let e;
+  if (k.f2 === Infinity || k.f2 > fs.length) e = line.length;
+  else if (k.c2 === 0) e = fs[k.f2 - 1][1];
+  else { let s2 = fs[k.f2 - 1][0]; if (k.b2) s2 = blank(line, s2); e = Math.min(s2 + k.c2, line.length); }
+  return e > s0 ? line.slice(s0, e) : '';
+}
+
+function _sortCmpFor(f) {
+  const prep = (s) => {
+    if (f.b) s = s.replace(/^[ \t]+/, '');
+    if (f.d) s = s.replace(/[^ \t0-9A-Za-z]/g, '');
+    if (f.i) s = s.replace(/[\x00-\x1f\x7f]/g, '');
+    if (f.f) s = s.toUpperCase();
+    return s;
+  };
+  const byte = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  if (f.n) {
+    const num = (s) => { const m = /^\s*(-?)0*(\d*)(?:\.(\d*))?/.exec(s); const v = parseFloat((m[1] || '') + (m[2] || '0') + '.' + (m[3] || '0')); return Number.isFinite(v) ? v : 0; };
+    return (a, b) => num(a) - num(b);
+  }
+  if (f.g) {
+    const num = (s) => { const v = parseFloat(s); return Number.isNaN(v) ? -Infinity : v; };
+    return (a, b) => { const x = num(a), y = num(b); return x === y ? 0 : x < y ? -1 : 1; };
+  }
+  if (f.h) {
+    const num = (s) => { const m = /^\s*(-?\d*\.?\d+)\s*([KMGTPEZY]?)/i.exec(s); if (!m) return 0; return parseFloat(m[1]) * 1024 ** (m[2] ? 'KMGTPEZY'.indexOf(m[2].toUpperCase()) + 1 : 0); };
+    return (a, b) => num(a) - num(b);
+  }
+  if (f.M) {
+    const mon = (s) => _MONTHS.indexOf(s.trim().slice(0, 3).toUpperCase()) + 1;
+    return (a, b) => mon(a) - mon(b);
+  }
+  if (f.V) {
+    const parts = (s) => s.match(/\d+|\D+/g) || [];
+    return (a, b) => {
+      const x = parts(a), y = parts(b);
+      for (let i = 0; i < Math.min(x.length, y.length); i++) {
+        const p = x[i], q = y[i];
+        const dp = /^\d/.test(p), dq = /^\d/.test(q);
+        const c = dp && dq ? (BigInt(p) < BigInt(q) ? -1 : BigInt(p) > BigInt(q) ? 1 : 0) : byte(p, q);
+        if (c) return c;
+      }
+      return x.length - y.length;
+    };
+  }
+  return (a, b) => byte(prep(a), prep(b));
+}
+
+async function _sortCmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(argv, {
+    b: { s: 'b', l: 'ignore-leading-blanks' }, d: { s: 'd', l: 'dictionary-order' },
+    f: { s: 'f', l: 'ignore-case' }, g: { s: 'g', l: 'general-numeric-sort' }, i: { s: 'i', l: 'ignore-nonprinting' },
+    M: { s: 'M', l: 'month-sort' }, h: { s: 'h', l: 'human-numeric-sort' }, n: { s: 'n', l: 'numeric-sort' },
+    R: { s: 'R', l: 'random-sort' }, r: { s: 'r', l: 'reverse' }, V: { s: 'V', l: 'version-sort' },
+    c: { s: 'c', l: 'check', arg: false }, C: { s: 'C' }, k: { s: 'k', l: 'key', arg: true, multi: true },
+    m: { s: 'm', l: 'merge' }, o: { s: 'o', l: 'output', arg: true }, s: { s: 's', l: 'stable' },
+    t: { s: 't', l: 'field-separator', arg: true }, u: { s: 'u', l: 'unique' }, z: { s: 'z', l: 'zero-terminated' },
+    S: { s: 'S', l: 'buffer-size', arg: true }, T: { s: 'T', l: 'temporary-directory', arg: true },
+    parallel: { l: 'parallel', arg: true },
+  });
+  if (err) return usageError(ctx, 'sort', err, 2);
+  const global = {};
+  for (const c of 'bdfgiMhnRrV') if (o[c]) global[c] = true;
+  let keys;
+  try { keys = _sortKeyDefs(o.k, global); } catch (e) { await ctx.stderr(`sort: ${e.message}\n`); return 2; }
+  const t = o.t == null ? null : (o.t === '\\0' ? '\0' : o.t);
+  const recSep = o.z ? '\0' : '\n';
+  let lines = [];
+  let rc = 0;
+  for (const name of (pos.length ? pos : ['-'])) {
+    try {
+      const text = await readAllText(await openInput(name, ctx));
+      if (text === '') continue;
+      const ls = (text.endsWith(recSep) ? text.slice(0, -1) : text).split(recSep);
+      for (const l of ls) lines.push(l);
+    } catch (e) { await ctx.stderr(`sort: cannot read: ${name}: ${e.message}\n`); return 2; }
+  }
+  // comparators: each key (or the whole line), then the whole line bytewise unless -s/-u
+  const parts = keys.length ? keys.map((k) => ({ get: (l) => _sortExtract(l, k, t), cmp: _sortCmpFor(k.flags), r: !!k.flags.r, R: !!k.flags.R }))
+                            : [{ get: (l) => l, cmp: _sortCmpFor(global), r: !!global.r, R: !!global.R }];
+  const salt = Math.random().toString(36);
+  const rnd = new Map();
+  const rkey = (s) => { if (!rnd.has(s)) rnd.set(s, Math.random()); return rnd.get(s); };
+  const keyCmp = (a, b) => {
+    for (const p of parts) {
+      const x = p.get(a), y = p.get(b);
+      let c = p.R ? (x === y ? 0 : rkey(salt + x) - rkey(salt + y)) : p.cmp(x, y);
+      if (c && p.r) c = -c;
+      if (c) return c;
+    }
+    return 0;
+  };
+  const lastResort = !(o.s || o.u);
+  const cmp = (a, b) => {
+    const c = keyCmp(a, b);
+    if (c || !lastResort) return c;
+    const d = a < b ? -1 : a > b ? 1 : 0;
+    return global.r ? -d : d;
+  };
+  if (o.c || o.C) {
+    for (let i = 1; i < lines.length; i++) {
+      const c = cmp(lines[i - 1], lines[i]);
+      if (c > 0 || (o.u && keyCmp(lines[i - 1], lines[i]) === 0)) {
+        if (!o.C) await ctx.stderr(`sort: ${pos[0] || '-'}:${i + 1}: disorder: ${lines[i]}\n`);
+        return 1;
+      }
+    }
+    return 0;
+  }
+  lines = lines.map((l, i) => [l, i]).sort((a, b) => cmp(a[0], b[0]) || a[1] - b[1]).map((x) => x[0]);
+  if (o.u) {
+    const u = [];
+    for (const l of lines) if (!u.length || keyCmp(u[u.length - 1], l) !== 0) u.push(l);
+    lines = u;
+  }
+  const text = lines.length ? lines.join(recSep) + recSep : '';
+  if (o.o) {
+    try { const sink = await openFileSink(ctx.vfs, resolvePathIn(ctx, o.o)); await sink.write(text); await sink.close(); }
+    catch (e) { await ctx.stderr(`sort: ${o.o}: ${e.message}\n`); return 2; }
+  } else {
+    for (let i = 0; i < text.length; i += 1 << 20) await ctx.stdout(text.slice(i, i + (1 << 20)));
+  }
+  return rc;
+}
+
+// ── uniq ──
+
+async function _uniqCmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(argv, {
+    c: { s: 'c', l: 'count' }, d: { s: 'd', l: 'repeated' }, D: { s: 'D', l: 'all-repeated' },
+    u: { s: 'u', l: 'unique' }, i: { s: 'i', l: 'ignore-case' }, f: { s: 'f', l: 'skip-fields', arg: true },
+    s: { s: 's', l: 'skip-chars', arg: true }, w: { s: 'w', l: 'check-chars', arg: true }, z: { s: 'z', l: 'zero-terminated' },
+  });
+  if (err) return usageError(ctx, 'uniq', err);
+  const skipF = o.f ? +o.f : 0, skipC = o.s ? +o.s : 0, checkW = o.w != null ? +o.w : Infinity;
+  const key = (l) => {
+    let s = l;
+    if (skipF) { const m = new RegExp(`^(?:[ \\t]*[^ \\t]+){${skipF}}`).exec(s); s = m ? s.slice(m[0].length) : ''; }
+    if (skipC) s = s.slice(skipC);
+    if (checkW !== Infinity) s = s.slice(0, checkW);
+    return o.i ? s.toLowerCase() : s;
+  };
+  let src;
+  try { src = await openInput(pos[0] || '-', ctx); }
+  catch (e) { await ctx.stderr(`uniq: ${pos[0]}: ${e.message}\n`); return 1; }
+  let sink = null;
+  if (pos[1]) {
+    try { sink = await openFileSink(ctx.vfs, resolvePathIn(ctx, pos[1])); }
+    catch (e) { await ctx.stderr(`uniq: ${pos[1]}: ${e.message}\n`); return 1; }
+  }
+  const outText = { parts: [], n: 0 };
+  const put = async (s) => {
+    outText.parts.push(s); outText.n += s.length;
+    if (outText.n >= 65536) { const t = outText.parts.join(''); outText.parts = []; outText.n = 0; if (sink) await sink.write(t); else await ctx.stdout(t); }
+  };
+  let prev = null, prevKey = null, run = [];
+  const emit = async () => {
+    if (prev === null) return;
+    const n = run.length;
+    if (o.D) { if (n > 1) for (const l of run) await put(l + '\n'); return; }
+    if (o.d && n < 2) return;
+    if (o.u && n > 1) return;
+    await put((o.c ? String(n).padStart(7) + ' ' : '') + prev + '\n');
+  };
+  for await (const batch of lineBatches(src, {}, o.z ? '\0' : '\n')) {
+    for (const l of batch) {
+      const k = key(l);
+      if (prev !== null && k === prevKey) { run.push(l); continue; }
+      await emit();
+      prev = l; prevKey = k; run = [l];
+    }
+  }
+  await emit();
+  const t = outText.parts.join('');
+  if (sink) { await sink.write(t); await sink.close(); } else if (t) await ctx.stdout(t);
+  return 0;
+}
+
+// ── cut ──
+
+function _cutList(spec) {
+  const r = [];
+  for (const part of String(spec).split(/[, ]+/).filter(Boolean)) {
+    const m = /^(\d*)(-?)(\d*)$/.exec(part);
+    if (!m || (m[1] === '' && m[3] === '' )) throw new Error(`invalid range: '${part}'`);
+    const lo = m[1] === '' ? 1 : +m[1];
+    const hi = m[2] ? (m[3] === '' ? Infinity : +m[3]) : lo;
+    if (lo < 1) throw new Error('fields and positions are numbered from 1');
+    if (hi < lo) throw new Error('invalid decreasing range');
+    r.push([lo, hi]);
+  }
+  return (i) => r.some(([a, b]) => i >= a && i <= b);
+}
+
+async function _cutCmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(argv, {
+    b: { s: 'b', l: 'bytes', arg: true }, c: { s: 'c', l: 'characters', arg: true }, f: { s: 'f', l: 'fields', arg: true },
+    d: { s: 'd', l: 'delimiter', arg: true }, s: { s: 's', l: 'only-delimited' }, n: { s: 'n' },
+    complement: { l: 'complement' }, od: { l: 'output-delimiter', arg: true }, z: { s: 'z', l: 'zero-terminated' },
+  });
+  if (err) return usageError(ctx, 'cut', err);
+  const modes = [o.b, o.c, o.f].filter((x) => x != null).length;
+  if (modes !== 1) return usageError(ctx, 'cut', modes ? 'only one type of list may be specified' : 'you must specify a list of bytes, characters, or fields');
+  let inList;
+  try { inList = _cutList(o.b ?? o.c ?? o.f); } catch (e) { return usageError(ctx, 'cut', e.message); }
+  const pick = o.complement ? (i) => !inList(i) : inList;
+  const d = o.d ?? '\t';
+  if (o.f != null && d.length !== 1) return usageError(ctx, 'cut', 'the delimiter must be a single character');
+  const od = o.od ?? (o.f != null ? d : '');
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const cutLine = (line) => {
+    if (o.f != null) {
+      if (!line.includes(d)) return o.s ? null : line;
+      const fs = line.split(d);
+      const keep = [];
+      for (let i = 0; i < fs.length; i++) if (pick(i + 1)) keep.push(fs[i]);
+      return keep.join(od);
+    }
+    const units = o.b != null ? enc.encode(line) : [...line];
+    if (o.b != null) {
+      const keep = [];
+      for (let i = 0; i < units.length; i++) if (pick(i + 1)) keep.push(units[i]);
+      return dec.decode(new Uint8Array(keep));
+    }
+    let s = '';
+    for (let i = 0; i < units.length; i++) if (pick(i + 1)) s += units[i];
+    return s;
+  };
+  let rc = 0;
+  const onErr = async (name, e) => { await ctx.stderr(`cut: ${name}: ${e.message}\n`); rc = 1; };
+  const out = new TextOut(ctx);
+  const sep = o.z ? '\0' : '\n';
+  for await (const batch of lineBatches(inputChunks(pos, ctx, onErr), {}, sep)) {
+    for (const l of batch) { const r = cutLine(l); if (r !== null) out.add(r + sep); }
+    if (out.n >= 65536) await out.flush();
+  }
+  await out.flush();
+  return rc;
+}
+
+// ── tee ──
+
+async function _teeCmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(argv, {
+    a: { s: 'a', l: 'append' }, i: { s: 'i', l: 'ignore-interrupts' }, p: { s: 'p' }, op: { l: 'output-error', arg: true, optArg: 'warn' },
+  });
+  if (err) return usageError(ctx, 'tee', err);
+  if (pos.length && !ctx.vfs) { await ctx.stderr('tee: no VFS configured for file targets\n'); return 1; }
+  let rc = 0;
+  const sinks = [];
+  for (const p of pos) {
+    try { sinks.push({ p, s: await openFileSink(ctx.vfs, resolvePathIn(ctx, p), { append: o.a }) }); }
+    catch (e) { await ctx.stderr(`tee: ${p}: ${e.message || 'cannot write'}\n`); rc = 1; }
+  }
+  let stdoutGone = false;
+  try {
+    for await (const b of stdinChunks(ctx)) {
+      if (!stdoutGone) {
+        try { await ctx.stdout(b); }
+        catch (e) { if (e && e._pipeClosed) stdoutGone = true; else throw e; }
+      }
+      for (const x of sinks) {
+        if (x.dead) continue;
+        try { await x.s.write(b); } catch (e) { await ctx.stderr(`tee: ${x.p}: ${e.message}\n`); x.dead = true; rc = 1; }
+      }
+    }
+  } finally {
+    for (const x of sinks) {
+      try { await x.s.close(); } catch (e) { await ctx.stderr(`tee: ${x.p}: ${e.message}\n`); rc = 1; }
+    }
+  }
+  return rc;
+}
+
+// ── tr ──
+
+const _TR_CLASS = {
+  alpha: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', digit: '0123456789',
+  upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower: 'abcdefghijklmnopqrstuvwxyz',
+  space: ' \t\n\r\f\v', blank: ' \t', xdigit: '0123456789ABCDEFabcdef',
+};
+_TR_CLASS.alnum = _TR_CLASS.digit + _TR_CLASS.alpha;
+_TR_CLASS.punct = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).filter((c) => /[!-\/:-@\[-`{-~]/.test(c)).join('');
+_TR_CLASS.print = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
+_TR_CLASS.graph = _TR_CLASS.print.slice(1);
+_TR_CLASS.cntrl = Array.from({ length: 32 }, (_, i) => String.fromCharCode(i)).join('') + '\x7f';
+
+// Expand a tr SET to an array of characters. `fillTo`: the length [c*] repeats fill.
+function _trSet(spec, fillTo = 0) {
+  const out = [];
+  let fillAt = -1, fillCh = '';
+  const esc = (s, i) => {
+    const c = s[i + 1];
+    if (c === undefined) return ['\\', 1];
+    if (/[0-7]/.test(c)) { const m = /^[0-7]{1,3}/.exec(s.slice(i + 1)); return [String.fromCharCode(parseInt(m[0], 8)), 1 + m[0].length]; }
+    const map = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', f: '\f', v: '\v', '\\': '\\' };
+    return [map[c] ?? c, 2];
+  };
+  let i = 0;
+  while (i < spec.length) {
+    let m;
+    if ((m = /^\[:([a-z]+):\]/.exec(spec.slice(i)))) {
+      if (!_TR_CLASS[m[1]]) throw new Error(`invalid character class '${m[1]}'`);
+      out.push(..._TR_CLASS[m[1]]); i += m[0].length; continue;
+    }
+    if ((m = /^\[=(.)=\]/.exec(spec.slice(i)))) { out.push(m[1]); i += m[0].length; continue; }
+    if ((m = /^\[(\\?[^\]]|\\[0-7]{1,3})\*(\d*)\]/.exec(spec.slice(i)))) {
+      const ch = m[1].startsWith('\\') ? esc(m[1], 0)[0] : m[1];
+      if (m[2] === '' || +m[2] === 0) { fillAt = out.length; fillCh = ch; }
+      else for (let k = 0; k < +m[2]; k++) out.push(ch);
+      i += m[0].length; continue;
+    }
+    let ch, n;
+    if (spec[i] === '\\') [ch, n] = esc(spec, i); else { ch = spec[i]; n = 1; }
+    if (spec[i + n] === '-' && i + n + 1 < spec.length) {
+      let hi, n2;
+      if (spec[i + n + 1] === '\\') [hi, n2] = esc(spec, i + n + 1); else { hi = spec[i + n + 1]; n2 = 1; }
+      const a = ch.codePointAt(0), b = hi.codePointAt(0);
+      if (b < a) throw new Error(`range-endpoints of '${ch}-${hi}' are in reverse collating sequence order`);
+      for (let c = a; c <= b; c++) out.push(String.fromCodePoint(c));
+      i += n + 1 + n2; continue;
+    }
+    out.push(ch); i += n;
+  }
+  if (fillAt >= 0) {
+    const need = Math.max(0, fillTo - out.length);
+    out.splice(fillAt, 0, ...Array(need).fill(fillCh));
+  }
+  return out;
+}
+
+async function _trCmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(argv, {
+    c: { s: 'c', l: 'complement' }, C: { s: 'C' }, d: { s: 'd', l: 'delete' },
+    s: { s: 's', l: 'squeeze-repeats' }, t: { s: 't', l: 'truncate-set1' },
+  });
+  if (err) return usageError(ctx, 'tr', err);
+  const comp = o.c || o.C;
+  const need = (o.d && !o.s) ? 1 : (o.d && o.s) ? 2 : (o.s && pos.length < 2) ? 1 : 2;
+  if (pos.length < need) return usageError(ctx, 'tr', pos.length ? `missing operand after '${pos[pos.length - 1]}'` : 'missing operand');
+  let set1, set2 = null;
+  try {
+    set1 = _trSet(pos[0]);
+    if (pos.length > 1) set2 = _trSet(pos[1], set1.length);
+  } catch (e) { return usageError(ctx, 'tr', e.message); }
+  const in1 = new Set(set1);
+  const inSet1 = comp ? (c) => !in1.has(c) : (c) => in1.has(c);
+  const translating = !o.d && set2 !== null;
+  let map = null, compTo = null;
+  if (translating) {
+    if (o.t && !comp) set1 = set1.slice(0, set2.length);
+    if (!set2.length) return usageError(ctx, 'tr', 'when not truncating set1, string2 must be non-empty');
+    if (comp) compTo = set2[set2.length - 1];
+    else {
+      map = new Map();
+      for (let k = 0; k < set1.length; k++) map.set(set1[k], set2[Math.min(k, set2.length - 1)]);
+    }
+  }
+  const sq = o.s ? new Set(translating || (o.d && set2) ? set2 : set1) : null;
+  const sqTest = o.s ? ((translating || o.d) ? (c) => sq.has(c) : inSet1) : null;
+  let last = null;
+  for await (const t of textChunks(stdinChunks(ctx))) {
+    let out = '';
+    for (const ch of t) {
+      let c = ch;
+      if (o.d && inSet1(c)) continue;
+      if (translating && inSet1(c)) c = comp ? compTo : map.get(c);
+      if (sqTest && c === last && sqTest(c)) continue;
+      out += c; last = c;
+    }
+    if (out) await ctx.stdout(out);
+  }
+  return 0;
+}
+
+// ── base64 ──
+
+async function _base64Cmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(argv, {
+    d: { s: 'd', l: 'decode' }, i: { s: 'i', l: 'ignore-garbage' }, w: { s: 'w', l: 'wrap', arg: true },
+  });
+  if (err) return usageError(ctx, 'base64', err);
+  let src;
+  try { src = await openInput(pos[0] || '-', ctx); }
+  catch (e) { await ctx.stderr(`base64: ${pos[0]}: ${e.message}\n`); return 1; }
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  if (o.d) {
+    const val = new Int16Array(128).fill(-1);
+    for (let k = 0; k < 64; k++) val[A.charCodeAt(k)] = k;
+    let acc = 0, bits = 0, pad = false;
+    for await (const b of src) {
+      const out = new Uint8Array(Math.ceil(b.length * 3 / 4) + 3);
+      let n = 0;
+      for (let k = 0; k < b.length; k++) {
+        const c = b[k];
+        if (c === 61) { pad = true; continue; }                  // '='
+        const v = c < 128 ? val[c] : -1;
+        if (v < 0) {
+          if (c === 10 || c === 13 || c === 32 || c === 9 || o.i) continue;
+          await ctx.stdout(out.subarray(0, n));
+          await ctx.stderr('base64: invalid input\n');
+          return 1;
+        }
+        if (pad && !o.i) { await ctx.stdout(out.subarray(0, n)); await ctx.stderr('base64: invalid input\n'); return 1; }
+        acc = (acc << 6) | v; bits += 6;
+        if (bits >= 8) { bits -= 8; out[n++] = (acc >> bits) & 255; }
+      }
+      acc &= (1 << bits) - 1;
+      if (n) await ctx.stdout(out.subarray(0, n));
+    }
+    return 0;
+  }
+  const wrap = o.w != null ? +o.w : 76;
+  let rest = new Uint8Array(0), col = 0;
+  const encode = (b) => {
+    let s = '';
+    for (let k = 0; k + 2 < b.length; k += 3) {
+      const x = (b[k] << 16) | (b[k + 1] << 8) | b[k + 2];
+      s += A[x >> 18] + A[(x >> 12) & 63] + A[(x >> 6) & 63] + A[x & 63];
+    }
+    return s;
+  };
+  const wrapOut = (s) => {
+    if (!wrap) return s;
+    let r = '';
+    while (s.length) {
+      const take = Math.min(wrap - col, s.length);
+      r += s.slice(0, take); s = s.slice(take); col += take;
+      if (col === wrap) { r += '\n'; col = 0; }
+    }
+    return r;
+  };
+  for await (const b0 of src) {
+    const b = rest.length ? concatBytes([rest, b0]) : b0;
+    const whole = b.length - (b.length % 3);
+    const s = encode(b.subarray(0, whole));
+    rest = b.slice(whole);
+    if (s) await ctx.stdout(wrapOut(s));
+  }
+  let tail = '';
+  if (rest.length === 1) { const x = rest[0] << 16; tail = A[x >> 18] + A[(x >> 12) & 63] + '=='; }
+  else if (rest.length === 2) { const x = (rest[0] << 16) | (rest[1] << 8); tail = A[x >> 18] + A[(x >> 12) & 63] + A[(x >> 6) & 63] + '='; }
+  let end = wrapOut(tail);
+  if (wrap && col > 0) end += '\n';
+  if (!wrap) end += '\n';
+  if (end) await ctx.stdout(end);
+  return 0;
+}
+
+// ── md5sum sha1sum sha256sum sha512sum cksum ──
+
+function _hashCmd(alg) {
+  const cmd = alg === 'cksum' ? 'cksum' : alg + 'sum';
+  return async (argv, ctx) => {
+    const { o, pos, err } = parseOpts(argv, {
+      c: { s: 'c', l: 'check' }, b: { s: 'b', l: 'binary' }, t: { s: 't', l: 'text' },
+      quiet: { l: 'quiet' }, status: { l: 'status' }, w: { s: 'w', l: 'warn' }, strict: { l: 'strict' },
+      tag: { l: 'tag' },
+    });
+    if (err) return usageError(ctx, cmd, err);
+    const digest = async (name) => {
+      const h = createHasher(alg);
+      for await (const b of await openInput(name, ctx)) h.update(b);
+      return h.hex();
+    };
+    let rc = 0;
+    if (o.c && alg !== 'cksum') {
+      let bad = 0, unreadable = 0, malformed = 0;
+      for (const list of (pos.length ? pos : ['-'])) {
+        let text;
+        try { text = await readAllText(await openInput(list, ctx)); }
+        catch (e) { await ctx.stderr(`${cmd}: ${list}: ${e.message}\n`); rc = 1; continue; }
+        for (const line of text.split('\n')) {
+          if (!line.trim()) continue;
+          let want, name, m;
+          if ((m = /^([0-9a-fA-F]+) [ *](.+)$/.exec(line))) { want = m[1]; name = m[2]; }
+          else if ((m = /^[A-Z0-9]+ \((.+)\) = ([0-9a-fA-F]+)$/.exec(line))) { name = m[1]; want = m[2]; }
+          else { malformed++; continue; }
+          let got;
+          try { got = await digest(name); }
+          catch (e) { await ctx.stderr(`${cmd}: ${name}: ${e.message}\n`); if (!o.status) await ctx.stdout(`${name}: FAILED open or read\n`); unreadable++; continue; }
+          const ok = got === want.toLowerCase();
+          if (!ok) bad++;
+          if (!o.status && !(ok && o.quiet)) await ctx.stdout(`${name}: ${ok ? 'OK' : 'FAILED'}\n`);
+        }
+      }
+      if (!o.status) {
+        if (bad) await ctx.stderr(`${cmd}: WARNING: ${bad} computed checksum${bad > 1 ? 's' : ''} did NOT match\n`);
+        if (unreadable) await ctx.stderr(`${cmd}: WARNING: ${unreadable} listed file${unreadable > 1 ? 's' : ''} could not be read\n`);
+        if (malformed && o.w) await ctx.stderr(`${cmd}: WARNING: ${malformed} line${malformed > 1 ? 's are' : ' is'} improperly formatted\n`);
+      }
+      return (bad || unreadable || rc || (o.strict && malformed)) ? 1 : 0;
+    }
+    for (const name of (pos.length ? pos : ['-'])) {
+      try {
+        const d = await digest(name);
+        if (alg === 'cksum') await ctx.stdout(name === '-' ? `${d}\n` : `${d} ${name}\n`);
+        else if (o.tag) await ctx.stdout(`${alg.toUpperCase()} (${name}) = ${d}\n`);
+        else await ctx.stdout(`${d}  ${name}\n`);
+      } catch (e) {
+        await ctx.stderr(`${cmd}: ${name}: ${e.message || 'cannot read'}\n`);
+        rc = 1;
+      }
+    }
+    return rc;
+  };
+}
+
+// ── xargs ──
+
+// Split xargs input into arguments the way GNU does by default: blanks separate,
+// "…" and '…' quote, \ escapes. Streaming: yields arguments (and, for -L, line ends).
+async function* _xargsTokens(chunks, mode, delim) {
+  if (mode === 'delim') {
+    let carry = '';
+    for await (const t of textChunks(chunks)) {
+      const parts = (carry + t).split(delim);
+      carry = parts.pop();
+      for (const p of parts) yield { arg: p };
+    }
+    if (carry !== '') yield { arg: delim === '\n' ? carry.replace(/\n$/, '') : carry };
+    return;
+  }
+  if (mode === 'line') {
+    let carry = '';
+    for await (const t of textChunks(chunks)) {
+      const parts = (carry + t).split('\n');
+      carry = parts.pop();
+      for (const p of parts) { const s = p.replace(/^[ \t]+/, ''); if (s) yield { arg: s, eol: true }; }
+    }
+    const s = carry.replace(/^[ \t]+/, '');
+    if (s) yield { arg: s, eol: true };
+    return;
+  }
+  let cur = null, q = null, esc = false;
+  for await (const t of textChunks(chunks)) {
+    for (const ch of t) {
+      if (esc) { cur = (cur ?? '') + ch; esc = false; continue; }
+      if (q) {
+        if (ch === q) { q = null; continue; }
+        if (ch === '\n') throw new Error(`unmatched ${q === '"' ? 'double' : 'single'} quote; by default quotes are special to xargs unless you use the -0 option`);
+        cur = (cur ?? '') + ch; continue;
+      }
+      if (ch === '\\') { esc = true; continue; }
+      if (ch === '"' || ch === "'") { q = ch; cur = cur ?? ''; continue; }
+      if (ch === ' ' || ch === '\t' || ch === '\n') {
+        if (cur !== null) { yield { arg: cur, eol: ch === '\n' }; cur = null; }
+        else if (ch === '\n') yield { eol: true };
+        continue;
+      }
+      cur = (cur ?? '') + ch;
+    }
+  }
+  if (q) throw new Error(`unmatched ${q === '"' ? 'double' : 'single'} quote; by default quotes are special to xargs unless you use the -0 option`);
+  if (cur !== null) yield { arg: cur, eol: true };
+}
+
+async function _xargsCmd(argv, ctx) {
+  const { o, pos, err } = parseOpts(argv, {
+    zero: { s: '0', l: 'null' }, a: { s: 'a', l: 'arg-file', arg: true }, d: { s: 'd', l: 'delimiter', arg: true },
+    E: { s: 'E', arg: true }, I: { s: 'I', arg: true }, i: { s: 'i', l: 'replace', arg: true, optArg: '{}' },
+    L: { s: 'L', l: 'max-lines', arg: true }, n: { s: 'n', l: 'max-args', arg: true },
+    P: { s: 'P', l: 'max-procs', arg: true }, r: { s: 'r', l: 'no-run-if-empty' }, s: { s: 's', l: 'max-chars', arg: true },
+    t: { s: 't', l: 'verbose' }, p: { s: 'p', l: 'interactive' }, x: { s: 'x', l: 'exit' },
+  }, { stopAtOperand: true });
+  if (err) return usageError(ctx, 'xargs', err);
+  const cmd = pos.length ? pos : ['echo'];
+  const repl = o.I ?? o.i;
+  let delim = o.zero ? '\0' : null;
+  if (o.d != null) delim = o.d.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\0/g, '\0');
+  const mode = delim != null ? 'delim' : (repl != null ? 'line' : 'blank');
+  const maxArgs = repl != null ? 1 : (o.n ? Math.max(1, +o.n) : Infinity);
+  const maxLines = o.L ? Math.max(1, +o.L) : (repl != null ? 1 : Infinity);
+  let src;
+  try { src = o.a ? await openInput(o.a, ctx) : stdinChunks(ctx); }
+  catch (e) { await ctx.stderr(`xargs: ${o.a}: ${e.message}\n`); return 1; }
+  let status = 0;
+  const run = async (args) => {
+    const call = repl != null ? cmd.map((a) => a.split(repl).join(args[0] ?? '')) : [...cmd, ...args];
+    if (o.t) await ctx.stderr(call.join(' ') + '\n');
+    const name = call[0];
+    const child = { ...ctx, stdin: '', _redirectFlush: null };
+    let r;
+    if (ctx.builtins.has(name)) r = await ctx.builtins.get(name)(call, child);
+    else if (ctx.onCommand) r = await ctx.onCommand(name, call, child);
+    else { await ctx.stderr(`xargs: ${name}: No such file or directory\n`); r = 127; }
+    r = typeof r === 'number' ? r : 0;
+    if (r === 127 || r === 126) { status = r; return false; }
+    if (r === 255) { await ctx.stderr(`xargs: ${name}: exited with status 255; aborting\n`); status = 124; return false; }
+    if (r !== 0) status = 123;
+    return true;
+  };
+  let batch = [], lines = 0;
+  try {
+    for await (const tok of _xargsTokens(src, mode, delim)) {
+      if (tok.arg !== undefined) {
+        if (o.E != null && mode === 'blank' && tok.arg === o.E) break;
+        batch.push(tok.arg);
+      }
+      if (tok.eol) lines++;
+      if (batch.length >= maxArgs || (maxLines !== Infinity && lines >= maxLines && batch.length)) {
+        if (!(await run(batch))) return status;
+        batch = []; lines = 0;
+      }
+    }
+  } catch (e) {
+    await ctx.stderr(`xargs: ${e.message}\n`);
+    return 1;
+  }
+  if (batch.length) await run(batch);
+  return status;
+}
+
+function textBuiltins() {
+  return {
+    cat: _catCmd, head: _headCmd, tail: _tailCmd, wc: _wcCmd, grep: _grepCmd,
+    egrep: (argv, ctx) => _grepCmd([argv[0], '-E', ...argv.slice(1)], ctx),
+    fgrep: (argv, ctx) => _grepCmd([argv[0], '-F', ...argv.slice(1)], ctx),
+    sort: _sortCmd, uniq: _uniqCmd, cut: _cutCmd, tee: _teeCmd, tr: _trCmd,
+    base64: _base64Cmd, md5sum: _hashCmd('md5'), sha1sum: _hashCmd('sha1'),
+    sha256sum: _hashCmd('sha256'), sha512sum: _hashCmd('sha512'), cksum: _hashCmd('cksum'),
+    xargs: _xargsCmd,
+  };
+}
+
 // -- ops.js --
 
 // op (proto) — the op descriptor model, harvested into geas FIRST (op-over-geas: the
@@ -18233,51 +20302,72 @@ const GEAS_OPS = {
   },
   sort: {
     effect: 'pure', summary: 'sort lines of text',
-    synopsis: 'sort [-nru] [file ...]',
-    doc: 'Sort the lines of FILEs (or stdin). Lexicographic by default; `-n` numeric, `-r` reverse, `-u` discard duplicate lines.',
-    examples: ['sort names.txt', 'sort -nr scores.txt', 'ls | sort'],
-    seeAlso: ['uniq'],
+    synopsis: ['sort [-bdfgiMhnRrVsuz] [-k key]... [-t sep] [-o out] [file ...]', 'sort -c|-C [options] [file]'],
+    doc: 'Sort the lines of FILEs (or stdin), bytewise by default. `-n` numeric, `-g` general numeric (floats, exponents), `-h` human sizes (2K, 1G), `-V` version (v1.9 < v1.10), `-M` month names, `-R` random, `-f` ignore case, `-d` dictionary order, `-b` ignore leading blanks, `-r` reverse.\n\n`-k F[.C][opts][,F[.C][opts]]` sorts on a key (repeatable; a key with its own letters, e.g. `-k2,2n`, ignores the global ones); `-t SEP` sets the field separator (default: runs of blanks). Lines whose keys compare equal fall back to the whole line unless `-s` (stable).\n\n`-u` keeps the first of each run of equal keys, `-c` reports the first disorder (`-C` silently), `-o FILE` writes FILE after reading all input (so `sort -o f f` is safe). sort has to read everything before it prints anything.',
+    examples: ['sort names.txt', 'sort -t, -k2,2n -k1,1 people.csv', 'du -h | sort -h', 'sort -u -o list.txt list.txt'],
+    seeAlso: ['uniq', 'cut'],
   },
   uniq: {
     effect: 'pure', summary: 'filter adjacent repeated lines',
-    synopsis: 'uniq [-cdu] [file]',
-    doc: 'Collapse adjacent matching lines (sort the input first for global uniqueness). `-c` prefix each line with its repeat count, `-d` only repeated lines, `-u` only non-repeated lines.',
-    examples: ['sort log.txt | uniq', 'sort log.txt | uniq -c'],
+    synopsis: 'uniq [-cdDiu] [-f fields] [-s chars] [-w chars] [input [output]]',
+    doc: 'Collapse adjacent matching lines (sort first for global uniqueness). `-c` prefix the count, `-d` only repeated lines (once), `-D` all repeated lines, `-u` only unrepeated lines, `-i` ignore case, `-f N` skip N fields, `-s N` skip N characters, `-w N` compare only N characters. An OUTPUT operand writes there instead of stdout.',
+    examples: ['sort log.txt | uniq', 'sort words | uniq -c | sort -rn | head'],
     seeAlso: ['sort'],
   },
   cut: {
     effect: 'pure', summary: 'select fields/columns from each line',
-    synopsis: ['cut -f list [-d delim] [file ...]', 'cut -c list [file ...]'],
-    doc: 'Select portions of each line. `-f` picks delimited fields (delimiter set by `-d`, default TAB); `-c` picks character positions. LIST is comma/range-separated, e.g. 1,3-5.',
-    examples: ['cut -d, -f1,3 data.csv', 'cut -c1-10 file.txt'],
+    synopsis: ['cut -f list [-d delim] [-s] [--complement] [--output-delimiter=s] [file ...]', 'cut -c list [file ...]', 'cut -b list [file ...]'],
+    doc: 'Select parts of each line, streaming. `-f` picks delimited fields (`-d`, default TAB; lines without one pass whole unless `-s`), `-c` characters, `-b` bytes. LIST is comma-separated: N, N-M, N-, -M. Fields come out in input order, whatever the LIST order. `--complement` keeps everything else.',
+    examples: ['cut -d, -f1,3 data.csv', 'cut -c1-10 file.txt', 'cut -d: -f1 --complement /etc/passwd'],
     seeAlso: ['tr', 'grep'],
   },
   tr: {
-    effect: 'pure', summary: 'translate or delete characters',
-    synopsis: 'tr [-cds] set1 [set2]',
-    doc: 'Translate, squeeze, or delete characters from stdin. By default maps each char of SET1 to SET2. `-d` deletes SET1, `-s` squeezes runs of SET1 to one, `-c` complements (operate on chars NOT in SET1).',
-    examples: ['tr a-z A-Z', 'tr -d " "', 'echo "a   b" | tr -s " "'],
+    effect: 'pure', summary: 'translate, squeeze or delete characters',
+    synopsis: 'tr [-cdst] set1 [set2]',
+    doc: 'Translate characters of stdin from SET1 to SET2 (SET2 is padded with its last character). Sets take ranges (a-z), classes ([:alpha:] [:digit:] [:space:] [:upper:] [:lower:] [:punct:] …), escapes (\\n \\t \\NNN) and repeats ([x*] fills, [x*3]). `-d` deletes SET1, `-s` squeezes runs, `-c` complements SET1, `-t` truncates SET1 to SET2\'s length.',
+    examples: ["tr '[:lower:]' '[:upper:]'", 'tr -d "\\r"', "tr -s ' '", "tr -c '[:alnum:]\\n' _"],
     seeAlso: ['cut'],
   },
   base64: {
     effect: 'pure', summary: 'base64 encode/decode',
-    synopsis: 'base64 [-d] [file]',
-    doc: 'Base64-encode stdin or FILE (output wrapped at 76 columns), or decode with `-d`.',
-    examples: ['echo hi | base64', 'cat token.b64 | base64 -d'],
+    synopsis: 'base64 [-d] [-i] [-w cols] [file]',
+    doc: 'Base64-encode FILE or stdin (bytes, streamed), wrapped at 76 columns (`-w 0` for none), or decode with `-d` (`-i` skips characters outside the alphabet).',
+    examples: ['echo hi | base64', 'base64 -d token.b64 > token.bin', 'base64 -w0 image.png'],
     seeAlso: ['md5sum', 'sha256sum'],
   },
   md5sum: {
-    effect: 'pure', summary: 'compute MD5 checksums',
-    synopsis: 'md5sum [file ...]',
-    doc: 'Compute the MD5 checksum of each FILE (or stdin). Prints the hex digest followed by the filename.',
-    examples: ['md5sum archive.bin'],
-    seeAlso: ['sha256sum', 'base64'],
+    effect: 'pure', summary: 'compute or check MD5 checksums',
+    synopsis: ['md5sum [--tag] [file ...]', 'md5sum -c [--quiet|--status] [--strict] [list ...]'],
+    doc: 'Print the MD5 of each FILE (or stdin), read a chunk at a time: `HEX  NAME`. `-c` reads such lines back and checks each file (OK / FAILED), exiting 1 if any failed. sha1sum, sha256sum and sha512sum work the same.',
+    examples: ['md5sum *.zip > SUMS', 'md5sum -c SUMS'],
+    seeAlso: ['sha1sum', 'sha256sum', 'sha512sum', 'cksum'],
+  },
+  sha1sum: {
+    effect: 'pure', summary: 'compute or check SHA-1 checksums',
+    synopsis: ['sha1sum [--tag] [file ...]', 'sha1sum -c [list ...]'],
+    doc: 'As md5sum, with SHA-1.',
+    examples: ['sha1sum release.tar'],
+    seeAlso: ['md5sum', 'sha256sum'],
   },
   sha256sum: {
-    effect: 'pure', summary: 'compute SHA-256 checksums',
-    synopsis: 'sha256sum [file ...]',
-    doc: 'Compute the SHA-256 checksum of each FILE (or stdin). Prints the hex digest followed by the filename.',
-    examples: ['sha256sum dist.zip'],
+    effect: 'pure', summary: 'compute or check SHA-256 checksums',
+    synopsis: ['sha256sum [--tag] [file ...]', 'sha256sum -c [list ...]'],
+    doc: 'As md5sum, with SHA-256.',
+    examples: ['sha256sum dist.zip', 'sha256sum -c SHA256SUMS'],
+    seeAlso: ['md5sum', 'sha512sum'],
+  },
+  sha512sum: {
+    effect: 'pure', summary: 'compute or check SHA-512 checksums',
+    synopsis: ['sha512sum [--tag] [file ...]', 'sha512sum -c [list ...]'],
+    doc: 'As md5sum, with SHA-512.',
+    examples: ['sha512sum image.iso'],
+    seeAlso: ['sha256sum'],
+  },
+  cksum: {
+    effect: 'pure', summary: 'POSIX CRC checksum and byte count',
+    synopsis: 'cksum [file ...]',
+    doc: 'Print the POSIX CRC-32 and the size in bytes of each FILE (or stdin): `CRC SIZE NAME`, the same numbers as any POSIX system.',
+    examples: ['cksum floppy.img'],
     seeAlso: ['md5sum'],
   },
   // read — reads the fs / session state, no mutation
@@ -18289,10 +20379,10 @@ const GEAS_OPS = {
   },
   cat: {
     effect: 'read', summary: 'concatenate files to stdout',
-    synopsis: 'cat [file ...]',
-    doc: 'Concatenate FILEs to stdout, in order. With no files, copy stdin through. (geas\'s cat takes no flags.)',
-    examples: ['cat README.md', 'cat part1 part2 > whole.txt'],
-    seeAlso: ['head', 'tail'],
+    synopsis: 'cat [-AbeEnstTv] [file ...]',
+    doc: 'Copy FILEs (`-` = stdin) to stdout in order, bytes as they are, a chunk at a time. With no files, copies stdin. `-n` numbers lines, `-b` numbers non-blank lines, `-s` squeezes runs of blank lines, `-E` marks line ends with $, `-T` shows tabs as ^I, `-v` shows control characters, `-A` = -vET.',
+    examples: ['cat README.md', 'cat part1 part2 > whole.bin', 'cat -n script.sh'],
+    seeAlso: ['head', 'tail', 'tee'],
   },
   ls: {
     effect: 'read', summary: 'list directory contents',
@@ -18324,30 +20414,30 @@ const GEAS_OPS = {
   },
   head: {
     effect: 'read', summary: 'output the first part of files',
-    synopsis: 'head [-n count] [file ...]',
-    doc: 'Output the first COUNT lines (default 10) of each FILE or stdin. `-n N` sets the count; the shorthand `-N` works too.',
-    examples: ['head -n 5 log.txt', 'ls | head'],
+    synopsis: ['head [-n [-]count] [-qv] [file ...]', 'head -c [-]bytes [file ...]'],
+    doc: 'Output the first COUNT lines (default 10) of each FILE or stdin, then stop reading — on a pipe, the producer stops too. `-n -N` prints all but the last N lines; `-c N` counts bytes instead (K, M, G suffixes; `-c -N` all but the last N bytes). `-N` is short for `-n N`. With several files each gets a `==> name <==` header (`-q` none, `-v` always).',
+    examples: ['head -n 5 log.txt', 'ls | head', 'head -c 512 disk.img > boot.bin'],
     seeAlso: ['tail', 'cat'],
   },
   tail: {
     effect: 'read', summary: 'output the last part of files',
-    synopsis: 'tail [-n count] [file ...]',
-    doc: 'Output the last COUNT lines (default 10) of each FILE or stdin. `-n N` sets the count; the shorthand `-N` works too.',
-    examples: ['tail -n 20 log.txt'],
+    synopsis: ['tail [-n [+]count] [-qv] [file ...]', 'tail -c [+]bytes [file ...]'],
+    doc: 'Output the last COUNT lines (default 10) of each FILE or stdin. On a file that can seek, tail reads only its end, however big the file. `-n +K` starts at line K instead (`tail -n +2` skips a header); `-c` counts bytes. `-N` / `+N` are short for `-n N` / `-n +N`.',
+    examples: ['tail -n 20 log.txt', 'tail -n +2 data.csv', 'tail -c 4 file.bin'],
     seeAlso: ['head', 'cat'],
   },
   wc: {
-    effect: 'read', summary: 'count lines, words and bytes',
-    synopsis: 'wc [-lwc] [file ...]',
-    doc: 'Count lines, words, and bytes of FILEs or stdin. With no flag, prints all three; `-l` lines only, `-w` words, `-c` bytes.',
-    examples: ['wc -l file.txt', 'ls | wc -l'],
+    effect: 'read', summary: 'count lines, words, characters and bytes',
+    synopsis: 'wc [-clmwL] [file ...]',
+    doc: 'Count FILEs or stdin, streamed. With no flag, prints lines, words and bytes; `-l` lines, `-w` words, `-c` bytes, `-m` characters (UTF-8), `-L` the longest line. Several files add a total line.',
+    examples: ['wc -l file.txt', 'ls | wc -l', 'wc -c *.bin'],
     seeAlso: ['grep'],
   },
   grep: {
     effect: 'read', summary: 'search text for a pattern',
-    synopsis: 'grep [-icnvF] pattern [file ...]',
-    doc: 'Print the lines of FILEs (or stdin) matching a regular-expression PATTERN. `-i` ignore case, `-v` invert (print non-matching), `-c` print only a count, `-n` prefix line numbers, `-F` treat the pattern as a fixed string (no regex).',
-    examples: ['grep -i error log.txt', "ls | grep '\\.js$'", 'grep -c TODO src.js'],
+    synopsis: ['grep [options] pattern [file ...]', 'grep [options] -e pattern ... [-f file] [file ...]'],
+    doc: 'Print the lines of FILEs (or stdin) matching PATTERN, a POSIX basic regular expression (`\\(` groups, `\\|`, `\\{m,n\\}`, `[[:alpha:]]` classes, `\\<` `\\>` word edges, `\\1` backreferences).\n\nSyntax: `-E` extended regexps (also `egrep`), `-F` fixed strings (`fgrep`), `-P` JavaScript regexps. Patterns: `-e PAT` (repeatable), `-f FILE` (one per line). Matching: `-i` ignore case, `-v` invert, `-w` whole words, `-x` whole lines.\n\nOutput: `-n` line numbers, `-H`/`-h` with/without file names, `-o` only the matching parts, `-c` a count per file, `-l`/`-L` only names of files with/without a match, `-q` nothing (exit status only, stops at the first match), `-m N` stop after N matches, `-A N` / `-B N` / `-C N` (or `-N`) lines of context, separated by `--`. `-s` hides file errors.\n\nFiles: `-r` searches directories (`--include=GLOB`, `--exclude=GLOB`, `--exclude-dir=GLOB`); a file with NUL bytes is binary — a match is reported, not printed (`-a` treats it as text, `-I` skips it).\n\nExit status: 0 a line matched, 1 none, 2 an error (but `-q` with a match is 0).',
+    examples: ['grep -i error log.txt', "ls | grep '\\.js$'", "grep -rn --include='*.js' TODO src", "grep -E '^(GET|POST) ' access.log", 'grep -c "" file', 'grep -B2 -A2 panic dmesg.txt'],
     seeAlso: ['find', 'cut', 'wc'],
   },
   du: {
@@ -18464,8 +20554,8 @@ const GEAS_OPS = {
   tee: {
     effect: 'write', summary: 'copy stdin to stdout and to files',
     synopsis: 'tee [-a] file ...',
-    doc: 'Copy stdin to stdout AND to each FILE. `-a` appends instead of overwriting.',
-    examples: ['ls | tee listing.txt', 'echo log | tee -a app.log'],
+    doc: 'Copy stdin to stdout AND to each FILE, a chunk at a time, bytes as they are. `-a` appends instead of overwriting. If stdout goes away (`| head`), tee keeps writing the files.',
+    examples: ['ls | tee listing.txt', 'make 2>&1 | tee -a build.log'],
     seeAlso: ['cat'],
   },
   // destructive — irreversible loss (fs, not a doc → the explicit tuple, not the doc `destructive` preset)
@@ -18507,10 +20597,24 @@ const GEAS_OPS = {
   },
   xargs: {
     effect: { writes: 'doc', reverse: 'none' }, summary: 'build and run commands from stdin (effect = what it runs)',
-    synopsis: 'xargs [-0] [-n max] [-I repl] command ...',
-    doc: 'Build and execute command lines from whitespace-separated stdin tokens. `-0` reads NUL-separated input (pairs with `find -print0`), `-n` caps arguments per invocation, `-I` substitutes a replacement string per token. Effect = what the built command does.',
-    examples: ["find . -name '*.tmp' -print0 | xargs -0 rm", 'ls | xargs -n1 echo'],
+    synopsis: 'xargs [-0rt] [-a file] [-d delim] [-E eof] [-I repl] [-L lines] [-n max] [command [arg ...]]',
+    doc: 'Run COMMAND (default echo) with arguments read from stdin, as they arrive. Arguments are separated by blanks; "…" and \'…\' quote and \\ escapes. `-0` reads NUL-separated input (pairs with `find -print0`), `-d C` splits on C only. `-n N` passes at most N arguments per run, `-L N` the arguments of N lines, `-I R` runs once per line with R replaced by it. `-t` prints each command first; `-a FILE` reads FILE instead of stdin. Nothing runs when the input is empty. Exit 123 if a run failed, 127 if the command wasn\'t found.',
+    examples: ["find . -name '*.tmp' -print0 | xargs -0 rm", 'cat urls | xargs -n1 echo', "ls *.csv | xargs -I{} cp {} backup/{}"],
     seeAlso: ['find', 'eval'],
+  },
+  break: {
+    effect: 'pure', summary: 'leave a loop',
+    synopsis: 'break [n]',
+    doc: 'Leave the innermost `for`, `while` or `until` loop — or the Nth enclosing one.',
+    examples: ['while read line; do [ "$line" = END ] && break; echo "$line"; done < f'],
+    seeAlso: ['continue'],
+  },
+  continue: {
+    effect: 'pure', summary: 'go round a loop again',
+    synopsis: 'continue [n]',
+    doc: 'Skip the rest of this pass of the innermost loop (or of the Nth enclosing one) and start the next.',
+    examples: ['for f in *; do [ -d "$f" ] && continue; wc -l "$f"; done'],
+    seeAlso: ['break'],
   },
   getopts: {
     effect: 'read', summary: 'parse positional parameters as options',
@@ -18618,9 +20722,11 @@ async function opCmd(argv, ctx) {
 // (test / [). More complete coverage lives in `@gcu/coreutils` (separate
 // package, dispatched via ctx.onCommand when geas doesn't recognise a name).
 //
-// Built-ins MUST read input from ctx.stdin (a string in v0) and write
+// Built-ins read input from ctx.stdin (a string, or a stream of chunks: see stream.js) and write
 // output through `await ctx.stdout(...)` / `ctx.stderr(...)` rather than
 // any other channel — that's how pipeline routing reaches them.
+
+
 
 
 
@@ -18652,13 +20758,14 @@ function defaultBuiltins() {
     command:  _command,
     local:    _local,
     return:   _return,
+    break:    _loopCmd('break'),
+    continue: _loopCmd('continue'),
     shift:    _shift,
     clear:    _clear,
     eval:     _eval,
     source:   _source,
     '.':      _source,
     getopts:  _getopts,
-    cat:      _cat,
     ls:       _ls,
     test:     _test,
     '[':      _testBracket,
@@ -18676,23 +20783,11 @@ function defaultBuiltins() {
     stat:     _stat,
     find:     _find,
     tree:     _tree,
-    // Text wranglers
-    head:     _head,
-    tail:     _tail,
-    wc:       _wc,
-    grep:     _grep,
-    sort:     _sort,
-    uniq:     _uniq,
-    cut:      _cut,
-    tee:      _tee,
-    xargs:    _xargs,
-    tr:       _tr,
+    // Text wranglers: builtins-text.js (streaming)
+    ...textBuiltins(),
     // Disk / hash / encoding
     du:       _du,
     df:       _df,
-    base64:   _base64,
-    md5sum:   _md5sum,
-    sha256sum: _sha256sum,
     // pkg-spec §5: install / list / freeze / remove modules into /lib.
     pkg:      _pkg,
     // gcu-distributions: list / current / export / provision (Works host bridge).
@@ -18838,33 +20933,6 @@ async function _exit(argv, _ctx) {
   const code = argv[1] !== undefined ? Number(argv[1]) : 0;
   // Thrown signal; _execProgram catches and stops the script.
   throw { exitCode: Number.isFinite(code) ? (code & 0xff) : 0, _exit: true };
-}
-
-async function _cat(argv, ctx) {
-  const files = argv.slice(1);
-  if (files.length === 0) {
-    // No args: pipe stdin through. _bReadInput handles both string stdin
-    // AND Typed stdin (via Typed.toString()), so a typed-pipe upstream
-    // degrades gracefully.
-    await ctx.stdout(await _bReadInput([], ctx));
-    return 0;
-  }
-  if (!ctx.vfs) {
-    await ctx.stderr('cat: no VFS configured\n');
-    return 1;
-  }
-  let anyError = 0;
-  for (const f of files) {
-    const path = _bResolvePath(f, ctx);
-    try {
-      const text = await ctx.vfs.readFile(path, 'text');
-      await ctx.stdout(text);
-    } catch (e) {
-      await ctx.stderr(`cat: ${f}: ${e.message || 'cannot read'}\n`);
-      anyError = 1;
-    }
-  }
-  return anyError;
 }
 
 async function _ls(argv, ctx) {
@@ -19149,26 +21217,6 @@ function _bParseArgs(argv, spec) {
     i += consumedNext ? 2 : 1;
   }
   return { opts, positionals };
-}
-
-// Read all of stdin or, when paths are given, the concatenated contents
-// of those VFS files. Common to head / tail / wc / grep / sort / uniq /
-// cut / tee / xargs.
-//
-// Typed-pipe contract: if stdin drains to a Typed object, fall back to
-// its text rendering via toString(). Builtins that don't know about
-// types transparently get the canonical text representation.
-async function _bReadInput(paths, ctx) {
-  if (!paths || paths.length === 0) {
-    const v = await drainInput(ctx);
-    return typeof v === 'string' ? v : String(v);
-  }
-  if (!ctx.vfs) throw new Error('VFS not configured');
-  const chunks = [];
-  for (const p of paths) {
-    chunks.push(await ctx.vfs.readFile(_bResolvePath(p, ctx), 'text'));
-  }
-  return chunks.join('');
 }
 
 // ── filesystem builtins ──
@@ -19853,320 +21901,6 @@ async function _touch(argv, ctx) {
 
 // ── text wranglers ──
 
-async function _head(argv, ctx) {
-  // BSD/GNU shorthand: `head -N` means `head -n N`. _bParseArgs has no
-  // way to express "digit run is a flag value," so normalize first.
-  const normalized = argv.map(a => /^-\d+$/.test(a) ? ['-n', a.slice(1)] : [a]).flat();
-  const { opts, positionals } = _bParseArgs(normalized, { n: { short: 'n', arg: true, default: '10' } });
-  const n = Math.max(0, parseInt(opts.n, 10) || 0);
-  // Streaming path when reading from a pipe queue: pull chunks, emit
-  // complete lines as they arrive, throw _pipeClosed back upstream once
-  // we have N. This is what makes `find /huge | head -1` early-return
-  // — upstream's next push sees a closed queue, bails, returns 0.
-  const stdinIsQueue = positionals.length === 0
-    && ctx.stdin
-    && typeof ctx.stdin === 'object'
-    && typeof ctx.stdin[Symbol.asyncIterator] === 'function';
-  if (stdinIsQueue) {
-    return await _headStream(ctx.stdin, n, ctx);
-  }
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const lines = text.split('\n');
-    const trailingNL = text.endsWith('\n');
-    const effective = trailingNL ? lines.slice(0, -1) : lines;
-    const take = effective.slice(0, n);
-    await ctx.stdout(take.join('\n') + (take.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`head: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _headStream(queue, n, ctx) {
-  let leftover = '';
-  let emitted = 0;
-  const out = [];
-  try {
-    for await (const chunk of queue) {
-      const text = typeof chunk === 'string' ? chunk : String(chunk);
-      const combined = leftover + text;
-      const parts = combined.split('\n');
-      leftover = parts.pop(); // tail without trailing \n stays in leftover
-      for (const line of parts) {
-        out.push(line);
-        emitted++;
-        if (emitted >= n) break;
-      }
-      if (emitted >= n) {
-        // Close the queue so upstream's next push sees _pipeClosed.
-        if (typeof queue.close === 'function') queue.close();
-        break;
-      }
-    }
-    if (emitted < n && leftover.length > 0) {
-      out.push(leftover);
-      emitted++;
-    }
-  } catch (e) {
-    if (!e || !e._pipeClosed) {
-      await ctx.stderr(`head: ${e.message || e}\n`);
-      return 1;
-    }
-  }
-  if (out.length > 0) await ctx.stdout(out.join('\n') + '\n');
-  return 0;
-}
-
-async function _tail(argv, ctx) {
-  const normalized = argv.map(a => /^-\d+$/.test(a) ? ['-n', a.slice(1)] : [a]).flat();
-  const { opts, positionals } = _bParseArgs(normalized, { n: { short: 'n', arg: true, default: '10' } });
-  // POSIX: `-n +K` starts AT line K (1-based) — "skip the header" is `tail -n +2`;
-  // a bare or minus count is the last N lines.
-  const fromStart = /^\+/.test(String(opts.n));
-  const n = Math.max(0, parseInt(String(opts.n).replace(/^[+-]/, ''), 10) || 0);
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const lines = text.split('\n');
-    const trailingNL = text.endsWith('\n');
-    const effective = trailingNL ? lines.slice(0, -1) : lines;
-    const take = fromStart ? effective.slice(Math.max(0, n - 1)) : effective.slice(Math.max(0, effective.length - n));
-    await ctx.stdout(take.join('\n') + (take.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`tail: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _wc(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    l: { short: 'l' }, w: { short: 'w' }, c: { short: 'c' },
-  });
-  // Default (no flags) prints lines, words, bytes.
-  const showAll = !opts.l && !opts.w && !opts.c;
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const lines = text.endsWith('\n')
-      ? text.split('\n').length - 1
-      : (text.length === 0 ? 0 : text.split('\n').length);
-    const words = text.trim() === '' ? 0 : text.trim().split(/\s+/).length;
-    const bytes = text.length;
-    const parts = [];
-    if (opts.l || showAll) parts.push(String(lines).padStart(8));
-    if (opts.w || showAll) parts.push(String(words).padStart(8));
-    if (opts.c || showAll) parts.push(String(bytes).padStart(8));
-    await ctx.stdout(parts.join('') + '\n');
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`wc: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _grep(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    i: { short: 'i' }, v: { short: 'v' }, n: { short: 'n' },
-    F: { short: 'F' }, c: { short: 'c' }, o: { short: 'o' },
-  });
-  if (positionals.length === 0) {
-    await ctx.stderr('grep: missing pattern\n');
-    return 2;
-  }
-  const pattern = positionals[0];
-  const files = positionals.slice(1);
-  let regex;
-  try {
-    regex = opts.F
-      ? new RegExp(_escapeRe(pattern), opts.i ? 'i' : '')
-      : new RegExp(pattern, opts.i ? 'i' : '');
-  } catch (e) {
-    await ctx.stderr(`grep: bad pattern: ${e.message}\n`);
-    return 2;
-  }
-  try {
-    const text = await _bReadInput(files, ctx);
-    const lines = text.split('\n');
-    const trailing = text.endsWith('\n');
-    const effective = trailing ? lines.slice(0, -1) : lines;
-    let count = 0;
-    const out = [];
-    for (let i = 0; i < effective.length; i++) {
-      const line = effective[i];
-      const matched = regex.test(line);
-      if (opts.v ? !matched : matched) {
-        count++;
-        if (opts.o && !opts.c) {
-          // -o: each (non-empty) match on its own line; with -v there is no match to print (GNU)
-          if (!opts.v) {
-            const g = new RegExp(regex.source, regex.flags + 'g');
-            for (const m of line.matchAll(g)) if (m[0] !== '') out.push(opts.n ? `${i + 1}:${m[0]}` : m[0]);
-          }
-        } else if (!opts.c) {
-          out.push(opts.n ? `${i + 1}:${line}` : line);
-        }
-      }
-    }
-    if (opts.c) await ctx.stdout(`${count}\n`);
-    else if (out.length > 0) await ctx.stdout(out.join('\n') + '\n');
-    return count > 0 ? 0 : 1;
-  } catch (e) {
-    await ctx.stderr(`grep: ${e.message}\n`);
-    return 2;
-  }
-}
-
-function _escapeRe(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-async function _sort(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    r: { short: 'r' }, n: { short: 'n' }, u: { short: 'u' },
-  });
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const trailing = text.endsWith('\n');
-    let lines = (trailing ? text.slice(0, -1) : text).split('\n');
-    if (opts.n) {
-      lines.sort((a, b) => {
-        const na = parseFloat(a), nb = parseFloat(b);
-        if (Number.isNaN(na) && Number.isNaN(nb)) return a.localeCompare(b);
-        if (Number.isNaN(na)) return -1;
-        if (Number.isNaN(nb)) return 1;
-        return na - nb;
-      });
-    } else {
-      lines.sort();
-    }
-    if (opts.r) lines.reverse();
-    if (opts.u) lines = [...new Set(lines)];
-    await ctx.stdout(lines.join('\n') + (lines.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`sort: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _uniq(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    c: { short: 'c' }, d: { short: 'd' }, u: { short: 'u' },
-  });
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const trailing = text.endsWith('\n');
-    const lines = (trailing ? text.slice(0, -1) : text).split('\n');
-    const out = [];
-    let prev = null, runCount = 0;
-    const emit = () => {
-      if (prev === null) return;
-      if (opts.d && runCount < 2) return;
-      if (opts.u && runCount >= 2) return;
-      if (opts.c) out.push(`${String(runCount).padStart(4)} ${prev}`);
-      else out.push(prev);
-    };
-    for (const l of lines) {
-      if (l === prev) { runCount++; continue; }
-      emit();
-      prev = l;
-      runCount = 1;
-    }
-    emit();
-    await ctx.stdout(out.join('\n') + (out.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`uniq: ${e.message}\n`);
-    return 1;
-  }
-}
-
-async function _cut(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    d: { short: 'd', arg: true, default: '\t' },
-    f: { short: 'f', arg: true },
-    c: { short: 'c', arg: true },
-  });
-  if (!opts.f && !opts.c) {
-    await ctx.stderr('cut: must specify -f or -c\n');
-    return 1;
-  }
-  const ranges = _parseRanges(opts.f || opts.c);
-  try {
-    const text = await _bReadInput(positionals, ctx);
-    const trailing = text.endsWith('\n');
-    const lines = (trailing ? text.slice(0, -1) : text).split('\n');
-    const out = [];
-    for (const line of lines) {
-      if (opts.f) {
-        const fields = line.split(opts.d);
-        const picked = ranges.flatMap(([a, b]) => {
-          const lo = Math.max(1, a) - 1;
-          const hi = (b === Infinity ? fields.length : b);
-          return fields.slice(lo, hi);
-        });
-        out.push(picked.join(opts.d));
-      } else {
-        const picked = ranges.flatMap(([a, b]) => {
-          const lo = Math.max(1, a) - 1;
-          const hi = (b === Infinity ? line.length : b);
-          return [line.slice(lo, hi)];
-        });
-        out.push(picked.join(''));
-      }
-    }
-    await ctx.stdout(out.join('\n') + (out.length > 0 ? '\n' : ''));
-    return 0;
-  } catch (e) {
-    await ctx.stderr(`cut: ${e.message}\n`);
-    return 1;
-  }
-}
-
-// "1,3-5,7-" → [[1,1], [3,5], [7,Infinity]]
-function _parseRanges(spec) {
-  return spec.split(',').map(part => {
-    if (part.includes('-')) {
-      const [a, b] = part.split('-');
-      return [
-        a === '' ? 1 : parseInt(a, 10),
-        b === '' ? Infinity : parseInt(b, 10),
-      ];
-    }
-    const n = parseInt(part, 10);
-    return [n, n];
-  });
-}
-
-async function _tee(argv, ctx) {
-  if (!ctx.vfs && argv.length > 1) {
-    await ctx.stderr('tee: no VFS configured for file targets\n');
-    return 1;
-  }
-  const { opts, positionals } = _bParseArgs(argv, { a: { short: 'a' } });
-  // _bReadInput handles Typed stdin via toString fallback.
-  const input = await _bReadInput([], ctx);
-  await ctx.stdout(input);
-  let anyError = 0;
-  for (const p of positionals) {
-    try {
-      const path = _bResolvePath(p, ctx);
-      if (opts.a) {
-        let prior;
-        try { prior = await ctx.vfs.readFile(path, 'text'); } catch { prior = ''; }
-        await ctx.vfs.writeFile(path, prior + input);
-      } else {
-        await ctx.vfs.writeFile(path, input);
-      }
-    } catch (e) {
-      await ctx.stderr(`tee: ${p}: ${e.message || 'cannot write'}\n`);
-      anyError = 1;
-    }
-  }
-  return anyError;
-}
-
 // ── set — shell options ──
 //
 // POSIX set covers two responsibilities: flipping shell options (`-e` /
@@ -20526,13 +22260,20 @@ async function _read(argv, ctx) {
   }
   const vars = argv.slice(i);
   const varNames = vars.length > 0 ? vars : ['REPLY'];
-  // `read` is line-oriented and needs to mutate the consumed stdin. If
-  // stdin arrived as a stream queue (from a pipeline), drain to text
-  // first; subsequent `read` calls in the same command keep slicing
-  // ctx.stdin string.
+  // A stream (a pipe, `< file`): take one record off it and leave the rest
+  // for the next `read` — or the next command — without reading ahead more
+  // than a chunk. The reader lives on the stream (readerFor), so copies of ctx share it.
   if (typeof ctx.stdin !== 'string') {
-    const v = await drainInput(ctx);
-    ctx.stdin = typeof v === 'string' ? v : String(v);
+    const reader = readerFor(ctx.stdin);
+    if (await reader.empty()) {
+      if (prompt) { try { await ctx.stderr(prompt); } catch { /* ignore */ } }
+      return 1;
+    }
+    if (prompt) { try { await ctx.stderr(prompt); } catch { /* ignore */ } }
+    const rec = nChars >= 0
+      ? await reader.readChars(nChars)
+      : await reader.readRecord(delim.length > 0 ? delim[0] : '');
+    return await _readBindVars(rec ?? '', ctx, varNames, raw);
   }
   // No stdin queued? Fall through to the interactive `readLine` hook
   // if the host wired one up — that's the path the worker shim uses
@@ -20905,6 +22646,23 @@ async function _return(argv, ctx) {
   throw { exitCode: code, _return: true };
 }
 
+// break [N] / continue [N] — leave (or go round) the Nth enclosing loop.
+// The executor's loops catch the signal (executor.js _loopSignal). Outside a
+// loop: bash's message, status 0.
+function _loopCmd(kind) {
+  return async (argv, ctx) => {
+    const raw = argv[1] ?? '1';
+    const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
+    if (!(n >= 1)) { await ctx.stderr(`${kind}: ${raw}: loop count out of range\n`); return 1; }
+    const depth = ctx._loopDepth || 0;
+    if (depth === 0) {
+      await ctx.stderr(`${kind}: only meaningful in a 'for', 'while', or 'until' loop\n`);
+      return 0;
+    }
+    throw { _geasLoop: kind, levels: Math.min(n, depth) };
+  };
+}
+
 // shift [N] — drop the first N positional parameters (default 1).
 // Returns 1 if N is larger than the current count (no shift performed),
 // matching POSIX. Useful with `local x=$1; shift` to consume args.
@@ -21096,87 +22854,6 @@ function _dayOfYear(d) {
   return Math.floor((d - start) / 86400000);
 }
 
-// ── tr — character translate / delete ──
-//
-// tr SET1 SET2        translate each SET1 char to the corresponding SET2 char
-// tr -d SET           delete every SET char from input
-// tr -s SET           squeeze runs of SET chars into one
-// tr -c SET1 SET2     complement (operate on chars NOT in SET1)
-//
-// SET supports character ranges via `-` (e.g. `a-z`, `0-9`) and POSIX
-// classes via `[:class:]` (alpha, digit, lower, upper, space, alnum,
-// punct, xdigit). Anything more elaborate (escapes, [=eq=]) is v0-future.
-async function _tr(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    d: { short: 'd' }, s: { short: 's' }, c: { short: 'c' },
-  });
-  if (positionals.length === 0) {
-    await ctx.stderr('tr: missing operand\n');
-    return 1;
-  }
-  let set1 = _trExpandSet(positionals[0]);
-  if (opts.c) {
-    // Complement: build the "set of chars NOT in set1" lazily via a predicate.
-    const inSet1 = new Set(set1);
-    set1 = null; // signal "complement mode" downstream
-    var inSet = (ch) => !inSet1.has(ch);
-  } else {
-    const s1 = new Set(set1);
-    var inSet = (ch) => s1.has(ch);
-  }
-  const text = await _bReadInput([], ctx);
-  let out = '';
-  if (opts.d) {
-    // Delete chars in set.
-    for (const ch of text) if (!inSet(ch)) out += ch;
-  } else if (positionals.length >= 2) {
-    // Translate set1 → set2.
-    const set2 = _trExpandSet(positionals[1]);
-    const last2 = set2[set2.length - 1] || '';
-    const set1Arr = set1 || []; // complement+translate uncommon; skip
-    const map = new Map();
-    if (set1Arr.length > 0) {
-      for (let k = 0; k < set1Arr.length; k++) {
-        map.set(set1Arr[k], set2[k] ?? last2);
-      }
-    }
-    for (const ch of text) {
-      if (inSet(ch)) {
-        // In complement mode, any out-of-set char maps to the last char of set2.
-        out += set1 ? (map.get(ch) ?? ch) : last2;
-      } else {
-        out += ch;
-      }
-    }
-  } else if (opts.s) {
-    // Squeeze runs of set chars.
-    let prev = '';
-    for (const ch of text) {
-      if (inSet(ch) && ch === prev) continue;
-      out += ch;
-      prev = ch;
-    }
-  } else {
-    await ctx.stderr('tr: need SET2 unless -d or -s\n');
-    return 1;
-  }
-  // Optional squeeze pass after translate.
-  if (opts.s && positionals.length >= 2 && !opts.d) {
-    let squeezed = '';
-    let prev = '';
-    const set2 = _trExpandSet(positionals[1]);
-    const sq = new Set(set2);
-    for (const ch of out) {
-      if (sq.has(ch) && ch === prev) continue;
-      squeezed += ch;
-      prev = ch;
-    }
-    out = squeezed;
-  }
-  await ctx.stdout(out);
-  return 0;
-}
-
 const _TR_CLASSES = {
   alpha: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
   alnum: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
@@ -21187,38 +22864,6 @@ const _TR_CLASSES = {
   punct: '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~',
   xdigit: '0123456789ABCDEFabcdef',
 };
-
-function _trExpandSet(spec) {
-  // Expand POSIX classes first, then ranges. Returns an array of chars.
-  let s = spec;
-  s = s.replace(/\[:(\w+):\]/g, (_, cls) => _TR_CLASSES[cls] || '');
-  const out = [];
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === '\\' && i + 1 < s.length) {
-      // Common escapes.
-      const next = s[i + 1];
-      if (next === 'n') out.push('\n');
-      else if (next === 't') out.push('\t');
-      else if (next === 'r') out.push('\r');
-      else if (next === '\\') out.push('\\');
-      else out.push(next);
-      i++;
-      continue;
-    }
-    if (i + 2 < s.length && s[i + 1] === '-') {
-      // Range a-z.
-      const from = s.charCodeAt(i);
-      const to = s.charCodeAt(i + 2);
-      if (to >= from) {
-        for (let cc = from; cc <= to; cc++) out.push(String.fromCharCode(cc));
-        i += 2;
-        continue;
-      }
-    }
-    out.push(s[i]);
-  }
-  return out;
-}
 
 // ── du / df — disk usage ──
 //
@@ -21298,212 +22943,6 @@ function _humanSize(n) {
   let i = 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
   return (v < 10 ? v.toFixed(1) : Math.round(v)) + units[i];
-}
-
-// ── base64 / md5sum / sha256sum — encoding & hashing ──
-//
-// base64 [-d]           encode (default) or decode stdin/file
-// md5sum [FILE...]      MD5 hash via Web Crypto (when available; fallback
-//                       to a pure-JS minimal impl)
-// sha256sum [FILE...]   SHA-256 via Web Crypto (always-available in Node 16+
-//                       and modern browsers)
-async function _base64(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, { d: { short: 'd' } });
-  const text = await _bReadInput(positionals, ctx);
-  if (opts.d) {
-    // Decode.
-    let result;
-    try {
-      const stripped = text.replace(/\s+/g, '');
-      if (typeof atob === 'function') {
-        result = atob(stripped);
-      } else {
-        result = Buffer.from(stripped, 'base64').toString('binary');
-      }
-    } catch (e) {
-      await ctx.stderr(`base64: decode error: ${e.message}\n`);
-      return 1;
-    }
-    await ctx.stdout(result);
-    return 0;
-  }
-  // Encode.
-  let encoded;
-  if (typeof btoa === 'function') {
-    encoded = btoa(text);
-  } else {
-    encoded = Buffer.from(text, 'binary').toString('base64');
-  }
-  // Wrap at 76 chars per RFC; bash's base64 does this by default.
-  const lines = [];
-  for (let i = 0; i < encoded.length; i += 76) lines.push(encoded.slice(i, i + 76));
-  await ctx.stdout(lines.join('\n') + '\n');
-  return 0;
-}
-
-async function _md5sum(argv, ctx) {
-  return await _hashCmd('md5', argv, ctx);
-}
-
-async function _sha256sum(argv, ctx) {
-  return await _hashCmd('sha256', argv, ctx);
-}
-
-async function _hashCmd(algorithm, argv, ctx) {
-  // Multiple files: each line shows `<hex>  <name>`. Stdin: `<hex>  -`.
-  const files = argv.slice(1);
-  if (files.length === 0) {
-    const text = await _bReadInput([], ctx);
-    const hex = await _hashHex(algorithm, text);
-    await ctx.stdout(`${hex}  -\n`);
-    return 0;
-  }
-  let anyError = 0;
-  for (const f of files) {
-    try {
-      const text = await ctx.vfs.readFile(_bResolvePath(f, ctx), 'text');
-      const hex = await _hashHex(algorithm, text);
-      await ctx.stdout(`${hex}  ${f}\n`);
-    } catch (e) {
-      await ctx.stderr(`${algorithm}sum: ${f}: ${e.message || 'cannot read'}\n`);
-      anyError = 1;
-    }
-  }
-  return anyError;
-}
-
-async function _hashHex(algorithm, text) {
-  // Web Crypto: SHA-256 always works in modern Node + browsers. MD5
-  // isn't supported by Web Crypto (deprecated for security), so for
-  // md5 we use a pure-JS implementation inline. SHA-1 / SHA-512 would
-  // route to Web Crypto if added later.
-  if (algorithm === 'md5') return _md5Hex(text);
-  const algoName = algorithm === 'sha256' ? 'SHA-256'
-                 : algorithm === 'sha1'   ? 'SHA-1'
-                 : 'SHA-512';
-  const enc = new TextEncoder();
-  const buf = await crypto.subtle.digest(algoName, enc.encode(text));
-  const bytes = new Uint8Array(buf);
-  let hex = '';
-  for (const b of bytes) hex += b.toString(16).padStart(2, '0');
-  return hex;
-}
-
-// Minimal pure-JS MD5 — RFC 1321. Not cryptographically safe; we ship
-// it because md5sum is common in scripts as a checksum (not a cipher).
-function _md5Hex(text) {
-  // Convert string to UTF-8 bytes.
-  const enc = new TextEncoder();
-  const bytes = enc.encode(text);
-  const len = bytes.length;
-  // Pad: append 0x80, then zeros until length ≡ 56 mod 64, then 64-bit length.
-  const padLen = (len % 64 < 56 ? 56 : 120) - (len % 64);
-  const total = len + padLen + 8;
-  const buf = new Uint8Array(total);
-  buf.set(bytes, 0);
-  buf[len] = 0x80;
-  // Length in BITS, little-endian, 64 bits (high 32 bits zero — we won't
-  // hash >4GB strings).
-  const bitLen = len * 8;
-  buf[total - 8] = bitLen & 0xff;
-  buf[total - 7] = (bitLen >>> 8) & 0xff;
-  buf[total - 6] = (bitLen >>> 16) & 0xff;
-  buf[total - 5] = (bitLen >>> 24) & 0xff;
-  // Process 64-byte blocks.
-  let a = 0x67452301, b = 0xefcdab89, c = 0x98badcfe, d = 0x10325476;
-  const k = [
-    0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
-    0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
-    0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
-    0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
-    0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
-    0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
-    0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
-    0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
-  ];
-  const s = [
-    7,12,17,22, 7,12,17,22, 7,12,17,22, 7,12,17,22,
-    5, 9,14,20, 5, 9,14,20, 5, 9,14,20, 5, 9,14,20,
-    4,11,16,23, 4,11,16,23, 4,11,16,23, 4,11,16,23,
-    6,10,15,21, 6,10,15,21, 6,10,15,21, 6,10,15,21,
-  ];
-  const rotl = (x, n) => (x << n) | (x >>> (32 - n));
-  const F = (x, y, z) => (x & y) | (~x & z);
-  const G = (x, y, z) => (x & z) | (y & ~z);
-  const H = (x, y, z) => x ^ y ^ z;
-  const I = (x, y, z) => y ^ (x | ~z);
-  for (let i = 0; i < total; i += 64) {
-    const m = new Array(16);
-    for (let j = 0; j < 16; j++) {
-      const off = i + j * 4;
-      m[j] = (buf[off]) | (buf[off + 1] << 8) | (buf[off + 2] << 16) | (buf[off + 3] << 24);
-    }
-    let A = a, B = b, C = c, D = d;
-    for (let j = 0; j < 64; j++) {
-      let f, g;
-      if      (j < 16) { f = F(B, C, D); g = j; }
-      else if (j < 32) { f = G(B, C, D); g = (5 * j + 1) % 16; }
-      else if (j < 48) { f = H(B, C, D); g = (3 * j + 5) % 16; }
-      else             { f = I(B, C, D); g = (7 * j) % 16; }
-      const tmp = D;
-      D = C;
-      C = B;
-      B = (B + rotl((A + f + k[j] + m[g]) | 0, s[j])) | 0;
-      A = tmp;
-    }
-    a = (a + A) | 0; b = (b + B) | 0; c = (c + C) | 0; d = (d + D) | 0;
-  }
-  const toHexLE = (n) => {
-    let h = '';
-    for (let i = 0; i < 4; i++) h += ((n >>> (i * 8)) & 0xff).toString(16).padStart(2, '0');
-    return h;
-  };
-  return toHexLE(a) + toHexLE(b) + toHexLE(c) + toHexLE(d);
-}
-
-// xargs: build commands from stdin tokens. v0 supports -n (batch size)
-// and uses the dispatch in ctx to invoke the named command.
-async function _xargs(argv, ctx) {
-  const { opts, positionals } = _bParseArgs(argv, {
-    n: { short: 'n', arg: true },
-    I: { short: 'I', arg: true },
-    zero: { short: '0' },
-  });
-  const cmdArgv = positionals.length === 0 ? ['echo'] : positionals;
-  // Drain via the typed-aware helper — handles streaming-queue input
-  // (the common pipeline shape) plus plain string / typed values.
-  const stdinDrained = await drainInput(ctx);
-  const stdin = typeof stdinDrained === 'string' ? stdinDrained : String(stdinDrained);
-  // `-0` reads NUL-separated input — the canonical pairing for
-  // `find -print0 | xargs -0`, which is the only safe way to pass
-  // filenames containing whitespace or quotes through xargs.
-  const tokens = opts.zero
-    ? stdin.split('\0').filter(Boolean)
-    : stdin.split(/\s+/).filter(Boolean);
-  const batchSize = opts.n ? Math.max(1, parseInt(opts.n, 10)) : tokens.length;
-  let lastExit = 0;
-  for (let i = 0; i < tokens.length; i += batchSize) {
-    const batch = tokens.slice(i, i + batchSize);
-    let argvCall;
-    if (opts.I) {
-      // Substitute the placeholder in cmdArgv.
-      argvCall = cmdArgv.map(a => a === opts.I ? batch.join(' ') : a);
-    } else {
-      argvCall = [...cmdArgv, ...batch];
-    }
-    const name = argvCall[0];
-    if (ctx.builtins.has(name)) {
-      const r = await ctx.builtins.get(name)(argvCall, ctx);
-      lastExit = typeof r === 'number' ? r : 0;
-    } else if (ctx.onCommand) {
-      lastExit = await ctx.onCommand(name, argvCall, ctx);
-    } else {
-      await ctx.stderr(`xargs: ${name}: command not found\n`);
-      lastExit = 127;
-    }
-    if (tokens.length === 0) break;
-  }
-  return lastExit;
 }
 
 // -- headless.js --
@@ -21974,6 +23413,9 @@ const VFS_METHODS = [
   'readFile', 'writeFile', 'readdir', 'stat',
   'mkdir', 'unlink', 'rmdir', 'rename',
   'glob', 'exists', 'cp',
+  // streaming (stream.js): read and write a file a chunk at a time, and ask
+  // whether the backend behind the proxy can seek
+  'capabilities', 'readRange', 'writeRange', 'truncate',
 ];
 
 // Run on the side that OWNS the real VFS. Listens for vfs-call messages
@@ -22584,12 +24026,11 @@ function createLoopback() {
   return { mainSide: main, workerSide: worker };
 }
 
-// Mimic structured clone: anything JSON-safe round-trips identically;
-// anything not (functions, DOM nodes, …) errors at the boundary, matching
-// real postMessage semantics. ArrayBuffer / Map / Set get downgraded for v0
-// (real structured clone preserves them; loopback's v0 doesn't matter for
-// our message shapes which are plain JSON).
+// Real structured clone where the runtime has it (Node 17+, browsers): bytes
+// (Uint8Array), Maps and Dates cross intact and functions throw at the
+// boundary, exactly as postMessage does. JSON is the fallback.
 function _clone(v) {
+  if (typeof structuredClone === 'function') return structuredClone(v);
   return JSON.parse(JSON.stringify(v));
 }
 
