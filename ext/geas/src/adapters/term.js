@@ -97,6 +97,52 @@ export function adapterHooks(adapter) {
   };
 }
 
+// Run a command line in the foreground of a terminal, the way a shell does: while it
+// runs, Ctrl+C interrupts it (the client's interrupt()), a second Ctrl+C — the command
+// didn't stop — kills it (kill(): the worker is replaced and the shell comes back as it
+// was before the command), and Ctrl+\ kills at once. Other keys typed meanwhile are
+// dropped. `client` is a GeasClient, or anything with exec/interrupt (and kill,
+// reading). Resolves with the exec's result; `onKilled(result)` lets the host say so.
+export async function runForeground(client, adapter, source, opts = {}) {
+  const { onKilled } = opts;
+  let presses = 0;
+  let echoed = false;
+  let killing = null;
+  const kill = () => {
+    if (killing || typeof client.kill !== 'function') return;
+    killing = Promise.resolve(client.kill()).catch(() => {});
+  };
+  const unsub = adapter && typeof adapter.onInput === 'function'
+    ? adapter.onInput((text) => {
+        if (typeof text !== 'string') return;
+        for (const ch of text) {
+          if (ch === '\x03') {
+            presses++;
+            // A `read` waiting on the line editor echoes its own ^C.
+            if (!client.reading) { echoed = true; try { adapter.write('^C'); } catch { /* ignore */ } }
+            if (presses === 1) client.interrupt();
+            else kill();
+          } else if (ch === '\x1c') {
+            presses++;
+            if (!client.reading) { echoed = true; try { adapter.write('^\\'); } catch { /* ignore */ } }
+            kill();
+          }
+        }
+      })
+    : null;
+  let r;
+  try {
+    r = await client.exec(source);
+  } finally {
+    if (unsub) unsub();
+  }
+  if (killing) await killing;
+  // bash ends the ^C line before the next prompt
+  if (echoed) { try { adapter.write('\r\n'); } catch { /* ignore */ } }
+  if (r && r.killed && typeof onKilled === 'function') onKilled(r);
+  return r;
+}
+
 // Build a line-editor function bound to an adapter. The returned async
 // function matches the `onWantInput` shape: takes line options
 // ({prompt, silent, nChars, delim, timeout, raw, onHistory}) and
@@ -202,7 +248,7 @@ export function makeLineEditor(adapter) {
             // Ctrl+C: cancel. Echo `^C` so the user sees feedback,
             // then resolve as eof so `read` returns non-zero.
             try { adapter.write('^C'); } catch { /* ignore */ }
-            finish({ eof: true });
+            finish({ eof: true, interrupted: true });
             return;
           }
           // Tab: completion, when the caller offers it. onComplete(buffer) →

@@ -116,11 +116,13 @@ for (const entry of importEntries) {
   src = src.replace(/^import\s*\{[\s\S]*?\}\s*from\s*['"].*['"];?\s*(?:\/\/.*)?$/gm, '');
 
   // Replace export function -> function, export const -> const, etc.
-  src = src.replace(/^export function /gm, 'function ');
+  // (generators too: a bundle that keeps `export async function*` loads as a module but
+  //  breaks the Works terminal, which runs it as a classic worker script)
+  src = src.replace(/^export (function\b)/gm, '$1');
   src = src.replace(/^export const /gm, 'const ');
   src = src.replace(/^export let /gm, 'let ');
   src = src.replace(/^export class /gm, 'class ');
-  src = src.replace(/^export async function /gm, 'async function ');
+  src = src.replace(/^export (async function\b)/gm, '$1');
 
   // Strip export { ... } and export default lines
   src = src.replace(/^export\s*\{[^}]*\};?\s*$/gm, '');
@@ -153,7 +155,7 @@ if (leftover) { console.error(`geas build: a relative dynamic import would not r
 const output = header + '\n' + chunks.join('\n\n')
   + '\n\n// the bundle\'s own namespace — what the lazy sibling imports in src/ become (see the rewrite above)\n'
   + 'const __geasSelf = { parse, execute, parseWordParts, tokenize };\n'
-  + '\nexport { tokenize, parse, parseWordParts, execute, defaultBuiltins, createShell, mkTyped, isTyped, NODE, createHeadlessAdapter, createTermAdapter, createXtermAdapter, adapterHooks, makeLineEditor, createGeasClient, setupGeasWorker, serveVFS, createVfsClient, createLoopback, procToWorker, geasProcEntry };\n';
+  + '\nexport { tokenize, parse, parseWordParts, execute, defaultBuiltins, createShell, mkTyped, isTyped, NODE, createHeadlessAdapter, createTermAdapter, createXtermAdapter, adapterHooks, makeLineEditor, runForeground, createGeasClient, setupGeasWorker, serveVFS, createVfsClient, createLoopback, procToWorker, geasProcEntry };\n';
 
 const outPath = path.join(__dirname, 'index.js');
 fs.writeFileSync(outPath, output);

@@ -83,6 +83,9 @@ export function setupGeasWorker(target, opts) {
           host: msg.host ? host : null,
           env: msg.env || {},
           cwd: msg.cwd || '/',
+          // a restarted shell (the client killed a stuck worker) gets its state back
+          functions: msg.functions,
+          options: msg.options,
           stdout: stdoutFn,
           stderr: stderrFn,
           readLine,
@@ -103,17 +106,26 @@ export function setupGeasWorker(target, opts) {
         try {
           const r = await shell.exec(msg.source);
           // Report the post-exec cwd so the client can render a
-          // working-directory-aware prompt without a separate query.
-          target.postMessage({ type: 'done', id: msg.id, exitCode: r.exitCode ?? 0, cwd: shell.cwd });
+          // working-directory-aware prompt without a separate query — and the rest
+          // of the state, which a restarted shell starts from.
+          _wsDone(target, { type: 'done', id: msg.id, exitCode: r.exitCode ?? 0, interrupted: !!r.interrupted, cwd: shell.cwd }, shell);
         } catch (err) {
-          target.postMessage({
+          _wsDone(target, {
             type: 'done',
             id: msg.id,
             exitCode: 1,
             error: err && err.message ? err.message : String(err),
             cwd: shell.cwd,
-          });
+          }, shell);
         }
+        return;
+      }
+      // Ctrl+C. The shell stops at its next checkpoint; a `read` waiting on the host's
+      // line editor gets EOF so it can see the interrupt.
+      case 'interrupt': {
+        if (shell) shell.interrupt();
+        for (const [, slot] of pendingReads) slot.resolve({ eof: true });
+        pendingReads.clear();
         return;
       }
       // Programmatic input: text becomes a "line." If a `read` is
@@ -163,6 +175,15 @@ export function setupGeasWorker(target, opts) {
     }
   };
   _wsAttach(target, handler);
+}
+
+// Post a `done` with the shell's state attached; if the state won't clone (a function
+// body that isn't plain data), post it without.
+function _wsDone(target, msg, shell) {
+  let state = null;
+  try { state = shell.snapshot(); } catch { state = null; }
+  try { target.postMessage(state ? { ...msg, state } : msg); }
+  catch { target.postMessage(msg); }
 }
 
 function _wsAttach(target, handler) {

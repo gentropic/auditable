@@ -905,6 +905,38 @@ if (termFrame) {
   });
 }
 
+// ── Ctrl+C / Ctrl+\ from the real keyboard, through the REPL ──────────
+// Ctrl+C stops a busy loop in the worker (status 130); Ctrl+C at the prompt gives a
+// fresh prompt (it used to end the REPL); Ctrl+\ kills the worker and the shell comes
+// back as it was before the command.
+let termKeys = { error: 'no frame' };
+if (termFrame) {
+  const screen = () => termFrame.evaluate(() => document.getElementById('screen')?.textContent || '');
+  const typeLine = async (t) => { await page.keyboard.type(t); await page.keyboard.press('Enter'); await page.waitForTimeout(400); };
+  const focused = await termFrame.evaluate(() => {
+    const el = document.getElementById('hidden');
+    if (el) el.focus();
+    return el ? document.activeElement === el : 'no #hidden';
+  });
+  console.log('terminal keys: focused', focused);
+  await typeLine('X=7; while :; do :; done');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Control+c');
+  await page.waitForTimeout(500);
+  await typeLine('echo "st=$? x=$X"');
+  await page.keyboard.type('half-typed');
+  await page.keyboard.press('Control+c');
+  await page.waitForTimeout(200);
+  await typeLine('echo prompt-still-alive');
+  await typeLine('Y=lost; sleep 30');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Control+Backslash');
+  await page.waitForTimeout(2500);
+  await typeLine('echo "y=[$Y] x=$X"');
+  await page.waitForTimeout(300);
+  termKeys = { text: await screen() };
+}
+
 // ── pkg CLI (pkg-spec chunk 4) — install local: + list + freeze + remove
 const termPkg = termFrame ? await termFrame.evaluate(async () => {
   const client = window._geasClient;
@@ -2081,6 +2113,10 @@ const checks = {
       && (termRun.text.includes('SmokeNB') || termRun.text.includes('Quad')),
   'terminal: unknown cmd warns':      termRun.text
       && termRun.text.includes('does-not-exist-cmd: command not found'),
+  'terminal: Ctrl+C stops a loop':    !!termKeys.text && termKeys.text.includes('st=130 x=7'),
+  'terminal: Ctrl+C at the prompt':   !!termKeys.text && termKeys.text.includes('prompt-still-alive'),
+  'terminal: Ctrl+\\ restarts shell': !!termKeys.text && termKeys.text.includes('shell was restarted')
+      && termKeys.text.includes('y=[] x=7'),
   // Tree context actions
   'tree: New file… creates the file':       ctx.newFileExists
       && ctx.newFilePath === '/projects/ctx-test.csv',

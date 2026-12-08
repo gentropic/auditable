@@ -78,6 +78,22 @@ if (status === 'ready') {
   await typeLine('read name; echo "got=$name"');
   await typeLine('claude');
   await page.waitForTimeout(500);
+  // Ctrl+C stops a busy loop in the worker; the shell keeps its variables.
+  await typeLine('X=7; while :; do :; done');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Control+c');
+  await page.waitForTimeout(500);
+  await typeLine('echo "st=$? x=$X"');
+  // Ctrl+C at the prompt just gives a fresh prompt.
+  await page.keyboard.type('half-typed');
+  await page.keyboard.press('Control+c');
+  await typeLine('echo prompt-ok');
+  // Ctrl+\ kills the worker; the new shell is the one from before the command.
+  await typeLine('Y=lost; sleep 30');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Control+Backslash');
+  await page.waitForTimeout(1500);
+  await typeLine('echo "y=[$Y] x=$X"');
 }
 
 console.log('--- after commands ---');
@@ -92,6 +108,9 @@ const checks = {
   'cd updates prompt':    final.includes('/tmp $'),
   'pwd reports /tmp':     /\/tmp\s*$/m.test(final) || final.includes('/tmp\n'),
   'interactive read':    final.includes('got=claude'),
+  'Ctrl+C stops a loop':  final.includes('^C') && final.includes('st=130 x=7'),
+  'Ctrl+C at the prompt': final.includes('prompt-ok'),
+  'Ctrl+\\ restarts':     final.includes('shell was restarted') && final.includes('y=[] x=7'),
   'no page errors':       errors.length === 0,
 };
 console.log('--- checks ---');

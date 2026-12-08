@@ -14,6 +14,15 @@ const run = async (line) => {
 };
 
 describe('the built geas bundle', () => {
+  it('runs as a classic script once its export footer is stripped (the Works terminal worker does this)', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const src = await readFile(new URL('../ext/geas/index.js', import.meta.url), 'utf8');
+    const stripped = src.replace(/export\s*\{[^}]*\};?\s*$/, '');
+    const stray = stripped.split('\n').filter((l) => /^\s*(export|import)\s/.test(l));
+    assert.deepEqual(stray, [], 'a line the classic worker cannot parse');
+    // and it parses as a script body
+    assert.doesNotThrow(() => new Function(stripped.replace(/\bimport\.meta\b/g, '({})')));
+  });
   it('a redirect that cannot be written fails the command (status 1), not only a message', async () => {
     let out = '';
     const vfs = { writeFile: async () => { throw new Error('EACCES: read-only'); }, readFile: async () => 'old\n' };

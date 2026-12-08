@@ -29,7 +29,7 @@ import { VFS, AbusBackend } from '@gcu/vfs';
 
 /* @theme-init */
 import { Terminal, DomRenderer, Input } from '@gcu/term';
-import { createGeasClient, createTermAdapter, procToWorker, tokenize } from '@gcu/geas';
+import { createGeasClient, createTermAdapter, procToWorker, runForeground, tokenize } from '@gcu/geas';
 import { ProcessManager } from '@gcu/proc';
 import { createReadline } from '@gcu/readline';
 
@@ -269,6 +269,9 @@ bootSurface({
     worker = procToWorker(proc);
     client = createGeasClient({
       worker,
+      // Ctrl+C twice (or Ctrl+\) kills a command that won't stop: the worker is
+      // replaced and the shell comes back as it was before the command.
+      spawnWorker: async () => { proc = await spawnGeasProc(pm); return procToWorker(proc); },
       vfs,
       env: { HOME: '/home', PS1: '$ ' },
       cwd: startCwd,
@@ -301,11 +304,18 @@ bootSurface({
       let r;
       try { r = await readLine({ prompt: '$ ' }); }
       catch (e) { adapter.write('\r\n[readline error: ' + (e.message || e) + ']\r\n'); break; }
+      // Ctrl+C at the prompt: a fresh prompt (it used to end the REPL, leaving a dead
+      // terminal). Ctrl+D on an empty line ends the session.
+      if (r.interrupted) continue;
       if (r.eof) break;
       const line = (r.line || '').trim();
       if (!line) continue;
-      try { await client.exec(line); }
-      catch (e) { adapter.write('\r\nerror: ' + (e.message || e) + '\r\n'); }
+      // While it runs, Ctrl+C interrupts; a second Ctrl+C (or Ctrl+\) kills it.
+      try {
+        await runForeground(client, adapter, line, {
+          onKilled: () => adapter.write('\x1b[2mgeas: the command didn\'t stop, so the shell was restarted, as it was before the command\x1b[0m\r\n'),
+        });
+      } catch (e) { adapter.write('\r\nerror: ' + (e.message || e) + '\r\n'); }
     }
   })();
 

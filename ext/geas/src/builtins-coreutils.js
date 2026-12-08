@@ -10,7 +10,7 @@
 
 import {
   stdinChunks, inputChunks, textChunks, lineBatches, readAllText, readAllBytes,
-  concatBytes, StdinReader, openFileSink,
+  concatBytes, StdinReader, openFileSink, checkpoint, childSignal,
 } from './stream.js';
 import { parseOpts, usageError, resolvePathIn, openInput, TextOut, parseSize } from './builtins-text.js';
 import { posixRegExp } from './posix-re.js';
@@ -39,8 +39,6 @@ function _cuNorm(path) {
   return '/' + parts.join('/');
 }
 
-const _cuYield = () => new Promise((r) => setTimeout(r, 0));
-const _cuAborted = (ctx) => !!(ctx.signal && ctx.signal.aborted);
 
 // ── basename / dirname ──
 
@@ -888,7 +886,7 @@ async function _cuShuf(argv, ctx) {
       if (!count) { if (limit) { await ctx.stderr('shuf: no lines to repeat\n'); return 1; } return 0; }
       for (let k = 0; k < limit; k++) {
         out.push(at(_cuRandInt(count)) + eol);
-        if (out.length >= 4096) { await write(out.join('')); out.length = 0; if (++n % 16 === 0) await _cuYield(); if (_cuAborted(ctx)) break; }
+        if (out.length >= 4096) { await write(out.join('')); out.length = 0; await checkpoint(ctx.signal); }
       }
     } else {
       // a partial Fisher–Yates over indices: the first `limit` picks
@@ -1204,10 +1202,10 @@ async function _cuYes(argv, ctx) {
   const word = (argv.length > 1 ? argv.slice(1).filter((a, k) => !(k === 0 && a === '--')).join(' ') : 'y') + '\n';
   const block = word.repeat(Math.max(1, Math.floor(16384 / word.length)));
   try {
-    for (let n = 0; ; n++) {
+    // A terminal never closes the pipe: Ctrl+C (or timeout) stops it, at the checkpoint.
+    for (;;) {
       await ctx.stdout(block);
-      // let the event loop breathe (a terminal never closes the pipe)
-      if (n % 8 === 7) { await _cuYield(); if (_cuAborted(ctx)) return 130; }
+      await checkpoint(ctx.signal);
     }
   } catch (e) { if (e && e._pipeClosed) return 0; throw e; }
 }
@@ -1285,9 +1283,10 @@ async function _cuTimeout(argv, ctx) {
   if (ms === null) { await ctx.stderr(`timeout: invalid time interval '${pos[0]}'\n`); return 125; }
   const call = pos.slice(1);
   const name = call[0];
-  const ac = new AbortController();
-  // after the deadline the command's output, input and sleeps fail, so it stops at its
-  // next one; a command doing none of those is left running, silenced
+  // The command runs under a signal of its own that also follows the caller's, so Ctrl+C
+  // reaches it. After the deadline it stops at its next checkpoint (an output, an input,
+  // a sleep, a loop turn); one doing none of those is left running, silenced.
+  const ac = childSignal(ctx.signal);
   const dead = () => { throw { _pipeClosed: true }; };
   const guard = (fn) => (v) => (ac.signal.aborted ? dead() : fn(v));
   const child = { ...ctx, signal: ac.signal, stdout: guard(ctx.stdout), stderr: guard(ctx.stderr), _redirectFlush: null };
@@ -1299,12 +1298,14 @@ async function _cuTimeout(argv, ctx) {
       if (ctx.functions && ctx.functions.has(name)) { await ctx.stderr(`timeout: failed to run command '${name}': it is a shell function\n`); return 126; }
       return await ctx.onCommand(name, call, child);
     } catch (e) {
-      if (ac.signal.aborted && e && e._pipeClosed) return 124;
+      if (ctx.signal && ctx.signal.aborted) throw e;   // Ctrl+C: not ours to absorb
+      if (ac.signal.aborted && e && (e._pipeClosed || e._interrupt)) return 124;
       throw e;
     }
   })();
-  const r = await Promise.race([run, expired]);
-  clearTimeout(timer);
+  let r;
+  try { r = await Promise.race([run, expired]); }
+  finally { clearTimeout(timer); }
   if (r === 'timeout') {
     if (o.v) await ctx.stderr(`timeout: sending signal ${o.s ?? 'TERM'} to command '${name}'\n`);
     run.catch(() => {});

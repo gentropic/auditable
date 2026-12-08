@@ -229,8 +229,10 @@ export function createReadline(adapter, opts = {}) {
               redraw();
               break;
             case 'Ctrl-c':
+              // eof (a `read` fails), marked so a REPL can tell it from Ctrl+D and
+              // just draw a fresh prompt
               adapter.write('^C');
-              finish({ eof: true });
+              finish({ eof: true, interrupted: true });
               return;
             case 'Esc':
               if (state.suggestion) { state.suggestion = ''; redraw(); }

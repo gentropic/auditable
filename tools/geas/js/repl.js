@@ -47,8 +47,11 @@ function startRepl(geas, client, adapter, terminal) {
       if (line === '') continue;
       if (history[history.length - 1] !== line) history.push(line);
 
+      // While it runs, Ctrl+C interrupts; a second Ctrl+C (or Ctrl+\) kills it.
       try {
-        await client.exec(line + '\n');
+        await geas.runForeground(client, adapter, line + '\n', {
+          onKilled: () => terminal.write('\x1b[2mgeas: the command didn\'t stop, so the shell was restarted, as it was before the command\x1b[0m\r\n'),
+        });
       } catch (err) {
         terminal.write('\x1b[31mgeas: ' + _toCRLF(err && err.message || err) + '\x1b[0m\r\n');
       }

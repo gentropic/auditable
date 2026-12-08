@@ -25,12 +25,12 @@
 //   - Glob expansion (patterns stay literal except inside `case`)
 //   - Field splitting on $IFS (unquoted expansions stay single fields)
 //   - Process substitution `<(...)` / `>(...)`
-//   - Job control / signals beyond Ctrl+C-style abort via thrown promises
+//   - Stop/continue (Ctrl+Z). Ctrl+C is ctx.signal + checkpoints (stream.js).
 //
 // These are sized-by-need additions; the architecture leaves room.
 
 import { NODE } from './ast-nodes.js';
-import { stdioTextSink, fileSource, openFileSink, utf8Stream } from './stream.js';
+import { stdioTextSink, fileSource, openFileSink, utf8Stream, checkpoint, guardSink, isInterrupt } from './stream.js';
 
 export async function execute(ast, ctx) {
   const c = _normalize(ctx);
@@ -54,8 +54,13 @@ function _normalize(ctx) {
   // commands. Env / functions survived only because they're Maps
   // (shared by reference); cwd, being a primitive, was silently lost.
   if (ctx && ctx._geasNormalized) return ctx;
-  return {
+  const c = {
     _geasNormalized: true,
+    // The foreground command's AbortSignal (Ctrl+C). createShell sets a fresh one per
+    // exec; a background job runs under its own. See stream.js, "interrupts".
+    signal:     ctx.signal ?? null,
+    // Optional iteration cap on while/until, for a host with no way to interrupt.
+    maxWhileIters: ctx.maxWhileIters,
     vfs:        ctx.vfs ?? null,
     // Optional host-RPC bridge (member, args) → Promise — present only when a
     // worker-hosted shell was wired to a host realm (e.g. the Works terminal).
@@ -96,6 +101,10 @@ function _normalize(ctx) {
     _RETURN:    ctx._RETURN ?? Symbol.for('geas:return'),
     _EXIT:      ctx._EXIT ?? Symbol.for('geas:exit'),
   };
+  // Writes to the outermost sinks stop once the foreground command is interrupted.
+  c.stdout = guardSink(c.stdout, () => c.signal);
+  c.stderr = guardSink(c.stderr, () => c.signal);
+  return c;
 }
 
 // Run a child node with _inCondition forced true. Used by if/while/until
@@ -132,6 +141,7 @@ function _maybeErrexit(cmd, exitCode, ctx) {
 }
 
 async function _exec(node, ctx) {
+  await checkpoint(ctx.signal);
   switch (node.type) {
     case NODE.PROGRAM:        return await _execProgram(node, ctx);
     case NODE.LIST:           return await _execList(node, ctx);
@@ -159,9 +169,18 @@ async function _execProgram(node, ctx) {
       const r = await _exec(cmd, ctx);
       exitCode = r.exitCode;
       ctx.lastStatus = exitCode;
+      // A command that swallowed the interrupt still ends the command line.
+      if (ctx.signal && ctx.signal.aborted) { ctx.lastStatus = 130; return { exitCode: 130, interrupted: true }; }
       _maybeErrexit(cmd, exitCode, ctx);
     }
   } catch (e) {
+    // Ctrl+C: the rest of the command line is abandoned, status 130. A nested program
+    // ($(…), eval, source) passes it on so its caller stops too.
+    if (isInterrupt(e)) {
+      if (ctx._propagateExit) throw e;
+      ctx.lastStatus = 130;
+      return { exitCode: 130, interrupted: true };
+    }
     // `exit` builtin throws { exitCode, _exit: true }; catch here to stop
     // running subsequent top-level commands. The errexit path also throws
     // an _exit signal, which routes the same way. nounset (`set -u`)
@@ -270,9 +289,9 @@ async function _execPipeline(node, ctx) {
       _inCondition:  false,
       _redirectFlush: null,
       stdin: inQueue ?? ctx.stdin,
-      stdout: isLast ? ctx.stdout : async (value) => {
+      stdout: isLast ? ctx.stdout : guardSink(async (value) => {
         await outQueue.push(value);
-      },
+      }, () => ctx.signal),
     };
     try {
       const r = await _exec(cmd, subCtx);
@@ -429,7 +448,7 @@ async function _execSimpleCommand(node, ctx) {
       // { exitCode, _return: true } to unwind to the function boundary —
       // also re-throw so _callFunction sees it. Plain { exitCode } throws
       // (no _exit/_return marker) are treated as the command's exit code.
-      if (e && (e._exit || e._return)) throw e;
+      if (e && (e._exit || e._return || e._interrupt)) throw e;
       if (e && typeof e.exitCode === 'number') exitCode = e.exitCode;
       else throw e;
     }
@@ -538,11 +557,10 @@ function _loopSignal(e, ctx) {
 async function _execWhile(node, ctx) {
   return await _withCompoundRedirects(node, ctx, async (ctx) => {
     let exitCode = 0;
-    // POSIX safety net: cap iterations to a large but bounded number so a
-    // pure infinite loop in a notebook cell doesn't hang the worker. Real
-    // shells don't do this; we choose to because we're running in someone's
-    // browser. Override by setting ctx.maxWhileIters.
-    const maxIters = ctx.maxWhileIters ?? 1_000_000;
+    // No iteration cap: Ctrl+C stops a loop (every iteration passes a checkpoint, which
+    // also lets the event loop in). A host that has no way to interrupt can still set
+    // ctx.maxWhileIters.
+    const maxIters = ctx.maxWhileIters ?? Infinity;
     let n = 0;
     while (true) {
       if (++n > maxIters) {
@@ -570,7 +588,7 @@ async function _execWhile(node, ctx) {
 async function _execUntil(node, ctx) {
   return await _withCompoundRedirects(node, ctx, async (ctx) => {
     let exitCode = 0;
-    const maxIters = ctx.maxWhileIters ?? 1_000_000;
+    const maxIters = ctx.maxWhileIters ?? Infinity;
     let n = 0;
     while (true) {
       if (++n > maxIters) {
@@ -737,7 +755,7 @@ async function _applyRedirects(redirects, ctx) {
       // backend can write in place, else once at the end) — bytes as they are, never
       // re-encoded. `>` truncates even when nothing is written.
       const fileSink = await openFileSink(ctx.vfs, path, { append: r.op === '>>' });
-      const sink = (v) => fileSink.write(v);
+      const sink = guardSink((v) => fileSink.write(v), () => ctx.signal);
       // POSIX defaults: `>` / `>|` route fd 1 (stdout) to the file;
       // `2>` routes fd 2; other fd numbers are not modeled in v0.
       if (fd === 2) ctx.stderr = sink;
@@ -1144,9 +1162,16 @@ async function _runCmdSub(body, ctx) {
   // from executor, but we keep the surface minimal).
   const { parse } = await import('./parser.js');
   const ast = parse(body);
+  // Commands write bytes, text or typed values; $(…) is text, so bytes are decoded
+  // here (a character split across two writes decodes whole).
   const chunks = [];
-  const subCtx = { ...ctx, stdout: (t) => { chunks.push(String(t)); } };
-  await _exec(ast, subCtx);
+  const subCtx = {
+    ...ctx,
+    stdout: guardSink(stdioTextSink((t) => { chunks.push(String(t)); }), () => ctx.signal),
+  };
+  const r = await _exec(ast, subCtx);
+  await subCtx.stdout('');   // flush a dangling partial character
+  if (r && r.interrupted) throw { _interrupt: true, exitCode: 130 };
   // POSIX: trailing newlines are stripped from $(...) result.
   return chunks.join('').replace(/\n+$/, '');
 }

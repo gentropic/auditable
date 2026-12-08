@@ -14134,6 +14134,81 @@ function stdioTextSink(fn) {
   return sink;
 }
 
+// ── interrupts ──
+//
+// Ctrl+C aborts the foreground command's AbortSignal (ctx.signal). Nothing can stop
+// JavaScript from the outside, so the shell stops itself, at checkpoints: every node it
+// executes, every chunk a command reads, every write to a sink. A checkpoint that finds
+// the signal aborted throws the interrupt — { _interrupt, exitCode: 130 } (128 + SIGINT),
+// which unwinds the command like `exit` does and ends the whole command line.
+//
+// A checkpoint also lets the event loop run now and then. A command that only awaits
+// promises (`while true; do :; done`, `seq 1 100000000`) never gives the host's
+// keypress — or, in a worker, the interrupt message — a turn; yielding to the
+// macrotask queue every few tens of milliseconds does. A builtin busy in pure
+// computation, which never reaches a checkpoint, can't be stopped this way: the host
+// kills its worker instead (the client's kill()).
+
+function interruptError() { return { _interrupt: true, exitCode: 130 }; }
+function isInterrupt(e) { return !!(e && e._interrupt); }
+
+const _gsMacrotask = typeof setImmediate === 'function'
+  ? () => new Promise((r) => setImmediate(r))
+  : typeof MessageChannel === 'function'
+    ? (() => {
+        // A MessageChannel yields without setTimeout's 4 ms clamp.
+        let ch = null;
+        const waiting = [];
+        return () => new Promise((r) => {
+          if (!ch) {
+            ch = new MessageChannel();
+            ch.port1.onmessage = () => { const f = waiting.shift(); if (f) f(); };
+          }
+          waiting.push(r);
+          ch.port2.postMessage(0);
+        });
+      })()
+    : () => new Promise((r) => setTimeout(r, 0));
+
+let _gsLastYield = 0;
+const YIELD_EVERY_MS = 25;
+
+async function checkpoint(signal) {
+  if (signal && signal.aborted) throw interruptError();
+  const now = Date.now();
+  if (now - _gsLastYield >= YIELD_EVERY_MS) {
+    _gsLastYield = now;
+    await _gsMacrotask();
+    if (signal && signal.aborted) throw interruptError();
+  }
+}
+
+// A sink that stops writing once its signal is aborted (the write throws the
+// interrupt), and lets the event loop in while a command writes in a tight loop.
+// `getSignal` is read at each write, so a long-lived shell's sink follows whichever
+// command is in the foreground.
+function guardSink(fn, getSignal) {
+  if (typeof fn !== 'function') return fn;
+  const g = async (v) => {
+    await checkpoint(getSignal());
+    return fn(v);
+  };
+  g._gsRaw = fn._gsRaw || fn;
+  if (fn._gsTextSink) g._gsTextSink = true;
+  return g;
+}
+
+// A signal that aborts when `parent` does (Ctrl+C reaches a command under `timeout`),
+// or on its own (`timeout` expiring) — without aborting the parent.
+function childSignal(parent) {
+  const ac = new AbortController();
+  if (parent) {
+    if (parent.aborted) ac.abort();
+    else parent.addEventListener('abort', () => ac.abort(), { once: true });
+  }
+  return ac;
+}
+
 // ── reading files ──
 
 async function _gsCaps(vfs, path) {
@@ -14143,7 +14218,7 @@ async function _gsCaps(vfs, path) {
 
 // Yield a file's bytes a chunk at a time. Throws (before yielding) if it doesn't exist
 // or is a directory, with the usual message.
-export async function* fileChunks(vfs, path, chunk = STREAM_CHUNK) {
+async function* fileChunks(vfs, path, chunk = STREAM_CHUNK) {
   let st;
   try { st = await vfs.stat(path); }
   catch { throw new Error('No such file or directory'); }
@@ -14179,7 +14254,7 @@ function fileSource(vfs, path) {
 // ── reading stdin ──
 
 // Yield stdin as bytes: a string, a pipe queue, a file source, a StdinReader, a Typed value.
-export async function* stdinChunks(ctx) {
+async function* stdinChunks(ctx) {
   let s = ctx.stdin;
   if (s && s._gsReader) s = s._gsReader;   // `read` has taken some of it already
   if (s == null || s === '') return;
@@ -14188,6 +14263,7 @@ export async function* stdinChunks(ctx) {
   if (isTyped(s)) { yield _gsEnc.encode(String(s)); return; }
   if (typeof s[Symbol.asyncIterator] === 'function') {
     for await (const v of s) {
+      await checkpoint(ctx.signal);
       if (v == null) continue;
       const b = isTyped(v) ? _gsEnc.encode(String(v)) : bytesOf(v);
       if (b.length) yield b;
@@ -14200,21 +14276,25 @@ export async function* stdinChunks(ctx) {
 // The input of a command that takes FILE operands: the files in order ('-' is stdin),
 // or stdin when there are none. A file that can't be read is reported through
 // `onError(name, err)` (which prints the message) and skipped, as cat and grep do.
-export async function* inputChunks(paths, ctx, onError) {
+async function* inputChunks(paths, ctx, onError) {
   if (!paths || paths.length === 0) { yield* stdinChunks(ctx); return; }
   for (const p of paths) {
     if (p === '-') { yield* stdinChunks(ctx); continue; }
     if (!ctx.vfs) throw new Error('VFS not configured');
     const full = p.startsWith('/') ? p : (ctx.cwd.endsWith('/') ? ctx.cwd + p : ctx.cwd + '/' + p);
-    try { yield* fileChunks(ctx.vfs, full); }
-    catch (e) {
-      if (!onError) throw e;
+    try {
+      for await (const b of fileChunks(ctx.vfs, full)) {
+        await checkpoint(ctx.signal);
+        yield b;
+      }
+    } catch (e) {
+      if (!onError || isInterrupt(e)) throw e;
       await onError(p, e);
     }
   }
 }
 
-export async function* textChunks(byteIter) {
+async function* textChunks(byteIter) {
   const dec = utf8Stream();
   for await (const b of byteIter) {
     const t = dec.push(b);
@@ -14227,7 +14307,7 @@ export async function* textChunks(byteIter) {
 // Lines, a batch per chunk (each without its '\n'). A last line with no newline is
 // still a line; `state.unterminated` says whether it had one, for the few commands
 // that must preserve that (cat-like ones don't use lines at all).
-export async function* lineBatches(byteIter, state = {}, sep = '\n') {
+async function* lineBatches(byteIter, state = {}, sep = '\n') {
   let carry = '';
   state.unterminated = false;
   for await (const t of textChunks(byteIter)) {
@@ -14832,7 +14912,7 @@ function createHasher(name) {
 //   - Glob expansion (patterns stay literal except inside `case`)
 //   - Field splitting on $IFS (unquoted expansions stay single fields)
 //   - Process substitution `<(...)` / `>(...)`
-//   - Job control / signals beyond Ctrl+C-style abort via thrown promises
+//   - Stop/continue (Ctrl+Z). Ctrl+C is ctx.signal + checkpoints (stream.js).
 //
 // These are sized-by-need additions; the architecture leaves room.
 
@@ -14860,8 +14940,13 @@ function _normalize(ctx) {
   // commands. Env / functions survived only because they're Maps
   // (shared by reference); cwd, being a primitive, was silently lost.
   if (ctx && ctx._geasNormalized) return ctx;
-  return {
+  const c = {
     _geasNormalized: true,
+    // The foreground command's AbortSignal (Ctrl+C). createShell sets a fresh one per
+    // exec; a background job runs under its own. See stream.js, "interrupts".
+    signal:     ctx.signal ?? null,
+    // Optional iteration cap on while/until, for a host with no way to interrupt.
+    maxWhileIters: ctx.maxWhileIters,
     vfs:        ctx.vfs ?? null,
     // Optional host-RPC bridge (member, args) → Promise — present only when a
     // worker-hosted shell was wired to a host realm (e.g. the Works terminal).
@@ -14902,6 +14987,10 @@ function _normalize(ctx) {
     _RETURN:    ctx._RETURN ?? Symbol.for('geas:return'),
     _EXIT:      ctx._EXIT ?? Symbol.for('geas:exit'),
   };
+  // Writes to the outermost sinks stop once the foreground command is interrupted.
+  c.stdout = guardSink(c.stdout, () => c.signal);
+  c.stderr = guardSink(c.stderr, () => c.signal);
+  return c;
 }
 
 // Run a child node with _inCondition forced true. Used by if/while/until
@@ -14938,6 +15027,7 @@ function _maybeErrexit(cmd, exitCode, ctx) {
 }
 
 async function _exec(node, ctx) {
+  await checkpoint(ctx.signal);
   switch (node.type) {
     case NODE.PROGRAM:        return await _execProgram(node, ctx);
     case NODE.LIST:           return await _execList(node, ctx);
@@ -14965,9 +15055,18 @@ async function _execProgram(node, ctx) {
       const r = await _exec(cmd, ctx);
       exitCode = r.exitCode;
       ctx.lastStatus = exitCode;
+      // A command that swallowed the interrupt still ends the command line.
+      if (ctx.signal && ctx.signal.aborted) { ctx.lastStatus = 130; return { exitCode: 130, interrupted: true }; }
       _maybeErrexit(cmd, exitCode, ctx);
     }
   } catch (e) {
+    // Ctrl+C: the rest of the command line is abandoned, status 130. A nested program
+    // ($(…), eval, source) passes it on so its caller stops too.
+    if (isInterrupt(e)) {
+      if (ctx._propagateExit) throw e;
+      ctx.lastStatus = 130;
+      return { exitCode: 130, interrupted: true };
+    }
     // `exit` builtin throws { exitCode, _exit: true }; catch here to stop
     // running subsequent top-level commands. The errexit path also throws
     // an _exit signal, which routes the same way. nounset (`set -u`)
@@ -15076,9 +15175,9 @@ async function _execPipeline(node, ctx) {
       _inCondition:  false,
       _redirectFlush: null,
       stdin: inQueue ?? ctx.stdin,
-      stdout: isLast ? ctx.stdout : async (value) => {
+      stdout: isLast ? ctx.stdout : guardSink(async (value) => {
         await outQueue.push(value);
-      },
+      }, () => ctx.signal),
     };
     try {
       const r = await _exec(cmd, subCtx);
@@ -15235,7 +15334,7 @@ async function _execSimpleCommand(node, ctx) {
       // { exitCode, _return: true } to unwind to the function boundary —
       // also re-throw so _callFunction sees it. Plain { exitCode } throws
       // (no _exit/_return marker) are treated as the command's exit code.
-      if (e && (e._exit || e._return)) throw e;
+      if (e && (e._exit || e._return || e._interrupt)) throw e;
       if (e && typeof e.exitCode === 'number') exitCode = e.exitCode;
       else throw e;
     }
@@ -15344,11 +15443,10 @@ function _loopSignal(e, ctx) {
 async function _execWhile(node, ctx) {
   return await _withCompoundRedirects(node, ctx, async (ctx) => {
     let exitCode = 0;
-    // POSIX safety net: cap iterations to a large but bounded number so a
-    // pure infinite loop in a notebook cell doesn't hang the worker. Real
-    // shells don't do this; we choose to because we're running in someone's
-    // browser. Override by setting ctx.maxWhileIters.
-    const maxIters = ctx.maxWhileIters ?? 1_000_000;
+    // No iteration cap: Ctrl+C stops a loop (every iteration passes a checkpoint, which
+    // also lets the event loop in). A host that has no way to interrupt can still set
+    // ctx.maxWhileIters.
+    const maxIters = ctx.maxWhileIters ?? Infinity;
     let n = 0;
     while (true) {
       if (++n > maxIters) {
@@ -15376,7 +15474,7 @@ async function _execWhile(node, ctx) {
 async function _execUntil(node, ctx) {
   return await _withCompoundRedirects(node, ctx, async (ctx) => {
     let exitCode = 0;
-    const maxIters = ctx.maxWhileIters ?? 1_000_000;
+    const maxIters = ctx.maxWhileIters ?? Infinity;
     let n = 0;
     while (true) {
       if (++n > maxIters) {
@@ -15543,7 +15641,7 @@ async function _applyRedirects(redirects, ctx) {
       // backend can write in place, else once at the end) — bytes as they are, never
       // re-encoded. `>` truncates even when nothing is written.
       const fileSink = await openFileSink(ctx.vfs, path, { append: r.op === '>>' });
-      const sink = (v) => fileSink.write(v);
+      const sink = guardSink((v) => fileSink.write(v), () => ctx.signal);
       // POSIX defaults: `>` / `>|` route fd 1 (stdout) to the file;
       // `2>` routes fd 2; other fd numbers are not modeled in v0.
       if (fd === 2) ctx.stderr = sink;
@@ -15950,9 +16048,16 @@ async function _runCmdSub(body, ctx) {
   // from executor, but we keep the surface minimal).
   const { parse } = __geasSelf;
   const ast = parse(body);
+  // Commands write bytes, text or typed values; $(…) is text, so bytes are decoded
+  // here (a character split across two writes decodes whole).
   const chunks = [];
-  const subCtx = { ...ctx, stdout: (t) => { chunks.push(String(t)); } };
-  await _exec(ast, subCtx);
+  const subCtx = {
+    ...ctx,
+    stdout: guardSink(stdioTextSink((t) => { chunks.push(String(t)); }), () => ctx.signal),
+  };
+  const r = await _exec(ast, subCtx);
+  await subCtx.stdout('');   // flush a dangling partial character
+  if (r && r.interrupted) throw { _interrupt: true, exitCode: 130 };
   // POSIX: trailing newlines are stripped from $(...) result.
   return chunks.join('').replace(/\n+$/, '');
 }
@@ -20918,8 +21023,6 @@ function _cuNorm(path) {
   return '/' + parts.join('/');
 }
 
-const _cuYield = () => new Promise((r) => setTimeout(r, 0));
-const _cuAborted = (ctx) => !!(ctx.signal && ctx.signal.aborted);
 
 // ── basename / dirname ──
 
@@ -21767,7 +21870,7 @@ async function _cuShuf(argv, ctx) {
       if (!count) { if (limit) { await ctx.stderr('shuf: no lines to repeat\n'); return 1; } return 0; }
       for (let k = 0; k < limit; k++) {
         out.push(at(_cuRandInt(count)) + eol);
-        if (out.length >= 4096) { await write(out.join('')); out.length = 0; if (++n % 16 === 0) await _cuYield(); if (_cuAborted(ctx)) break; }
+        if (out.length >= 4096) { await write(out.join('')); out.length = 0; await checkpoint(ctx.signal); }
       }
     } else {
       // a partial Fisher–Yates over indices: the first `limit` picks
@@ -22083,10 +22186,10 @@ async function _cuYes(argv, ctx) {
   const word = (argv.length > 1 ? argv.slice(1).filter((a, k) => !(k === 0 && a === '--')).join(' ') : 'y') + '\n';
   const block = word.repeat(Math.max(1, Math.floor(16384 / word.length)));
   try {
-    for (let n = 0; ; n++) {
+    // A terminal never closes the pipe: Ctrl+C (or timeout) stops it, at the checkpoint.
+    for (;;) {
       await ctx.stdout(block);
-      // let the event loop breathe (a terminal never closes the pipe)
-      if (n % 8 === 7) { await _cuYield(); if (_cuAborted(ctx)) return 130; }
+      await checkpoint(ctx.signal);
     }
   } catch (e) { if (e && e._pipeClosed) return 0; throw e; }
 }
@@ -22164,9 +22267,10 @@ async function _cuTimeout(argv, ctx) {
   if (ms === null) { await ctx.stderr(`timeout: invalid time interval '${pos[0]}'\n`); return 125; }
   const call = pos.slice(1);
   const name = call[0];
-  const ac = new AbortController();
-  // after the deadline the command's output, input and sleeps fail, so it stops at its
-  // next one; a command doing none of those is left running, silenced
+  // The command runs under a signal of its own that also follows the caller's, so Ctrl+C
+  // reaches it. After the deadline it stops at its next checkpoint (an output, an input,
+  // a sleep, a loop turn); one doing none of those is left running, silenced.
+  const ac = childSignal(ctx.signal);
   const dead = () => { throw { _pipeClosed: true }; };
   const guard = (fn) => (v) => (ac.signal.aborted ? dead() : fn(v));
   const child = { ...ctx, signal: ac.signal, stdout: guard(ctx.stdout), stderr: guard(ctx.stderr), _redirectFlush: null };
@@ -22178,12 +22282,14 @@ async function _cuTimeout(argv, ctx) {
       if (ctx.functions && ctx.functions.has(name)) { await ctx.stderr(`timeout: failed to run command '${name}': it is a shell function\n`); return 126; }
       return await ctx.onCommand(name, call, child);
     } catch (e) {
-      if (ac.signal.aborted && e && e._pipeClosed) return 124;
+      if (ctx.signal && ctx.signal.aborted) throw e;   // Ctrl+C: not ours to absorb
+      if (ac.signal.aborted && e && (e._pipeClosed || e._interrupt)) return 124;
       throw e;
     }
   })();
-  const r = await Promise.race([run, expired]);
-  clearTimeout(timer);
+  let r;
+  try { r = await Promise.race([run, expired]); }
+  finally { clearTimeout(timer); }
   if (r === 'timeout') {
     if (o.v) await ctx.stderr(`timeout: sending signal ${o.s ?? 'TERM'} to command '${name}'\n`);
     run.catch(() => {});
@@ -24221,8 +24327,35 @@ async function _printf(argv, ctx) {
     argIdx += result.consumed;
     if (pass > 10000) break; // belt-and-braces guard
   }
-  await ctx.stdout(out);
+  await ctx.stdout(_printfBytes(out));
   return 0;
+}
+
+// An octal or hex escape is a BYTE, not a character: \303\251 is two bytes (é in
+// UTF-8), not two Latin-1 characters. Escapes are carried through the text as code
+// points U+10FF00 + byte and turned into raw bytes here; the rest is UTF-8.
+const _PF_BYTE = 0x10FF00;
+function _printfByte(n) { return String.fromCodePoint(_PF_BYTE + (n & 0xFF)); }
+function _printfBytes(str) {
+  const enc = new TextEncoder();
+  const parts = [];
+  let run = '';
+  let raw = [];
+  const flushRun = () => { if (run) { parts.push(enc.encode(run)); run = ''; } };
+  const flushRaw = () => { if (raw.length) { parts.push(Uint8Array.from(raw)); raw = []; } };
+  for (const ch of str) {
+    const cp = ch.codePointAt(0);
+    if (cp >= _PF_BYTE) { flushRun(); raw.push(cp - _PF_BYTE); }
+    else { flushRaw(); run += ch; }
+  }
+  flushRun(); flushRaw();
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0];
+  let n = 0; for (const b of parts) n += b.length;
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const b of parts) { out.set(b, o); o += b.length; }
+  return out;
 }
 
 function _printfApply(fmt, args, startIdx) {
@@ -24254,8 +24387,16 @@ function _printfApply(fmt, args, startIdx) {
   return { text: out, consumed: hadSpecifier ? consumed : 0 };
 }
 
-function _printfReadEscape(fmt, i) {
+// inB: the escapes of %b's argument, where an octal byte is \0NNN; in the format
+// itself it is \NNN (one to three digits), as in GNU printf.
+function _printfReadEscape(fmt, i, inB = false) {
   const next = fmt[i + 1];
+  if (!inB && /[0-7]/.test(next || '')) {
+    let oct = '';
+    let j = i + 1;
+    while (oct.length < 3 && /[0-7]/.test(fmt[j] || '')) { oct += fmt[j]; j++; }
+    return { text: _printfByte(parseInt(oct, 8)), next: j };
+  }
   switch (next) {
     case 'n': return { text: '\n', next: i + 2 };
     case 't': return { text: '\t', next: i + 2 };
@@ -24271,14 +24412,14 @@ function _printfReadEscape(fmt, i) {
       let oct = '';
       let j = i + 2;
       while (oct.length < 3 && /[0-7]/.test(fmt[j] || '')) { oct += fmt[j]; j++; }
-      return { text: String.fromCharCode(parseInt(oct || '0', 8)), next: j };
+      return { text: _printfByte(parseInt(oct || '0', 8)), next: j };
     }
     case 'x': {
       let hex = '';
       let j = i + 2;
       while (hex.length < 2 && /[0-9a-fA-F]/.test(fmt[j] || '')) { hex += fmt[j]; j++; }
       if (hex.length === 0) return { text: '\\x', next: j };
-      return { text: String.fromCharCode(parseInt(hex, 16)), next: j };
+      return { text: _printfByte(parseInt(hex, 16)), next: j };
     }
     default: return { text: '\\' + (next ?? ''), next: i + 2 };
   }
@@ -24420,7 +24561,7 @@ function _printfBackslashArg(s) {
   let out = '';
   for (let i = 0; i < s.length; i++) {
     if (s[i] === '\\' && i + 1 < s.length) {
-      const r = _printfReadEscape(s, i);
+      const r = _printfReadEscape(s, i, true);
       out += r.text;
       i = r.next - 1;
     } else {
@@ -24985,14 +25126,26 @@ async function _seq(argv, ctx) {
     await ctx.stderr('seq: increment must be non-zero\n');
     return 1;
   }
-  const out = [];
-  if (increment > 0) {
-    for (let n = first; n <= last + 1e-12; n += increment) out.push(_seqFormatNum(n));
-  } else {
-    for (let n = first; n >= last - 1e-12; n += increment) out.push(_seqFormatNum(n));
-  }
-  if (out.length === 0) return 0;
-  await ctx.stdout(out.join(sep) + '\n');
+  // Streams, a batch at a time: `seq 1 100000000` never holds its output, and stops at
+  // Ctrl+C (or when `head` has had enough). Each term is first + k·increment, so no
+  // rounding error accumulates over a long run.
+  const inRange = increment > 0 ? (n) => n <= last + 1e-12 : (n) => n >= last - 1e-12;
+  let out = [];
+  let any = false;
+  try {
+    for (let k = 0; ; k++) {
+      const n = first + k * increment;
+      if (!inRange(n)) break;
+      out.push(_seqFormatNum(n));
+      if (out.length >= 8192) {
+        await ctx.stdout((any ? sep : '') + out.join(sep));
+        any = true;
+        out = [];
+      }
+    }
+    if (out.length) { await ctx.stdout((any ? sep : '') + out.join(sep)); any = true; }
+    if (any) await ctx.stdout('\n');
+  } catch (e) { if (e && e._pipeClosed) return 0; throw e; }
   return 0;
 }
 
@@ -25389,6 +25542,52 @@ function adapterHooks(adapter) {
   };
 }
 
+// Run a command line in the foreground of a terminal, the way a shell does: while it
+// runs, Ctrl+C interrupts it (the client's interrupt()), a second Ctrl+C — the command
+// didn't stop — kills it (kill(): the worker is replaced and the shell comes back as it
+// was before the command), and Ctrl+\ kills at once. Other keys typed meanwhile are
+// dropped. `client` is a GeasClient, or anything with exec/interrupt (and kill,
+// reading). Resolves with the exec's result; `onKilled(result)` lets the host say so.
+async function runForeground(client, adapter, source, opts = {}) {
+  const { onKilled } = opts;
+  let presses = 0;
+  let echoed = false;
+  let killing = null;
+  const kill = () => {
+    if (killing || typeof client.kill !== 'function') return;
+    killing = Promise.resolve(client.kill()).catch(() => {});
+  };
+  const unsub = adapter && typeof adapter.onInput === 'function'
+    ? adapter.onInput((text) => {
+        if (typeof text !== 'string') return;
+        for (const ch of text) {
+          if (ch === '\x03') {
+            presses++;
+            // A `read` waiting on the line editor echoes its own ^C.
+            if (!client.reading) { echoed = true; try { adapter.write('^C'); } catch { /* ignore */ } }
+            if (presses === 1) client.interrupt();
+            else kill();
+          } else if (ch === '\x1c') {
+            presses++;
+            if (!client.reading) { echoed = true; try { adapter.write('^\\'); } catch { /* ignore */ } }
+            kill();
+          }
+        }
+      })
+    : null;
+  let r;
+  try {
+    r = await client.exec(source);
+  } finally {
+    if (unsub) unsub();
+  }
+  if (killing) await killing;
+  // bash ends the ^C line before the next prompt
+  if (echoed) { try { adapter.write('\r\n'); } catch { /* ignore */ } }
+  if (r && r.killed && typeof onKilled === 'function') onKilled(r);
+  return r;
+}
+
 // Build a line-editor function bound to an adapter. The returned async
 // function matches the `onWantInput` shape: takes line options
 // ({prompt, silent, nChars, delim, timeout, raw, onHistory}) and
@@ -25494,7 +25693,7 @@ function makeLineEditor(adapter) {
             // Ctrl+C: cancel. Echo `^C` so the user sees feedback,
             // then resolve as eof so `read` returns non-zero.
             try { adapter.write('^C'); } catch { /* ignore */ }
-            finish({ eof: true });
+            finish({ eof: true, interrupted: true });
             return;
           }
           // Tab: completion, when the caller offers it. onComplete(buffer) →
@@ -25901,6 +26100,9 @@ function setupGeasWorker(target, opts) {
           host: msg.host ? host : null,
           env: msg.env || {},
           cwd: msg.cwd || '/',
+          // a restarted shell (the client killed a stuck worker) gets its state back
+          functions: msg.functions,
+          options: msg.options,
           stdout: stdoutFn,
           stderr: stderrFn,
           readLine,
@@ -25921,17 +26123,26 @@ function setupGeasWorker(target, opts) {
         try {
           const r = await shell.exec(msg.source);
           // Report the post-exec cwd so the client can render a
-          // working-directory-aware prompt without a separate query.
-          target.postMessage({ type: 'done', id: msg.id, exitCode: r.exitCode ?? 0, cwd: shell.cwd });
+          // working-directory-aware prompt without a separate query — and the rest
+          // of the state, which a restarted shell starts from.
+          _wsDone(target, { type: 'done', id: msg.id, exitCode: r.exitCode ?? 0, interrupted: !!r.interrupted, cwd: shell.cwd }, shell);
         } catch (err) {
-          target.postMessage({
+          _wsDone(target, {
             type: 'done',
             id: msg.id,
             exitCode: 1,
             error: err && err.message ? err.message : String(err),
             cwd: shell.cwd,
-          });
+          }, shell);
         }
+        return;
+      }
+      // Ctrl+C. The shell stops at its next checkpoint; a `read` waiting on the host's
+      // line editor gets EOF so it can see the interrupt.
+      case 'interrupt': {
+        if (shell) shell.interrupt();
+        for (const [, slot] of pendingReads) slot.resolve({ eof: true });
+        pendingReads.clear();
         return;
       }
       // Programmatic input: text becomes a "line." If a `read` is
@@ -25983,6 +26194,15 @@ function setupGeasWorker(target, opts) {
   _wsAttach(target, handler);
 }
 
+// Post a `done` with the shell's state attached; if the state won't clone (a function
+// body that isn't plain data), post it without.
+function _wsDone(target, msg, shell) {
+  let state = null;
+  try { state = shell.snapshot(); } catch { state = null; }
+  try { target.postMessage(state ? { ...msg, state } : msg); }
+  catch { target.postMessage(msg); }
+}
+
 function _wsAttach(target, handler) {
   if (typeof target.addEventListener === 'function') {
     target.addEventListener('message', handler);
@@ -26002,6 +26222,7 @@ function _wsAttach(target, handler) {
 //
 //   const client = createGeasClient({
 //     worker,                          // Worker-like: postMessage + onmessage / addEventListener
+//     spawnWorker,                     // optional: async () => a fresh Worker-like (enables kill → restart)
 //     vfs,                             // @gcu/vfs instance (lives on main)
 //     env, cwd,                        // initial shell env / cwd
 //     onStdout, onStderr, onBlock,     // optional output sinks (defaults log to console)
@@ -26009,21 +26230,31 @@ function _wsAttach(target, handler) {
 //
 //   await client.ready();              // resolves once the worker has init-done'd
 //   const { exitCode } = await client.exec('ls /home | grep arthur');
+//   client.interrupt();                // Ctrl+C: the running command line stops (status 130)
+//   await client.kill();               // the command won't stop: kill the worker, start a new one
 //   await client.terminate();          // tears the worker down
 //
 // The client owns the VFS service-side of the RPC. It manages exec IDs so
 // concurrent exec calls can be tracked (the worker serialises them one at
 // a time — concurrency is a future concern; for v0 a second exec() while
 // one's in flight queues client-side).
+//
+// Interrupting. interrupt() asks the worker's shell to stop the foreground command; the
+// shell stops itself at its next checkpoint (stream.js, "interrupts"). A builtin stuck
+// in pure computation never reaches one, and nothing can stop JavaScript from outside —
+// so kill() terminates the worker and, given `spawnWorker`, starts a fresh one. The new
+// shell gets back the state the old one reported after its last finished command line
+// (variables, functions, options, cwd): the shell as it was before the command that
+// had to be killed.
 
 
 
 function createGeasClient(opts) {
   const {
-    worker,
     vfs,
     env = {},
     cwd = '/',
+    spawnWorker = null,
     onStdout = (t) => { /* default: drop */ },
     onStderr = (t) => { /* default: drop */ },
     onBlock  = (b) => { /* default: render text fallback */ onStdout(b.text); },
@@ -26041,30 +26272,33 @@ function createGeasClient(opts) {
     // for pure/headless clients — the worker then sees no host bridge.
     host = null,
   } = opts;
+  let worker = opts.worker;
   if (!worker) throw new Error('createGeasClient: opts.worker is required');
 
-  // Start serving VFS over the worker channel.
-  const stopServe = vfs ? serveVFS(worker, vfs) : (() => {});
-  // Start serving host-RPC if a handler was supplied.
-  const stopHost = typeof host === 'function' ? serveHost(worker, host) : (() => {});
+  let stopServe = () => {};
+  let stopHost = () => {};
 
   // Track pending exec promises by id.
   let nextExecId = 0;
   const pendingExecs = new Map();
-  let initReady = null;
   let initResolve = null;
-  let initPromise = new Promise((r) => { initResolve = r; });
+  let initPromise = null;
   // Last known working directory of the worker-hosted shell. Updated
   // from every `done` message so a host REPL can render a cwd-aware
   // prompt without round-tripping a `pwd`.
   let lastCwd = cwd;
+  // The rest of the shell's state, as reported after its last finished command line —
+  // what a restarted shell starts from.
+  let lastState = null;
+  // How many `read`s are waiting on the host's line editor right now (a key handler
+  // leaves Ctrl+C's echo to the editor then).
+  let reading = 0;
 
   const handler = (e) => {
     const msg = e && e.data !== undefined ? e.data : e;
     if (!msg || typeof msg.type !== 'string') return;
     switch (msg.type) {
       case 'init-done':
-        initReady = true;
         initResolve();
         return;
       case 'stdout':
@@ -26077,13 +26311,14 @@ function createGeasClient(opts) {
         onBlock({ kind: msg.kind, value: msg.value, text: msg.text });
         return;
       case 'done': {
+        // The worker reports cwd (and its state) on both success and error paths.
+        if (typeof msg.cwd === 'string') lastCwd = msg.cwd;
+        if (msg.state) lastState = msg.state;
         const slot = pendingExecs.get(msg.id);
         if (!slot) return;
         pendingExecs.delete(msg.id);
-        // The worker reports cwd on both success and error paths.
-        if (typeof msg.cwd === 'string') lastCwd = msg.cwd;
         if (msg.error) slot.reject(new Error(msg.error));
-        else slot.resolve({ exitCode: msg.exitCode, cwd: msg.cwd });
+        else slot.resolve({ exitCode: msg.exitCode, cwd: msg.cwd, interrupted: !!msg.interrupted });
         return;
       }
       case 'want-input': {
@@ -26092,28 +26327,32 @@ function createGeasClient(opts) {
         // the worker's `read` falls back to "no input available."
         const reqId = msg.requestId;
         const lineOpts = msg.opts || {};
+        const w = worker;
         (async () => {
           if (typeof onWantInput !== 'function') {
-            worker.postMessage({ type: 'input-eof', requestId: reqId });
+            w.postMessage({ type: 'input-eof', requestId: reqId });
             return;
           }
+          reading++;
           try {
             const res = await onWantInput(lineOpts);
             if (!res) {
-              worker.postMessage({ type: 'input-eof', requestId: reqId });
+              w.postMessage({ type: 'input-eof', requestId: reqId });
             } else if (res.timeout) {
-              worker.postMessage({ type: 'input-timeout', requestId: reqId });
+              w.postMessage({ type: 'input-timeout', requestId: reqId });
             } else if (res.eof) {
-              worker.postMessage({ type: 'input-eof', requestId: reqId });
+              w.postMessage({ type: 'input-eof', requestId: reqId });
             } else {
-              worker.postMessage({
+              w.postMessage({
                 type: 'input-line',
                 requestId: reqId,
                 line: typeof res.line === 'string' ? res.line : '',
               });
             }
           } catch {
-            worker.postMessage({ type: 'input-eof', requestId: reqId });
+            w.postMessage({ type: 'input-eof', requestId: reqId });
+          } finally {
+            reading--;
           }
         })();
         return;
@@ -26121,15 +26360,37 @@ function createGeasClient(opts) {
       // vfs-call is handled by serveVFS's own listener attached above.
     }
   };
-  _wcAttach(worker, handler);
 
-  // Kick off init.
-  worker.postMessage({ type: 'init', env, cwd, host: typeof host === 'function' });
+  // Wire a worker: serve the VFS and host bridge over it, listen, and init its shell.
+  const start = (state) => {
+    stopServe = vfs ? serveVFS(worker, vfs) : (() => {});
+    stopHost = typeof host === 'function' ? serveHost(worker, host) : (() => {});
+    initPromise = new Promise((r) => { initResolve = r; });
+    _wcAttach(worker, handler);
+    worker.postMessage({
+      type: 'init',
+      env: state && state.env ? state.env : env,
+      cwd: lastCwd,
+      functions: state ? state.functions : undefined,
+      options: state ? state.options : undefined,
+      host: typeof host === 'function',
+    });
+  };
+  const stop = async () => {
+    stopServe();
+    stopHost();
+    _wcDetach(worker, handler);
+    if (typeof worker.terminate === 'function') {
+      try { await worker.terminate(); } catch { /* ignore */ }
+    }
+  };
+  start(null);
 
   // Serialise execs: queue them client-side so the worker only sees one at
   // a time. Simpler than expecting the worker to maintain a queue.
   let execChain = Promise.resolve({ exitCode: 0 });
   let terminated = false;
+  let running = 0;
 
   return {
     ready: () => initPromise,
@@ -26137,6 +26398,12 @@ function createGeasClient(opts) {
     // Last-known working directory of the worker shell. Updated after
     // every exec; a REPL host reads this to draw a cwd-aware prompt.
     get cwd() { return lastCwd; },
+    // True while a command line is running in the worker.
+    get running() { return running > 0; },
+    // True while a `read` is waiting on the host's line editor.
+    get reading() { return reading > 0; },
+    // Whether kill() brings a new shell up (spawnWorker was given).
+    get canRestart() { return typeof spawnWorker === 'function'; },
 
     exec(source) {
       if (terminated) return Promise.reject(new Error('geas: client terminated'));
@@ -26151,8 +26418,9 @@ function createGeasClient(opts) {
         const p = new Promise((resolve, reject) => {
           pendingExecs.set(id, { resolve, reject });
         });
+        running++;
         worker.postMessage({ type: 'exec', id, source });
-        return p;
+        try { return await p; } finally { running--; }
       });
       // Chain so the next exec waits for this one to finish — but don't
       // propagate errors through the chain (an individual failure shouldn't
@@ -26161,17 +26429,30 @@ function createGeasClient(opts) {
       return next;
     },
 
+    // Ctrl+C: stop the running command line (the shell stops at its next checkpoint).
+    interrupt() { if (!terminated) worker.postMessage({ type: 'interrupt' }); },
+
+    // Kill the worker — the command line in it won't stop. With spawnWorker a fresh
+    // shell comes up with the state of the last finished command line, and the killed
+    // exec resolves { exitCode: 137, killed: true }; without, the client is terminated.
+    async kill() {
+      if (terminated) return;
+      if (typeof spawnWorker !== 'function') { await this.terminate(); return; }
+      await stop();
+      for (const [, slot] of pendingExecs) slot.resolve({ exitCode: 137, killed: true, cwd: lastCwd });
+      pendingExecs.clear();
+      reading = 0;
+      worker = await spawnWorker();
+      start(lastState);
+      await initPromise;
+    },
+
     input(text) { if (!terminated) worker.postMessage({ type: 'input', text }); },
     resize(cols, rows) { if (!terminated) worker.postMessage({ type: 'resize', cols, rows }); },
 
     async terminate() {
       terminated = true;
-      stopServe();
-      stopHost();
-      _wcDetach(worker, handler);
-      if (typeof worker.terminate === 'function') {
-        try { await worker.terminate(); } catch { /* ignore */ }
-      }
+      await stop();
       // Reject any execs that have already registered themselves so callers
       // don't hang waiting for a reply that will never arrive.
       for (const [, slot] of pendingExecs) {
@@ -26414,7 +26695,8 @@ function createShell(opts = {}) {
       await subCtx.stderr(`${name}: command not found\n`);
       return 127;
     }),
-    functions:  new Map(),
+    functions:  opts.functions instanceof Map ? opts.functions : new Map(opts.functions || []),
+    options:    opts.options ? { errexit: false, nounset: false, pipefail: false, xtrace: false, ...opts.options } : undefined,
     lastStatus: 0,
     // Interactive read hook. When `read` runs with no stdin available
     // and this is set, it awaits a line from here instead of returning
@@ -26422,16 +26704,47 @@ function createShell(opts = {}) {
     // carries prompt, silent, nChars, delim, timeout, raw — the read
     // flags that affect line acquisition.
     readLine:   typeof opts.readLine === 'function' ? opts.readLine : null,
+    maxWhileIters: opts.maxWhileIters,
   });
+  let fg = null;   // the running command line's AbortController
   return {
     get env()        { return ctx.env; },
     get cwd()        { return ctx.cwd; },
     get lastStatus() { return ctx.lastStatus; },
     get builtins()   { return ctx.builtins; },
     get functions()  { return ctx.functions; },
+    // True while a command line is running (interrupt() has something to stop).
+    get running()    { return !!fg; },
     async exec(source) {
       const ast = parse(source);
-      return await execute(ast, ctx);
+      // Each command line runs under its own AbortSignal: interrupt() aborts it, and the
+      // executor's checkpoints stop the line with status 130 (stream.js, "interrupts").
+      const ac = new AbortController();
+      const prev = fg;
+      fg = ac;
+      ctx.signal = ac.signal;
+      try {
+        return await execute(ast, ctx);
+      } finally {
+        fg = prev;
+        ctx.signal = prev ? prev.signal : null;
+      }
+    },
+    // The shell's state as plain data — what a restarted shell is created from
+    // (createShell({ env, functions, options, cwd })).
+    snapshot() {
+      return {
+        env: Object.fromEntries(ctx.env),
+        functions: [...ctx.functions],
+        options: { ...ctx.options },
+        cwd: ctx.cwd,
+      };
+    },
+    // Ctrl+C: stop the foreground command line. Returns false when nothing was running.
+    interrupt() {
+      if (!fg) return false;
+      fg.abort();
+      return true;
     },
   };
 }
@@ -26447,4 +26760,4 @@ function _mergeBuiltins(extra) {
 // the bundle's own namespace — what the lazy sibling imports in src/ become (see the rewrite above)
 const __geasSelf = { parse, execute, parseWordParts, tokenize };
 
-export { tokenize, parse, parseWordParts, execute, defaultBuiltins, createShell, mkTyped, isTyped, NODE, createHeadlessAdapter, createTermAdapter, createXtermAdapter, adapterHooks, makeLineEditor, createGeasClient, setupGeasWorker, serveVFS, createVfsClient, createLoopback, procToWorker, geasProcEntry };
+export { tokenize, parse, parseWordParts, execute, defaultBuiltins, createShell, mkTyped, isTyped, NODE, createHeadlessAdapter, createTermAdapter, createXtermAdapter, adapterHooks, makeLineEditor, runForeground, createGeasClient, setupGeasWorker, serveVFS, createVfsClient, createLoopback, procToWorker, geasProcEntry };

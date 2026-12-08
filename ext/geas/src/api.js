@@ -14,7 +14,7 @@ import { parseWordParts } from './word-parts.js';
 import { execute, normalizeContext } from './executor.js';
 import { NODE } from './ast-nodes.js';
 import { createHeadlessAdapter } from './adapters/headless.js';
-import { createTermAdapter, adapterHooks, makeLineEditor } from './adapters/term.js';
+import { createTermAdapter, adapterHooks, makeLineEditor, runForeground } from './adapters/term.js';
 import { createXtermAdapter } from './adapters/xterm.js';
 import { defaultBuiltins } from './builtins.js';
 import { mkTyped, isTyped } from './typed.js';
@@ -62,7 +62,8 @@ export function createShell(opts = {}) {
       await subCtx.stderr(`${name}: command not found\n`);
       return 127;
     }),
-    functions:  new Map(),
+    functions:  opts.functions instanceof Map ? opts.functions : new Map(opts.functions || []),
+    options:    opts.options ? { errexit: false, nounset: false, pipefail: false, xtrace: false, ...opts.options } : undefined,
     lastStatus: 0,
     // Interactive read hook. When `read` runs with no stdin available
     // and this is set, it awaits a line from here instead of returning
@@ -70,16 +71,47 @@ export function createShell(opts = {}) {
     // carries prompt, silent, nChars, delim, timeout, raw — the read
     // flags that affect line acquisition.
     readLine:   typeof opts.readLine === 'function' ? opts.readLine : null,
+    maxWhileIters: opts.maxWhileIters,
   });
+  let fg = null;   // the running command line's AbortController
   return {
     get env()        { return ctx.env; },
     get cwd()        { return ctx.cwd; },
     get lastStatus() { return ctx.lastStatus; },
     get builtins()   { return ctx.builtins; },
     get functions()  { return ctx.functions; },
+    // True while a command line is running (interrupt() has something to stop).
+    get running()    { return !!fg; },
     async exec(source) {
       const ast = parse(source);
-      return await execute(ast, ctx);
+      // Each command line runs under its own AbortSignal: interrupt() aborts it, and the
+      // executor's checkpoints stop the line with status 130 (stream.js, "interrupts").
+      const ac = new AbortController();
+      const prev = fg;
+      fg = ac;
+      ctx.signal = ac.signal;
+      try {
+        return await execute(ast, ctx);
+      } finally {
+        fg = prev;
+        ctx.signal = prev ? prev.signal : null;
+      }
+    },
+    // The shell's state as plain data — what a restarted shell is created from
+    // (createShell({ env, functions, options, cwd })).
+    snapshot() {
+      return {
+        env: Object.fromEntries(ctx.env),
+        functions: [...ctx.functions],
+        options: { ...ctx.options },
+        cwd: ctx.cwd,
+      };
+    },
+    // Ctrl+C: stop the foreground command line. Returns false when nothing was running.
+    interrupt() {
+      if (!fg) return false;
+      fg.abort();
+      return true;
     },
   };
 }
@@ -94,7 +126,7 @@ function _mergeBuiltins(extra) {
 
 export {
   tokenize, parse, parseWordParts, execute, NODE,
-  createHeadlessAdapter, createTermAdapter, createXtermAdapter, adapterHooks, makeLineEditor,
+  createHeadlessAdapter, createTermAdapter, createXtermAdapter, adapterHooks, makeLineEditor, runForeground,
   defaultBuiltins, mkTyped, isTyped,
   createGeasClient, setupGeasWorker, serveVFS, createVfsClient, createLoopback,
   serveHost, createHostClient,

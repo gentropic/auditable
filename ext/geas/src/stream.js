@@ -77,6 +77,81 @@ export function stdioTextSink(fn) {
   return sink;
 }
 
+// ── interrupts ──
+//
+// Ctrl+C aborts the foreground command's AbortSignal (ctx.signal). Nothing can stop
+// JavaScript from the outside, so the shell stops itself, at checkpoints: every node it
+// executes, every chunk a command reads, every write to a sink. A checkpoint that finds
+// the signal aborted throws the interrupt — { _interrupt, exitCode: 130 } (128 + SIGINT),
+// which unwinds the command like `exit` does and ends the whole command line.
+//
+// A checkpoint also lets the event loop run now and then. A command that only awaits
+// promises (`while true; do :; done`, `seq 1 100000000`) never gives the host's
+// keypress — or, in a worker, the interrupt message — a turn; yielding to the
+// macrotask queue every few tens of milliseconds does. A builtin busy in pure
+// computation, which never reaches a checkpoint, can't be stopped this way: the host
+// kills its worker instead (the client's kill()).
+
+export function interruptError() { return { _interrupt: true, exitCode: 130 }; }
+export function isInterrupt(e) { return !!(e && e._interrupt); }
+
+const _gsMacrotask = typeof setImmediate === 'function'
+  ? () => new Promise((r) => setImmediate(r))
+  : typeof MessageChannel === 'function'
+    ? (() => {
+        // A MessageChannel yields without setTimeout's 4 ms clamp.
+        let ch = null;
+        const waiting = [];
+        return () => new Promise((r) => {
+          if (!ch) {
+            ch = new MessageChannel();
+            ch.port1.onmessage = () => { const f = waiting.shift(); if (f) f(); };
+          }
+          waiting.push(r);
+          ch.port2.postMessage(0);
+        });
+      })()
+    : () => new Promise((r) => setTimeout(r, 0));
+
+let _gsLastYield = 0;
+export const YIELD_EVERY_MS = 25;
+
+export async function checkpoint(signal) {
+  if (signal && signal.aborted) throw interruptError();
+  const now = Date.now();
+  if (now - _gsLastYield >= YIELD_EVERY_MS) {
+    _gsLastYield = now;
+    await _gsMacrotask();
+    if (signal && signal.aborted) throw interruptError();
+  }
+}
+
+// A sink that stops writing once its signal is aborted (the write throws the
+// interrupt), and lets the event loop in while a command writes in a tight loop.
+// `getSignal` is read at each write, so a long-lived shell's sink follows whichever
+// command is in the foreground.
+export function guardSink(fn, getSignal) {
+  if (typeof fn !== 'function') return fn;
+  const g = async (v) => {
+    await checkpoint(getSignal());
+    return fn(v);
+  };
+  g._gsRaw = fn._gsRaw || fn;
+  if (fn._gsTextSink) g._gsTextSink = true;
+  return g;
+}
+
+// A signal that aborts when `parent` does (Ctrl+C reaches a command under `timeout`),
+// or on its own (`timeout` expiring) — without aborting the parent.
+export function childSignal(parent) {
+  const ac = new AbortController();
+  if (parent) {
+    if (parent.aborted) ac.abort();
+    else parent.addEventListener('abort', () => ac.abort(), { once: true });
+  }
+  return ac;
+}
+
 // ── reading files ──
 
 async function _gsCaps(vfs, path) {
@@ -131,6 +206,7 @@ export async function* stdinChunks(ctx) {
   if (isTyped(s)) { yield _gsEnc.encode(String(s)); return; }
   if (typeof s[Symbol.asyncIterator] === 'function') {
     for await (const v of s) {
+      await checkpoint(ctx.signal);
       if (v == null) continue;
       const b = isTyped(v) ? _gsEnc.encode(String(v)) : bytesOf(v);
       if (b.length) yield b;
@@ -149,9 +225,13 @@ export async function* inputChunks(paths, ctx, onError) {
     if (p === '-') { yield* stdinChunks(ctx); continue; }
     if (!ctx.vfs) throw new Error('VFS not configured');
     const full = p.startsWith('/') ? p : (ctx.cwd.endsWith('/') ? ctx.cwd + p : ctx.cwd + '/' + p);
-    try { yield* fileChunks(ctx.vfs, full); }
-    catch (e) {
-      if (!onError) throw e;
+    try {
+      for await (const b of fileChunks(ctx.vfs, full)) {
+        await checkpoint(ctx.signal);
+        yield b;
+      }
+    } catch (e) {
+      if (!onError || isInterrupt(e)) throw e;
       await onError(p, e);
     }
   }

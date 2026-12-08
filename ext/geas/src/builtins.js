@@ -1284,8 +1284,35 @@ async function _printf(argv, ctx) {
     argIdx += result.consumed;
     if (pass > 10000) break; // belt-and-braces guard
   }
-  await ctx.stdout(out);
+  await ctx.stdout(_printfBytes(out));
   return 0;
+}
+
+// An octal or hex escape is a BYTE, not a character: \303\251 is two bytes (é in
+// UTF-8), not two Latin-1 characters. Escapes are carried through the text as code
+// points U+10FF00 + byte and turned into raw bytes here; the rest is UTF-8.
+const _PF_BYTE = 0x10FF00;
+function _printfByte(n) { return String.fromCodePoint(_PF_BYTE + (n & 0xFF)); }
+function _printfBytes(str) {
+  const enc = new TextEncoder();
+  const parts = [];
+  let run = '';
+  let raw = [];
+  const flushRun = () => { if (run) { parts.push(enc.encode(run)); run = ''; } };
+  const flushRaw = () => { if (raw.length) { parts.push(Uint8Array.from(raw)); raw = []; } };
+  for (const ch of str) {
+    const cp = ch.codePointAt(0);
+    if (cp >= _PF_BYTE) { flushRun(); raw.push(cp - _PF_BYTE); }
+    else { flushRaw(); run += ch; }
+  }
+  flushRun(); flushRaw();
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0];
+  let n = 0; for (const b of parts) n += b.length;
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const b of parts) { out.set(b, o); o += b.length; }
+  return out;
 }
 
 function _printfApply(fmt, args, startIdx) {
@@ -1317,8 +1344,16 @@ function _printfApply(fmt, args, startIdx) {
   return { text: out, consumed: hadSpecifier ? consumed : 0 };
 }
 
-function _printfReadEscape(fmt, i) {
+// inB: the escapes of %b's argument, where an octal byte is \0NNN; in the format
+// itself it is \NNN (one to three digits), as in GNU printf.
+function _printfReadEscape(fmt, i, inB = false) {
   const next = fmt[i + 1];
+  if (!inB && /[0-7]/.test(next || '')) {
+    let oct = '';
+    let j = i + 1;
+    while (oct.length < 3 && /[0-7]/.test(fmt[j] || '')) { oct += fmt[j]; j++; }
+    return { text: _printfByte(parseInt(oct, 8)), next: j };
+  }
   switch (next) {
     case 'n': return { text: '\n', next: i + 2 };
     case 't': return { text: '\t', next: i + 2 };
@@ -1334,14 +1369,14 @@ function _printfReadEscape(fmt, i) {
       let oct = '';
       let j = i + 2;
       while (oct.length < 3 && /[0-7]/.test(fmt[j] || '')) { oct += fmt[j]; j++; }
-      return { text: String.fromCharCode(parseInt(oct || '0', 8)), next: j };
+      return { text: _printfByte(parseInt(oct || '0', 8)), next: j };
     }
     case 'x': {
       let hex = '';
       let j = i + 2;
       while (hex.length < 2 && /[0-9a-fA-F]/.test(fmt[j] || '')) { hex += fmt[j]; j++; }
       if (hex.length === 0) return { text: '\\x', next: j };
-      return { text: String.fromCharCode(parseInt(hex, 16)), next: j };
+      return { text: _printfByte(parseInt(hex, 16)), next: j };
     }
     default: return { text: '\\' + (next ?? ''), next: i + 2 };
   }
@@ -1483,7 +1518,7 @@ function _printfBackslashArg(s) {
   let out = '';
   for (let i = 0; i < s.length; i++) {
     if (s[i] === '\\' && i + 1 < s.length) {
-      const r = _printfReadEscape(s, i);
+      const r = _printfReadEscape(s, i, true);
       out += r.text;
       i = r.next - 1;
     } else {
@@ -2048,14 +2083,26 @@ async function _seq(argv, ctx) {
     await ctx.stderr('seq: increment must be non-zero\n');
     return 1;
   }
-  const out = [];
-  if (increment > 0) {
-    for (let n = first; n <= last + 1e-12; n += increment) out.push(_seqFormatNum(n));
-  } else {
-    for (let n = first; n >= last - 1e-12; n += increment) out.push(_seqFormatNum(n));
-  }
-  if (out.length === 0) return 0;
-  await ctx.stdout(out.join(sep) + '\n');
+  // Streams, a batch at a time: `seq 1 100000000` never holds its output, and stops at
+  // Ctrl+C (or when `head` has had enough). Each term is first + k·increment, so no
+  // rounding error accumulates over a long run.
+  const inRange = increment > 0 ? (n) => n <= last + 1e-12 : (n) => n >= last - 1e-12;
+  let out = [];
+  let any = false;
+  try {
+    for (let k = 0; ; k++) {
+      const n = first + k * increment;
+      if (!inRange(n)) break;
+      out.push(_seqFormatNum(n));
+      if (out.length >= 8192) {
+        await ctx.stdout((any ? sep : '') + out.join(sep));
+        any = true;
+        out = [];
+      }
+    }
+    if (out.length) { await ctx.stdout((any ? sep : '') + out.join(sep)); any = true; }
+    if (any) await ctx.stdout('\n');
+  } catch (e) { if (e && e._pipeClosed) return 0; throw e; }
   return 0;
 }
 

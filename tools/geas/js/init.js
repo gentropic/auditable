@@ -64,6 +64,12 @@ async function boot() {
     const writeOut = (t) => terminal.write(String(t).replace(/\r?\n/g, '\r\n'));
     const client = geas.createGeasClient({
       worker,
+      // Ctrl+C twice (or Ctrl+\) kills a command that won't stop: the worker is
+      // replaced and the shell comes back as it was before the command.
+      spawnWorker: async () => {
+        GS.proc = await pm.spawn({ module: workerUrl, mode: 'service' });
+        return geas.procToWorker(GS.proc);
+      },
       vfs,
       env: { HOME: '/home', PWD: '/home', USER: 'guest', TERM: 'geas' },
       cwd: '/home',
