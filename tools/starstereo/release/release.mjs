@@ -81,7 +81,8 @@ const WIN = [F('SETUP.EXE', bin('build/win/SETUP.EXE')), F('STAR93.EXE', bin('bu
 const DOS = [F('STAR30.EXE', bin('build/dos/STAR30.EXE')), F('STAR19.EXE', bin('build/field/STAR19.EXE')),
   F('HELP.MOD', bin('build/field/HELP.MOD')), F('COM.MOD', bin('build/field/COM.MOD')), F('EXPORT.MOD', bin('build/field/EXPORT.MOD')),
   F('README19.TXT', text('field/README.TXT'))];
-const DOCS = [F('README.TXT', text('release/README.TXT')), F('NOTE2026.TXT', text('release/NOTE2026.TXT')), F('LICENSE.TXT', text('release/LICENSE.TXT'))];
+const DOCS = [F('README.TXT', text('release/README.TXT')), F('NOTE2026.TXT', text('release/NOTE2026.TXT')), F('LICENSE.TXT', text('release/LICENSE.TXT')),
+  F('REGISTER.TXT', text('release/REGISTER.TXT'))];
 const INSTALL = F('INSTALL.BAT', text('release/INSTALL.BAT'));
 
 // PACKING.LST: every file once, with its disk and its part
@@ -115,7 +116,7 @@ const SETS = [
     { what: 'StarStereo 3.0 and 1.9, for DOS', files: [...DOCS, ...DOS, INSTALL, ...samples, ...scripts] }] },
   { id: '360', label: '5¼-inch 360 KB, the Field Edition', field: true, boots: [{ tag: '', files: [...FD, ...FDFIELD], keep: () => true, note: '' }], disks: [
     { what: 'StarStereo 1.9, the Field Edition', files: [F('README.TXT', text('field/README.TXT')), F('NOTE2026.TXT', text('release/NOTE2026.TXT')),
-      F('LICENSE.TXT', text('release/LICENSE.TXT')), ...DOS.filter((f) => f.name !== 'STAR30.EXE' && f.name !== 'README19.TXT'), ...samples] }] },
+      F('LICENSE.TXT', text('release/LICENSE.TXT')), F('REGISTER.TXT', text('release/REGISTER.TXT')), ...DOS.filter((f) => f.name !== 'STAR30.EXE' && f.name !== 'README19.TXT'), ...samples] }] },
 ];
 
 const made = [];

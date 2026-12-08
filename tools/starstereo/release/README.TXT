@@ -28,6 +28,7 @@
     README19.TXT  the Field Edition's own
     NOTE2026.TXT  what this program is
     LICENSE.TXT   the terms (MIT)
+    REGISTER.TXT  the registration form: fill it in and send it by mail
 
   A set of more than one disk says, in PACKING.LST, what is on each. The
   1.44 MB and 1.2 MB sets are two disks: Windows on the first (StarStereo 93,

@@ -1,0 +1,48 @@
+                              StarStereo
+                          Registration Form
+
+  Tell us who you are, and we will tell you what comes next. Fill this in
+  (any text editor will do: EDIT at the DOS prompt, Notepad in Windows) and
+  send it by electronic mail to
+
+                       starstereo@gentropic.org
+
+  It can go in the body of the message, or as this file attached. We keep
+  your name to tell you of new editions, and give it to no one.
+
+
+  YOU
+
+    Name .................................:
+    Institution or company ...............:
+    City, state, country .................:
+    Electronic mail (Internet, BITNET) ...:
+    Where you found StarStereo ...........:
+
+
+  YOUR STARSTEREO              (put an X between the brackets)
+
+    The edition you use most:
+      [ ] 93 for Windows    [ ] 3.0 for DOS    [ ] 1.9, the Field Edition
+
+    On a:
+      [ ] 8086 or 8088   [ ] 286   [ ] 386   [ ] 486   [ ] other:
+
+    With:
+      [ ] VGA   [ ] EGA   [ ] CGA   [ ] Hercules   [ ] other:
+
+    For:
+      [ ] mapping   [ ] mining   [ ] slopes and tunnels   [ ] teaching
+      [ ] research  [ ] other:
+
+    Would you like StarStereo for:
+      [ ] the Macintosh   [ ] OS/2   [ ] a UNIX workstation
+
+
+  WHAT SHOULD STARSTEREO DO NEXT?
+
+
+
+
+  (StarStereo was written in 2026, as if it had shipped in 1993: see
+  NOTE2026.TXT. The mail still arrives.)

@@ -34,9 +34,10 @@ The other things in the box:
 - **Quick-reference postcard:** `box/refcard.py`, on the Pop Card e Postal (Cod 57), 150 × 100 mm, colour both sides on
   Couchê Fosco 300 g. Template in `futura-postcard/`. Seen 2026-11-30: 1–5 for R$ 25,25, 10 for R$ 49,00. It is the one
   chosen for the box; the tri-fold `card.py` stays as the fuller alternative.
-- **Registration postcard:** `box/regcard.py`, the same stock and price as the Quick Reference: the form on the front,
-  the address side (stamp, CEP boxes) on the back. Its address is a PLACEHOLDER (Caixa Postal 0000, 30000-970 Belo
-  Horizonte) until the real box is taken out: the three constants at the top of the script.
+- **Registration postcard: dropped from the kit (2026-12-08)** in favour of REGISTER.TXT on the disks, sent by e-mail to
+  starstereo@gentropic.org. The script stays, should a card come back. `box/regcard.py`, the same stock and price as the Quick Reference: the form on the front,
+  the address side (stamp, CEP boxes) on the back. The real address is private: it comes from
+  `box/address.local.json` (gitignored); without it the card prints a placeholder (Caixa Postal 0000, 30000-970).
 - Boxes (E07, matte), seen 2026-11-30: 5 for R$ 120,80; 10 for R$ 225,40; 15 for R$ 317,85; 20 for R$ 401,00.
 - Labels (70 × 70 custom sticker), seen 2026-11-30: R$ 8,95 on coated paper and R$ 17,50 on white vinyl, the same for
   1–10 (one printed sheet).
