@@ -644,6 +644,13 @@ export const GEAS_OPS = {
     examples: ['exit', 'exit 1'],
     seeAlso: ['return'],
   },
+  trap: {
+    effect: 'read', summary: 'run commands when a signal arrives or the shell exits',
+    synopsis: 'trap [action sig ...]   ·   trap - sig ...   ·   trap -p [sig ...]   ·   trap -l',
+    doc: 'Set ACTION for each SIG: HUP INT QUIT TERM (by name, SIGname or number), EXIT (0) — when the shell exits, or a subshell, $(…) or job ends — or ERR — after a command fails where `set -e` would apply. When a signal ends a command and its trap is set, the trap runs (with $? the status the signal gave, 128 + its number) and the command line goes on with the next command, as in bash; `exit` in the action exits. An empty ACTION ignores the signal (`trap "" INT`: Ctrl+C does nothing). `trap - SIG` (or `trap SIG`) restores the default, which ends the command line. With no arguments, or -p, print the traps as commands that would set them. A subshell, pipeline stage, $(…) or job starts with only the signals its parent ignores. KILL can\'t be trapped; DEBUG and RETURN aren\'t supported.',
+    examples: ["trap 'rm -f \"$tmp\"' EXIT", "trap 'echo interrupted; exit 1' INT TERM", "trap '' INT", "trap 'echo \"failed: $?\"' ERR", 'trap -p'],
+    seeAlso: ['kill', 'exit', 'set'],
+  },
   // ── background jobs and signals (jobs.js) ──
   jobs: {
     effect: 'read', summary: 'list the shell\'s background jobs',

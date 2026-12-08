@@ -19,7 +19,7 @@
 // A host may plug a process table in (createShell({ processes: { list, kill } })); ps
 // -e, pgrep, pkill, killall and kill <pid> then reach its processes too.
 
-import { SIGNALS, signalName, interruptStatus } from './stream.js';
+import { SIGNALS, signalName, interruptStatus, ShellSignal } from './stream.js';
 import { posixRegExp } from './posix-re.js';
 
 const JOB_PID_BASE = 10000;
@@ -34,7 +34,7 @@ export class JobTable {
 
   // Start a job. run(signal) → Promise<exit status>.
   start(cmd, run) {
-    const ac = new AbortController();
+    const ac = new ShellSignal();
     const job = {
       id: this._freeId(),
       pid: this.nextPid++,
@@ -282,7 +282,7 @@ async function _signal(ctx, target, sig) {
   if (pid === ctx.pid) {
     if (sig === '0') return null;
     // the shell: end the foreground command line
-    if (ctx._fg && !ctx._fg.signal.aborted) ctx._fg.abort(sig);
+    if (ctx._fg && !ctx._fg.signal.aborted && !(sig !== 'KILL' && ctx.traps && ctx.traps.get(sig) === '')) ctx._fg.abort(sig);
     return null;
   }
   const j = t.find(s);
@@ -299,7 +299,7 @@ async function _signal(ctx, target, sig) {
 
 function _signalJob(j, sig) {
   if (j.state === 'done') return `(${j.pid}) - No such process`;
-  if (sig !== '0') j.ac.abort(sig);
+  if (sig !== '0' && !(sig !== 'KILL' && j.traps && j.traps.get(sig) === '')) j.ac.abort(sig);   // a signal the job ignores (trap '' SIG) is left alone
   return null;
 }
 
@@ -487,10 +487,77 @@ async function _killallCmd(argv, ctx) {
   return st;
 }
 
+// ── trap ──
+//
+// trap ACTION SIG ...   set: when SIG ends a command, ACTION runs and the command line
+//                       goes on (executor.js, "traps"); '' ignores SIG
+// trap - SIG ... / trap SIG   reset to the default (end the command line)
+// trap [-p [SIG ...]]   print the traps, as commands that would set them
+// trap -l               list the signals
+// SIG: HUP INT QUIT TERM (by name, SIGname or number), EXIT (0) — when the shell exits,
+// or a subshell or job ends — and ERR — after a command fails where errexit would apply.
+// KILL can't be trapped.
+
+function _trapName(spec) {
+  const s = String(spec).toUpperCase().replace(/^SIG/, '');
+  if (s === 'EXIT' || s === '0') return 'EXIT';
+  if (s === 'ERR') return 'ERR';
+  if (s === 'DEBUG' || s === 'RETURN') return { unsupported: s };
+  const n = signalName(s);
+  return n && n !== '0' ? n : null;
+}
+
+const _trapShown = (name) => (name === 'EXIT' || name === 'ERR' ? name : 'SIG' + name);
+const _shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+
+async function _trapCmd(argv, ctx) {
+  const traps = ctx.traps;
+  let args = argv.slice(1);
+  if (args[0] === '--') args = args.slice(1);
+  if (args[0] === '-l') {
+    await ctx.stdout(Object.entries(SIGNALS).map(([k, v]) => `${String(v).padStart(2)}) SIG${k}`).join('\t') + '\n');
+    return 0;
+  }
+  const show = async (names) => {
+    let out = '';
+    for (const n of names) if (traps.has(n)) out += `trap -- ${_shq(traps.get(n))} ${_trapShown(n)}\n`;
+    if (out) await ctx.stdout(out);
+  };
+  const order = ['EXIT', ...Object.keys(SIGNALS), 'ERR'];
+  if (!args.length) { await show(order); return 0; }
+  if (args[0] === '-p') {
+    const names = [];
+    for (const a of args.slice(1)) {
+      const n = _trapName(a);
+      if (!n || typeof n === 'object') { await err(ctx, `trap: ${a}: invalid signal specification`); return 1; }
+      names.push(n);
+    }
+    await show(names.length ? names : order);
+    return 0;
+  }
+  // `trap SIG ...` (the first word a signal and nothing else) and `trap - SIG ...` reset
+  let action, specs;
+  if (args[0] === '-') { action = null; specs = args.slice(1); }
+  else if (args.length === 1 && _trapName(args[0]) && typeof _trapName(args[0]) === 'string') { action = null; specs = args; }
+  else { action = args[0]; specs = args.slice(1); }
+  if (!specs.length) { await err(ctx, 'trap: usage: trap [-lp] [[action] signal_spec ...]'); return 2; }
+  let st = 0;
+  for (const s of specs) {
+    const n = _trapName(s);
+    if (n && typeof n === 'object') { await err(ctx, `trap: ${n.unsupported}: not supported`); st = 1; continue; }
+    if (!n) { await err(ctx, `trap: ${s}: invalid signal specification`); st = 1; continue; }
+    if (n === 'KILL') { await err(ctx, 'trap: SIGKILL: cannot be trapped'); st = 1; continue; }
+    if (action === null) traps.delete(n);
+    else traps.set(n, action);
+  }
+  return st;
+}
+
 export function jobBuiltins() {
   return {
     jobs: _jobsCmd, wait: _waitCmd, fg: _fgCmd, bg: _bgCmd,
     kill: _killCmd, ps: _psCmd, pgrep: _pgrepCmd, pkill: _pkillCmd, killall: _killallCmd,
+    trap: _trapCmd,
   };
 }
 

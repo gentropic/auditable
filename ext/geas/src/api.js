@@ -24,6 +24,7 @@ import { serveVFS, createVfsClient } from './worker/vfs-proxy.js';
 import { serveHost, createHostClient } from './worker/host-proxy.js';
 import { createLoopback } from './worker/loopback.js';
 import { procToWorker, geasProcEntry } from './worker/proc-adapter.js';
+import { ShellSignal } from './stream.js';
 
 // createShell({vfs, env, cwd, stdout, stderr, builtins, onCommand})
 //
@@ -91,7 +92,7 @@ export function createShell(opts = {}) {
       const ast = parse(source);
       // Each command line runs under its own AbortSignal: interrupt() aborts it, and the
       // executor's checkpoints stop the line with status 130 (stream.js, "interrupts").
-      const ac = new AbortController();
+      const ac = new ShellSignal();
       const prev = fg;
       fg = ac;
       ctx.signal = ac.signal;
@@ -128,7 +129,7 @@ export function createShell(opts = {}) {
     // Ctrl+C: stop the foreground command line. Returns false when nothing was running.
     interrupt() {
       if (!fg) return false;
-      fg.abort();
+      if (ctx.traps.get('INT') !== '') fg.abort('INT');   // trap '' INT: ignored
       return true;
     },
   };

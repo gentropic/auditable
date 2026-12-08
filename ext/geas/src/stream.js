@@ -117,7 +117,42 @@ export function interruptStatus(signal) {
   return 128 + (SIGNALS[r] || SIGNALS.INT);
 }
 
-export function interruptError(signal) { return { _interrupt: true, exitCode: interruptStatus(signal) }; }
+export function interruptError(signal) {
+  return {
+    _interrupt: true,
+    exitCode: interruptStatus(signal),
+    sig: signal && typeof signal.reason === 'string' ? signal.reason : 'INT',
+    gen: signal && typeof signal.gen === 'number' ? signal.gen : undefined,
+  };
+}
+
+// The signal a shell's command line (or a job) runs under. AbortController-shaped
+// (`.signal`, `.abort(reason)`, and as a signal `.aborted`, `.reason`, 'abort' events),
+// but a trap can reset it: `trap 'echo caught' INT` handles Ctrl+C, and the command line
+// goes on. `gen` counts deliveries and `handled` the last one a trap has handled, so a
+// signal that interrupted several pipeline stages at once runs the trap once.
+export class ShellSignal extends EventTarget {
+  constructor() {
+    super();
+    this.aborted = false;
+    this.reason = undefined;
+    this.gen = 0;
+    this.handled = 0;
+  }
+  get signal() { return this; }
+  abort(reason = 'INT') {
+    if (this.aborted) return;
+    this.aborted = true;
+    this.reason = reason;
+    this.gen++;
+    this.dispatchEvent(new Event('abort'));
+  }
+  reset() {
+    this.aborted = false;
+    this.reason = undefined;
+    this.handled = this.gen;
+  }
+}
 export function isInterrupt(e) { return !!(e && e._interrupt); }
 
 const _gsMacrotask = typeof setImmediate === 'function'

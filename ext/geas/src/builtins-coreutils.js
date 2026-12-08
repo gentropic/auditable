@@ -10,7 +10,7 @@
 
 import {
   stdinChunks, inputChunks, textChunks, lineBatches, readAllText, readAllBytes,
-  concatBytes, StdinReader, openFileSink, checkpoint, childSignal,
+  concatBytes, StdinReader, openFileSink, checkpoint, childSignal, interruptError,
 } from './stream.js';
 import { parseOpts, usageError, resolvePathIn, openInput, TextOut, parseSize } from './builtins-text.js';
 import { posixRegExp } from './posix-re.js';
@@ -1298,7 +1298,7 @@ async function _cuTimeout(argv, ctx) {
       if (ctx.functions && ctx.functions.has(name)) { await ctx.stderr(`timeout: failed to run command '${name}': it is a shell function\n`); return 126; }
       return await ctx.onCommand(name, call, child);
     } catch (e) {
-      if (ctx.signal && ctx.signal.aborted) throw e;   // Ctrl+C: not ours to absorb
+      if (ctx.signal && ctx.signal.aborted) throw interruptError(ctx.signal);   // Ctrl+C: not ours to absorb
       if (ac.signal.aborted && e && (e._pipeClosed || e._interrupt)) return 124;
       throw e;
     }

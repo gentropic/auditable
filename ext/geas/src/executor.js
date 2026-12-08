@@ -30,7 +30,7 @@
 // These are sized-by-need additions; the architecture leaves room.
 
 import { NODE } from './ast-nodes.js';
-import { stdioTextSink, fileSource, openFileSink, utf8Stream, checkpoint, guardSink, isInterrupt, interruptStatus } from './stream.js';
+import { stdioTextSink, fileSource, openFileSink, utf8Stream, checkpoint, guardSink, isInterrupt, interruptStatus, interruptError } from './stream.js';
 import { JobTable } from './jobs.js';
 
 export async function execute(ast, ctx) {
@@ -67,6 +67,8 @@ function _normalize(ctx) {
     // which ps -e / kill / pkill reach too. An interactive shell announces jobs as a
     // terminal shell does ("[1] 10001", "[1]+  Done …").
     jobs:       ctx.jobs ?? new JobTable(),
+    // trap actions by signal name (EXIT, ERR, HUP, INT, QUIT, TERM); '' ignores
+    traps:      ctx.traps ?? new Map(),
     pid:        ctx.pid ?? (typeof process !== 'undefined' && process.pid ? process.pid : 1),
     processes:  ctx.processes ?? null,
     interactive: !!ctx.interactive,
@@ -150,8 +152,101 @@ function _maybeErrexit(cmd, exitCode, ctx) {
   throw { exitCode, _exit: true };
 }
 
+// After a command in a list: the ERR trap (where errexit would apply — a failure that
+// isn't being tested), then errexit itself.
+async function _afterCommand(cmd, exitCode, ctx) {
+  if (exitCode !== 0 && !ctx._inCondition && !_errexitExempt(cmd) && !ctx._inErrTrap
+      && ctx.traps && ctx.traps.has('ERR')) {
+    const action = ctx.traps.get('ERR');
+    if (action) {
+      ctx._inErrTrap = true;
+      try { await _runTrap(action, ctx, exitCode); }
+      finally { ctx._inErrTrap = false; }
+    }
+  }
+  _maybeErrexit(cmd, exitCode, ctx);
+}
+
+// ── traps ──
+//
+// `trap ACTION SIG` (jobs.js). When a signal ends a command and its trap is set, the
+// trap runs and the command line goes on with the next command, as in bash; '' ignores
+// the signal. A subshell, pipeline stage, job or $(…) starts with only the ignored
+// signals of its parent, and runs its own EXIT trap when it ends.
+
+const _trapAsts = new Map();
+
+// Run a trap's action in `ctx`, with $? the status that set it off; $? is restored
+// after. `exit` in the action exits.
+async function _runTrap(action, ctx, status) {
+  let ast = _trapAsts.get(action);
+  if (!ast) {
+    const { parse } = await import('./parser.js');
+    ast = parse(action);
+    ast.source = action;
+    _trapAsts.set(action, ast);
+  }
+  const saved = ctx.lastStatus;
+  ctx.lastStatus = status;
+  const prevProp = ctx._propagateExit;
+  ctx._propagateExit = true;   // `exit` in the action ends the shell, not just the action
+  try {
+    await _exec(ast, ctx);
+  } finally {
+    ctx._propagateExit = prevProp;
+    ctx.lastStatus = saved;
+  }
+}
+
+// An interrupt `e` ended something in `ctx`: if a trap takes the signal, handle it —
+// reset the signal, run the trap (once per delivery) — and return true, so the caller
+// carries on; false leaves the default, which ends the command line.
+async function _trapInterrupt(e, ctx) {
+  if (!isInterrupt(e)) return false;
+  const sig = ctx.signal;
+  if (!sig || typeof sig.reset !== 'function' || !ctx.traps) return false;
+  const name = e.sig || 'INT';
+  if (name === 'KILL' || !ctx.traps.has(name)) return false;
+  ctx.lastStatus = e.exitCode;
+  if (e.gen !== undefined && e.gen <= sig.handled) return true;   // another stage ran it
+  sig.reset();
+  const action = ctx.traps.get(name);
+  if (action) await _runTrap(action, ctx, e.exitCode);
+  return true;
+}
+
+// Run one command of a list; a signal that ended it (anywhere inside: a pipeline stage,
+// a subshell — they don't carry the trap themselves) may be taken by this shell's trap,
+// and the list goes on.
+async function _execTrapped(cmd, ctx) {
+  try {
+    return await _exec(cmd, ctx);
+  } catch (e) {
+    if (isInterrupt(e) && await _trapInterrupt(e, ctx)) return { exitCode: e.exitCode };
+    throw e;
+  }
+}
+
+// The traps a subshell starts with: only the ignored signals.
+function _subshellTraps(traps) {
+  const m = new Map();
+  if (traps) for (const [k, v] of traps) if (v === '' && k !== 'EXIT' && k !== 'ERR') m.set(k, v);
+  return m;
+}
+
+// A subshell's EXIT trap, when it ends.
+async function _runExitTrap(ctx, status) {
+  if (!ctx.traps || !ctx.traps.has('EXIT')) return;
+  const action = ctx.traps.get('EXIT');
+  ctx.traps.delete('EXIT');
+  if (!action) return;
+  try { await _runTrap(action, ctx, status); }
+  catch (e) { if (!(e && (e._exit || e._interrupt))) throw e; }
+}
+
 async function _exec(node, ctx) {
-  await checkpoint(ctx.signal);
+  try { await checkpoint(ctx.signal); }
+  catch (e) { if (!(await _trapInterrupt(e, ctx))) throw e; }
   switch (node.type) {
     case NODE.PROGRAM:        return await _execProgram(node, ctx);
     case NODE.LIST:           return await _execList(node, ctx);
@@ -179,15 +274,18 @@ async function _execProgram(node, ctx) {
   if (typeof node.source === 'string') ctx._srcText = node.source;
   try {
     for (const cmd of node.commands) {
-      const r = await _exec(cmd, ctx);
+      const r = await _execTrapped(cmd, ctx);
       exitCode = r.exitCode;
       ctx.lastStatus = exitCode;
-      // A command that swallowed the interrupt still ends the command line.
+      // A command that swallowed the interrupt still ends the command line (unless a
+      // trap takes it).
       if (ctx.signal && ctx.signal.aborted) {
-        ctx.lastStatus = interruptStatus(ctx.signal);
+        const e = interruptError(ctx.signal);
+        if (await _trapInterrupt(e, ctx)) { exitCode = e.exitCode; continue; }
+        ctx.lastStatus = e.exitCode;
         return { exitCode: ctx.lastStatus, interrupted: true };
       }
-      _maybeErrexit(cmd, exitCode, ctx);
+      await _afterCommand(cmd, exitCode, ctx);
     }
   } catch (e) {
     // Ctrl+C (or a signal): the rest of the command line is abandoned, status 128 + the
@@ -212,6 +310,8 @@ async function _execProgram(node, ctx) {
       if (e._unbound) {
         try { await ctx.stderr(`geas: ${e._unbound}: unbound variable\n`); } catch {}
       }
+      // the shell exits: its EXIT trap runs
+      await _runExitTrap(ctx, e.exitCode);
       return { exitCode: e.exitCode };
     }
     throw e;
@@ -231,10 +331,10 @@ async function _execList(node, ctx) {
       ctx.lastStatus = 0;
       continue;
     }
-    const r = await _exec(item.cmd, ctx);
+    const r = await _execTrapped(item.cmd, ctx);
     exitCode = r.exitCode;
     ctx.lastStatus = exitCode;
-    _maybeErrexit(item.cmd, exitCode, ctx);
+    await _afterCommand(item.cmd, exitCode, ctx);
   }
   return { exitCode };
 }
@@ -254,6 +354,7 @@ function _startJob(cmd, ctx) {
       options:    { ...ctx.options },
       positional: [...(ctx.positional || [])],
       _localFrames:  [],
+      traps:         _subshellTraps(ctx.traps),
       _inCondition:  false,
       _redirectFlush: null,
       _loopDepth:    0,
@@ -263,16 +364,23 @@ function _startJob(cmd, ctx) {
       stdout:     guardSink(raw(ctx.stdout), () => signal),
       stderr:     guardSink(raw(ctx.stderr), () => signal),
     };
+    jctx._propagateExit = false;
+    job.traps = jctx.traps;   // kill leaves a signal the job ignores alone
+    let st;
     try {
       const r = await _exec(cmd, jctx);
-      return r.exitCode;
+      st = r.exitCode;
     } catch (e) {
       if (isInterrupt(e)) return e.exitCode;
-      if (e && (e._exit || e._return)) return e.exitCode ?? 0;
-      if (e && e._pipeClosed) return 0;
-      try { await jctx.stderr(`geas: ${e && e.message ? e.message : e}\n`); } catch { /* stopped */ }
-      return 1;
+      if (e && (e._exit || e._return)) st = e.exitCode ?? 0;
+      else if (e && e._pipeClosed) st = 0;
+      else {
+        try { await jctx.stderr(`geas: ${e && e.message ? e.message : e}\n`); } catch { /* stopped */ }
+        return 1;
+      }
     }
+    try { await _runExitTrap(jctx, st); } catch { /* the job is over either way */ }
+    return st;
   });
   if (ctx.interactive) {
     // bash's "[1] 12345"; fire-and-forget — the job is already running
@@ -334,7 +442,9 @@ async function _execPipeline(node, ctx) {
   for (let i = 0; i < stages.length - 1; i++) queues.push(_makePipeQueue());
   const exits = new Array(stages.length).fill(0);
 
-  await Promise.all(stages.map(async (cmd, i) => {
+  // Every stage settles before anything is passed on: an interrupt stops them all (they
+  // share the signal, aborted until a trap resets it), and none is left running.
+  const settled = await Promise.allSettled(stages.map(async (cmd, i) => {
     const isFirst = i === 0;
     const isLast  = i === stages.length - 1;
     const inQueue  = isFirst ? null : queues[i - 1];
@@ -353,6 +463,7 @@ async function _execPipeline(node, ctx) {
       options:    { ...ctx.options },
       positional: [...(ctx.positional || [])],
       _localFrames:  [],
+      traps:         _subshellTraps(ctx.traps),
       _inCondition:  false,
       _redirectFlush: null,
       stdin: inQueue ?? ctx.stdin,
@@ -381,6 +492,8 @@ async function _execPipeline(node, ctx) {
       if (inQueue) inQueue.close();
     }
   }));
+  const failed = settled.find((s) => s.status === 'rejected');
+  if (failed) throw failed.reason;
 
   // POSIX pipefail: pipeline exit code is the rightmost non-zero stage,
   // or 0 if all succeeded. Without pipefail, only the last stage's exit
@@ -515,8 +628,13 @@ async function _execSimpleCommand(node, ctx) {
       // { exitCode, _return: true } to unwind to the function boundary —
       // also re-throw so _callFunction sees it. Plain { exitCode } throws
       // (no _exit/_return marker) are treated as the command's exit code.
-      if (e && (e._exit || e._return || e._interrupt)) throw e;
-      if (e && typeof e.exitCode === 'number') exitCode = e.exitCode;
+      // A signal ended the command: a trap may take it (the line goes on), else it
+      // ends the line.
+      if (e && e._interrupt) {
+        if (await _trapInterrupt(e, subCtx)) exitCode = e.exitCode;
+        else throw e;
+      } else if (e && (e._exit || e._return)) throw e;
+      else if (e && typeof e.exitCode === 'number') exitCode = e.exitCode;
       else throw e;
     }
   } finally {
@@ -732,6 +850,9 @@ async function _execSubshell(node, ctx) {
     // (set when the subshell is the left side of `||`, the test of
     // an `if`, etc.) shouldn't suppress errexit inside.
     _inCondition: false,
+    // traps: only the ignored signals carry over; its own EXIT trap runs as it ends
+    traps: _subshellTraps(ctx.traps),
+    _propagateExit: false,
   };
   await _applyRedirects(node.redirects, subCtx);
   let result;
@@ -746,6 +867,7 @@ async function _execSubshell(node, ctx) {
       if (e && e._exit) result = { exitCode: e.exitCode };
       else throw e;
     }
+    await _runExitTrap(subCtx, result.exitCode);
   } finally {
     await _flushRedirects(subCtx);
   }
@@ -1236,8 +1358,12 @@ async function _runCmdSub(body, ctx) {
   const subCtx = {
     ...ctx,
     stdout: guardSink(stdioTextSink((t) => { chunks.push(String(t)); }), () => ctx.signal),
+    // a subshell: its own traps, and `exit` ends only it
+    traps: _subshellTraps(ctx.traps),
+    _propagateExit: false,
   };
   const r = await _exec(ast, subCtx);
+  if (r && !r.interrupted) await _runExitTrap(subCtx, r.exitCode);   // its own EXIT trap, as it ends
   await subCtx.stdout('');   // flush a dangling partial character
   if (r && r.interrupted) throw { _interrupt: true, exitCode: r.exitCode };
   // POSIX: trailing newlines are stripped from $(...) result.
