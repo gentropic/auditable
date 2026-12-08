@@ -173,6 +173,25 @@ function _makeProxyBackend(BackendCls) {
   // ctx.on()). Buffer for messages that arrive before subscription.
   const SERVICE_HANDLERS = [];
   const SERVICE_BUFFER = [];
+  // Buffered messages are replayed on a microtask, to EVERY handler subscribed by
+  // then: an entry often subscribes several times in one go (geas: its VFS client,
+  // its host client, then the shell), and draining into the first subscriber alone
+  // handed an early 'init' to the VFS client, which ignored it — the shell never
+  // started. A message arriving while a replay is pending queues behind it, in order.
+  let serviceDrainPending = false;
+  function scheduleServiceDrain() {
+    if (serviceDrainPending) return;
+    serviceDrainPending = true;
+    queueMicrotask(() => {
+      serviceDrainPending = false;
+      while (SERVICE_BUFFER.length && SERVICE_HANDLERS.length) {
+        const d = SERVICE_BUFFER.shift();
+        for (const h of SERVICE_HANDLERS.slice()) {
+          try { h(d); } catch (_) {}
+        }
+      }
+    });
+  }
   const STDIN_WAITERS = [];
   const STDIN_BUFFER = [];
 
@@ -249,8 +268,9 @@ function _makeProxyBackend(BackendCls) {
       return;
     }
     if (msg.type === '_proc_msg') {
-      if (SERVICE_HANDLERS.length === 0) {
+      if (SERVICE_HANDLERS.length === 0 || SERVICE_BUFFER.length) {
         SERVICE_BUFFER.push(msg.data);
+        if (SERVICE_HANDLERS.length) scheduleServiceDrain();
       } else {
         for (const h of SERVICE_HANDLERS) {
           try { h(msg.data); } catch (e) { _post({ type: '_proc_stderr', data: String(e && e.message || e) + '\\n' }); }
@@ -425,10 +445,7 @@ function _makeProxyBackend(BackendCls) {
       },
       on: (handler) => {
         SERVICE_HANDLERS.push(handler);
-        while (SERVICE_BUFFER.length) {
-          const d = SERVICE_BUFFER.shift();
-          try { handler(d); } catch (_) {}
-        }
+        scheduleServiceDrain();
         return () => {
           const i = SERVICE_HANDLERS.indexOf(handler);
           if (i >= 0) SERVICE_HANDLERS.splice(i, 1);
@@ -453,10 +470,7 @@ function _makeProxyBackend(BackendCls) {
             );
         };
         SERVICE_HANDLERS.push(sub);
-        while (SERVICE_BUFFER.length) {
-          const d = SERVICE_BUFFER.shift();
-          try { sub(d); } catch (_) {}
-        }
+        scheduleServiceDrain();
         return () => {
           const i = SERVICE_HANDLERS.indexOf(sub);
           if (i >= 0) SERVICE_HANDLERS.splice(i, 1);
