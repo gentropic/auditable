@@ -13,6 +13,7 @@ import './typed.js';
 import './stream.js';
 import './posix-re.js';
 import './hash.js';
+import './jobs.js';
 import './executor.js';
 import './builtins-typed.js';
 import './pkg-cmd.js';

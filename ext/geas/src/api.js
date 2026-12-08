@@ -72,6 +72,11 @@ export function createShell(opts = {}) {
     // flags that affect line acquisition.
     readLine:   typeof opts.readLine === 'function' ? opts.readLine : null,
     maxWhileIters: opts.maxWhileIters,
+    // $$, an optional host process table ({ list, kill } — ps -e, kill, pkill reach
+    // it), and whether to announce background jobs as a terminal shell does.
+    pid:        opts.pid,
+    processes:  opts.processes ?? null,
+    interactive: !!opts.interactive,
   });
   let fg = null;   // the running command line's AbortController
   return {
@@ -90,13 +95,26 @@ export function createShell(opts = {}) {
       const prev = fg;
       fg = ac;
       ctx.signal = ac.signal;
+      ctx._fg = ac;   // `kill $$` ends the foreground line
+      ast.source = typeof source === 'string' ? source : ast.source;
+      let r;
       try {
-        return await execute(ast, ctx);
+        r = await execute(ast, ctx);
       } finally {
         fg = prev;
         ctx.signal = prev ? prev.signal : null;
+        ctx._fg = prev;
       }
+      // An interactive shell reports jobs that finished, before the next prompt.
+      if (ctx.interactive && !prev) {
+        const notes = ctx.jobs.takeNotices();
+        if (notes.length) { try { await ctx.stderr(notes.join('\n') + '\n'); } catch { /* ignore */ } }
+      }
+      return r;
     },
+    // The background jobs (jobs.js JobTable).
+    get jobs()       { return ctx.jobs; },
+    get pid()        { return ctx.pid; },
     // The shell's state as plain data — what a restarted shell is created from
     // (createShell({ env, functions, options, cwd })).
     snapshot() {

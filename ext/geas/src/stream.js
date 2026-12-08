@@ -92,7 +92,32 @@ export function stdioTextSink(fn) {
 // computation, which never reaches a checkpoint, can't be stopped this way: the host
 // kills its worker instead (the client's kill()).
 
-export function interruptError() { return { _interrupt: true, exitCode: 130 }; }
+// The signals geas delivers, and the status a command line they end has (128 + number).
+// They all work the same way — the target's AbortSignal is aborted with the name as its
+// reason; a checkpoint ends the command line — so they differ only in that status. (A
+// task stuck in pure computation can't be stopped by any of them: only killing the
+// worker it runs in does.)
+export const SIGNALS = { HUP: 1, INT: 2, QUIT: 3, KILL: 9, TERM: 15 };
+
+export function signalName(spec) {
+  if (spec == null) return null;
+  const s = String(spec).toUpperCase().replace(/^SIG/, '');
+  if (Object.prototype.hasOwnProperty.call(SIGNALS, s)) return s;
+  if (/^\d+$/.test(s)) {
+    if (s === '0') return '0';
+    for (const [k, v] of Object.entries(SIGNALS)) if (String(v) === String(Number(s))) return k;
+  }
+  return null;
+}
+
+// The status of a command line ended by `signal` (aborted with a signal name, or with
+// no reason — Ctrl+C — which is INT).
+export function interruptStatus(signal) {
+  const r = signal && typeof signal.reason === 'string' ? signal.reason : 'INT';
+  return 128 + (SIGNALS[r] || SIGNALS.INT);
+}
+
+export function interruptError(signal) { return { _interrupt: true, exitCode: interruptStatus(signal) }; }
 export function isInterrupt(e) { return !!(e && e._interrupt); }
 
 const _gsMacrotask = typeof setImmediate === 'function'
@@ -117,12 +142,12 @@ let _gsLastYield = 0;
 export const YIELD_EVERY_MS = 25;
 
 export async function checkpoint(signal) {
-  if (signal && signal.aborted) throw interruptError();
+  if (signal && signal.aborted) throw interruptError(signal);
   const now = Date.now();
   if (now - _gsLastYield >= YIELD_EVERY_MS) {
     _gsLastYield = now;
     await _gsMacrotask();
-    if (signal && signal.aborted) throw interruptError();
+    if (signal && signal.aborted) throw interruptError(signal);
   }
 }
 

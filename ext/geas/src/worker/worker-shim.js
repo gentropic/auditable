@@ -86,6 +86,9 @@ export function setupGeasWorker(target, opts) {
           // a restarted shell (the client killed a stuck worker) gets its state back
           functions: msg.functions,
           options: msg.options,
+          // a terminal's shell: $$ is its worker's pid, and it announces background jobs
+          pid: msg.pid,
+          interactive: msg.interactive !== false,
           stdout: stdoutFn,
           stderr: stderrFn,
           readLine,

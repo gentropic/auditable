@@ -154,6 +154,7 @@ export function createGeasClient(opts) {
       cwd: lastCwd,
       functions: state ? state.functions : undefined,
       options: state ? state.options : undefined,
+      pid: typeof worker.pid === 'number' ? worker.pid : undefined,
       host: typeof host === 'function',
     });
   };

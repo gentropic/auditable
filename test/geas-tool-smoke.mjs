@@ -94,6 +94,10 @@ if (status === 'ready') {
   await page.keyboard.press('Control+Backslash');
   await page.waitForTimeout(1500);
   await typeLine('echo "y=[$Y] x=$X"');
+  // Background jobs: announced, listed, killed, reported.
+  await typeLine('sleep 30 & echo pid=$!');
+  await typeLine('jobs; kill %1');
+  await typeLine('echo after-kill');
 }
 
 console.log('--- after commands ---');
@@ -111,6 +115,8 @@ const checks = {
   'Ctrl+C stops a loop':  final.includes('^C') && final.includes('st=130 x=7'),
   'Ctrl+C at the prompt': final.includes('prompt-ok'),
   'Ctrl+\\ restarts':     final.includes('shell was restarted') && final.includes('y=[] x=7'),
+  'background job':       /\[1\] 10001/.test(final) && final.includes('pid=10001')
+      && /\[1\]\+\s+Running\s+sleep 30 &/.test(final) && /\[1\]\+\s+Terminated\s+sleep 30/.test(final),
   'no page errors':       errors.length === 0,
 };
 console.log('--- checks ---');

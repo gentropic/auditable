@@ -30,7 +30,8 @@
 // These are sized-by-need additions; the architecture leaves room.
 
 import { NODE } from './ast-nodes.js';
-import { stdioTextSink, fileSource, openFileSink, utf8Stream, checkpoint, guardSink, isInterrupt } from './stream.js';
+import { stdioTextSink, fileSource, openFileSink, utf8Stream, checkpoint, guardSink, isInterrupt, interruptStatus } from './stream.js';
+import { JobTable } from './jobs.js';
 
 export async function execute(ast, ctx) {
   const c = _normalize(ctx);
@@ -61,6 +62,15 @@ function _normalize(ctx) {
     signal:     ctx.signal ?? null,
     // Optional iteration cap on while/until, for a host with no way to interrupt.
     maxWhileIters: ctx.maxWhileIters,
+    // Background jobs (`cmd &`, jobs.js) — one table per shell, shared by every copy of
+    // its context. $$ is `pid`; `processes` ({ list, kill }) is a host's process table,
+    // which ps -e / kill / pkill reach too. An interactive shell announces jobs as a
+    // terminal shell does ("[1] 10001", "[1]+  Done …").
+    jobs:       ctx.jobs ?? new JobTable(),
+    pid:        ctx.pid ?? (typeof process !== 'undefined' && process.pid ? process.pid : 1),
+    processes:  ctx.processes ?? null,
+    interactive: !!ctx.interactive,
+    _startedAt: Date.now(),
     vfs:        ctx.vfs ?? null,
     // Optional host-RPC bridge (member, args) → Promise — present only when a
     // worker-hosted shell was wired to a host realm (e.g. the Works terminal).
@@ -164,22 +174,29 @@ async function _exec(node, ctx) {
 
 async function _execProgram(node, ctx) {
   let exitCode = 0;
+  // The program's text, so a background job can show the command it runs.
+  const prevSrc = ctx._srcText;
+  if (typeof node.source === 'string') ctx._srcText = node.source;
   try {
     for (const cmd of node.commands) {
       const r = await _exec(cmd, ctx);
       exitCode = r.exitCode;
       ctx.lastStatus = exitCode;
       // A command that swallowed the interrupt still ends the command line.
-      if (ctx.signal && ctx.signal.aborted) { ctx.lastStatus = 130; return { exitCode: 130, interrupted: true }; }
+      if (ctx.signal && ctx.signal.aborted) {
+        ctx.lastStatus = interruptStatus(ctx.signal);
+        return { exitCode: ctx.lastStatus, interrupted: true };
+      }
       _maybeErrexit(cmd, exitCode, ctx);
     }
   } catch (e) {
-    // Ctrl+C: the rest of the command line is abandoned, status 130. A nested program
-    // ($(…), eval, source) passes it on so its caller stops too.
+    // Ctrl+C (or a signal): the rest of the command line is abandoned, status 128 + the
+    // signal's number. A nested program ($(…), eval, source) passes it on so its
+    // caller stops too.
     if (isInterrupt(e)) {
       if (ctx._propagateExit) throw e;
-      ctx.lastStatus = 130;
-      return { exitCode: 130, interrupted: true };
+      ctx.lastStatus = e.exitCode;
+      return { exitCode: e.exitCode, interrupted: true };
     }
     // `exit` builtin throws { exitCode, _exit: true }; catch here to stop
     // running subsequent top-level commands. The errexit path also throws
@@ -198,6 +215,8 @@ async function _execProgram(node, ctx) {
       return { exitCode: e.exitCode };
     }
     throw e;
+  } finally {
+    ctx._srcText = prevSrc;
   }
   return { exitCode };
 }
@@ -205,13 +224,61 @@ async function _execProgram(node, ctx) {
 async function _execList(node, ctx) {
   let exitCode = 0;
   for (const item of node.items) {
+    if (item.op === '&') {
+      // `cmd &`: a background job; the list goes on at once, status 0.
+      _startJob(item.cmd, ctx);
+      exitCode = 0;
+      ctx.lastStatus = 0;
+      continue;
+    }
     const r = await _exec(item.cmd, ctx);
     exitCode = r.exitCode;
     ctx.lastStatus = exitCode;
     _maybeErrexit(item.cmd, exitCode, ctx);
-    // v0: `&` runs synchronously, same as `;`.
   }
   return { exitCode };
+}
+
+// Start `cmd` as a background job (jobs.js): it runs in a copy of the shell's state,
+// as a subshell does, with no stdin, under its own signal — Ctrl+C doesn't reach it,
+// `kill` does. Its output goes where the shell's does.
+function _startJob(cmd, ctx) {
+  const text = ctx._srcText && cmd.pos ? ctx._srcText.slice(cmd.pos.start, cmd.pos.end).trim() : '(job)';
+  let jctx = null;
+  const job = ctx.jobs.start(text, async (signal) => {
+    const raw = (s) => (s && s._gsRaw) || s;
+    jctx = {
+      ...ctx,
+      env:        new Map(ctx.env),
+      functions:  new Map(ctx.functions),
+      options:    { ...ctx.options },
+      positional: [...(ctx.positional || [])],
+      _localFrames:  [],
+      _inCondition:  false,
+      _redirectFlush: null,
+      _loopDepth:    0,
+      signal,
+      stdin:      '',
+      readLine:   null,
+      stdout:     guardSink(raw(ctx.stdout), () => signal),
+      stderr:     guardSink(raw(ctx.stderr), () => signal),
+    };
+    try {
+      const r = await _exec(cmd, jctx);
+      return r.exitCode;
+    } catch (e) {
+      if (isInterrupt(e)) return e.exitCode;
+      if (e && (e._exit || e._return)) return e.exitCode ?? 0;
+      if (e && e._pipeClosed) return 0;
+      try { await jctx.stderr(`geas: ${e && e.message ? e.message : e}\n`); } catch { /* stopped */ }
+      return 1;
+    }
+  });
+  if (ctx.interactive) {
+    // bash's "[1] 12345"; fire-and-forget — the job is already running
+    Promise.resolve(ctx.stderr(`[${job.id}] ${job.pid}\n`)).catch(() => {});
+  }
+  return job;
 }
 
 async function _execAndOr(node, ctx) {
@@ -1043,7 +1110,8 @@ function _lookupVar(name, ctx) {
   if (name === '#') return String((ctx.positional || []).length);
   if (name === '@') return (ctx.positional || []).join(' ');
   if (name === '*') return (ctx.positional || []).join(' ');
-  if (name === '$') return String(typeof process !== 'undefined' ? process.pid : 0);
+  if (name === '$') return String(ctx.pid);
+  if (name === '!') return ctx.jobs && ctx.jobs.lastPid != null ? String(ctx.jobs.lastPid) : '';
   if (/^\d+$/.test(name)) {
     const idx = Number(name);
     if (idx === 0) return ctx.env.get('0') ?? 'geas';
@@ -1171,7 +1239,7 @@ async function _runCmdSub(body, ctx) {
   };
   const r = await _exec(ast, subCtx);
   await subCtx.stdout('');   // flush a dangling partial character
-  if (r && r.interrupted) throw { _interrupt: true, exitCode: 130 };
+  if (r && r.interrupted) throw { _interrupt: true, exitCode: r.exitCode };
   // POSIX: trailing newlines are stripped from $(...) result.
   return chunks.join('').replace(/\n+$/, '');
 }

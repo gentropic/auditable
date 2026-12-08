@@ -22,6 +22,8 @@
 // which is the interface createGeasClient consumes.
 export function procToWorker(proc) {
   return {
+    // the process's pid: the geas client hands it to the shell as $$
+    pid: proc.pid,
     postMessage(msg) { proc.send(msg); },
     addEventListener(type, fn) {
       if (type === 'message') {
