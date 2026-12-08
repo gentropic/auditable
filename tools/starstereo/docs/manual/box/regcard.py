@@ -6,11 +6,22 @@
 import sys, os
 from PIL import Image, ImageDraw, ImageFont, JpegImagePlugin, PdfImagePlugin   # (the PDF writer needs JPEG loaded)
 
-# WHERE IT GOES. A placeholder until the Caixa Postal is taken out at the Correios: the box number is 0000, and the CEP
-# a Belo Horizonte one of the form a post-office box has (-970). Change these three and print.
-BOX = 'Caixa Postal 0000'
-CEP = '30000970'                                           # eight digits, no dash: the boxes take them one each
-CITY = 'Belo Horizonte \u2013 MG'
+# WHERE IT GOES. The real address is private, and this repository is public: it lives in address.local.json beside
+# this script, which git ignores --
+#   {"lines": ["the addressee", "StarStereo \u2013 Registro", "the street, number, flat"], "cep": "00000000",
+#    "city": "Belo Horizonte \u2013 MG"}
+# Without it the card prints a placeholder (a Caixa Postal 0000, a CEP of the form a post-office box has), so the
+# design can be worked on and committed with no address in it.
+import json
+_local = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'address.local.json')
+if os.path.exists(_local):
+    with open(_local, encoding='utf-8') as fh: _a = json.load(fh)
+    ADDRESS, CEP, CITY = _a['lines'], _a['cep'].replace('-', ''), _a['city']
+else:
+    ADDRESS = ['Geoscientific Chaos Union', 'StarStereo \u2013 Registro', 'Caixa Postal 0000']
+    CEP = '30000970'
+    CITY = 'Belo Horizonte \u2013 MG'
+assert len(CEP) == 8 and CEP.isdigit(), 'the CEP is eight digits'   # the boxes take them one each
 
 OUTDIR = sys.argv[1]
 DPI = int(sys.argv[2]) if len(sys.argv) > 2 else 300
@@ -119,8 +130,8 @@ d.text((px(xm + 6), px(BL + 9)), 'CART\u00c3O POSTAL', font=font(BOLD, 3.0), fil
 d.text((px(xm + 6), px(BL + 13.4)), 'postcard', font=font(REG, 2.2), fill=GREY, anchor='lt')
 # the address, on its lines
 ax, ay = xm + 6, BL + 44
-lines = [('Geoscientific Chaos Union', BOLD), ('StarStereo \u2013 Registro', REG), (BOX, REG),
-         (CEP[:5] + '-' + CEP[5:] + '  ' + CITY, REG), ('BRASIL', BOLD)]
+lines = [(t, BOLD if k == 0 else REG) for k, t in enumerate(ADDRESS)] + \
+        [(CEP[:5] + '-' + CEP[5:] + '  ' + CITY, REG), ('BRASIL', BOLD)]
 for k, (t, fn) in enumerate(lines):
     yy = ay + k * 6.4
     d.text((px(ax), px(yy)), t, font=font(fn, 3.0), fill=INK, anchor='ls')

@@ -5,3 +5,4 @@ docs/manual/figures/shots/
 docs/manual/figures/print/
 docs/manual/figures/texts/
 docs/manual/figures/vector/
+docs/manual/box/*.local.json
