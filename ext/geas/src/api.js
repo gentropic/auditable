@@ -50,6 +50,9 @@ export function createShell(opts = {}) {
     vfs:        opts.vfs ?? null,
     host:       opts.host ?? null,
     env:        opts.env instanceof Map ? opts.env : new Map(Object.entries(opts.env || {})),
+    // names that start readonly (a restarted shell's), and alias name → text
+    readonly:   opts.readonly,
+    aliases:    opts.aliases instanceof Map ? opts.aliases : new Map(Object.entries(opts.aliases || {})),
     cwd:        opts.cwd ?? '/',
     stdin:      '',
     stdout:     opts.stdout ?? (() => { throw new Error('createShell: stdout required'); }),
@@ -86,10 +89,11 @@ export function createShell(opts = {}) {
     get lastStatus() { return ctx.lastStatus; },
     get builtins()   { return ctx.builtins; },
     get functions()  { return ctx.functions; },
+    get aliases()    { return ctx.aliases; },
     // True while a command line is running (interrupt() has something to stop).
     get running()    { return !!fg; },
     async exec(source) {
-      const ast = parse(source);
+      const ast = parse(source, { aliases: ctx.aliases });
       // Each command line runs under its own AbortSignal: interrupt() aborts it, and the
       // executor's checkpoints stop the line with status 130 (stream.js, "interrupts").
       const ac = new ShellSignal();
@@ -124,6 +128,8 @@ export function createShell(opts = {}) {
         functions: [...ctx.functions],
         options: { ...ctx.options },
         cwd: ctx.cwd,
+        readonly: [...(ctx.env.readonly || [])],
+        aliases: Object.fromEntries(ctx.aliases),
       };
     },
     // Ctrl+C: stop the foreground command line. Returns false when nothing was running.

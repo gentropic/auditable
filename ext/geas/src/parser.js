@@ -32,8 +32,9 @@ import {
   mkProgram, mkList, mkAndOr, mkPipeline, mkSimpleCommand,
   mkBraceGroup, mkSubshell, mkIfClause, mkForClause, mkWhileClause,
   mkUntilClause, mkCaseClause, mkCaseItem, mkFunctionDef,
-  mkAssignment, mkRedirect, mkWord,
+  mkAssignment, mkRedirect, mkWord, mkCondCommand,
 } from './ast-nodes.js';
+import { COND_UNARY_OPS } from './cond.js';
 import { tokenize } from './lexer.js';
 import { parseWordParts } from './word-parts.js';
 
@@ -64,12 +65,14 @@ function _describeToken(t) {
   return `${t.type} "${t.value}"`;
 }
 
-export function parse(input) {
+// opts.aliases: a Map of alias name → text, expanded at the start of each simple command
+// (see _expandAlias). The shell passes its own; a bare parse() expands nothing.
+export function parse(input, opts = {}) {
   const tokens = Array.isArray(input) ? input : tokenize(input);
   // pendingHeredocs: FIFO of Redirect nodes awaiting body attachment. Each
   // `<<` / `<<-` parseRedirect pushes; HEREDOC_BODY tokens drain via
   // _drainHeredocBodies (called as part of _skipNL).
-  const ctx = { tokens, i: 0, pendingHeredocs: [] };
+  const ctx = { tokens: tokens.slice(), i: 0, pendingHeredocs: [], aliases: opts.aliases || null };
   return parseProgram(ctx);
 }
 
@@ -280,6 +283,7 @@ function _canStartCommand(ctx) {
 //         | function_def
 //         | simple_command
 function parseCommand(ctx) {
+  _expandAlias(ctx, false);
   const t = ctx.tokens[ctx.i];
 
   // Compound openers: `(`, `{`, or a keyword.
@@ -288,6 +292,9 @@ function parseCommand(ctx) {
   }
   if (t.type === 'WORD' && t.value === '{') {
     return parseBraceGroup(ctx);
+  }
+  if (t.type === 'WORD' && t.value === '[[') {
+    return parseCondCommand(ctx);
   }
   if (t.type === 'WORD' && COMPOUND_START_WORDS.has(t.value)) {
     switch (t.value) {
@@ -348,6 +355,8 @@ function parseSimpleCommand(ctx) {
     break;
   }
 
+  if (assignments.length || redirects.length) _expandAlias(ctx, false);
+
   // Command name + suffix. POSIX rule 7b: after the command name, subsequent
   // tokens that look like `NAME=value` are arguments, not assignments.
   if (_at(ctx, 'WORD')) {
@@ -359,6 +368,7 @@ function parseSimpleCommand(ctx) {
         redirects.push(parseRedirect(ctx));
         continue;
       }
+      if (t.type === 'WORD' && t.aliasNext && _expandAlias(ctx, true)) continue;
       if (t.type === 'WORD') {
         // POSIX rule: reserved words are recognised ONLY at command-start
         // position. Once we've started accumulating a simple command's
@@ -615,4 +625,154 @@ function _parseTrailingRedirects(ctx) {
     }
   }
   return out;
+}
+
+// ── aliases ──
+//
+// Alias expansion happens as the line is parsed, as in a POSIX shell: a WORD at the
+// start of a simple command (after any assignments) whose text is an alias name, and
+// isn't quoted or escaped, is replaced by the alias text's tokens. A token produced by
+// an alias doesn't expand that same alias again (so `alias ls='ls -F'` works), and an
+// alias whose text ends in a blank makes the next word eligible too (`alias sudo='sudo '`).
+// An alias defined on a line takes effect from the next line, since the line was parsed
+// before it ran. Returns true when it replaced something.
+function _expandAlias(ctx, next) {
+  const aliases = ctx.aliases;
+  if (!aliases || aliases.size === 0) return false;
+  let did = false;
+  for (let guard = 0; guard < 64; guard++) {
+    const t = ctx.tokens[ctx.i];
+    if (!t || t.type !== 'WORD' || (next && !t.aliasNext && !did)) return did;
+    if (!aliases.has(t.value) || /['"\\$`]/.test(t.value)) return did;
+    if (t.aliasFrom && t.aliasFrom.has(t.value)) return did;
+    const text = aliases.get(t.value);
+    const from = new Set(t.aliasFrom || []);
+    from.add(t.value);
+    const toks = tokenize(text)
+      .filter((x) => x.type !== 'EOF')
+      .map((x) => ({ ...x, pos: t.pos, aliasFrom: from }));
+    ctx.tokens.splice(ctx.i, 1, ...toks);
+    if (/[ \t]$/.test(text)) {
+      const after = ctx.tokens[ctx.i + toks.length];
+      if (after) ctx.tokens[ctx.i + toks.length] = { ...after, aliasNext: true };
+    }
+    did = true;
+    if (next) return did;
+  }
+  return did;
+}
+
+// ── [[ … ]] ──
+//
+// cond = or ; or = and ('||' and)* ; and = not ('&&' not)* ; not = '!' not | primary ;
+// primary = '(' or ')' | UNARY word | word BINARY word | word
+// Newlines are allowed between the parts, as in bash.
+
+const COND_BINARY_OPS = new Set([
+  '=', '==', '!=', '=~', '<', '>', '-eq', '-ne', '-lt', '-le', '-gt', '-ge',
+]);
+
+function parseCondCommand(ctx) {
+  const startPos = ctx.tokens[ctx.i].pos.start;
+  _expectKeyword(ctx, '[[');
+  const expr = _condOr(ctx);
+  _condNL(ctx);
+  if (!_atKeyword(ctx, ']]')) throw new ParseError('expected "]]"', ctx.tokens[ctx.i]);
+  _consume(ctx);
+  const node = mkCondCommand(expr, { start: startPos, end: ctx.tokens[ctx.i - 1].pos.end });
+  node.redirects = _parseTrailingRedirects(ctx);
+  return node;
+}
+
+function _condNL(ctx) {
+  while (_at(ctx, 'NEWLINE')) ctx.i++;
+}
+
+function _condOr(ctx) {
+  let l = _condAnd(ctx);
+  for (;;) {
+    _condNL(ctx);
+    if (!_at(ctx, 'OPERATOR', '||')) return l;
+    ctx.i++;
+    l = { op: 'or', l, r: _condAnd(ctx) };
+  }
+}
+
+function _condAnd(ctx) {
+  let l = _condNot(ctx);
+  for (;;) {
+    _condNL(ctx);
+    if (!_at(ctx, 'OPERATOR', '&&')) return l;
+    ctx.i++;
+    l = { op: 'and', l, r: _condNot(ctx) };
+  }
+}
+
+function _condNot(ctx) {
+  _condNL(ctx);
+  if (_atKeyword(ctx, '!')) { ctx.i++; return { op: 'not', e: _condNot(ctx) }; }
+  return _condPrimary(ctx);
+}
+
+// An operand: any WORD but `]]` (an IO_NUMBER is just digits here).
+function _condIsOperand(t) {
+  return !!t && (t.type === 'IO_NUMBER' || (t.type === 'WORD' && t.value !== ']]'));
+}
+
+function _condBinaryAt(ctx, off) {
+  const t = ctx.tokens[ctx.i + off];
+  if (!t) return null;
+  if (t.type === 'WORD' && COND_BINARY_OPS.has(t.value)) return t.value;
+  if (t.type === 'OPERATOR' && (t.value === '<' || t.value === '>')) return t.value;
+  return null;
+}
+
+function _condPrimary(ctx) {
+  const t = ctx.tokens[ctx.i];
+  if (t && t.type === 'OPERATOR' && t.value === '(') {
+    ctx.i++;
+    const e = _condOr(ctx);
+    _condNL(ctx);
+    _expect(ctx, 'OPERATOR', ')');
+    return e;
+  }
+  if (!_condIsOperand(t)) throw new ParseError('expected an expression in [[ ]]', t);
+  // `-f file`, unless the -f is itself the left side of a binary test (`[[ -f == -f ]]`)
+  if (t.type === 'WORD' && COND_UNARY_OPS.has(t.value)
+      && _condIsOperand(ctx.tokens[ctx.i + 1]) && !_condBinaryAt(ctx, 1)) {
+    ctx.i++;
+    const w = _consume(ctx);
+    return { op: 'unary', test: t.value, word: _word(w.value, w.pos) };
+  }
+  ctx.i++;
+  const left = _word(t.value, t.pos);
+  const test = _condBinaryAt(ctx, 0);
+  if (!test) return { op: 'word', word: left };
+  ctx.i++;
+  if (test === '=~') return { op: 'binary', test, left, right: _condRegexWord(ctx) };
+  const r = ctx.tokens[ctx.i];
+  if (!_condIsOperand(r)) throw new ParseError(`${test}: expected an operand`, r);
+  ctx.i++;
+  return { op: 'binary', test, left, right: _word(r.value, r.pos) };
+}
+
+// The right side of =~ is a regex, where ( ) | are regex syntax, not shell operators:
+// take every token that touches the one before it (no space between), as bash does.
+function _condRegexWord(ctx) {
+  const first = ctx.tokens[ctx.i];
+  if (!first || first.type === 'EOF' || first.type === 'NEWLINE' || _atKeyword(ctx, ']]')) {
+    throw new ParseError('=~: expected a regular expression', first);
+  }
+  let text = '';
+  let end = first.pos.start;
+  for (;;) {
+    const t = ctx.tokens[ctx.i];
+    if (!t || t.type === 'EOF' || t.type === 'NEWLINE' || t.pos.start !== end) break;
+    if (t.type === 'WORD' && t.value === ']]') break;
+    if (t.type === 'OPERATOR' && (t.value === '&&' || t.value === '||')) break;
+    text += t.value;
+    end = t.pos.end;
+    ctx.i++;
+  }
+  return _word(text, { start: first.pos.start, end });
 }

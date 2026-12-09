@@ -21,6 +21,8 @@ import { sedCmd } from './sed.js';
 import { coreutilsBuiltins } from './builtins-coreutils.js';
 import { jobBuiltins } from './jobs.js';
 import { readerFor, interruptError } from './stream.js';
+import { condUnary } from './cond.js';
+import { varBuiltins, describeName, shellQuote } from './builtins-vars.js';
 import { manCmd, opCmd } from './ops.js';   // the op doc-projection (man pages + the registry catalog)
 
 // Construct a fresh map of the default builtins. Returns a new Map per call
@@ -75,6 +77,7 @@ export function defaultBuiltins() {
     sed:      sedCmd,
     ...coreutilsBuiltins(),
     ...jobBuiltins(),
+    ...varBuiltins(),
     // Disk / hash / encoding
     du:       _du,
     df:       _df,
@@ -204,8 +207,8 @@ async function _export(argv, ctx) {
   // as "exportable to subprocesses"; we don't distinguish).
   // `export NAME` — marks an existing variable for export.
   // `export` (no args) — lists exported vars.
-  if (argv.length === 1) {
-    for (const [k, v] of ctx.env) await ctx.stdout(`export ${k}=${v}\n`);
+  if (argv.length === 1 || (argv.length === 2 && argv[1] === '-p')) {
+    for (const k of [...ctx.env.keys()].sort()) await ctx.stdout(`export ${k}=${shellQuote(ctx.env.get(k))}\n`);
     return 0;
   }
   for (const a of argv.slice(1)) {
@@ -306,10 +309,10 @@ async function _testBracket(argv, ctx) {
 // that the outer _test runs once, then translates bool → exit code
 // (0 = true, 1 = false, 2 = parse error).
 const _TEST_UNARY_OPS = new Set([
-  '-z', '-n', '-e', '-f', '-d', '-s', '-r', '-w', '-x',
+  '-z', '-n', '-e', '-f', '-d', '-s', '-r', '-w', '-x', '-v',
 ]);
 const _TEST_BINARY_OPS = new Set([
-  '=', '!=', '-eq', '-ne', '-lt', '-le', '-gt', '-ge',
+  '=', '==', '!=', '<', '>', '-eq', '-ne', '-lt', '-le', '-gt', '-ge',
 ]);
 
 async function _test(argv, ctx) {
@@ -410,30 +413,15 @@ function _testParseAtom(state) {
 }
 
 async function _testUnary(op, val, ctx) {
-  switch (op) {
-    case '-z': return val.length === 0 ? 0 : 1;
-    case '-n': return val.length > 0 ? 0 : 1;
-    case '-e': case '-f': case '-d': case '-s': case '-r': case '-w': case '-x': {
-      if (!ctx.vfs) return 1;
-      try {
-        const st = await ctx.vfs.stat(_bResolvePath(val, ctx));
-        if (op === '-e' || op === '-r' || op === '-w' || op === '-x') return 0;
-        if (op === '-f') return st.type === 'file' ? 0 : 1;
-        if (op === '-d') return st.type === 'directory' ? 0 : 1;
-        if (op === '-s') return (st.size ?? 0) > 0 ? 0 : 1;
-      } catch { return 1; }
-    }
-    case '!': {
-      // ! VAL — true iff VAL is empty
-      return val.length === 0 ? 0 : 1;
-    }
-  }
-  return 2;
+  if (op === '!') return val.length === 0 ? 0 : 1;   // ! VAL — true iff VAL is empty
+  return await condUnary(op, val, ctx);
 }
 
 async function _testBinary(a, op, b, _ctx) {
   switch (op) {
-    case '=':   return a === b ? 0 : 1;
+    case '=': case '==': return a === b ? 0 : 1;
+    case '<':   return a < b ? 0 : 1;
+    case '>':   return a > b ? 0 : 1;
     case '!=':  return a !== b ? 0 : 1;
     case '-eq': return _num(a) === _num(b) ? 0 : 1;
     case '-ne': return _num(a) !== _num(b) ? 0 : 1;
@@ -1765,7 +1753,7 @@ async function _eval(argv, ctx) {
   const savedPropagate = ctx._propagateExit;
   ctx._propagateExit = true;
   try {
-    const ast = parse(source);
+    const ast = parse(source, { aliases: ctx.aliases });
     const r = await execute(ast, ctx);
     return r.exitCode;
   } catch (e) {
@@ -1808,7 +1796,7 @@ async function _source(argv, ctx) {
   const { execute } = await import('./executor.js');
   let exitCode = 0;
   try {
-    const ast = parse(text);
+    const ast = parse(text, { aliases: ctx.aliases });
     const r = await execute(ast, ctx);
     exitCode = r.exitCode;
   } catch (e) {
@@ -2040,15 +2028,23 @@ async function _command(argv, ctx) {
   if (i >= argv.length) return 0;
   const name = argv[i];
   if (mode) {
-    if (ctx.builtins.has(name)) {
-      await ctx.stdout(mode === 'V' ? `${name} is a shell builtin\n` : `${name}\n`);
-      return 0;
+    // bash's answers: -v gives an alias as the command that would define it, anything
+    // else by name; -V says what it is
+    const d = describeName(name, ctx)[0];
+    if (!d) {
+      if (mode === 'V') await ctx.stderr(`command: ${name}: not found\n`);
+      return 1;
     }
-    if (ctx.functions.has(name)) {
-      await ctx.stdout(mode === 'V' ? `${name} is a shell function\n` : `${name}\n`);
-      return 0;
+    if (mode === 'v') {
+      await ctx.stdout(d.kind === 'alias' ? `alias ${name}=${shellQuote(d.text)}\n` : `${name}\n`);
+    } else {
+      const what = {
+        alias: `aliased to \`${d.text}'`, keyword: 'a shell keyword',
+        function: 'a function', builtin: 'a shell builtin',
+      }[d.kind];
+      await ctx.stdout(`${name} is ${what}\n`);
     }
-    return 1;
+    return 0;
   }
   const rest = argv.slice(i);
   if (ctx.builtins.has(name)) {

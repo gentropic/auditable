@@ -20,6 +20,7 @@ export const NODE = Object.freeze({
   CASE_CLAUSE:    'CaseClause',
   CASE_ITEM:      'CaseItem',
   FUNCTION_DEF:   'FunctionDef',
+  COND_COMMAND:   'CondCommand',
   ASSIGNMENT:     'Assignment',
   REDIRECT:       'Redirect',
   WORD:           'Word',
@@ -90,6 +91,14 @@ export function mkCaseItem(patterns, body, pos) {
 
 export function mkFunctionDef(name, body, pos) {
   return { type: NODE.FUNCTION_DEF, name, body, pos };
+}
+
+// [[ expr ]] — expr is a tree of { op: 'and'|'or' , l, r } | { op: 'not', e } |
+// { op: 'unary', test, word } | { op: 'binary', test, left, right } | { op: 'word', word }.
+// Words are expanded without field splitting or globbing; the right side of == / != is a
+// pattern and of =~ a regex (quoted parts literal in both). redirects: trailing ones.
+export function mkCondCommand(expr, pos) {
+  return { type: NODE.COND_COMMAND, expr, redirects: [], pos };
 }
 
 export function mkAssignment(name, value, pos) {

@@ -68,9 +68,11 @@ async function typeLine(text) {
   await page.waitForTimeout(500);
 }
 
+let early = '';
 if (status === 'ready') {
   await typeLine('echo hello from geas');
   await typeLine('ls /home');
+  early = await screenText();   // before later output scrolls it off the screen
   await typeLine('seq 1 3');
   await typeLine('cd /tmp');
   await typeLine('pwd');
@@ -88,12 +90,15 @@ if (status === 'ready') {
   await page.keyboard.type('half-typed');
   await page.keyboard.press('Control+c');
   await typeLine('echo prompt-ok');
-  // Ctrl+\ kills the worker; the new shell is the one from before the command.
+  // Ctrl+\ kills the worker; the new shell is the one from before the command,
+  // aliases and readonly names included.
+  await typeLine(`alias hi='echo hel""lo-alias'; readonly R=1`);
   await typeLine('Y=lost; sleep 30');
   await page.waitForTimeout(300);
   await page.keyboard.press('Control+Backslash');
   await page.waitForTimeout(1500);
   await typeLine('echo "y=[$Y] x=$X"');
+  await typeLine('hi; R=2; echo "r=$R"');
   // Background jobs: announced, listed, killed, reported.
   await typeLine('sleep 30 & echo pid=$!');
   await typeLine('jobs; kill %1');
@@ -106,8 +111,8 @@ console.log(final);
 
 const checks = {
   'reached ready':        status === 'ready',
-  'echo output present':  final.includes('hello from geas'),
-  'ls shows welcome.txt': final.includes('welcome.txt'),
+  'echo output present':  early.includes('hello from geas'),
+  'ls shows welcome.txt': early.includes('welcome.txt'),
   'seq output present':   /1[\s\S]*2[\s\S]*3/.test(final),
   'cd updates prompt':    final.includes('/tmp $'),
   'pwd reports /tmp':     /\/tmp\s*$/m.test(final) || final.includes('/tmp\n'),
@@ -115,6 +120,8 @@ const checks = {
   'Ctrl+C stops a loop':  final.includes('^C') && final.includes('st=130 x=7'),
   'Ctrl+C at the prompt': final.includes('prompt-ok'),
   'Ctrl+\\ restarts':     final.includes('shell was restarted') && final.includes('y=[] x=7'),
+  'restart keeps aliases + readonly': final.includes('hello-alias')
+      && final.includes('R: readonly variable') && final.includes('r=1'),
   'background job':       /\[1\] 10001/.test(final) && final.includes('pid=10001')
       && /\[1\]\+\s+Running\s+sleep 30 &/.test(final) && /\[1\]\+\s+Terminated\s+sleep 30/.test(final),
   'no page errors':       errors.length === 0,

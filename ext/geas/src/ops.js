@@ -100,9 +100,9 @@ export const GEAS_OPS = {
   test: {
     effect: 'pure', summary: 'evaluate a conditional expression',
     synopsis: 'test expression',
-    doc: 'Evaluate a conditional EXPRESSION, exiting 0 (true) or 1 (false). File tests: -e exists, -f regular file, -d directory, -s non-empty, -r/-w/-x access. String tests: -z empty, -n non-empty, = / !=. Numeric: -eq -ne -lt -le -gt -ge. Combine with -a (and), -o (or).',
+    doc: 'Evaluate a conditional EXPRESSION, exiting 0 (true) or 1 (false). File tests: -e exists, -f regular file, -d directory, -s non-empty, -r/-w/-x access. String tests: -z empty, -n non-empty, = (or ==) / !=, < / > (sort order; quote them, or they\'re redirections). -v NAME: the variable is set. Numeric: -eq -ne -lt -le -gt -ge. Combine with -a (and), -o (or), ! and ( ). `[[ ]]` does the same without the quoting.',
     examples: ['test -f /etc/works.json', 'test "$count" -gt 10'],
-    seeAlso: ['['],
+    seeAlso: ['[', '[['],
   },
   '[': {
     effect: 'pure', summary: 'evaluate a conditional expression (test)',
@@ -517,8 +517,8 @@ export const GEAS_OPS = {
   },
   export: {
     effect: 'view', summary: 'mark variables for the environment',
-    synopsis: 'export name[=value] ...',
-    doc: 'Mark variables for export to the environment of subsequently run commands. With `=value`, assign first.',
+    synopsis: 'export [-p] [name[=value] ...]',
+    doc: 'Mark variables for export to the environment of subsequently run commands. With `=value`, assign first. With no names, or -p, list the variables as commands that would recreate them. geas doesn\'t keep exported and plain shell variables apart: every variable is in the environment.',
     examples: ['export PATH=/bin:/usr/bin', 'export DEBUG=1'],
     seeAlso: ['env', 'set', 'local'],
   },
@@ -604,8 +604,8 @@ export const GEAS_OPS = {
   },
   command: {
     effect: 'read', summary: 'run a command, bypassing functions',
-    synopsis: 'command name [arg ...]',
-    doc: 'Run NAME as a builtin or external command, bypassing any shell function of the same name.',
+    synopsis: 'command [-v | -V] name [arg ...]',
+    doc: 'Run NAME as a builtin or external command, bypassing any shell function or alias of the same name. -v prints how NAME would be found (an alias as the command that defines it, anything else by its name), -V says what it is; status 1 if it isn\'t found.',
     examples: ['command ls'],
     seeAlso: ['which', 'eval'],
   },
@@ -650,6 +650,49 @@ export const GEAS_OPS = {
     doc: 'Set ACTION for each SIG: HUP INT QUIT TERM (by name, SIGname or number), EXIT (0) — when the shell exits, or a subshell, $(…) or job ends — or ERR — after a command fails where `set -e` would apply. When a signal ends a command and its trap is set, the trap runs (with $? the status the signal gave, 128 + its number) and the command line goes on with the next command, as in bash; `exit` in the action exits. An empty ACTION ignores the signal (`trap "" INT`: Ctrl+C does nothing). `trap - SIG` (or `trap SIG`) restores the default, which ends the command line. With no arguments, or -p, print the traps as commands that would set them. A subshell, pipeline stage, $(…) or job starts with only the signals its parent ignores. KILL can\'t be trapped; DEBUG and RETURN aren\'t supported.',
     examples: ["trap 'rm -f \"$tmp\"' EXIT", "trap 'echo interrupted; exit 1' INT TERM", "trap '' INT", "trap 'echo \"failed: $?\"' ERR", 'trap -p'],
     seeAlso: ['kill', 'exit', 'set'],
+  },
+  // ── names: variables, aliases, what a word is (builtins-vars.js) ──
+  unset: {
+    effect: 'view', summary: 'remove variables or functions',
+    synopsis: 'unset [-v] [-f] name ...',
+    doc: 'Remove each NAME: a variable, or — when no variable has that name — a function. -v removes only variables, -f only functions. A readonly variable can\'t be unset (status 1). Unsetting a name that doesn\'t exist is not an error.',
+    examples: ['unset tmp', 'unset -f greet', 'unset -v a b c'],
+    seeAlso: ['readonly', 'local', 'export'],
+  },
+  readonly: {
+    effect: 'view', summary: 'make variables unchangeable',
+    synopsis: 'readonly [-p] [name[=value] ...]',
+    doc: 'Mark each NAME readonly, assigning VALUE first when given. After that, every way of changing it fails with "NAME: readonly variable" and status 1: `NAME=x`, `NAME=x cmd` (cmd doesn\'t run), read, for, getopts, ${NAME:=x}, $((NAME=1)), local, unset. Subshells, $(…) and jobs keep the mark. A readonly `local` goes away when its function returns. With no names, or -p, print the readonly variables as commands that would recreate them.',
+    examples: ['readonly VERSION=1.2', 'readonly PATH', 'readonly -p'],
+    seeAlso: ['unset', 'export', 'local'],
+  },
+  alias: {
+    effect: 'view', summary: 'define or show command aliases',
+    synopsis: 'alias [-p] [name[=value] ...]',
+    doc: 'Define NAME as shorthand for VALUE: when NAME is the first word of a command, unquoted, it is replaced by VALUE before the line runs. An alias may use another (and may name the command it shadows: `alias ls=\'ls -F\'`); if VALUE ends in a space, the word after it is checked for an alias too. Aliases are expanded as a line is read, so one defined on a line takes effect from the next line. `\\name` or `command name` skips the alias. With no arguments, or -p, list the aliases; with NAME alone, show that one.',
+    examples: ["alias ll='ls -l'", "alias sudo='sudo '", 'alias', 'alias ll', '\\ls'],
+    seeAlso: ['unalias', 'type', 'command'],
+  },
+  unalias: {
+    effect: 'view', summary: 'remove aliases',
+    synopsis: 'unalias [-a] name ...',
+    doc: 'Remove each alias NAME (status 1 for one that doesn\'t exist). -a removes them all.',
+    examples: ['unalias ll', 'unalias -a'],
+    seeAlso: ['alias'],
+  },
+  type: {
+    effect: 'read', summary: 'say what a command name is',
+    synopsis: 'type [-t] [-a] [-f] [-p] name ...',
+    doc: 'Say how the shell would run each NAME, looking in the order it does: alias, keyword, function, builtin. A function is shown as it was written. -t prints one word (alias, keyword, function, builtin, or nothing for an unknown name); -a lists every match, not just the first; -f skips functions; -p and -P print paths of files to run, of which geas has none. Status 1 when any NAME isn\'t found.',
+    examples: ['type ll', 'type -t if', 'type -a echo', 'type greet'],
+    seeAlso: ['command', 'alias', 'which'],
+  },
+  '[[': {
+    effect: 'pure', summary: 'test a condition (the shell keyword)',
+    synopsis: '[[ expression ]]',
+    doc: 'Evaluate EXPRESSION, status 0 (true) or 1 (false), 2 for a malformed one. Unlike `[`, words aren\'t split or globbed, so `[[ $x == y ]]` needs no quotes. Combine with && || ! and ( ). Strings: -z -n, `==` and `!=` (the right side is a glob pattern, quoted parts literal: `[[ $f == *.txt ]]`), `=~` (an extended regex, quoted parts literal; geas has no arrays, so the match goes in BASH_REMATCH and its groups in BASH_REMATCH_1, BASH_REMATCH_2, …), `<` `>` (sort order). Numbers: -eq -ne -lt -le -gt -ge, each side an arithmetic expression. Files: -e -a -f -d -s -r -w -x. -v NAME: the variable is set.',
+    examples: ['[[ -f $f && $f == *.csv ]]', '[[ $v =~ ^([a-z]+)([0-9]+)$ ]] && echo $BASH_REMATCH_2', '[[ $n -gt 2*$m ]]', '[[ -v HOME ]]'],
+    seeAlso: ['test', '['],
   },
   // ── background jobs and signals (jobs.js) ──
   jobs: {

@@ -12442,6 +12442,7 @@ const NODE = Object.freeze({
   CASE_CLAUSE:    'CaseClause',
   CASE_ITEM:      'CaseItem',
   FUNCTION_DEF:   'FunctionDef',
+  COND_COMMAND:   'CondCommand',
   ASSIGNMENT:     'Assignment',
   REDIRECT:       'Redirect',
   WORD:           'Word',
@@ -12514,6 +12515,14 @@ function mkFunctionDef(name, body, pos) {
   return { type: NODE.FUNCTION_DEF, name, body, pos };
 }
 
+// [[ expr ]] — expr is a tree of { op: 'and'|'or' , l, r } | { op: 'not', e } |
+// { op: 'unary', test, word } | { op: 'binary', test, left, right } | { op: 'word', word }.
+// Words are expanded without field splitting or globbing; the right side of == / != is a
+// pattern and of =~ a regex (quoted parts literal in both). redirects: trailing ones.
+function mkCondCommand(expr, pos) {
+  return { type: NODE.COND_COMMAND, expr, redirects: [], pos };
+}
+
 function mkAssignment(name, value, pos) {
   // value is a Word; for bare `name=` the word is an empty literal.
   return { type: NODE.ASSIGNMENT, name, value, pos };
@@ -12532,6 +12541,86 @@ function mkWord(value, pos, parts) {
   // from `parseWordParts(value)`; older callers can omit and get parts
   // computed lazily on first access.
   return { type: NODE.WORD, value, parts: parts ?? null, pos };
+}
+
+// -- vars.js --
+
+// The shell's variables: a Map that also knows which names are readonly.
+//
+// `readonly` has to hold for every way a shell assigns — `x=1`, `x=1 cmd`, read, for,
+// getopts, ${x:=v}, $((x=1)), local, export, unset — so it lives on the map itself:
+// set() and delete() on a readonly name throw, and the executor turns the throw into
+// bash's message and status 1 (executor.js, _exec). Copies (subshells, pipeline stages,
+// $(…), jobs) go through copyEnv and keep the readonly set, as in bash.
+
+class ShellEnv extends Map {
+  constructor(entries, readonly) {
+    super(entries);
+    this.readonly = new Set(readonly || []);
+  }
+  set(name, value) {
+    // Map's constructor calls set() before this.readonly exists.
+    if (this.readonly && this.readonly.has(name)) throw readonlyError(name);
+    return super.set(name, value);
+  }
+  delete(name) {
+    if (this.readonly && this.readonly.has(name)) throw readonlyError(name);
+    return super.delete(name);
+  }
+}
+
+function readonlyError(name) {
+  return { exitCode: 1, _readonly: name };
+}
+
+// A shell env from whatever a caller passed: a ShellEnv (kept), a Map, or a plain object.
+function toShellEnv(env, readonly) {
+  if (env instanceof ShellEnv) return env;
+  return new ShellEnv(env instanceof Map ? env : Object.entries(env || {}), readonly);
+}
+
+function copyEnv(env) {
+  return new ShellEnv(env, env instanceof ShellEnv ? env.readonly : null);
+}
+
+// -- cond.js --
+
+// The unary tests shared by `test` / `[` (builtins.js) and `[[ ]]` (executor.js), so the
+// two can't drift apart. Each returns an exit status: 0 true, 1 false, 2 not an operator.
+
+const COND_UNARY_OPS = new Set([
+  '-z', '-n', '-e', '-a', '-f', '-d', '-s', '-r', '-w', '-x', '-v',
+]);
+
+async function condUnary(op, val, ctx) {
+  switch (op) {
+    case '-z': return val.length === 0 ? 0 : 1;
+    case '-n': return val.length > 0 ? 0 : 1;
+    // -v NAME: the variable is set (to anything, even '')
+    case '-v': return ctx.env && ctx.env.has(val) ? 0 : 1;
+    case '-e': case '-a': case '-f': case '-d': case '-s': case '-r': case '-w': case '-x': {
+      if (!ctx.vfs) return 1;
+      let st;
+      try { st = await ctx.vfs.stat(_condPath(val, ctx)); } catch { return 1; }
+      // the VFS has no permission bits: anything that exists is readable, writable, runnable
+      if (op === '-f') return st.type === 'file' ? 0 : 1;
+      if (op === '-d') return st.type === 'directory' ? 0 : 1;
+      if (op === '-s') return (st.size ?? 0) > 0 ? 0 : 1;
+      return 0;
+    }
+  }
+  return 2;
+}
+
+function _condPath(p, ctx) {
+  const full = p.startsWith('/') ? p : ((ctx.cwd || '/').replace(/\/$/, '') + '/' + p);
+  const stack = [];
+  for (const seg of full.split('/')) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') { stack.pop(); continue; }
+    stack.push(seg);
+  }
+  return '/' + stack.join('/');
 }
 
 // -- lexer.js --
@@ -13321,12 +13410,14 @@ function _describeToken(t) {
   return `${t.type} "${t.value}"`;
 }
 
-function parse(input) {
+// opts.aliases: a Map of alias name → text, expanded at the start of each simple command
+// (see _expandAlias). The shell passes its own; a bare parse() expands nothing.
+function parse(input, opts = {}) {
   const tokens = Array.isArray(input) ? input : tokenize(input);
   // pendingHeredocs: FIFO of Redirect nodes awaiting body attachment. Each
   // `<<` / `<<-` parseRedirect pushes; HEREDOC_BODY tokens drain via
   // _drainHeredocBodies (called as part of _skipNL).
-  const ctx = { tokens, i: 0, pendingHeredocs: [] };
+  const ctx = { tokens: tokens.slice(), i: 0, pendingHeredocs: [], aliases: opts.aliases || null };
   return parseProgram(ctx);
 }
 
@@ -13537,6 +13628,7 @@ function _canStartCommand(ctx) {
 //         | function_def
 //         | simple_command
 function parseCommand(ctx) {
+  _expandAlias(ctx, false);
   const t = ctx.tokens[ctx.i];
 
   // Compound openers: `(`, `{`, or a keyword.
@@ -13545,6 +13637,9 @@ function parseCommand(ctx) {
   }
   if (t.type === 'WORD' && t.value === '{') {
     return parseBraceGroup(ctx);
+  }
+  if (t.type === 'WORD' && t.value === '[[') {
+    return parseCondCommand(ctx);
   }
   if (t.type === 'WORD' && COMPOUND_START_WORDS.has(t.value)) {
     switch (t.value) {
@@ -13605,6 +13700,8 @@ function parseSimpleCommand(ctx) {
     break;
   }
 
+  if (assignments.length || redirects.length) _expandAlias(ctx, false);
+
   // Command name + suffix. POSIX rule 7b: after the command name, subsequent
   // tokens that look like `NAME=value` are arguments, not assignments.
   if (_at(ctx, 'WORD')) {
@@ -13616,6 +13713,7 @@ function parseSimpleCommand(ctx) {
         redirects.push(parseRedirect(ctx));
         continue;
       }
+      if (t.type === 'WORD' && t.aliasNext && _expandAlias(ctx, true)) continue;
       if (t.type === 'WORD') {
         // POSIX rule: reserved words are recognised ONLY at command-start
         // position. Once we've started accumulating a simple command's
@@ -13872,6 +13970,156 @@ function _parseTrailingRedirects(ctx) {
     }
   }
   return out;
+}
+
+// ── aliases ──
+//
+// Alias expansion happens as the line is parsed, as in a POSIX shell: a WORD at the
+// start of a simple command (after any assignments) whose text is an alias name, and
+// isn't quoted or escaped, is replaced by the alias text's tokens. A token produced by
+// an alias doesn't expand that same alias again (so `alias ls='ls -F'` works), and an
+// alias whose text ends in a blank makes the next word eligible too (`alias sudo='sudo '`).
+// An alias defined on a line takes effect from the next line, since the line was parsed
+// before it ran. Returns true when it replaced something.
+function _expandAlias(ctx, next) {
+  const aliases = ctx.aliases;
+  if (!aliases || aliases.size === 0) return false;
+  let did = false;
+  for (let guard = 0; guard < 64; guard++) {
+    const t = ctx.tokens[ctx.i];
+    if (!t || t.type !== 'WORD' || (next && !t.aliasNext && !did)) return did;
+    if (!aliases.has(t.value) || /['"\\$`]/.test(t.value)) return did;
+    if (t.aliasFrom && t.aliasFrom.has(t.value)) return did;
+    const text = aliases.get(t.value);
+    const from = new Set(t.aliasFrom || []);
+    from.add(t.value);
+    const toks = tokenize(text)
+      .filter((x) => x.type !== 'EOF')
+      .map((x) => ({ ...x, pos: t.pos, aliasFrom: from }));
+    ctx.tokens.splice(ctx.i, 1, ...toks);
+    if (/[ \t]$/.test(text)) {
+      const after = ctx.tokens[ctx.i + toks.length];
+      if (after) ctx.tokens[ctx.i + toks.length] = { ...after, aliasNext: true };
+    }
+    did = true;
+    if (next) return did;
+  }
+  return did;
+}
+
+// ── [[ … ]] ──
+//
+// cond = or ; or = and ('||' and)* ; and = not ('&&' not)* ; not = '!' not | primary ;
+// primary = '(' or ')' | UNARY word | word BINARY word | word
+// Newlines are allowed between the parts, as in bash.
+
+const COND_BINARY_OPS = new Set([
+  '=', '==', '!=', '=~', '<', '>', '-eq', '-ne', '-lt', '-le', '-gt', '-ge',
+]);
+
+function parseCondCommand(ctx) {
+  const startPos = ctx.tokens[ctx.i].pos.start;
+  _expectKeyword(ctx, '[[');
+  const expr = _condOr(ctx);
+  _condNL(ctx);
+  if (!_atKeyword(ctx, ']]')) throw new ParseError('expected "]]"', ctx.tokens[ctx.i]);
+  _consume(ctx);
+  const node = mkCondCommand(expr, { start: startPos, end: ctx.tokens[ctx.i - 1].pos.end });
+  node.redirects = _parseTrailingRedirects(ctx);
+  return node;
+}
+
+function _condNL(ctx) {
+  while (_at(ctx, 'NEWLINE')) ctx.i++;
+}
+
+function _condOr(ctx) {
+  let l = _condAnd(ctx);
+  for (;;) {
+    _condNL(ctx);
+    if (!_at(ctx, 'OPERATOR', '||')) return l;
+    ctx.i++;
+    l = { op: 'or', l, r: _condAnd(ctx) };
+  }
+}
+
+function _condAnd(ctx) {
+  let l = _condNot(ctx);
+  for (;;) {
+    _condNL(ctx);
+    if (!_at(ctx, 'OPERATOR', '&&')) return l;
+    ctx.i++;
+    l = { op: 'and', l, r: _condNot(ctx) };
+  }
+}
+
+function _condNot(ctx) {
+  _condNL(ctx);
+  if (_atKeyword(ctx, '!')) { ctx.i++; return { op: 'not', e: _condNot(ctx) }; }
+  return _condPrimary(ctx);
+}
+
+// An operand: any WORD but `]]` (an IO_NUMBER is just digits here).
+function _condIsOperand(t) {
+  return !!t && (t.type === 'IO_NUMBER' || (t.type === 'WORD' && t.value !== ']]'));
+}
+
+function _condBinaryAt(ctx, off) {
+  const t = ctx.tokens[ctx.i + off];
+  if (!t) return null;
+  if (t.type === 'WORD' && COND_BINARY_OPS.has(t.value)) return t.value;
+  if (t.type === 'OPERATOR' && (t.value === '<' || t.value === '>')) return t.value;
+  return null;
+}
+
+function _condPrimary(ctx) {
+  const t = ctx.tokens[ctx.i];
+  if (t && t.type === 'OPERATOR' && t.value === '(') {
+    ctx.i++;
+    const e = _condOr(ctx);
+    _condNL(ctx);
+    _expect(ctx, 'OPERATOR', ')');
+    return e;
+  }
+  if (!_condIsOperand(t)) throw new ParseError('expected an expression in [[ ]]', t);
+  // `-f file`, unless the -f is itself the left side of a binary test (`[[ -f == -f ]]`)
+  if (t.type === 'WORD' && COND_UNARY_OPS.has(t.value)
+      && _condIsOperand(ctx.tokens[ctx.i + 1]) && !_condBinaryAt(ctx, 1)) {
+    ctx.i++;
+    const w = _consume(ctx);
+    return { op: 'unary', test: t.value, word: _word(w.value, w.pos) };
+  }
+  ctx.i++;
+  const left = _word(t.value, t.pos);
+  const test = _condBinaryAt(ctx, 0);
+  if (!test) return { op: 'word', word: left };
+  ctx.i++;
+  if (test === '=~') return { op: 'binary', test, left, right: _condRegexWord(ctx) };
+  const r = ctx.tokens[ctx.i];
+  if (!_condIsOperand(r)) throw new ParseError(`${test}: expected an operand`, r);
+  ctx.i++;
+  return { op: 'binary', test, left, right: _word(r.value, r.pos) };
+}
+
+// The right side of =~ is a regex, where ( ) | are regex syntax, not shell operators:
+// take every token that touches the one before it (no space between), as bash does.
+function _condRegexWord(ctx) {
+  const first = ctx.tokens[ctx.i];
+  if (!first || first.type === 'EOF' || first.type === 'NEWLINE' || _atKeyword(ctx, ']]')) {
+    throw new ParseError('=~: expected a regular expression', first);
+  }
+  let text = '';
+  let end = first.pos.start;
+  for (;;) {
+    const t = ctx.tokens[ctx.i];
+    if (!t || t.type === 'EOF' || t.type === 'NEWLINE' || t.pos.start !== end) break;
+    if (t.type === 'WORD' && t.value === ']]') break;
+    if (t.type === 'OPERATOR' && (t.value === '&&' || t.value === '||')) break;
+    text += t.value;
+    end = t.pos.end;
+    ctx.i++;
+  }
+  return _word(text, { start: first.pos.start, end });
 }
 
 // -- typed.js --
@@ -15543,6 +15791,9 @@ function jobBuiltins() {
 
 
 
+
+
+
 async function execute(ast, ctx) {
   const c = _normalize(ctx);
   return await _exec(ast, c);
@@ -15587,7 +15838,9 @@ function _normalize(ctx) {
     // Optional host-RPC bridge (member, args) → Promise — present only when a
     // worker-hosted shell was wired to a host realm (e.g. the Works terminal).
     host:       ctx.host ?? null,
-    env:        ctx.env instanceof Map ? ctx.env : new Map(Object.entries(ctx.env || {})),
+    env:        toShellEnv(ctx.env, ctx.readonly),
+    // alias name → text, expanded by the parser at the start of a simple command
+    aliases:    ctx.aliases instanceof Map ? ctx.aliases : new Map(Object.entries(ctx.aliases || {})),
     cwd:        ctx.cwd ?? '/',
     stdin:      ctx.stdin ?? '',
     // The outermost sinks are text (a terminal, a test buffer); commands may write bytes,
@@ -15692,7 +15945,7 @@ async function _runTrap(action, ctx, status) {
   let ast = _trapAsts.get(action);
   if (!ast) {
     const { parse } = __geasSelf;
-    ast = parse(action);
+    ast = parse(action, { aliases: ctx.aliases });
     ast.source = action;
     _trapAsts.set(action, ast);
   }
@@ -15757,6 +16010,20 @@ async function _runExitTrap(ctx, status) {
 async function _exec(node, ctx) {
   try { await checkpoint(ctx.signal); }
   catch (e) { if (!(await _trapInterrupt(e, ctx))) throw e; }
+  try { return await _execNode(node, ctx); }
+  catch (e) {
+    // An assignment to a readonly variable (vars.js): bash's message, and the command
+    // that tried it fails with status 1. The line goes on.
+    if (e && e._readonly) {
+      await ctx.stderr(`geas: ${e._readonly}: readonly variable\n`);
+      ctx.lastStatus = 1;
+      return { exitCode: 1 };
+    }
+    throw e;
+  }
+}
+
+async function _execNode(node, ctx) {
   switch (node.type) {
     case NODE.PROGRAM:        return await _execProgram(node, ctx);
     case NODE.LIST:           return await _execList(node, ctx);
@@ -15771,6 +16038,7 @@ async function _exec(node, ctx) {
     case NODE.BRACE_GROUP:    return await _execBraceGroup(node, ctx);
     case NODE.SUBSHELL:       return await _execSubshell(node, ctx);
     case NODE.FUNCTION_DEF:   return _execFunctionDef(node, ctx);
+    case NODE.COND_COMMAND:   return await _execCond(node, ctx);
     default: throw new Error(`geas executor: unknown node type "${node.type}"`);
   }
 }
@@ -15859,8 +16127,9 @@ function _startJob(cmd, ctx) {
     const raw = (s) => (s && s._gsRaw) || s;
     jctx = {
       ...ctx,
-      env:        new Map(ctx.env),
+      env:        copyEnv(ctx.env),
       functions:  new Map(ctx.functions),
+      aliases:    new Map(ctx.aliases),
       options:    { ...ctx.options },
       positional: [...(ctx.positional || [])],
       _localFrames:  [],
@@ -15968,8 +16237,9 @@ async function _execPipeline(node, ctx) {
     // outside an enclosing function, and we're starting a fresh nesting.
     const subCtx = {
       ...ctx,
-      env:        new Map(ctx.env),
+      env:        copyEnv(ctx.env),
       functions:  new Map(ctx.functions),
+      aliases:    new Map(ctx.aliases),
       options:    { ...ctx.options },
       positional: [...(ctx.positional || [])],
       _localFrames:  [],
@@ -16090,7 +16360,7 @@ async function _execSimpleCommand(node, ctx) {
   if (needsScope) {
     subCtx = { ...ctx, _redirectFlush: null };
     if (assignmentBindings.length > 0) {
-      subCtx.env = new Map(ctx.env);
+      subCtx.env = copyEnv(ctx.env);
       for (const [n, v] of assignmentBindings) subCtx.env.set(n, v);
     }
     await _applyRedirects(node.redirects, subCtx);
@@ -16313,7 +16583,7 @@ async function _execCase(node, ctx) {
     const word = await _expandWord(node.word, ctx);
     for (const item of node.items) {
       for (const pat of item.patterns) {
-        const patStr = await _expandWord(pat, ctx);
+        const patStr = await _expandPattern(pat, ctx, 'glob');
         if (_globMatch(patStr, word)) {
           if (item.body) {
             const r = await _exec(item.body, ctx);
@@ -16325,6 +16595,101 @@ async function _execCase(node, ctx) {
     }
     return { exitCode: 0 };
   });
+}
+
+// ── [[ … ]] ──
+//
+// Words expand without field splitting or globbing, so [[ $x == y ]] needs no quotes.
+// == / != match the right side as a glob pattern and =~ as an extended regex, with the
+// quoted parts of either matched literally (so [[ $f == "*.txt" ]] wants a literal star).
+// -eq and friends evaluate both sides as arithmetic, as bash does. A malformed regex is
+// status 2; so is a bad arithmetic operand. geas has no arrays, so a =~ match sets
+// BASH_REMATCH to the whole match and BASH_REMATCH_1, _2, … to the groups.
+async function _execCond(node, ctx) {
+  return await _withCompoundRedirects(node, ctx, async (ctx) => {
+    let r;
+    try { r = (await _condEval(node.expr, ctx)) ? 0 : 1; }
+    catch (e) {
+      if (e && e._condError) { await ctx.stderr(`geas: [[: ${e.message}\n`); r = 2; }
+      else throw e;
+    }
+    ctx.lastStatus = r;
+    return { exitCode: r };
+  });
+}
+
+function _condError(message) {
+  return { _condError: true, message };
+}
+
+async function _condEval(e, ctx) {
+  switch (e.op) {
+    case 'and':  return (await _condEval(e.l, ctx)) && (await _condEval(e.r, ctx));
+    case 'or':   return (await _condEval(e.l, ctx)) || (await _condEval(e.r, ctx));
+    case 'not':  return !(await _condEval(e.e, ctx));
+    case 'word': return (await _expandWord(e.word, ctx)).length > 0;
+    case 'unary': {
+      const v = await _expandWord(e.word, ctx);
+      return (await condUnary(e.test, v, ctx)) === 0;
+    }
+    case 'binary': {
+      const a = await _expandWord(e.left, ctx);
+      switch (e.test) {
+        case '=': case '==': case '!=': {
+          const pat = await _expandPattern(e.right, ctx, 'glob');
+          const hit = _globMatch(pat, a);
+          return e.test === '!=' ? !hit : hit;
+        }
+        case '=~': {
+          const src = await _expandPattern(e.right, ctx, 'regex');
+          let re;
+          try { re = posixRegExp(src, { ere: true }); }
+          catch (err) { throw _condError(`${src}: bad regular expression (${err.message})`); }
+          const m = re.exec(a);
+          for (const k of [...ctx.env.keys()]) if (/^BASH_REMATCH(_\d+)?$/.test(k)) ctx.env.delete(k);
+          if (!m) return false;
+          ctx.env.set('BASH_REMATCH', m[0]);
+          for (let i = 1; i < m.length; i++) ctx.env.set(`BASH_REMATCH_${i}`, m[i] ?? '');
+          return true;
+        }
+        case '<': return a < (await _expandWord(e.right, ctx));
+        case '>': return a > (await _expandWord(e.right, ctx));
+      }
+      // -eq -ne -lt -le -gt -ge: both sides are arithmetic expressions
+      const b = await _expandWord(e.right, ctx);
+      const n = (s) => {
+        if (/^\s*-?\d+\s*$/.test(s)) return Number(s);
+        try { return Number(_evalArith(s, ctx)); }
+        catch (err) { throw _condError(`${s}: ${err.message || 'bad arithmetic'}`); }
+      };
+      const x = n(a), y = n(b);
+      switch (e.test) {
+        case '-eq': return x === y;
+        case '-ne': return x !== y;
+        case '-lt': return x < y;
+        case '-le': return x <= y;
+        case '-gt': return x > y;
+        case '-ge': return x >= y;
+      }
+    }
+  }
+  throw new Error(`geas executor: unknown [[ ]] node "${e.op}"`);
+}
+
+// Expand a word as a pattern: unquoted text and unquoted expansions stay pattern
+// syntax, and whatever was quoted ('…', "…", \x) is escaped so it matches literally.
+// mode 'glob' escapes for _globMatch, 'regex' for an extended regex.
+async function _expandPattern(word, ctx, mode) {
+  if (!word || !word.parts) return word?.value ?? '';
+  const esc = mode === 'regex'
+    ? (s) => s.replace(/[.[\]()*+?{}|^$\\]/g, '\\$&')
+    : (s) => s.replace(/[*?[\]\\]/g, '\\$&');
+  let out = '';
+  for (const p of word.parts) {
+    const v = await _expandPart(p, ctx);
+    out += (p.kind === 'sq' || p.kind === 'dq' || p.kind === 'escape') ? esc(v) : v;
+  }
+  return out;
 }
 
 async function _execBraceGroup(node, ctx) {
@@ -16350,8 +16715,9 @@ async function _execSubshell(node, ctx) {
   // are immutable arrays so a reference-share is fine.
   const subCtx = {
     ...ctx,
-    env:       new Map(ctx.env),
+    env:       copyEnv(ctx.env),
     functions: new Map(ctx.functions),
+    aliases:   new Map(ctx.aliases),
     options:   { ...ctx.options },
     lastStatus: ctx.lastStatus,
     _redirectFlush: null,
@@ -16385,6 +16751,8 @@ async function _execSubshell(node, ctx) {
 }
 
 function _execFunctionDef(node, ctx) {
+  // keep the definition as written, for `type NAME`
+  if (node._text === undefined && ctx._srcText && node.pos) node._text = ctx._srcText.slice(node.pos.start, node.pos.end);
   ctx.functions.set(node.name, node);
   return { exitCode: 0 };
 }
@@ -16402,7 +16770,9 @@ function _execFunctionDef(node, ctx) {
 // with status N; signalled via { _return: true } and caught here so
 // it never propagates past the call boundary.
 async function _callFunction(fnDef, args, ctx) {
-  const frame = { savedBindings: new Map() };
+  // roBefore: the readonly names at the call, so only a local made readonly inside the
+  // function loses the mark when it returns
+  const frame = { savedBindings: new Map(), roBefore: new Set(ctx.env.readonly || []) };
   if (!ctx._localFrames) ctx._localFrames = [];
   ctx._localFrames.push(frame);
   const savedPositional = ctx.positional || [];
@@ -16421,7 +16791,10 @@ async function _callFunction(fnDef, args, ctx) {
       throw e;
     }
   } finally {
+    // A local made readonly inside the function goes away with it, as in bash.
     for (const [name, prior] of frame.savedBindings) {
+      if (frame.roBefore.has(name)) continue;   // readonly before the call: never touched
+      if (ctx.env.readonly) ctx.env.readonly.delete(name);
       if (prior === undefined) ctx.env.delete(name);
       else ctx.env.set(name, prior);
     }
@@ -16861,14 +17234,18 @@ async function _runCmdSub(body, ctx) {
   // Lazy import to avoid a circular dep (parser already imports nothing
   // from executor, but we keep the surface minimal).
   const { parse } = __geasSelf;
-  const ast = parse(body);
+  const ast = parse(body, { aliases: ctx.aliases });
   // Commands write bytes, text or typed values; $(…) is text, so bytes are decoded
   // here (a character split across two writes decodes whole).
   const chunks = [];
   const subCtx = {
     ...ctx,
     stdout: guardSink(stdioTextSink((t) => { chunks.push(String(t)); }), () => ctx.signal),
-    // a subshell: its own traps, and `exit` ends only it
+    // a subshell: its own variables, functions, aliases and traps, and `exit` ends only it
+    env:       copyEnv(ctx.env),
+    functions: new Map(ctx.functions),
+    aliases:   new Map(ctx.aliases),
+    options:   { ...ctx.options },
     traps: _subshellTraps(ctx.traps),
     _propagateExit: false,
   };
@@ -16908,7 +17285,8 @@ function _evalArith(body, ctx) {
   try {
     val = _arithAssign(state, ctx);
     if (state.i !== tokens.length) return '0';
-  } catch {
+  } catch (e) {
+    if (e && e._readonly) throw e;   // $((x=1)) on a readonly x fails like any assignment
     return '0';
   }
   return String(val | 0);
@@ -17210,10 +17588,18 @@ function _globToRegExp(pattern) {
         i = close;
       }
     }
-    else if ('.+^$()|\\'.includes(ch)) re += '\\' + ch;
+    else if (ch === '\\' && i + 1 < pattern.length) {
+      // \x matches x literally (how _expandPattern marks a quoted character)
+      re += _escapeRe(pattern[++i]);
+    }
+    else if ('.+^$()|\\{}'.includes(ch)) re += '\\' + ch;
     else re += ch;
   }
   return new RegExp(re);
+}
+
+function _escapeRe(ch) {
+  return /[.*+?^${}()|[\]\\\/]/.test(ch) ? '\\' + ch : ch;
 }
 
 function _globMatch(pattern, value) {
@@ -23127,6 +23513,196 @@ function coreutilsBuiltins() {
   };
 }
 
+// -- builtins-vars.js --
+
+// unset, readonly, alias, unalias, type: the shell's names, as bash has them.
+//
+// Readonly names live on the variable map itself (vars.js), so every way of assigning
+// refuses them; aliases are a Map on the shell context that the parser reads (parser.js,
+// _expandAlias). type answers in bash's order: alias, keyword, function, builtin.
+
+// Words the parser treats as syntax at the start of a command.
+const SHELL_KEYWORDS = new Set([
+  'if', 'then', 'else', 'elif', 'fi', 'case', 'esac', 'for', 'while', 'until',
+  'do', 'done', 'in', '{', '}', '!', '[[', ']]',
+]);
+
+const _NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+// 'text' in single quotes, safe to paste back into the shell
+function shellQuote(s) {
+  return `'${String(s).replace(/'/g, `'\\''`)}'`;
+}
+
+// Leading -xyz flags out of argv, up to `--` or the first operand.
+function _flags(argv, allowed, cmd) {
+  const flags = new Set();
+  let i = 1;
+  for (; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') { i++; break; }
+    if (!/^-[A-Za-z]+$/.test(a)) break;
+    for (const ch of a.slice(1)) {
+      if (!allowed.includes(ch)) return { bad: `${cmd}: -${ch}: invalid option` };
+      flags.add(ch);
+    }
+  }
+  return { flags, rest: argv.slice(i) };
+}
+
+// unset [-v|-f] NAME... — with neither, a variable, or a function if there's no variable.
+async function _unset(argv, ctx) {
+  const f = _flags(argv, 'vf', 'unset');
+  if (f.bad) { await ctx.stderr(`${f.bad}\nunset: usage: unset [-f] [-v] [name ...]\n`); return 2; }
+  const fnOnly = f.flags.has('f') && !f.flags.has('v');
+  const varOnly = f.flags.has('v');
+  let status = 0;
+  for (const name of f.rest) {
+    if (fnOnly) { ctx.functions.delete(name); continue; }
+    if (!_NAME_RE.test(name)) {
+      await ctx.stderr(`unset: \`${name}': not a valid identifier\n`);
+      status = 1;
+      continue;
+    }
+    if (ctx.env.readonly && ctx.env.readonly.has(name)) {
+      await ctx.stderr(`unset: ${name}: cannot unset: readonly variable\n`);
+      status = 1;
+      continue;
+    }
+    if (ctx.env.has(name) || varOnly) ctx.env.delete(name);
+    else ctx.functions.delete(name);
+  }
+  return status;
+}
+
+// readonly [-p] [NAME[=VALUE]...]
+async function _readonly(argv, ctx) {
+  const f = _flags(argv, 'p', 'readonly');
+  if (f.bad) { await ctx.stderr(`${f.bad}\nreadonly: usage: readonly [-p] [name[=value] ...]\n`); return 2; }
+  const ro = ctx.env.readonly;
+  if (!ro) { await ctx.stderr('readonly: this shell has no readonly support\n'); return 1; }
+  if (f.rest.length === 0) {
+    for (const name of [...ro].sort()) {
+      await ctx.stdout(ctx.env.has(name)
+        ? `readonly ${name}=${shellQuote(ctx.env.get(name))}\n`
+        : `readonly ${name}\n`);
+    }
+    return 0;
+  }
+  let status = 0;
+  for (const arg of f.rest) {
+    const eq = arg.indexOf('=');
+    const name = eq < 0 ? arg : arg.slice(0, eq);
+    if (!_NAME_RE.test(name)) {
+      await ctx.stderr(`readonly: \`${arg}': not a valid identifier\n`);
+      status = 1;
+      continue;
+    }
+    if (eq >= 0) {
+      if (ro.has(name)) {
+        await ctx.stderr(`readonly: ${name}: readonly variable\n`);
+        status = 1;
+        continue;
+      }
+      ctx.env.set(name, arg.slice(eq + 1));
+    }
+    ro.add(name);
+  }
+  return status;
+}
+
+// alias [-p] [NAME[=VALUE]...]
+async function _alias(argv, ctx) {
+  const f = _flags(argv, 'p', 'alias');
+  if (f.bad) { await ctx.stderr(`${f.bad}\nalias: usage: alias [-p] [name[=value] ... ]\n`); return 2; }
+  const show = async (name) => ctx.stdout(`alias ${name}=${shellQuote(ctx.aliases.get(name))}\n`);
+  if (f.rest.length === 0 || f.flags.has('p')) {
+    for (const name of [...ctx.aliases.keys()].sort()) await show(name);
+    if (f.rest.length === 0) return 0;
+  }
+  let status = 0;
+  for (const arg of f.rest) {
+    const eq = arg.indexOf('=');
+    if (eq < 0) {
+      if (ctx.aliases.has(arg)) await show(arg);
+      else { await ctx.stderr(`alias: ${arg}: not found\n`); status = 1; }
+      continue;
+    }
+    const name = arg.slice(0, eq);
+    if (!name || /[\s/$`=\\'"|&;<>()]/.test(name)) {
+      await ctx.stderr(`alias: \`${name}': invalid alias name\n`);
+      status = 1;
+      continue;
+    }
+    ctx.aliases.set(name, arg.slice(eq + 1));
+  }
+  return status;
+}
+
+// unalias [-a] NAME...
+async function _unalias(argv, ctx) {
+  const f = _flags(argv, 'a', 'unalias');
+  if (f.bad) { await ctx.stderr(`${f.bad}\nunalias: usage: unalias [-a] name [name ...]\n`); return 2; }
+  if (f.flags.has('a')) { ctx.aliases.clear(); return 0; }
+  if (f.rest.length === 0) { await ctx.stderr('unalias: usage: unalias [-a] name [name ...]\n'); return 2; }
+  let status = 0;
+  for (const name of f.rest) {
+    if (!ctx.aliases.delete(name)) { await ctx.stderr(`unalias: ${name}: not found\n`); status = 1; }
+  }
+  return status;
+}
+
+// What NAME is, in the order the shell looks: alias, keyword, function, builtin.
+function describeName(name, ctx) {
+  const out = [];
+  if (ctx.aliases && ctx.aliases.has(name)) out.push({ kind: 'alias', text: ctx.aliases.get(name) });
+  if (SHELL_KEYWORDS.has(name)) out.push({ kind: 'keyword' });
+  if (ctx.functions.has(name)) out.push({ kind: 'function', text: ctx.functions.get(name)._text });
+  if (ctx.builtins.has(name)) out.push({ kind: 'builtin' });
+  return out;
+}
+
+// type [-t] [-a] [-p] [-P] NAME...
+async function _type(argv, ctx) {
+  const f = _flags(argv, 'tapPf', 'type');
+  if (f.bad) { await ctx.stderr(`${f.bad}\ntype: usage: type [-afptP] name [name ...]\n`); return 2; }
+  const terse = f.flags.has('t');
+  const all = f.flags.has('a');
+  const pathOnly = f.flags.has('p') || f.flags.has('P');   // only files: geas has none on a PATH
+  const noFns = f.flags.has('f');
+  let status = 0;
+  for (const name of f.rest) {
+    let found = describeName(name, ctx);
+    if (noFns) found = found.filter((d) => d.kind !== 'function');
+    if (pathOnly) { if (!found.length) status = 1; continue; }
+    if (found.length === 0) {
+      if (!terse) await ctx.stderr(`type: ${name}: not found\n`);
+      status = 1;
+      continue;
+    }
+    for (const d of all ? found : found.slice(0, 1)) {
+      if (terse) { await ctx.stdout(`${d.kind === 'keyword' ? 'keyword' : d.kind}\n`); continue; }
+      switch (d.kind) {
+        case 'alias':    await ctx.stdout(`${name} is aliased to \`${d.text}'\n`); break;
+        case 'keyword':  await ctx.stdout(`${name} is a shell keyword\n`); break;
+        case 'function': await ctx.stdout(`${name} is a function\n${d.text ? d.text.trim() + '\n' : ''}`); break;
+        case 'builtin':  await ctx.stdout(`${name} is a shell builtin\n`); break;
+      }
+    }
+  }
+  return status;
+}
+
+function varBuiltins() {
+  return {
+    unset:    _unset,
+    readonly: _readonly,
+    alias:    _alias,
+    unalias:  _unalias,
+    type:     _type,
+  };
+}
+
 // -- ops.js --
 
 // op (proto) — the op descriptor model, harvested into geas FIRST (op-over-geas: the
@@ -23231,9 +23807,9 @@ const GEAS_OPS = {
   test: {
     effect: 'pure', summary: 'evaluate a conditional expression',
     synopsis: 'test expression',
-    doc: 'Evaluate a conditional EXPRESSION, exiting 0 (true) or 1 (false). File tests: -e exists, -f regular file, -d directory, -s non-empty, -r/-w/-x access. String tests: -z empty, -n non-empty, = / !=. Numeric: -eq -ne -lt -le -gt -ge. Combine with -a (and), -o (or).',
+    doc: 'Evaluate a conditional EXPRESSION, exiting 0 (true) or 1 (false). File tests: -e exists, -f regular file, -d directory, -s non-empty, -r/-w/-x access. String tests: -z empty, -n non-empty, = (or ==) / !=, < / > (sort order; quote them, or they\'re redirections). -v NAME: the variable is set. Numeric: -eq -ne -lt -le -gt -ge. Combine with -a (and), -o (or), ! and ( ). `[[ ]]` does the same without the quoting.',
     examples: ['test -f /etc/works.json', 'test "$count" -gt 10'],
-    seeAlso: ['['],
+    seeAlso: ['[', '[['],
   },
   '[': {
     effect: 'pure', summary: 'evaluate a conditional expression (test)',
@@ -23648,8 +24224,8 @@ const GEAS_OPS = {
   },
   export: {
     effect: 'view', summary: 'mark variables for the environment',
-    synopsis: 'export name[=value] ...',
-    doc: 'Mark variables for export to the environment of subsequently run commands. With `=value`, assign first.',
+    synopsis: 'export [-p] [name[=value] ...]',
+    doc: 'Mark variables for export to the environment of subsequently run commands. With `=value`, assign first. With no names, or -p, list the variables as commands that would recreate them. geas doesn\'t keep exported and plain shell variables apart: every variable is in the environment.',
     examples: ['export PATH=/bin:/usr/bin', 'export DEBUG=1'],
     seeAlso: ['env', 'set', 'local'],
   },
@@ -23735,8 +24311,8 @@ const GEAS_OPS = {
   },
   command: {
     effect: 'read', summary: 'run a command, bypassing functions',
-    synopsis: 'command name [arg ...]',
-    doc: 'Run NAME as a builtin or external command, bypassing any shell function of the same name.',
+    synopsis: 'command [-v | -V] name [arg ...]',
+    doc: 'Run NAME as a builtin or external command, bypassing any shell function or alias of the same name. -v prints how NAME would be found (an alias as the command that defines it, anything else by its name), -V says what it is; status 1 if it isn\'t found.',
     examples: ['command ls'],
     seeAlso: ['which', 'eval'],
   },
@@ -23781,6 +24357,49 @@ const GEAS_OPS = {
     doc: 'Set ACTION for each SIG: HUP INT QUIT TERM (by name, SIGname or number), EXIT (0) — when the shell exits, or a subshell, $(…) or job ends — or ERR — after a command fails where `set -e` would apply. When a signal ends a command and its trap is set, the trap runs (with $? the status the signal gave, 128 + its number) and the command line goes on with the next command, as in bash; `exit` in the action exits. An empty ACTION ignores the signal (`trap "" INT`: Ctrl+C does nothing). `trap - SIG` (or `trap SIG`) restores the default, which ends the command line. With no arguments, or -p, print the traps as commands that would set them. A subshell, pipeline stage, $(…) or job starts with only the signals its parent ignores. KILL can\'t be trapped; DEBUG and RETURN aren\'t supported.',
     examples: ["trap 'rm -f \"$tmp\"' EXIT", "trap 'echo interrupted; exit 1' INT TERM", "trap '' INT", "trap 'echo \"failed: $?\"' ERR", 'trap -p'],
     seeAlso: ['kill', 'exit', 'set'],
+  },
+  // ── names: variables, aliases, what a word is (builtins-vars.js) ──
+  unset: {
+    effect: 'view', summary: 'remove variables or functions',
+    synopsis: 'unset [-v] [-f] name ...',
+    doc: 'Remove each NAME: a variable, or — when no variable has that name — a function. -v removes only variables, -f only functions. A readonly variable can\'t be unset (status 1). Unsetting a name that doesn\'t exist is not an error.',
+    examples: ['unset tmp', 'unset -f greet', 'unset -v a b c'],
+    seeAlso: ['readonly', 'local', 'export'],
+  },
+  readonly: {
+    effect: 'view', summary: 'make variables unchangeable',
+    synopsis: 'readonly [-p] [name[=value] ...]',
+    doc: 'Mark each NAME readonly, assigning VALUE first when given. After that, every way of changing it fails with "NAME: readonly variable" and status 1: `NAME=x`, `NAME=x cmd` (cmd doesn\'t run), read, for, getopts, ${NAME:=x}, $((NAME=1)), local, unset. Subshells, $(…) and jobs keep the mark. A readonly `local` goes away when its function returns. With no names, or -p, print the readonly variables as commands that would recreate them.',
+    examples: ['readonly VERSION=1.2', 'readonly PATH', 'readonly -p'],
+    seeAlso: ['unset', 'export', 'local'],
+  },
+  alias: {
+    effect: 'view', summary: 'define or show command aliases',
+    synopsis: 'alias [-p] [name[=value] ...]',
+    doc: 'Define NAME as shorthand for VALUE: when NAME is the first word of a command, unquoted, it is replaced by VALUE before the line runs. An alias may use another (and may name the command it shadows: `alias ls=\'ls -F\'`); if VALUE ends in a space, the word after it is checked for an alias too. Aliases are expanded as a line is read, so one defined on a line takes effect from the next line. `\\name` or `command name` skips the alias. With no arguments, or -p, list the aliases; with NAME alone, show that one.',
+    examples: ["alias ll='ls -l'", "alias sudo='sudo '", 'alias', 'alias ll', '\\ls'],
+    seeAlso: ['unalias', 'type', 'command'],
+  },
+  unalias: {
+    effect: 'view', summary: 'remove aliases',
+    synopsis: 'unalias [-a] name ...',
+    doc: 'Remove each alias NAME (status 1 for one that doesn\'t exist). -a removes them all.',
+    examples: ['unalias ll', 'unalias -a'],
+    seeAlso: ['alias'],
+  },
+  type: {
+    effect: 'read', summary: 'say what a command name is',
+    synopsis: 'type [-t] [-a] [-f] [-p] name ...',
+    doc: 'Say how the shell would run each NAME, looking in the order it does: alias, keyword, function, builtin. A function is shown as it was written. -t prints one word (alias, keyword, function, builtin, or nothing for an unknown name); -a lists every match, not just the first; -f skips functions; -p and -P print paths of files to run, of which geas has none. Status 1 when any NAME isn\'t found.',
+    examples: ['type ll', 'type -t if', 'type -a echo', 'type greet'],
+    seeAlso: ['command', 'alias', 'which'],
+  },
+  '[[': {
+    effect: 'pure', summary: 'test a condition (the shell keyword)',
+    synopsis: '[[ expression ]]',
+    doc: 'Evaluate EXPRESSION, status 0 (true) or 1 (false), 2 for a malformed one. Unlike `[`, words aren\'t split or globbed, so `[[ $x == y ]]` needs no quotes. Combine with && || ! and ( ). Strings: -z -n, `==` and `!=` (the right side is a glob pattern, quoted parts literal: `[[ $f == *.txt ]]`), `=~` (an extended regex, quoted parts literal; geas has no arrays, so the match goes in BASH_REMATCH and its groups in BASH_REMATCH_1, BASH_REMATCH_2, …), `<` `>` (sort order). Numbers: -eq -ne -lt -le -gt -ge, each side an arithmetic expression. Files: -e -a -f -d -s -r -w -x. -v NAME: the variable is set.',
+    examples: ['[[ -f $f && $f == *.csv ]]', '[[ $v =~ ^([a-z]+)([0-9]+)$ ]] && echo $BASH_REMATCH_2', '[[ $n -gt 2*$m ]]', '[[ -v HOME ]]'],
+    seeAlso: ['test', '['],
   },
   // ── background jobs and signals (jobs.js) ──
   jobs: {
@@ -23955,6 +24574,8 @@ async function opCmd(argv, ctx) {
 
 
 
+
+
 // Construct a fresh map of the default builtins. Returns a new Map per call
 // so consumers can mutate (add/override) without affecting other shells.
 function defaultBuiltins() {
@@ -24007,6 +24628,7 @@ function defaultBuiltins() {
     sed:      sedCmd,
     ...coreutilsBuiltins(),
     ...jobBuiltins(),
+    ...varBuiltins(),
     // Disk / hash / encoding
     du:       _du,
     df:       _df,
@@ -24136,8 +24758,8 @@ async function _export(argv, ctx) {
   // as "exportable to subprocesses"; we don't distinguish).
   // `export NAME` — marks an existing variable for export.
   // `export` (no args) — lists exported vars.
-  if (argv.length === 1) {
-    for (const [k, v] of ctx.env) await ctx.stdout(`export ${k}=${v}\n`);
+  if (argv.length === 1 || (argv.length === 2 && argv[1] === '-p')) {
+    for (const k of [...ctx.env.keys()].sort()) await ctx.stdout(`export ${k}=${shellQuote(ctx.env.get(k))}\n`);
     return 0;
   }
   for (const a of argv.slice(1)) {
@@ -24238,10 +24860,10 @@ async function _testBracket(argv, ctx) {
 // that the outer _test runs once, then translates bool → exit code
 // (0 = true, 1 = false, 2 = parse error).
 const _TEST_UNARY_OPS = new Set([
-  '-z', '-n', '-e', '-f', '-d', '-s', '-r', '-w', '-x',
+  '-z', '-n', '-e', '-f', '-d', '-s', '-r', '-w', '-x', '-v',
 ]);
 const _TEST_BINARY_OPS = new Set([
-  '=', '!=', '-eq', '-ne', '-lt', '-le', '-gt', '-ge',
+  '=', '==', '!=', '<', '>', '-eq', '-ne', '-lt', '-le', '-gt', '-ge',
 ]);
 
 async function _test(argv, ctx) {
@@ -24342,30 +24964,15 @@ function _testParseAtom(state) {
 }
 
 async function _testUnary(op, val, ctx) {
-  switch (op) {
-    case '-z': return val.length === 0 ? 0 : 1;
-    case '-n': return val.length > 0 ? 0 : 1;
-    case '-e': case '-f': case '-d': case '-s': case '-r': case '-w': case '-x': {
-      if (!ctx.vfs) return 1;
-      try {
-        const st = await ctx.vfs.stat(_bResolvePath(val, ctx));
-        if (op === '-e' || op === '-r' || op === '-w' || op === '-x') return 0;
-        if (op === '-f') return st.type === 'file' ? 0 : 1;
-        if (op === '-d') return st.type === 'directory' ? 0 : 1;
-        if (op === '-s') return (st.size ?? 0) > 0 ? 0 : 1;
-      } catch { return 1; }
-    }
-    case '!': {
-      // ! VAL — true iff VAL is empty
-      return val.length === 0 ? 0 : 1;
-    }
-  }
-  return 2;
+  if (op === '!') return val.length === 0 ? 0 : 1;   // ! VAL — true iff VAL is empty
+  return await condUnary(op, val, ctx);
 }
 
 async function _testBinary(a, op, b, _ctx) {
   switch (op) {
-    case '=':   return a === b ? 0 : 1;
+    case '=': case '==': return a === b ? 0 : 1;
+    case '<':   return a < b ? 0 : 1;
+    case '>':   return a > b ? 0 : 1;
     case '!=':  return a !== b ? 0 : 1;
     case '-eq': return _num(a) === _num(b) ? 0 : 1;
     case '-ne': return _num(a) !== _num(b) ? 0 : 1;
@@ -25697,7 +26304,7 @@ async function _eval(argv, ctx) {
   const savedPropagate = ctx._propagateExit;
   ctx._propagateExit = true;
   try {
-    const ast = parse(source);
+    const ast = parse(source, { aliases: ctx.aliases });
     const r = await execute(ast, ctx);
     return r.exitCode;
   } catch (e) {
@@ -25740,7 +26347,7 @@ async function _source(argv, ctx) {
   const { execute } = __geasSelf;
   let exitCode = 0;
   try {
-    const ast = parse(text);
+    const ast = parse(text, { aliases: ctx.aliases });
     const r = await execute(ast, ctx);
     exitCode = r.exitCode;
   } catch (e) {
@@ -25972,15 +26579,23 @@ async function _command(argv, ctx) {
   if (i >= argv.length) return 0;
   const name = argv[i];
   if (mode) {
-    if (ctx.builtins.has(name)) {
-      await ctx.stdout(mode === 'V' ? `${name} is a shell builtin\n` : `${name}\n`);
-      return 0;
+    // bash's answers: -v gives an alias as the command that would define it, anything
+    // else by name; -V says what it is
+    const d = describeName(name, ctx)[0];
+    if (!d) {
+      if (mode === 'V') await ctx.stderr(`command: ${name}: not found\n`);
+      return 1;
     }
-    if (ctx.functions.has(name)) {
-      await ctx.stdout(mode === 'V' ? `${name} is a shell function\n` : `${name}\n`);
-      return 0;
+    if (mode === 'v') {
+      await ctx.stdout(d.kind === 'alias' ? `alias ${name}=${shellQuote(d.text)}\n` : `${name}\n`);
+    } else {
+      const what = {
+        alias: `aliased to \`${d.text}'`, keyword: 'a shell keyword',
+        function: 'a function', builtin: 'a shell builtin',
+      }[d.kind];
+      await ctx.stdout(`${name} is ${what}\n`);
     }
-    return 1;
+    return 0;
   }
   const rest = argv.slice(i);
   if (ctx.builtins.has(name)) {
@@ -26994,6 +27609,8 @@ function setupGeasWorker(target, opts) {
           // a restarted shell (the client killed a stuck worker) gets its state back
           functions: msg.functions,
           options: msg.options,
+          readonly: msg.readonly,
+          aliases: msg.aliases,
           // a terminal's shell: $$ is its worker's pid, and it announces background jobs
           pid: msg.pid,
           interactive: msg.interactive !== false,
@@ -27267,6 +27884,8 @@ function createGeasClient(opts) {
       cwd: lastCwd,
       functions: state ? state.functions : undefined,
       options: state ? state.options : undefined,
+      readonly: state ? state.readonly : undefined,
+      aliases: state ? state.aliases : undefined,
       pid: typeof worker.pid === 'number' ? worker.pid : undefined,
       host: typeof host === 'function',
     });
@@ -27580,6 +28199,9 @@ function createShell(opts = {}) {
     vfs:        opts.vfs ?? null,
     host:       opts.host ?? null,
     env:        opts.env instanceof Map ? opts.env : new Map(Object.entries(opts.env || {})),
+    // names that start readonly (a restarted shell's), and alias name → text
+    readonly:   opts.readonly,
+    aliases:    opts.aliases instanceof Map ? opts.aliases : new Map(Object.entries(opts.aliases || {})),
     cwd:        opts.cwd ?? '/',
     stdin:      '',
     stdout:     opts.stdout ?? (() => { throw new Error('createShell: stdout required'); }),
@@ -27616,10 +28238,11 @@ function createShell(opts = {}) {
     get lastStatus() { return ctx.lastStatus; },
     get builtins()   { return ctx.builtins; },
     get functions()  { return ctx.functions; },
+    get aliases()    { return ctx.aliases; },
     // True while a command line is running (interrupt() has something to stop).
     get running()    { return !!fg; },
     async exec(source) {
-      const ast = parse(source);
+      const ast = parse(source, { aliases: ctx.aliases });
       // Each command line runs under its own AbortSignal: interrupt() aborts it, and the
       // executor's checkpoints stop the line with status 130 (stream.js, "interrupts").
       const ac = new ShellSignal();
@@ -27654,6 +28277,8 @@ function createShell(opts = {}) {
         functions: [...ctx.functions],
         options: { ...ctx.options },
         cwd: ctx.cwd,
+        readonly: [...(ctx.env.readonly || [])],
+        aliases: Object.fromEntries(ctx.aliases),
       };
     },
     // Ctrl+C: stop the foreground command line. Returns false when nothing was running.

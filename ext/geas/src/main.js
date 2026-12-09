@@ -6,6 +6,8 @@
 // build script's "include each ./foo.js once" logic doesn't double-include).
 
 import './ast-nodes.js';
+import './vars.js';
+import './cond.js';
 import './lexer.js';
 import './word-parts.js';
 import './parser.js';
@@ -27,6 +29,7 @@ import '../../ed/src/api.js';
 import './builtins-text.js';
 import './sed.js';
 import './builtins-coreutils.js';
+import './builtins-vars.js';
 import './ops.js';   // op descriptors + the man/op doc-projection — must precede builtins.js (it imports manCmd/opCmd)
 import './builtins.js';
 import './adapters/headless.js';

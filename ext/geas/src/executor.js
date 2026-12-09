@@ -32,6 +32,9 @@
 import { NODE } from './ast-nodes.js';
 import { stdioTextSink, fileSource, openFileSink, utf8Stream, checkpoint, guardSink, isInterrupt, interruptStatus, interruptError } from './stream.js';
 import { JobTable } from './jobs.js';
+import { toShellEnv, copyEnv } from './vars.js';
+import { condUnary } from './cond.js';
+import { posixRegExp } from './posix-re.js';
 
 export async function execute(ast, ctx) {
   const c = _normalize(ctx);
@@ -77,7 +80,9 @@ function _normalize(ctx) {
     // Optional host-RPC bridge (member, args) → Promise — present only when a
     // worker-hosted shell was wired to a host realm (e.g. the Works terminal).
     host:       ctx.host ?? null,
-    env:        ctx.env instanceof Map ? ctx.env : new Map(Object.entries(ctx.env || {})),
+    env:        toShellEnv(ctx.env, ctx.readonly),
+    // alias name → text, expanded by the parser at the start of a simple command
+    aliases:    ctx.aliases instanceof Map ? ctx.aliases : new Map(Object.entries(ctx.aliases || {})),
     cwd:        ctx.cwd ?? '/',
     stdin:      ctx.stdin ?? '',
     // The outermost sinks are text (a terminal, a test buffer); commands may write bytes,
@@ -182,7 +187,7 @@ async function _runTrap(action, ctx, status) {
   let ast = _trapAsts.get(action);
   if (!ast) {
     const { parse } = await import('./parser.js');
-    ast = parse(action);
+    ast = parse(action, { aliases: ctx.aliases });
     ast.source = action;
     _trapAsts.set(action, ast);
   }
@@ -247,6 +252,20 @@ async function _runExitTrap(ctx, status) {
 async function _exec(node, ctx) {
   try { await checkpoint(ctx.signal); }
   catch (e) { if (!(await _trapInterrupt(e, ctx))) throw e; }
+  try { return await _execNode(node, ctx); }
+  catch (e) {
+    // An assignment to a readonly variable (vars.js): bash's message, and the command
+    // that tried it fails with status 1. The line goes on.
+    if (e && e._readonly) {
+      await ctx.stderr(`geas: ${e._readonly}: readonly variable\n`);
+      ctx.lastStatus = 1;
+      return { exitCode: 1 };
+    }
+    throw e;
+  }
+}
+
+async function _execNode(node, ctx) {
   switch (node.type) {
     case NODE.PROGRAM:        return await _execProgram(node, ctx);
     case NODE.LIST:           return await _execList(node, ctx);
@@ -261,6 +280,7 @@ async function _exec(node, ctx) {
     case NODE.BRACE_GROUP:    return await _execBraceGroup(node, ctx);
     case NODE.SUBSHELL:       return await _execSubshell(node, ctx);
     case NODE.FUNCTION_DEF:   return _execFunctionDef(node, ctx);
+    case NODE.COND_COMMAND:   return await _execCond(node, ctx);
     default: throw new Error(`geas executor: unknown node type "${node.type}"`);
   }
 }
@@ -349,8 +369,9 @@ function _startJob(cmd, ctx) {
     const raw = (s) => (s && s._gsRaw) || s;
     jctx = {
       ...ctx,
-      env:        new Map(ctx.env),
+      env:        copyEnv(ctx.env),
       functions:  new Map(ctx.functions),
+      aliases:    new Map(ctx.aliases),
       options:    { ...ctx.options },
       positional: [...(ctx.positional || [])],
       _localFrames:  [],
@@ -458,8 +479,9 @@ async function _execPipeline(node, ctx) {
     // outside an enclosing function, and we're starting a fresh nesting.
     const subCtx = {
       ...ctx,
-      env:        new Map(ctx.env),
+      env:        copyEnv(ctx.env),
       functions:  new Map(ctx.functions),
+      aliases:    new Map(ctx.aliases),
       options:    { ...ctx.options },
       positional: [...(ctx.positional || [])],
       _localFrames:  [],
@@ -580,7 +602,7 @@ async function _execSimpleCommand(node, ctx) {
   if (needsScope) {
     subCtx = { ...ctx, _redirectFlush: null };
     if (assignmentBindings.length > 0) {
-      subCtx.env = new Map(ctx.env);
+      subCtx.env = copyEnv(ctx.env);
       for (const [n, v] of assignmentBindings) subCtx.env.set(n, v);
     }
     await _applyRedirects(node.redirects, subCtx);
@@ -803,7 +825,7 @@ async function _execCase(node, ctx) {
     const word = await _expandWord(node.word, ctx);
     for (const item of node.items) {
       for (const pat of item.patterns) {
-        const patStr = await _expandWord(pat, ctx);
+        const patStr = await _expandPattern(pat, ctx, 'glob');
         if (_globMatch(patStr, word)) {
           if (item.body) {
             const r = await _exec(item.body, ctx);
@@ -815,6 +837,101 @@ async function _execCase(node, ctx) {
     }
     return { exitCode: 0 };
   });
+}
+
+// ── [[ … ]] ──
+//
+// Words expand without field splitting or globbing, so [[ $x == y ]] needs no quotes.
+// == / != match the right side as a glob pattern and =~ as an extended regex, with the
+// quoted parts of either matched literally (so [[ $f == "*.txt" ]] wants a literal star).
+// -eq and friends evaluate both sides as arithmetic, as bash does. A malformed regex is
+// status 2; so is a bad arithmetic operand. geas has no arrays, so a =~ match sets
+// BASH_REMATCH to the whole match and BASH_REMATCH_1, _2, … to the groups.
+async function _execCond(node, ctx) {
+  return await _withCompoundRedirects(node, ctx, async (ctx) => {
+    let r;
+    try { r = (await _condEval(node.expr, ctx)) ? 0 : 1; }
+    catch (e) {
+      if (e && e._condError) { await ctx.stderr(`geas: [[: ${e.message}\n`); r = 2; }
+      else throw e;
+    }
+    ctx.lastStatus = r;
+    return { exitCode: r };
+  });
+}
+
+function _condError(message) {
+  return { _condError: true, message };
+}
+
+async function _condEval(e, ctx) {
+  switch (e.op) {
+    case 'and':  return (await _condEval(e.l, ctx)) && (await _condEval(e.r, ctx));
+    case 'or':   return (await _condEval(e.l, ctx)) || (await _condEval(e.r, ctx));
+    case 'not':  return !(await _condEval(e.e, ctx));
+    case 'word': return (await _expandWord(e.word, ctx)).length > 0;
+    case 'unary': {
+      const v = await _expandWord(e.word, ctx);
+      return (await condUnary(e.test, v, ctx)) === 0;
+    }
+    case 'binary': {
+      const a = await _expandWord(e.left, ctx);
+      switch (e.test) {
+        case '=': case '==': case '!=': {
+          const pat = await _expandPattern(e.right, ctx, 'glob');
+          const hit = _globMatch(pat, a);
+          return e.test === '!=' ? !hit : hit;
+        }
+        case '=~': {
+          const src = await _expandPattern(e.right, ctx, 'regex');
+          let re;
+          try { re = posixRegExp(src, { ere: true }); }
+          catch (err) { throw _condError(`${src}: bad regular expression (${err.message})`); }
+          const m = re.exec(a);
+          for (const k of [...ctx.env.keys()]) if (/^BASH_REMATCH(_\d+)?$/.test(k)) ctx.env.delete(k);
+          if (!m) return false;
+          ctx.env.set('BASH_REMATCH', m[0]);
+          for (let i = 1; i < m.length; i++) ctx.env.set(`BASH_REMATCH_${i}`, m[i] ?? '');
+          return true;
+        }
+        case '<': return a < (await _expandWord(e.right, ctx));
+        case '>': return a > (await _expandWord(e.right, ctx));
+      }
+      // -eq -ne -lt -le -gt -ge: both sides are arithmetic expressions
+      const b = await _expandWord(e.right, ctx);
+      const n = (s) => {
+        if (/^\s*-?\d+\s*$/.test(s)) return Number(s);
+        try { return Number(_evalArith(s, ctx)); }
+        catch (err) { throw _condError(`${s}: ${err.message || 'bad arithmetic'}`); }
+      };
+      const x = n(a), y = n(b);
+      switch (e.test) {
+        case '-eq': return x === y;
+        case '-ne': return x !== y;
+        case '-lt': return x < y;
+        case '-le': return x <= y;
+        case '-gt': return x > y;
+        case '-ge': return x >= y;
+      }
+    }
+  }
+  throw new Error(`geas executor: unknown [[ ]] node "${e.op}"`);
+}
+
+// Expand a word as a pattern: unquoted text and unquoted expansions stay pattern
+// syntax, and whatever was quoted ('…', "…", \x) is escaped so it matches literally.
+// mode 'glob' escapes for _globMatch, 'regex' for an extended regex.
+async function _expandPattern(word, ctx, mode) {
+  if (!word || !word.parts) return word?.value ?? '';
+  const esc = mode === 'regex'
+    ? (s) => s.replace(/[.[\]()*+?{}|^$\\]/g, '\\$&')
+    : (s) => s.replace(/[*?[\]\\]/g, '\\$&');
+  let out = '';
+  for (const p of word.parts) {
+    const v = await _expandPart(p, ctx);
+    out += (p.kind === 'sq' || p.kind === 'dq' || p.kind === 'escape') ? esc(v) : v;
+  }
+  return out;
 }
 
 async function _execBraceGroup(node, ctx) {
@@ -840,8 +957,9 @@ async function _execSubshell(node, ctx) {
   // are immutable arrays so a reference-share is fine.
   const subCtx = {
     ...ctx,
-    env:       new Map(ctx.env),
+    env:       copyEnv(ctx.env),
     functions: new Map(ctx.functions),
+    aliases:   new Map(ctx.aliases),
     options:   { ...ctx.options },
     lastStatus: ctx.lastStatus,
     _redirectFlush: null,
@@ -875,6 +993,8 @@ async function _execSubshell(node, ctx) {
 }
 
 function _execFunctionDef(node, ctx) {
+  // keep the definition as written, for `type NAME`
+  if (node._text === undefined && ctx._srcText && node.pos) node._text = ctx._srcText.slice(node.pos.start, node.pos.end);
   ctx.functions.set(node.name, node);
   return { exitCode: 0 };
 }
@@ -892,7 +1012,9 @@ function _execFunctionDef(node, ctx) {
 // with status N; signalled via { _return: true } and caught here so
 // it never propagates past the call boundary.
 async function _callFunction(fnDef, args, ctx) {
-  const frame = { savedBindings: new Map() };
+  // roBefore: the readonly names at the call, so only a local made readonly inside the
+  // function loses the mark when it returns
+  const frame = { savedBindings: new Map(), roBefore: new Set(ctx.env.readonly || []) };
   if (!ctx._localFrames) ctx._localFrames = [];
   ctx._localFrames.push(frame);
   const savedPositional = ctx.positional || [];
@@ -911,7 +1033,10 @@ async function _callFunction(fnDef, args, ctx) {
       throw e;
     }
   } finally {
+    // A local made readonly inside the function goes away with it, as in bash.
     for (const [name, prior] of frame.savedBindings) {
+      if (frame.roBefore.has(name)) continue;   // readonly before the call: never touched
+      if (ctx.env.readonly) ctx.env.readonly.delete(name);
       if (prior === undefined) ctx.env.delete(name);
       else ctx.env.set(name, prior);
     }
@@ -1351,14 +1476,18 @@ async function _runCmdSub(body, ctx) {
   // Lazy import to avoid a circular dep (parser already imports nothing
   // from executor, but we keep the surface minimal).
   const { parse } = await import('./parser.js');
-  const ast = parse(body);
+  const ast = parse(body, { aliases: ctx.aliases });
   // Commands write bytes, text or typed values; $(…) is text, so bytes are decoded
   // here (a character split across two writes decodes whole).
   const chunks = [];
   const subCtx = {
     ...ctx,
     stdout: guardSink(stdioTextSink((t) => { chunks.push(String(t)); }), () => ctx.signal),
-    // a subshell: its own traps, and `exit` ends only it
+    // a subshell: its own variables, functions, aliases and traps, and `exit` ends only it
+    env:       copyEnv(ctx.env),
+    functions: new Map(ctx.functions),
+    aliases:   new Map(ctx.aliases),
+    options:   { ...ctx.options },
     traps: _subshellTraps(ctx.traps),
     _propagateExit: false,
   };
@@ -1398,7 +1527,8 @@ function _evalArith(body, ctx) {
   try {
     val = _arithAssign(state, ctx);
     if (state.i !== tokens.length) return '0';
-  } catch {
+  } catch (e) {
+    if (e && e._readonly) throw e;   // $((x=1)) on a readonly x fails like any assignment
     return '0';
   }
   return String(val | 0);
@@ -1700,10 +1830,18 @@ function _globToRegExp(pattern) {
         i = close;
       }
     }
-    else if ('.+^$()|\\'.includes(ch)) re += '\\' + ch;
+    else if (ch === '\\' && i + 1 < pattern.length) {
+      // \x matches x literally (how _expandPattern marks a quoted character)
+      re += _escapeRe(pattern[++i]);
+    }
+    else if ('.+^$()|\\{}'.includes(ch)) re += '\\' + ch;
     else re += ch;
   }
   return new RegExp(re);
+}
+
+function _escapeRe(ch) {
+  return /[.*+?^${}()|[\]\\\/]/.test(ch) ? '\\' + ch : ch;
 }
 
 function _globMatch(pattern, value) {
