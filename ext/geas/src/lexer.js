@@ -35,7 +35,7 @@
 // Multi-char operators MUST come before any single-char prefix to ensure
 // longest-match wins (e.g. `<<-` before `<<` before `<`).
 const OPERATORS = [
-  '<<-', '&&', '||', ';;', ';&', '|&',
+  '<<<', '<<-', '&&', '||', ';;', ';&', '|&',
   '<<', '>>', '<&', '>&', '<>', '>|',
   '<', '>', '|', '&', ';', '(', ')',
 ];

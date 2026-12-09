@@ -35,6 +35,7 @@ import { JobTable } from './jobs.js';
 import { toShellEnv, copyEnv } from './vars.js';
 import { condUnary } from './cond.js';
 import { posixRegExp } from './posix-re.js';
+import { braceExpand } from './brace.js';
 
 export async function execute(ast, ctx) {
   const c = _normalize(ctx);
@@ -1092,6 +1093,11 @@ async function _applyRedirects(redirects, ctx) {
       ctx.stdin = body;
       continue;
     }
+    if (r.op === '<<<') {
+      // Here-string: the word, expanded but not split or globbed, plus a newline.
+      ctx.stdin = target + '\n';
+      continue;
+    }
     if (r.op === '>&' || r.op === '<&') {
       // Duplicate fd. `2>&1` (stderr → stdout) and `1>&2` are the common cases.
       if (fd === 2 && target === '1') ctx.stderr = ctx.stdout;
@@ -1162,8 +1168,17 @@ async function _expandWordToFields(word, ctx) {
   if (!word || !word.parts) {
     return word?.value !== undefined ? [word.value] : [];
   }
+  // Brace expansion comes first and may turn one word into several.
+  const variants = braceExpand(word.parts);
+  if (variants.length === 1) return _expandPartsToFields(variants[0], ctx);
+  const out = [];
+  for (const parts of variants) for (const f of await _expandPartsToFields(parts, ctx)) out.push(f);
+  return out;
+}
+
+async function _expandPartsToFields(parts, ctx) {
   const frags = [];
-  for (const part of word.parts) await _expandPartToFrags(part, ctx, frags, /*inQuote*/ false);
+  for (const part of parts) await _expandPartToFrags(part, ctx, frags, /*inQuote*/ false);
   // Pair each field with a "had any quoted contribution" flag so we know
   // whether to attempt glob expansion. POSIX: glob chars introduced via
   // quoted text are LITERAL (`"/a/*.txt"` doesn't expand). v0 simplifies

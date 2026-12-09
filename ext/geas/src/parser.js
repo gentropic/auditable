@@ -47,7 +47,7 @@ function _word(value, pos) {
 
 // Reserved words and word-operators recognised at command position.
 const COMPOUND_START_WORDS = new Set(['if', 'for', 'while', 'until', 'case', '{']);
-const REDIR_OPS = new Set(['<', '>', '>>', '<&', '>&', '<>', '>|', '<<', '<<-']);
+const REDIR_OPS = new Set(['<', '>', '>>', '<&', '>&', '<>', '>|', '<<', '<<-', '<<<']);
 
 class ParseError extends Error {
   constructor(message, token) {

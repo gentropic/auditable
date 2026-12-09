@@ -8,6 +8,7 @@
 import './ast-nodes.js';
 import './vars.js';
 import './cond.js';
+import './brace.js';
 import './lexer.js';
 import './word-parts.js';
 import './parser.js';

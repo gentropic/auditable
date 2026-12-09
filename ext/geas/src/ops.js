@@ -491,8 +491,8 @@ export const GEAS_OPS = {
   read: {
     effect: 'read', summary: 'read a line of input into variables',
     synopsis: 'read [-rs] [-p prompt] [-n n] [-d delim] [-t sec] name ...',
-    doc: 'Read one line of input and split it across the NAMEs by $IFS. `-r` raw (no backslash escapes), `-p` print PROMPT first, `-s` silent (no echo), `-n N` stop after N characters, `-d` end at DELIM instead of newline, `-t` time out after SEC seconds.',
-    examples: ['read -p "Name: " name', 'read -r line'],
+    doc: 'Read one line of input and split it across the NAMEs by $IFS. `-r` raw (no backslash escapes), `-p` print PROMPT first, `-s` silent (no echo), `-n N` stop after N characters, `-d` end at DELIM instead of newline, `-t` time out after SEC seconds. To split a string you already have, feed it with a here-string (`<<<`), not a pipe: a pipeline stage is a subshell, so `echo "$s" | read a b` sets nothing in this shell.',
+    examples: ['read -p "Name: " name', 'read -r line', 'read y m d <<< "2026 12 08"'],
     seeAlso: ['echo'],
   },
   // view — mutates session/shell state (cwd, vars, screen), reversible, not the fs/a doc

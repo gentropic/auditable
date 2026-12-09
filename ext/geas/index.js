@@ -12623,6 +12623,144 @@ function _condPath(p, ctx) {
   return '/' + stack.join('/');
 }
 
+// -- brace.js --
+
+// Brace expansion (bash): `a{b,c}d` → abd acd, `{1..5}`, `{a..e}`, `{01..10..3}`.
+//
+// It runs first, before every other expansion, on the word's PARTS: only braces
+// and commas in unquoted literal text are syntax, so `"{a,b}"`, `'{a,b}'` and
+// `\{a,b}` stay as they are, while `{$x,$y}` expands to two words that are then
+// expanded as usual. A brace with no top-level comma and no valid sequence
+// (`{}`, `{a}`, `{a..}`) is literal, as is an unmatched one (`{a,b`).
+//
+// braceExpand(parts) → [parts, ...] — one parts list per resulting word, in
+// bash's order (left to right, so `{a,b}{1,2}` → a1 a2 b1 b2).
+
+const BRACE_LIMIT = 1_000_000;   // words one expansion may produce
+
+// Items: each char of an unquoted literal is its own { ch }, anything else
+// (quotes, escapes, $… parts) is { part } and never syntax.
+function _toItems(parts) {
+  const items = [];
+  for (const p of parts) {
+    if (p.kind === 'lit') for (const ch of p.value) items.push({ ch });
+    else items.push({ part: p });
+  }
+  return items;
+}
+
+function _toParts(items) {
+  const parts = [];
+  let buf = '';
+  for (const it of items) {
+    if (it.ch !== undefined) { buf += it.ch; continue; }
+    if (buf) { parts.push({ kind: 'lit', value: buf }); buf = ''; }
+    parts.push(it.part);
+  }
+  if (buf) parts.push({ kind: 'lit', value: buf });
+  return parts;
+}
+
+function hasBraceCandidate(parts) {
+  return !!parts && parts.some(p => p.kind === 'lit' && p.value.includes('{'))
+      && parts.some(p => p.kind === 'lit' && p.value.includes('}'));
+}
+
+function braceExpand(parts) {
+  if (!hasBraceCandidate(parts)) return [parts];
+  const out = [];
+  _expand(_toItems(parts), out);
+  return out.map(_toParts);
+}
+
+function _expand(items, out) {
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].ch !== '{') continue;
+    const j = _matchClose(items, i);
+    if (j < 0) continue;
+    const alts = _alternatives(items, i + 1, j);
+    if (!alts) continue;                       // not an expansion: keep scanning
+    const pre = items.slice(0, i), post = items.slice(j + 1);
+    for (const alt of alts) {
+      _expand(pre.concat(alt, post), out);
+      if (out.length > BRACE_LIMIT) throw new Error('brace expansion: too many words');
+    }
+    return;
+  }
+  out.push(items);
+}
+
+// The `}` closing the `{` at i, counting nested unquoted braces; -1 if none.
+function _matchClose(items, i) {
+  let depth = 0;
+  for (let k = i; k < items.length; k++) {
+    const c = items[k].ch;
+    if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return k;
+  }
+  return -1;
+}
+
+// The alternatives between items[a..b), or null when it isn't an expansion.
+function _alternatives(items, a, b) {
+  const alts = [];
+  let depth = 0, start = a;
+  for (let k = a; k < b; k++) {
+    const c = items[k].ch;
+    if (c === '{') depth++;
+    else if (c === '}') depth--;
+    else if (c === ',' && depth === 0) { alts.push(items.slice(start, k)); start = k + 1; }
+  }
+  if (alts.length) { alts.push(items.slice(start, b)); return alts; }
+  // A sequence: the inside must be all unquoted literal text.
+  let text = '';
+  for (let k = a; k < b; k++) {
+    if (items[k].ch === undefined) return null;
+    text += items[k].ch;
+  }
+  const seq = _sequence(text);
+  return seq ? seq.map(s => Array.from(s, ch => ({ ch }))) : null;
+}
+
+const INT_SEQ = /^([-+]?\d+)\.\.([-+]?\d+)(?:\.\.([-+]?\d+))?$/;
+const CHR_SEQ = /^([^\d\s.])\.\.([^\d\s.])(?:\.\.([-+]?\d+))?$/;
+
+function _sequence(text) {
+  let m = INT_SEQ.exec(text);
+  if (m) {
+    const x = parseInt(m[1], 10), y = parseInt(m[2], 10);
+    let step = Math.abs(m[3] !== undefined ? parseInt(m[3], 10) : 1) || 1;
+    // Zero-padding: either end written with a leading zero pads every number to
+    // the wider of the two as written (bash counts the sign in the width).
+    const padded = /^[-+]?0\d/.test(m[1]) || /^[-+]?0\d/.test(m[2]);
+    const width = padded ? Math.max(m[1].length, m[2].length) : 0;
+    const out = [];
+    const dir = x <= y ? 1 : -1;
+    for (let v = x; dir > 0 ? v <= y : v >= y; v += dir * step) {
+      out.push(width ? _pad(v, width) : String(v));
+      if (out.length > BRACE_LIMIT) throw new Error('brace expansion: too many words');
+    }
+    return out;
+  }
+  m = CHR_SEQ.exec(text);
+  if (m) {
+    const x = m[1].codePointAt(0), y = m[2].codePointAt(0);
+    const step = Math.abs(m[3] !== undefined ? parseInt(m[3], 10) : 1) || 1;
+    const out = [];
+    const dir = x <= y ? 1 : -1;
+    for (let v = x; dir > 0 ? v <= y : v >= y; v += dir * step) out.push(String.fromCodePoint(v));
+    return out;
+  }
+  return null;
+}
+
+function _pad(v, width) {
+  const neg = v < 0;
+  let s = String(Math.abs(v));
+  while (s.length < width - (neg ? 1 : 0)) s = '0' + s;
+  return (neg ? '-' : '') + s;
+}
+
 // -- lexer.js --
 
 // POSIX-shape shell lexer for geas.
@@ -12662,7 +12800,7 @@ function _condPath(p, ctx) {
 // Multi-char operators MUST come before any single-char prefix to ensure
 // longest-match wins (e.g. `<<-` before `<<` before `<`).
 const OPERATORS = [
-  '<<-', '&&', '||', ';;', ';&', '|&',
+  '<<<', '<<-', '&&', '||', ';;', ';&', '|&',
   '<<', '>>', '<&', '>&', '<>', '>|',
   '<', '>', '|', '&', ';', '(', ')',
 ];
@@ -13392,7 +13530,7 @@ function _word(value, pos) {
 
 // Reserved words and word-operators recognised at command position.
 const COMPOUND_START_WORDS = new Set(['if', 'for', 'while', 'until', 'case', '{']);
-const REDIR_OPS = new Set(['<', '>', '>>', '<&', '>&', '<>', '>|', '<<', '<<-']);
+const REDIR_OPS = new Set(['<', '>', '>>', '<&', '>&', '<>', '>|', '<<', '<<-', '<<<']);
 
 class ParseError extends Error {
   constructor(message, token) {
@@ -15794,6 +15932,7 @@ function jobBuiltins() {
 
 
 
+
 async function execute(ast, ctx) {
   const c = _normalize(ctx);
   return await _exec(ast, c);
@@ -16850,6 +16989,11 @@ async function _applyRedirects(redirects, ctx) {
       ctx.stdin = body;
       continue;
     }
+    if (r.op === '<<<') {
+      // Here-string: the word, expanded but not split or globbed, plus a newline.
+      ctx.stdin = target + '\n';
+      continue;
+    }
     if (r.op === '>&' || r.op === '<&') {
       // Duplicate fd. `2>&1` (stderr → stdout) and `1>&2` are the common cases.
       if (fd === 2 && target === '1') ctx.stderr = ctx.stdout;
@@ -16920,8 +17064,17 @@ async function _expandWordToFields(word, ctx) {
   if (!word || !word.parts) {
     return word?.value !== undefined ? [word.value] : [];
   }
+  // Brace expansion comes first and may turn one word into several.
+  const variants = braceExpand(word.parts);
+  if (variants.length === 1) return _expandPartsToFields(variants[0], ctx);
+  const out = [];
+  for (const parts of variants) for (const f of await _expandPartsToFields(parts, ctx)) out.push(f);
+  return out;
+}
+
+async function _expandPartsToFields(parts, ctx) {
   const frags = [];
-  for (const part of word.parts) await _expandPartToFrags(part, ctx, frags, /*inQuote*/ false);
+  for (const part of parts) await _expandPartToFrags(part, ctx, frags, /*inQuote*/ false);
   // Pair each field with a "had any quoted contribution" flag so we know
   // whether to attempt glob expansion. POSIX: glob chars introduced via
   // quoted text are LITERAL (`"/a/*.txt"` doesn't expand). v0 simplifies
@@ -24198,8 +24351,8 @@ const GEAS_OPS = {
   read: {
     effect: 'read', summary: 'read a line of input into variables',
     synopsis: 'read [-rs] [-p prompt] [-n n] [-d delim] [-t sec] name ...',
-    doc: 'Read one line of input and split it across the NAMEs by $IFS. `-r` raw (no backslash escapes), `-p` print PROMPT first, `-s` silent (no echo), `-n N` stop after N characters, `-d` end at DELIM instead of newline, `-t` time out after SEC seconds.',
-    examples: ['read -p "Name: " name', 'read -r line'],
+    doc: 'Read one line of input and split it across the NAMEs by $IFS. `-r` raw (no backslash escapes), `-p` print PROMPT first, `-s` silent (no echo), `-n N` stop after N characters, `-d` end at DELIM instead of newline, `-t` time out after SEC seconds. To split a string you already have, feed it with a here-string (`<<<`), not a pipe: a pipeline stage is a subshell, so `echo "$s" | read a b` sets nothing in this shell.',
+    examples: ['read -p "Name: " name', 'read -r line', 'read y m d <<< "2026 12 08"'],
     seeAlso: ['echo'],
   },
   // view — mutates session/shell state (cwd, vars, screen), reversible, not the fs/a doc
