@@ -421,9 +421,11 @@ if (target === 'works' || target === 'works-all' || target === 'works-core') {
   }
 
   // Bundle the Switchboard fonts (Barlow + Space Mono) directly into
-  // works.html so the workspace UI gets them offline + first paint.
-  // No size-stingyness here — Works is a desktop bundle, not a single-
-  // notebook artefact; ~50 KB for proper typography is rounding error.
+  // works.html / works-all.html so the workspace UI gets them offline + first
+  // paint. They cost ~184 KB (141 KB of woff2 — already Brotli-compressed, so
+  // gzip can't touch them — plus base64's third). works-core skips them: it
+  // has to fit a floppy, and --sw-sans / --sw-mono fall back to system-ui /
+  // Consolas / monospace (or the real fonts, where the machine has them).
   const fontsDir = path.join(__dirname, 'ext/switchboard/fonts');
   const fontFaces = [
     { file: 'barlow-400.woff2',       family: 'Barlow',     weight: 400, style: 'normal' },
@@ -435,7 +437,7 @@ if (target === 'works' || target === 'works-all' || target === 'works-core') {
     { file: 'space-mono-700.woff2',   family: 'Space Mono', weight: 700, style: 'normal' },
   ];
   const fontFaceBlocks = [];
-  for (const f of fontFaces) {
+  for (const f of (target === 'works-core' ? [] : fontFaces)) {
     const p = path.join(fontsDir, f.file);
     if (!fs.existsSync(p)) continue;
     const b64 = fs.readFileSync(p).toString('base64');
@@ -981,6 +983,15 @@ ${compressWorksRuntime(worksJs)}
   fs.writeFileSync(path.join(__dirname, outFile), worksHtml);
   const worksSize = fs.statSync(path.join(__dirname, outFile)).size;
   console.log(`Built ${outFile} (${(worksSize / 1024).toFixed(1)} KB)`);
+  if (isWorksCore) {
+    // works-core is meant to fit a 1.44 MB floppy: FAT12 leaves 2847 clusters
+    // × 512 B = 1,457,664 B for files. Say how much room is left, loudly if none.
+    const FLOPPY = 1457664;
+    const bytes = fs.statSync(path.join(__dirname, outFile)).size;
+    const left = FLOPPY - bytes;
+    if (left >= 0) console.log(`works-core: fits a floppy, ${(left / 1024).toFixed(1)} KB to spare`);
+    else console.warn(`\n*** works-core NO LONGER FITS A FLOPPY: ${bytes} B, ${(-left / 1024).toFixed(1)} KB over ${FLOPPY} B ***\n`);
+  }
   process.exit(0);
 }
 
