@@ -85,6 +85,26 @@ return {
   console.warn('geas: ext/licenses/index.js not found — pkg licenses subcommand will fail at runtime');
 }
 
+// ── Prepend @gcu/expr's pre-built bundle, as the `_expr` namespace ────
+// builtins-typed.js reads `where`/`calc`/`agg` expressions with @gcu/expr
+// (`import * as _expr from '../../expr/index.js'`, stripped below like every
+// import). IIFE-wrapped so expr's own names (tokenize, parse, ...) can't
+// collide with geas's; only the namespace object escapes.
+const exprPath = path.resolve(__dirname, '..', 'expr', 'index.js');
+if (fs.existsSync(exprPath)) {
+  let exprSrc = fs.readFileSync(exprPath, 'utf8');
+  const m = exprSrc.match(/^export\s*\{([\s\S]*?)\};?\s*$/m);
+  if (!m) { console.error('geas build: ext/expr/index.js has no export list'); process.exit(1); }
+  const names = m[1].split(',').map((s) => s.trim()).filter(Boolean)
+    .map((s) => { const p = s.split(/\s+as\s+/); return p.length === 2 ? `${p[1]}: ${p[0]}` : p[0]; });
+  exprSrc = exprSrc.replace(/^export\s*\{[\s\S]*?\};?\s*$/m, '');
+  exprSrc = exprSrc.replace(/^\n+/, '').replace(/\n+$/, '');
+  chunks.push(`// -- expr/index.js (IIFE-wrapped — exposes the _expr namespace) --\n\nconst _expr = (() => {\n${exprSrc}\nreturn { ${names.join(', ')} };\n})();`);
+} else {
+  console.error('geas build: ext/expr/index.js not found — run node ext/expr/build.js');
+  process.exit(1);
+}
+
 // ── Prepend src/js/gcupkg.js — .gcupkg reader + installer ────────────
 // pkg-cmd.js's `pkg install <file.gcupkg>` path needs parseGcupkg + installGcupkg
 // in scope. Source lives in the auditable tree; concat-prepend it the same way

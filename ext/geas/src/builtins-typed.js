@@ -3,19 +3,20 @@
 // defaultBuiltins(); third-party builtins from the GCU stack (e.g. a
 // future sadpan-backed `read-csv`) can override.
 //
-// Demo surface for v0:
+//   from-csv blocks.csv | where 'fe > 50 and rock == "ore"' | calc 'metal = ton * fe / 100'
+//     | group-by rock | agg 'n=count' 'metal=sum(metal)' 'fe=wmean(fe, ton)' | sort-by metal:desc
 //
-//   from-csv FILE | where 'COL > N' | select COL1 COL2 | to-csv
+// A table is { columns, rows, types, groupBy? } (see typed.js). Columns are
+// typed: from-csv decides per column whether it's numbers (`--raw` keeps
+// everything text). Expressions — `where`, `calc`, the arguments of `agg` —
+// are @gcu/expr, the same language lamina and micro filter with.
 //
-// `from-csv` produces a Typed table; `where` and `select` consume and
-// produce Typed tables (passing through unchanged when their input is text
-// — they parse the text as CSV on the fly); `to-csv` serialises back to
-// text. Mix-and-match with text builtins works because Typed.toString()
-// returns the canonical CSV text, so e.g. `from-csv f.csv | head -n 5`
-// degrades gracefully (head reads the CSV text and slices the first 5
-// lines, ignoring that columns are involved).
+// Every typed value also reads as text: Typed.toString() is the canonical CSV,
+// so `from-csv f.csv | head -n 5` still works, it just slices lines. Commands
+// here accept CSV text on stdin too, parsing and typing it on the way in.
 
-import { mkTyped, isTyped, parseCSV, serializeCSV, formatTable, drainInput } from './typed.js';
+import { mkTyped, isTyped, parseCSV, serializeCSV, formatTable, drainInput, inferTypes, ensureTypes, typeOfValues, mkTable } from './typed.js';
+import * as _expr from '../../expr/index.js';
 
 export function defaultTypedBuiltins() {
   return {
@@ -25,6 +26,11 @@ export function defaultTypedBuiltins() {
     'to-json':   _toJson,
     where:       _where,
     select:      _select,
+    calc:        _calc,
+    'sort-by':   _sortBy,
+    'group-by':  _groupBy,
+    agg:         _agg,
+    describe:    _describe,
     'first':     _first,
     'last':      _last,
     display:     _display,
@@ -32,9 +38,23 @@ export function defaultTypedBuiltins() {
   };
 }
 
-// Read a CSV from file (or stdin) and emit a Typed table downstream.
+function _abs(ctx, p) {
+  return p.startsWith('/') ? p : (ctx.cwd.endsWith('/') ? ctx.cwd : ctx.cwd + '/') + p;
+}
+
+// from-csv [--raw] [-d DELIM] [FILE] — read a CSV from FILE (or stdin), emit a
+// typed table. --raw: every column stays text. -d: the delimiter (default ,;
+// `-d tab` or -d '\t' for TSV).
 async function _fromCsv(argv, ctx) {
-  const path = argv[1];
+  let path = null, raw = false, delim = ',';
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--raw') raw = true;
+    else if ((a === '-d' || a === '--delimiter') && i + 1 < argv.length) delim = argv[++i];
+    else if (a.startsWith('-d') && a.length > 2) delim = a.slice(2);
+    else path = a;
+  }
+  if (delim === 'tab' || delim === '\\t') delim = '\t';
   let text;
   try {
     if (path) {
@@ -42,9 +62,7 @@ async function _fromCsv(argv, ctx) {
         await ctx.stderr('from-csv: no VFS configured\n');
         return 1;
       }
-      const abs = path.startsWith('/') ? path
-        : (ctx.cwd.endsWith('/') ? ctx.cwd : ctx.cwd + '/') + path;
-      text = await ctx.vfs.readFile(abs, 'text');
+      text = await ctx.vfs.readFile(_abs(ctx, path), 'text');
     } else {
       // No path → drain stdin (handles string, typed, async-iterable queue).
       const v = await drainInput(ctx);
@@ -54,8 +72,7 @@ async function _fromCsv(argv, ctx) {
     await ctx.stderr(`from-csv: ${e.message}\n`);
     return 1;
   }
-  const table = parseCSV(text);
-  await ctx.stdout(mkTyped('table', table, () => serializeCSV(table)));
+  await ctx.stdout(mkTable(inferTypes(parseCSV(text, { delim }), { raw })));
   return 0;
 }
 
@@ -71,36 +88,48 @@ async function _toCsv(_argv, ctx) {
   return 0;
 }
 
-// where 'COL OP VALUE' — filter table rows. Operators: == != > < >= <=
-// VALUE may be a number (compared numerically) or a quoted-or-bare string.
-// On text input, parses as CSV first; on Typed input, operates directly.
+// Check an expression against a table's columns. → null if fine, else a message.
+function _checkExpr(expr, columns) {
+  const r = _expr.validate(expr, columns);
+  if (r.ok) return null;
+  const e = r.errors[0];
+  if (e.kind === 'column') {
+    const hint = /^[A-Za-z_]\w*$/.test(e.name) ? ` (a text value needs quotes: "${e.name}")` : '';
+    return `no column "${e.name}"${hint}`;
+  }
+  return e.message.replace(/^expr parse error: /, '');
+}
+
+// A row-wise result keeps the grouping of its source.
+function _keepGroup(src, out) {
+  if (src.groupBy) out.groupBy = src.groupBy;
+  return out;
+}
+
+// where 'EXPR' — keep the rows where EXPR is true (a blank result is false).
+// EXPR is @gcu/expr: fe > 50 and rock == "ore", au between 1 and 5,
+// rock in ("ox", "tr"), name contains "x", not isblank(fe), ...
 async function _where(argv, ctx) {
-  const expr = argv[1];
-  if (!expr) {
+  const expr = argv.slice(1).join(' ');
+  if (!expr.trim()) {
     await ctx.stderr('where: missing expression\n');
     return 2;
   }
-  const pred = _compilePredicate(expr);
-  if (!pred) {
-    await ctx.stderr(`where: cannot parse expression "${expr}"\n`);
-    return 2;
-  }
   const table = await _consumeTable(ctx);
-  const colIdx = table.columns.indexOf(pred.col);
-  if (colIdx < 0) {
-    await ctx.stderr(`where: no column "${pred.col}"\n`);
+  const bad = _checkExpr(expr, table.columns);
+  if (bad) {
+    await ctx.stderr(`where: ${bad}\n`);
     return 2;
   }
-  const filtered = {
-    columns: table.columns,
-    rows: table.rows.filter(r => pred.test(r[colIdx])),
-  };
-  await ctx.stdout(mkTyped('table', filtered, () => serializeCSV(filtered)));
+  const test = _expr.compileBool(expr, table.columns);
+  const out = _keepGroup(table, { columns: table.columns, types: table.types, rows: table.rows.filter((r) => test(r)) });
+  await ctx.stdout(mkTable(out));
   return 0;
 }
 
-// select COL1 COL2 ... — project columns by name. Unknown columns warned
-// on stderr; the result drops them but doesn't fail.
+// select COL1 COL2 ... — project columns by name (case-insensitive). Unknown
+// columns are warned on stderr and dropped. The grouping survives when its key
+// columns are all kept.
 async function _select(argv, ctx) {
   const names = argv.slice(1);
   if (names.length === 0) {
@@ -108,50 +137,365 @@ async function _select(argv, ctx) {
     return 2;
   }
   const table = await _consumeTable(ctx);
-  const indices = names.map(n => {
-    const i = table.columns.indexOf(n);
-    if (i < 0) ctx.stderr(`select: warning: no column "${n}"\n`);
-    return i;
-  }).filter(i => i >= 0);
-  const projected = {
-    columns: indices.map(i => table.columns[i]),
-    rows: table.rows.map(r => indices.map(i => r[i])),
+  const indices = [];
+  for (const n of names) {
+    const i = _colIndex(table, n);
+    if (i < 0) await ctx.stderr(`select: warning: no column "${n}"\n`);
+    else indices.push(i);
+  }
+  const out = {
+    columns: indices.map((i) => table.columns[i]),
+    types: indices.map((i) => table.types[i]),
+    rows: table.rows.map((r) => indices.map((i) => r[i])),
   };
-  await ctx.stdout(mkTyped('table', projected, () => serializeCSV(projected)));
+  if (table.groupBy && table.groupBy.every((g) => out.columns.includes(g))) out.groupBy = table.groupBy;
+  await ctx.stdout(mkTable(out));
   return 0;
 }
 
-// first [N] / last [N] — slice first/last N rows. Defaults to 5.
-async function _first(argv, ctx) {
-  const n = argv[1] ? Math.max(0, parseInt(argv[1], 10)) : 5;
-  const table = await _consumeTable(ctx);
-  const sliced = { columns: table.columns, rows: table.rows.slice(0, n) };
-  await ctx.stdout(mkTyped('table', sliced, () => serializeCSV(sliced)));
-  return 0;
+function _colIndex(table, name) {
+  const k = String(name).toLowerCase();
+  return table.columns.findIndex((c) => String(c).toLowerCase() === k);
 }
-async function _last(argv, ctx) {
-  const n = argv[1] ? Math.max(0, parseInt(argv[1], 10)) : 5;
+
+// calc 'NAME = EXPR' ... — add (or replace) computed columns. Several in one
+// stage may be listed in any order and read each other: @gcu/expr's
+// calcColumns orders them by what they read.
+async function _calc(argv, ctx) {
+  const specs = argv.slice(1);
+  if (specs.length === 0) {
+    await ctx.stderr("calc: usage: calc 'NAME = EXPR' ...\n");
+    return 2;
+  }
+  const calcs = [];
+  for (const s of specs) {
+    const m = s.match(/^\s*([A-Za-z_][\w]*|"[^"]+")\s*=(?!=)\s*([\s\S]+?)\s*$/);
+    if (!m) {
+      await ctx.stderr(`calc: expected NAME = EXPR, got "${s}"\n`);
+      return 2;
+    }
+    calcs.push({ name: m[1].replace(/^"|"$/g, ''), expr: m[2] });
+  }
   const table = await _consumeTable(ctx);
-  const sliced = { columns: table.columns, rows: table.rows.slice(-n) };
-  await ctx.stdout(mkTyped('table', sliced, () => serializeCSV(sliced)));
+  const cc = _expr.calcColumns(calcs, table.columns);
+  if (cc.errors.length) {
+    await ctx.stderr(`calc: ${cc.errors[0].name}: ${cc.errors[0].message.replace(/^expr parse error: /, '')}\n`);
+    return 2;
+  }
+  for (const c of calcs) {
+    const bad = _checkExpr(c.expr, cc.columns);
+    if (bad) {
+      await ctx.stderr(`calc: ${c.name}: ${bad}\n`);
+      return 2;
+    }
+  }
+  const rows = table.rows.map((r) => cc.extend(r));
+  const nb = table.columns.length;
+  const replaced = new Set(cc.order.map((o) => o.slot));
+  const types = cc.columns.map((_, j) => (j < nb && !replaced.has(j) ? table.types[j] : typeOfValues(rows.map((r) => r[j]))));
+  const out = _keepGroup(table, { columns: cc.columns, types, rows });
+  await ctx.stdout(mkTable(out));
   return 0;
 }
 
-// Common: pull a table out of ctx.stdin, parsing text if needed. Drains
+// sort-by KEY... [-r] — sort rows, stably. A key is a column name, optionally
+// :desc or :asc; -r reverses every key. Numbers sort as numbers; blanks go
+// last in either direction.
+async function _sortBy(argv, ctx) {
+  let reverse = false;
+  const keys = [];
+  for (const a of argv.slice(1)) {
+    if (a === '-r' || a === '--reverse') { reverse = true; continue; }
+    const m = a.match(/^(.*?)(?::(asc|desc))?$/i);
+    keys.push({ name: m[1], desc: (m[2] || '').toLowerCase() === 'desc' });
+  }
+  if (keys.length === 0) {
+    await ctx.stderr('sort-by: missing column names\n');
+    return 2;
+  }
+  const table = await _consumeTable(ctx);
+  const ks = [];
+  for (const k of keys) {
+    const i = _colIndex(table, k.name);
+    if (i < 0) {
+      await ctx.stderr(`sort-by: no column "${k.name}"\n`);
+      return 2;
+    }
+    ks.push({ i, dir: (k.desc !== reverse) ? -1 : 1 });
+  }
+  const rows = table.rows.map((r, n) => ({ r, n }));
+  rows.sort((A, B) => {
+    for (const { i, dir } of ks) {
+      const c = _cmpCells(A.r[i], B.r[i], dir);
+      if (c) return c;
+    }
+    return A.n - B.n;
+  });
+  const out = _keepGroup(table, { columns: table.columns, types: table.types, rows: rows.map((x) => x.r) });
+  await ctx.stdout(mkTable(out));
+  return 0;
+}
+
+function _blank(v) { return v == null || v === '' || (typeof v === 'number' && v !== v); }
+
+// Compare two cells; blanks last whatever the direction, numbers before text.
+function _cmpCells(a, b, dir) {
+  const ba = _blank(a), bb = _blank(b);
+  if (ba || bb) return ba === bb ? 0 : (ba ? 1 : -1);
+  const na = typeof a === 'number', nb = typeof b === 'number';
+  if (na !== nb) return na ? -1 : 1;
+  if (na) return a === b ? 0 : (a < b ? -dir : dir);
+  const sa = String(a), sb = String(b);
+  return sa === sb ? 0 : (sa < sb ? -dir : dir);
+}
+
+// group-by KEY... — mark the table as grouped by those columns. The rows are
+// brought together by group (groups in order of first appearance, rows in
+// their original order inside each), so the text view reads grouped too.
+// `agg` reduces each group; `first`/`last` take N rows per group; `where`,
+// `calc` and `sort-by` keep the grouping.
+async function _groupBy(argv, ctx) {
+  const names = argv.slice(1);
+  if (names.length === 0) {
+    await ctx.stderr('group-by: missing column names\n');
+    return 2;
+  }
+  const table = await _consumeTable(ctx);
+  const keys = [];
+  for (const n of names) {
+    const i = _colIndex(table, n);
+    if (i < 0) {
+      await ctx.stderr(`group-by: no column "${n}"\n`);
+      return 2;
+    }
+    keys.push(table.columns[i]);
+  }
+  const groups = _groups(table, keys);
+  const out = { columns: table.columns, types: table.types, rows: groups.flatMap((g) => g.rows), groupBy: keys };
+  await ctx.stdout(mkTable(out));
+  return 0;
+}
+
+// Split a table's rows into groups by the key columns, first-appearance order.
+function _groups(table, keys) {
+  const idx = keys.map((k) => _colIndex(table, k));
+  const map = new Map(), list = [];
+  for (const r of table.rows) {
+    const vals = idx.map((i) => r[i]);
+    const id = JSON.stringify(vals.map((v) => (_blank(v) ? null : v)));
+    let g = map.get(id);
+    if (!g) { g = { key: vals, rows: [] }; map.set(id, g); list.push(g); }
+    g.rows.push(r);
+  }
+  return list;
+}
+
+// agg 'SPEC'... — reduce each group (or the whole table, if not grouped) to one
+// row. A SPEC is [NAME=]FN(EXPR) or count:
+//   count            rows in the group           count(EXPR)   non-blank values
+//   sum mean min max median std var             (std/var: sample, n-1)
+//   first last nunique
+//   wmean(EXPR, W)   weighted mean — sum(EXPR·W)/sum(W) over rows where both are set
+// EXPR is any @gcu/expr expression over the columns: sum(ton * fe / 100).
+// Without a NAME the column is called fn_col (mean_fe), or count.
+const AGG_FNS = new Set(['count', 'sum', 'mean', 'min', 'max', 'median', 'std', 'var', 'first', 'last', 'nunique', 'wmean']);
+
+async function _agg(argv, ctx) {
+  const specs = argv.slice(1);
+  if (specs.length === 0) {
+    await ctx.stderr("agg: usage: agg 'NAME=FN(EXPR)' ...  (count sum mean min max median std var first last nunique wmean)\n");
+    return 2;
+  }
+  const table = await _consumeTable(ctx);
+  const parsed = [];
+  for (const s of specs) {
+    const m = s.match(/^\s*(?:([A-Za-z_]\w*)\s*=)?\s*([A-Za-z_]\w*)\s*(?:\(([\s\S]*)\))?\s*$/);
+    const fn = m && m[2].toLowerCase();
+    if (!m || !AGG_FNS.has(fn)) {
+      await ctx.stderr(`agg: cannot read "${s}" — expected NAME=FN(EXPR), FN one of ${[...AGG_FNS].join(' ')}\n`);
+      return 2;
+    }
+    const args = m[3] != null && m[3].trim() !== '' ? _splitArgs(m[3]) : [];
+    const want = fn === 'wmean' ? 2 : (fn === 'count' ? (args.length <= 1 ? args.length : -1) : 1);
+    if (args.length !== want) {
+      await ctx.stderr(`agg: ${fn}() takes ${fn === 'wmean' ? 'two arguments (value, weight)' : fn === 'count' ? 'zero or one argument' : 'one argument'}: "${s}"\n`);
+      return 2;
+    }
+    for (const a of args) {
+      const bad = _checkExpr(a, table.columns);
+      if (bad) {
+        await ctx.stderr(`agg: ${s}: ${bad}\n`);
+        return 2;
+      }
+    }
+    const name = m[1] || (args.length === 0 ? fn
+      : /^[A-Za-z_]\w*$/.test(args[0].trim()) ? `${fn}_${args[0].trim()}` : s.trim());
+    parsed.push({ name, fn, fns: args.map((a) => _expr.compile(a, table.columns)) });
+  }
+  const keys = table.groupBy || [];
+  const groups = keys.length ? _groups(table, keys) : [{ key: [], rows: table.rows }];
+  const rows = groups.map((g) => [...g.key, ...parsed.map((p) => _reduce(p, g.rows))]);
+  const columns = [...keys, ...parsed.map((p) => p.name)];
+  const types = columns.map((_, j) => (j < keys.length ? table.types[_colIndex(table, keys[j])] : typeOfValues(rows.map((r) => r[j]))));
+  await ctx.stdout(mkTable({ columns, types, rows }));
+  return 0;
+}
+
+// Split "a, f(b, c), 'x,y'" at top-level commas.
+function _splitArgs(s) {
+  const out = [];
+  let depth = 0, quote = null, cur = '';
+  for (const ch of s) {
+    if (quote) { cur += ch; if (ch === quote) quote = null; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim() !== '' || out.length) out.push(cur.trim());
+  return out;
+}
+
+function _tnum(v) {
+  if (typeof v === 'number') return v === v ? v : null;
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  if (_blank(v)) return null;
+  const n = Number(String(v).trim());
+  return Number.isFinite(n) ? n : null;
+}
+
+function _reduce(p, rows) {
+  const { fn, fns } = p;
+  if (fn === 'count') {
+    if (!fns.length) return rows.length;
+    let n = 0;
+    for (const r of rows) if (!_blank(fns[0](r))) n++;
+    return n;
+  }
+  if (fn === 'wmean') {
+    let sw = 0, swx = 0;
+    for (const r of rows) {
+      const x = _tnum(fns[0](r)), w = _tnum(fns[1](r));
+      if (x === null || w === null) continue;
+      sw += w; swx += w * x;
+    }
+    return sw !== 0 ? swx / sw : null;
+  }
+  const vals = rows.map((r) => fns[0](r));
+  if (fn === 'first') { for (const v of vals) if (!_blank(v)) return v; return null; }
+  if (fn === 'last') { for (let i = vals.length - 1; i >= 0; i--) if (!_blank(vals[i])) return vals[i]; return null; }
+  if (fn === 'nunique') return new Set(vals.filter((v) => !_blank(v)).map((v) => (typeof v === 'number' ? v : String(v)))).size;
+  if (fn === 'min' || fn === 'max') {
+    // numbers compare as numbers; a text column compares as text
+    let best = null;
+    for (const v of vals) {
+      if (_blank(v)) continue;
+      if (best === null || _cmpCells(v, best, fn === 'min' ? 1 : -1) < 0) best = v;
+    }
+    return best;
+  }
+  const xs = [];
+  for (const v of vals) { const n = _tnum(v); if (n !== null) xs.push(n); }
+  if (fn === 'sum') { let s = 0; for (const x of xs) s += x; return xs.length ? s : null; }
+  if (!xs.length) return null;
+  if (fn === 'mean') return _mean(xs);
+  if (fn === 'median') return _quantile(xs.slice().sort((a, b) => a - b), 0.5);
+  if (fn === 'var') return _var(xs);
+  if (fn === 'std') { const v = _var(xs); return v === null ? null : Math.sqrt(v); }
+  return null;
+}
+
+function _mean(xs) { let s = 0; for (const x of xs) s += x; return s / xs.length; }
+function _var(xs) {
+  if (xs.length < 2) return null;
+  const m = _mean(xs);
+  let s = 0;
+  for (const x of xs) s += (x - m) * (x - m);
+  return s / (xs.length - 1);
+}
+// linear interpolation between order statistics (the pandas / numpy default)
+function _quantile(sorted, q) {
+  const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+// describe — summary statistics of the number columns, one column per input
+// column: count mean std min 25% 50% 75% max (count = non-blank values, std
+// the sample one). A table with no number columns gets count, unique, top,
+// freq per column instead. Grouped input is described as a whole.
+async function _describe(_argv, ctx) {
+  const table = await _consumeTable(ctx);
+  const numIdx = table.columns.map((_, j) => j).filter((j) => table.types[j] === 'number');
+  let out;
+  if (numIdx.length) {
+    const stats = ['count', 'mean', 'std', 'min', '25%', '50%', '75%', 'max'];
+    const cols = numIdx.map((j) => {
+      const xs = [];
+      for (const r of table.rows) { const n = _tnum(r[j]); if (n !== null) xs.push(n); }
+      const s = xs.slice().sort((a, b) => a - b);
+      if (!s.length) return [0, null, null, null, null, null, null, null];
+      return [s.length, _mean(s), (() => { const v = _var(s); return v === null ? null : Math.sqrt(v); })(),
+        s[0], _quantile(s, 0.25), _quantile(s, 0.5), _quantile(s, 0.75), s[s.length - 1]];
+    });
+    out = {
+      columns: ['stat', ...numIdx.map((j) => table.columns[j])],
+      types: ['string', ...numIdx.map(() => 'number')],
+      rows: stats.map((name, k) => [name, ...cols.map((c) => c[k])]),
+    };
+  } else {
+    const stats = ['count', 'unique', 'top', 'freq'];
+    const cols = table.columns.map((_, j) => {
+      const counts = new Map();
+      let n = 0;
+      for (const r of table.rows) {
+        const v = r[j];
+        if (_blank(v)) continue;
+        n++;
+        counts.set(String(v), (counts.get(String(v)) || 0) + 1);
+      }
+      let top = null, freq = 0;
+      for (const [v, c] of counts) if (c > freq) { top = v; freq = c; }
+      return [n, counts.size, top, freq];
+    });
+    out = {
+      columns: ['stat', ...table.columns],
+      types: ['string', ...table.columns.map(() => 'string')],
+      rows: stats.map((name, k) => [name, ...cols.map((c) => c[k])]),
+    };
+  }
+  await ctx.stdout(mkTable(out));
+  return 0;
+}
+
+// first [N] / last [N] — the first/last N rows (default 5); per group when grouped.
+async function _first(argv, ctx) { return _slice(argv, ctx, (rows, n) => rows.slice(0, n)); }
+async function _last(argv, ctx) { return _slice(argv, ctx, (rows, n) => (n === 0 ? [] : rows.slice(-n))); }
+async function _slice(argv, ctx, take) {
+  const n = argv[1] ? Math.max(0, parseInt(argv[1], 10) || 0) : 5;
+  const table = await _consumeTable(ctx);
+  const rows = table.groupBy
+    ? _groups(table, table.groupBy).flatMap((g) => take(g.rows, n))
+    : take(table.rows, n);
+  await ctx.stdout(mkTable(_keepGroup(table, { columns: table.columns, types: table.types, rows })));
+  return 0;
+}
+
+// Common: pull a typed table out of ctx.stdin, parsing text if needed. Drains
 // a streaming-pipe queue down to a single value first (typed if any was
 // seen, else concatenated text).
 async function _consumeTable(ctx) {
   const v = await drainInput(ctx);
-  if (isTyped(v) && v.kind === 'table') return v.value;
+  if (isTyped(v) && v.kind === 'table') return ensureTypes(v.value);
   if (isTyped(v) && v.kind === 'array'
       && Array.isArray(v.value)
       && v.value.length > 0
       && typeof v.value[0] === 'object'
       && !Array.isArray(v.value[0])) {
-    return _objectArrayToTable(v.value);
+    return ensureTypes(_objectArrayToTable(v.value));
   }
   const text = isTyped(v) ? String(v) : (typeof v === 'string' ? v : String(v));
-  return parseCSV(text);
+  return inferTypes(parseCSV(text));
 }
 
 // ── from-json / to-json ──
@@ -175,9 +519,7 @@ async function _fromJson(argv, ctx) {
         await ctx.stderr('from-json: no VFS configured\n');
         return 1;
       }
-      const abs = path.startsWith('/') ? path
-        : (ctx.cwd.endsWith('/') ? ctx.cwd : ctx.cwd + '/') + path;
-      text = await ctx.vfs.readFile(abs, 'text');
+      text = await ctx.vfs.readFile(_abs(ctx, path), 'text');
     } else {
       const v = await drainInput(ctx);
       text = typeof v === 'string' ? v : String(v);
@@ -195,7 +537,7 @@ async function _fromJson(argv, ctx) {
   // Shape-routing: array of homogeneous flat objects becomes a table.
   if (Array.isArray(parsed) && parsed.length > 0
       && parsed.every(r => r != null && typeof r === 'object' && !Array.isArray(r))) {
-    const table = _objectArrayToTable(parsed);
+    const table = inferTypes(_objectArrayToTable(parsed));
     await ctx.stdout(mkTyped('table', table, () => JSON.stringify(parsed)));
     return 0;
   }
@@ -268,7 +610,7 @@ async function _display(_argv, ctx) {
   if (v == null || v === '') return 0;
   if (isTyped(v)) {
     if (v.kind === 'table') {
-      await ctx.stdout(formatTable(v.value));
+      await ctx.stdout(formatTable(ensureTypes(v.value)));
       return 0;
     }
     if (v.kind === 'array' || v.kind === 'object') {
@@ -304,17 +646,17 @@ async function _plot(argv, ctx) {
   let xCol = opts.x;
   let yCol = opts.y ?? cols[cols.length - 1] ?? table.columns[0];
   if (!opts.x && cols.length >= 2) xCol = cols[0];
-  const yIdx = table.columns.indexOf(yCol);
+  const yIdx = _colIndex(table, yCol);
   if (yIdx < 0) {
     await ctx.stderr(`plot: no column "${yCol}"\n`);
     return 2;
   }
-  const xIdx = xCol ? table.columns.indexOf(xCol) : -1;
+  const xIdx = xCol ? _colIndex(table, xCol) : -1;
   if (xCol && xIdx < 0) {
     await ctx.stderr(`plot: no column "${xCol}"\n`);
     return 2;
   }
-  const ys = table.rows.map(r => Number(r[yIdx])).filter(n => Number.isFinite(n));
+  const ys = table.rows.map(r => _tnum(r[yIdx])).filter(n => n !== null);
   const xs = xIdx >= 0
     ? table.rows.map(r => Number(r[xIdx]))
     : ys.map((_, k) => k);
@@ -369,55 +711,4 @@ function _histAscii(spec) {
 function _fmtNum(n) {
   if (Number.isInteger(n)) return String(n);
   return n.toFixed(3);
-}
-
-// ── predicate parser for `where` ──
-//
-// Grammar (v0):
-//   COL OP RHS
-//   COL  := identifier or quoted string
-//   OP   := == | != | >= | <= | > | <
-//   RHS  := number | "quoted string" | 'quoted string' | bare identifier
-//
-// Returns { col, op, test: (cellValue) => bool } or null on parse failure.
-function _compilePredicate(expr) {
-  const m = expr.match(/^\s*([A-Za-z_][A-Za-z0-9_]*|"[^"]*"|'[^']*')\s*(==|!=|>=|<=|>|<)\s*(.+?)\s*$/);
-  if (!m) return null;
-  let col = m[1];
-  const op = m[2];
-  let rhs = m[3];
-  if ((col.startsWith('"') && col.endsWith('"')) ||
-      (col.startsWith("'") && col.endsWith("'"))) col = col.slice(1, -1);
-  // Unquote RHS if it's a quoted string; otherwise try numeric.
-  let rhsVal;
-  if ((rhs.startsWith('"') && rhs.endsWith('"')) ||
-      (rhs.startsWith("'") && rhs.endsWith("'"))) {
-    rhsVal = rhs.slice(1, -1);
-  } else if (/^-?\d+(?:\.\d+)?$/.test(rhs)) {
-    rhsVal = Number(rhs);
-  } else {
-    rhsVal = rhs;
-  }
-  const numericCompare = typeof rhsVal === 'number';
-  const test = (cell) => {
-    let a = cell;
-    let b = rhsVal;
-    if (numericCompare) {
-      a = Number(cell);
-      if (Number.isNaN(a)) return false;
-    } else {
-      a = String(cell ?? '');
-      b = String(b);
-    }
-    switch (op) {
-      case '==': return a === b;
-      case '!=': return a !== b;
-      case '>':  return a >  b;
-      case '<':  return a <  b;
-      case '>=': return a >= b;
-      case '<=': return a <= b;
-    }
-    return false;
-  };
-  return { col, op, test };
 }

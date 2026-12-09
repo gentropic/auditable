@@ -1932,7 +1932,7 @@ describe('typed pipes', () => {
     await t.vfs.writeFile('/data.csv',
       'name,age,city\nalice,30,NYC\nbob,25,LA\ncarol,40,NYC\ndave,22,LA\n');
     await t.shell.exec(`
-from-csv /data.csv | where 'city == NYC' | select name age | to-csv
+from-csv /data.csv | where 'city == "NYC"' | select name age | to-csv
 `);
     assert.equal(t.output(), 'name,age\nalice,30\ncarol,40\n');
   });
@@ -1957,7 +1957,7 @@ from-csv /data.csv | where 'city == NYC' | select name age | to-csv
   it('typed pipe survives where with string ==', async () => {
     const t = _testShell();
     await t.vfs.writeFile('/x.csv', 'a,b\nx,1\ny,2\nx,3\n');
-    await t.shell.exec("from-csv /x.csv | where 'a == x' | to-csv");
+    await t.shell.exec(`from-csv /x.csv | where 'a == "x"' | to-csv`);
     assert.equal(t.output(), 'a,b\nx,1\nx,3\n');
   });
 });
@@ -2668,7 +2668,7 @@ describe('from-json / to-json', () => {
     await vfs.writeFile('/data.csv', 'k,v\nfoo,1\nbar,2\n');
     await shell.exec('from-csv /data.csv | to-json\n');
     const parsed = JSON.parse(output());
-    assert.deepEqual(parsed, [{ k: 'foo', v: '1' }, { k: 'bar', v: '2' }]);
+    assert.deepEqual(parsed, [{ k: 'foo', v: 1 }, { k: 'bar', v: 2 }]);   // typed columns: numbers stay numbers
   });
 
   it('to-json --pretty prints indented', async () => {
