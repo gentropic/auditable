@@ -444,6 +444,28 @@ const planesOf = (p) => p.evaluate(() => { const w = [...document.querySelectorA
   chk(`⇥ traces .dxf: one 3D polyline on layer ${dxf.layer} with the path's ${dxf.verts} vertices, in world coordinates (${dxf.first && dxf.first.map((x) => x.toFixed(2)).join(', ')})`,
     dxf.n === 1 && dxf.verts === 14 && dxf.layer === 'J1' && dxf.first && Math.abs(dxf.first[0] - 500004) < 1e-6 && Math.abs(dxf.first[1] - 7000004) < 1e-6 && Math.abs(dxf.first[2] - zAt(4)) < 1e-6);
 
+  // the other trace formats: CSV (a row per vertex), GeoJSON (a 3D LineString), .wfr (read back by wireframe's own reader)
+  const other = await p.evaluate(async (lid) => {
+    const M = window._micro, L = M.layers().find((q) => q.id === lid);
+    const csv = (await M.tracesToCsv(L)).trim().split(/\r\n/);
+    const gj = JSON.parse(await M.tracesToGeoJson(L));
+    const { openWfr, blobSource } = await import('/ext/wireframe/index.js');
+    const w = await openWfr(blobSource(await M.tracesToWfr(L))), el = w.elements[0];
+    const c = gj.features[0] && gj.features[0].geometry.coordinates;
+    return {
+      head: csv[0], rows: csv.length - 1, row1: csv[1].split(','),
+      gjType: gj.features[0] && gj.features[0].geometry.type, gjN: c ? c.length : 0, gjFirst: c && c[0], gjSet: gj.features[0] && gj.features[0].properties.set,
+      wKind: el && el.kind, wCells: el && el.meta.counts.cells, wBox: el && el.brickBox(0),
+    };
+  }, id);
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  chk(`⇥ traces .csv: ${other.rows} vertex rows (${other.head}); first ${other.row1.slice(0, 6).join(',')}`,
+    other.head.startsWith('trace,set,vertex,X,Y,Z') && other.rows === 14 && other.row1[1] === 'J1' && near(+other.row1[3], 500004) && near(+other.row1[4], 7000004) && near(+other.row1[5], zAt(4)));
+  chk(`⇥ traces .geojson: one ${other.gjType} of ${other.gjN} 3D positions, set ${other.gjSet}`,
+    other.gjType === 'LineString' && other.gjN === 14 && other.gjSet === 'J1' && other.gjFirst && other.gjFirst.length === 3 && near(other.gjFirst[0], 500004));
+  chk(`⇥ traces .wfr: a ${other.wKind} element of ${other.wCells} segments, bbox from x ${other.wBox && other.wBox[0]}`,
+    other.wKind === 'lines' && other.wCells === 13 && other.wBox && other.wBox[0] <= 500004 + 1e-6 && other.wBox[3] >= 500004);
+
   // traces persist with the project and re-measure on reopen
   await saveProject(p);
   await p.close();

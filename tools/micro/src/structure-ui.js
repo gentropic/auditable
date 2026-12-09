@@ -29,6 +29,9 @@ import { hexToRgb01 } from './color.js';
 import { markProjectDirty } from './project.js';
 import { addLayer } from './ingest.js';
 import { deliverBlob } from './hostio.js';
+import { menuXY } from './menu.js';
+import { writeWfr, linesFromPolylines } from '../../../ext/wireframe/index.js';
+import { partsSink } from './wfr-write.js';
 import { allocLayerId, removeLayerUI } from './layers.js';
 import { convertMeshLayer } from './layermenu.js';
 import { zoomToPoint } from './camera.js';
@@ -313,8 +316,8 @@ export async function openStructure(L) {
     const tb = document.createElement('button'); tb.className = 'awin-btn'; tb.textContent = '→ table layer'; tb.title = 'the planes as a table layer (replaces an earlier one of the same name) — filter, export and lineage apply';
     tb.onclick = () => planesToTable(L, hd);
     if (L.traces && L.traces.length) {
-      const tx = document.createElement('button'); tx.className = 'awin-btn'; tx.textContent = '⇥ traces .dxf'; tx.title = 'the traces as 3D polylines, one DXF layer per set, in world coordinates — for CAD or a modelling package';
-      tx.onclick = async () => { const txt = await tracesToDxf(L); if (txt) deliverBlob(new Blob([txt], { type: 'application/dxf' }), `${(L.label || L.name).replace(/\.[^.]+$/, '')}-traces.dxf`); };
+      const tx = document.createElement('button'); tx.className = 'awin-btn'; tx.textContent = '⇥ traces ▾'; tx.title = 'the traces in world coordinates — DXF, CSV, GeoJSON or .wfr — for CAD, a GIS or a modelling package';
+      tx.onclick = () => { const b = tx.getBoundingClientRect(); menuXY(b.left, b.bottom, Object.entries(TRACE_FORMATS).map(([k, f]) => ({ label: f.label, action: () => exportTraces(L, k) }))); };
       foot.append(tx);
     }
     foot.append(tb, plotExportBtns(null, () => `planes-${(L.label || L.name).replace(/\.[^.]+$/, '')}`, () => planesTSV(hd.planes), 'structure'));
@@ -456,6 +459,102 @@ export async function tracesToDxf(L) {
     return { type: 'polyline', geometry: { vertices: v, closed: false }, properties: { layer: (col && col.dict[t.set]) || 'traces', color: { mode: 'rgb', r, g, b } } };
   });
   return writeDxf({ features, layers: Object.fromEntries(features.map((ft) => [ft.properties.layer, {}])) });
+}
+
+// The traces as plain records, for the other formats: each trace's surface path in world
+// coordinates, its set's name and colour, and the plane fitted to it (null when it is too short
+// to fit; `flags` says when the fit is a line rather than a plane — "straight").
+export async function traceRecords(L) {
+  const m = await meshVertexData(L), col = setColOf(L);
+  if (!m || !L.traces || !L.traces.length) return null;
+  const dict = (col && col.dict) || {};
+  const fits = new Map(tracePlanes(m.vertices, L.traces, dict).map((p) => [p._trace, p]));
+  return L.traces.map((t, k) => {
+    const xyz = new Float64Array(t.path.length * 3);
+    t.path.forEach((i, j) => { xyz[3 * j] = m.vertices[3 * i]; xyz[3 * j + 1] = m.vertices[3 * i + 1]; xyz[3 * j + 2] = m.vertices[3 * i + 2]; });
+    const f = fits.get(k);
+    return {
+      trace: k + 1, set: dict[t.set] || '', color: (col && col.colors[t.set]) || '#ffffff', xyz,
+      dip_direction: f ? f.dip_direction : null, dip: f ? f.dip : null, length: f ? f.length : traceLength(xyz), flags: f ? f.flags : ['short'],
+    };
+  });
+}
+function traceLength(xyz) {
+  let len = 0;
+  for (let i = 3; i < xyz.length; i += 3) len += Math.hypot(xyz[i] - xyz[i - 3], xyz[i + 1] - xyz[i - 2], xyz[i + 2] - xyz[i - 1]);
+  return len;
+}
+const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
+const csvField = (s) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+
+// CSV: one row per path vertex, in order (trace + vertex), the trace's fit repeated on each row —
+// the shape Leapfrog's and most packages' "polylines from points" imports read.
+export async function tracesToCsv(L) {
+  const recs = await traceRecords(L);
+  if (!recs) return null;
+  const rows = ['trace,set,vertex,X,Y,Z,dip_direction,dip,length,flags'];
+  for (const r of recs) {
+    for (let j = 0; j < r.xyz.length / 3; j++) {
+      rows.push([r.trace, csvField(r.set), j + 1, r.xyz[3 * j], r.xyz[3 * j + 1], r.xyz[3 * j + 2],
+        r.dip_direction == null ? '' : r2(r.dip_direction), r.dip == null ? '' : r2(r.dip), r2(r.length), r.flags.join(' ')].join(','));
+    }
+  }
+  return rows.join('\r\n') + '\r\n';
+}
+
+// GeoJSON: one 3D LineString per trace. The coordinates are the scene's own (projected, metres),
+// not the WGS84 RFC 7946 asks for; when the scene's CRS is named it goes in the 2008 "crs" member,
+// which QGIS and GDAL still honour.
+export async function tracesToGeoJson(L) {
+  const recs = await traceRecords(L);
+  if (!recs) return null;
+  const crs = S.frame && S.frame.crs;
+  return JSON.stringify({
+    type: 'FeatureCollection',
+    ...(crs ? { crs: { type: 'name', properties: { name: crs } } } : {}),
+    features: recs.map((r) => ({
+      type: 'Feature',
+      properties: { trace: r.trace, set: r.set, color: r.color, dip_direction: r2(r.dip_direction), dip: r2(r.dip), length: r2(r.length), flags: r.flags.join(' ') },
+      geometry: { type: 'LineString', coordinates: Array.from({ length: r.xyz.length / 3 }, (_, j) => [r.xyz[3 * j], r.xyz[3 * j + 1], r.xyz[3 * j + 2]]) },
+    })),
+  });
+}
+
+// .wfr: one lines element, a polyline per trace (line + seq keep each trace's order), each
+// segment carrying its set as `layer` and the set's colour — what micro and wireframe read back.
+export async function tracesToWfr(L) {
+  const recs = await traceRecords(L);
+  if (!recs) return null;
+  const el = linesFromPolylines(recs.map((r) => r.xyz));
+  const ns = el.cells.length / 2, layer = new Array(ns), R = new Uint8Array(ns), G = new Uint8Array(ns), B = new Uint8Array(ns), trace = new Int32Array(ns);
+  for (let s = 0; s < ns; s++) {
+    const r = recs[el.cellAttributes.line[s]];
+    const [cr, cg, cb] = hexToRgb01(r.color).map((x) => Math.round(x * 255));
+    layer[s] = r.set || 'traces'; R[s] = cr; G[s] = cg; B[s] = cb; trace[s] = r.trace;
+  }
+  const sink = partsSink();
+  await writeWfr(sink, {
+    elements: [{ name: `${(L.label || L.name).replace(/\.[^.]+$/, '')}:traces`, kind: 'lines', positions: el.positions, cells: el.cells,
+      cellAttributes: { ...el.cellAttributes, layer, 'color.r': R, 'color.g': G, 'color.b': B, trace } }],
+    ...(S.frame && S.frame.crs ? { frame: { crs: S.frame.crs } } : {}),
+    meta: { tool: 'micro', op: 'traces', source: L.label || L.name },
+  });
+  return sink.blob();
+}
+
+const TRACE_FORMATS = {
+  dxf: { label: 'DXF — 3D polylines, a layer per set', ext: 'dxf', make: async (L) => { const t = await tracesToDxf(L); return t && new Blob([t], { type: 'application/dxf' }); } },
+  csv: { label: 'CSV — one row per vertex', ext: 'csv', make: async (L) => { const t = await tracesToCsv(L); return t && new Blob([t], { type: 'text/csv' }); } },
+  geojson: { label: 'GeoJSON — 3D LineStrings', ext: 'geojson', make: async (L) => { const t = await tracesToGeoJson(L); return t && new Blob([t], { type: 'application/geo+json' }); } },
+  wfr: { label: '.wfr — wireframe polylines', ext: 'wfr', make: (L) => tracesToWfr(L) },
+};
+export async function exportTraces(L, fmt) {
+  const f = TRACE_FORMATS[fmt];
+  const blob = f && await f.make(L);
+  if (!blob) return;
+  const name = `${(L.label || L.name).replace(/\.[^.]+$/, '')}-traces.${f.ext}`;
+  deliverBlob(blob, name);
+  $('#meta').textContent = `saved ${name}`;
 }
 
 // ── trace edits (the shared history: a trace isn't paint) ──

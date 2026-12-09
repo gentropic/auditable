@@ -292,7 +292,14 @@ column & meaning \\ \midrule
 
 \paragraph{\ui{⧉ table}} copies the same table to the clipboard as tab-separated text, and \ui{⇥ figure} beside it puts the table on the composer page (\cref{ch:composer}).
 
-\paragraph{\ui{⇥ traces .dxf}} appears once there are traces. It writes each trace as a 3D polyline following the surface, in world coordinates, on a DXF layer named for its set and in the set's color — ready for CAD or a modeling package.
+\paragraph{\ui{⇥ traces ▾}} appears once there are traces. It writes every trace along the surface, in world coordinates, in one of four formats:
+\begin{itemize}
+  \item \textbf{DXF} — a 3D polyline per trace, on a DXF layer named for its set and in the set's color; ready for CAD or a modeling package.
+  \item \textbf{CSV} — one row per vertex of the path, in order: \col{trace}, \col{set}, \col{vertex}, \col{X}, \col{Y}, \col{Z}, then the plane fitted to the trace (\col{dip\_direction}, \col{dip}), its \col{length} and its \col{flags} repeated on each row. This is the shape a ``polylines from points'' import reads.
+  \item \textbf{GeoJSON} — a 3D LineString per trace, with the same properties. The coordinates are the scene's own (projected, in meters), not the longitude and latitude the GeoJSON standard asks for; when the scene's coordinate system is named, it is written in the older \texttt{crs} member, which QGIS and GDAL read.
+  \item \textbf{.wfr} — one lines element, a polyline per trace, each segment carrying its set and color, readable by micro and any \texttt{@gcu/wireframe} reader.
+\end{itemize}
+A trace too short to fit a plane is still written, with empty attitude columns and the flag \texttt{short}.
 
 \begin{note}
 What you paint is saved with the project. The sets are a category column named \col{SET} on the mesh's vertices, and the traces are stored with the layer; reopen the project and the planes are measured again from them (\cref{ch:projects}). Because \col{SET} is an ordinary painted column, it also shows in the mesh's attribute table and in its filter.
