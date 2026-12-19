@@ -10781,6 +10781,18 @@ if (take()) {
     f.sec && f.sec.page === 'A4 portrait' && f.sec.views === 3 && f.sec.locks.every((x) => x === 10000) && f.sec.vector.every(Boolean) && f.sec.afterRefresh.every(Boolean) && f.viewWhole === true && f.sec.normals.every((x) => x === 40) && f.sec.keys === 3 && f.sec.kinds.includes('legend') && f.sec.kinds.includes('titleblock'));
   chk(`Figures window lists ${JSON.stringify(f.rows)}; Duplicate makes an independent copy (${JSON.stringify(f.copy)}), deleted again (${f.afterDelete} left); opening Site C again makes its figures again, not twice (${f.again})`,
     f.rows.length === f.names.length && f.copy && f.copy.frames && f.copy.apart && f.copy.title === 'map copy' && f.copy.img && f.copy.origKept && f.afterDelete === f.names.length && f.again === 2);
+  // data opened to replace Site C takes Site C's figures with it: their frames name layers that are gone (a
+  // figure left behind would refresh against nothing). The composer, open on one, closes; the demo's own
+  // opening composes none.
+  const drop = await pg.evaluate(async () => {
+    const M = window._micro;
+    M.openComposer(M.figures()[0].name);
+    const before = { figs: M.figures().length, open: !!document.querySelector('.composer-win') };
+    await M.openDemoProject();
+    return { before, figs: M.figures().map((x) => x.name), open: !!document.querySelector('.composer-win') };
+  });
+  chk(`opening other data drops Site C's figures (${drop.before.figs} before, ${JSON.stringify(drop.figs)} after), the composer closed (${drop.open})`,
+    drop.before.figs > 0 && drop.before.open && drop.figs.length === 0 && !drop.open);
   await pg.close();
 }
 

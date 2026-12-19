@@ -1059,6 +1059,13 @@ export async function deleteFigure(fig, { ask = true } = {}) {
   return true;
 }
 export function closeComposer() { if (composerOpen()) _win.close(); }
+// the data the figures were made for was replaced (closeAllLayers): the composer and the figures list
+// let theirs go — a figure left on screen would refresh against layers that aren't there
+addEventListener('micro:figures-dropped', () => {
+  _fig = null;
+  closeComposer();
+  if (_mgr && document.body.contains(_mgr.el)) _mgr._fill();
+});
 /** a view frame's options, set from code (a sample, a host): the scale locked at 1 : scaleLock, drawn as a vector
  *  section — then rendered again with them */
 export async function setViewFrame(ed, id, { scaleLock = null, vectorOn = null } = {}) {
