@@ -44,14 +44,7 @@ export const allocLayerId = () => {
   return null;
 };
 
-/** every layer gone (data opened to replace it, a project opened). Figures made for that data go
- *  with it — their frames name layers that no longer exist — unless keepFigures (the last layer
- *  removed by hand: a project's figures are its files, kept while it's open). */
-export function closeAllLayers({ keepFigures = false } = {}) {
-  if (!keepFigures && S.figures.length) {
-    S.figures = [];
-    dispatchEvent(new CustomEvent('micro:figures-dropped'));   // the composer and the figures list let theirs go
-  }
+export function closeAllLayers() {
   clearUndo();                                             // the history names layers that are going
   for (const L of S.layers) { pinEvictLayer(L.id); closeCompactBuilder(L.id); dropValueTex(L); }   // nothing pinned (or still compacting, or a value texture) survives a clear
   for (const [lid] of _attrTables) closeAttrTable(lid);
@@ -103,7 +96,7 @@ export function removeLayerUI(id) {
   pinEvictLayer(id); closeCompactBuilder(id);
   S.layers = S.layers.filter((l) => l.id !== id);
   recomputeUnion();
-  if (!S.layers.length) { closeAllLayers({ keepFigures: true }); $('#empty').style.display = ''; $('#meta').textContent = ''; dispatchEvent(new CustomEvent('micro:layer-removed', { detail: { id } })); return; }
+  if (!S.layers.length) { closeAllLayers(); $('#empty').style.display = ''; $('#meta').textContent = ''; dispatchEvent(new CustomEvent('micro:layer-removed', { detail: { id } })); return; }
   if (S.activeId === id) setActiveLayer(S.layers[0].id);
   renderLayers(); requestRender();
   dispatchEvent(new CustomEvent('micro:layer-removed', { detail: { id } }));
