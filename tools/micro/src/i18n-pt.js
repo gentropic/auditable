@@ -133,6 +133,8 @@ export default {
   "lamina's filter language, over every column in the file — Enter applies, Esc clears": 'a linguagem de filtro do lamina, sobre todas as colunas do arquivo — Enter aplica, Esc limpa',
   'open a block model, drillholes, or point cloud': 'abra um modelo de blocos, furos ou nuvem de pontos', '▸ open the demo project': '▸ abrir o projeto de demonstração',
   'nothing handy?': 'nada à mão?', 'or just': 'ou apenas',
+  'or': 'ou', '▸ open Site C': '▸ abrir o Site C',
+  '— a folded gold deposit, its map and sections ready in the composer': '— um depósito de ouro dobrado, com o mapa e as seções prontos no compositor',
   // ── settings ──
   'display': 'exibição', 'interaction': 'interação', 'compute': 'cálculo', 'experimental': 'experimental', 'housekeeping': 'manutenção', 'language': 'idioma',
   'render budget': 'orçamento de renderização', 'selection tool stays armed': 'a ferramenta de seleção continua armada', 'properties auto-apply': 'propriedades se aplicam sozinhas',

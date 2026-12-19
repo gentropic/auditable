@@ -376,6 +376,7 @@ export async function openDemoProject() {
   $('#meta').textContent = 'demo project — a deposit, drillholes, topography, mining phases and the ore shell, sectioned, with grade–tonnage. File → Save project as… writes it all to a folder.';
 }
 $('#sampleDemo').onclick = () => openDemoProject();
+$('#sampleSiteC').onclick = () => openSiteC();
 
 // ── Site C: gold in a folded banded iron formation ────────────────────────────────────────────────────────
 // An imaginary deposit as one implicit model (src/site-c.js): a shelf sequence folded into a plunging

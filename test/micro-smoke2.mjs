@@ -10719,7 +10719,8 @@ if (take()) {
   const pg = await mkPage('sm2sitec');
   const r = await pg.evaluate(async () => {
     const M = window._micro, SC = await import(new URL('src/site-c.js', location.href.replace(/[^/]*$/, '')).href).catch(() => null);
-    await M.openSiteC();
+    // (by the empty page's “▸ open Site C” link, as a newcomer would)
+    await document.querySelector('#sampleSiteC').onclick();
     const Ls = M.layers(), bm = Ls.find((L) => L.kind === 'blocks'), dh = Ls.find((L) => L.dh && L.docs.dhDoc && !L.trace);
     const topo = Ls.find((L) => L.label === 'topography');
     const h = M.layerTableHeader(bm), iu = h.columns.indexOf('UNIT'), ia = h.columns.indexOf('AU');
