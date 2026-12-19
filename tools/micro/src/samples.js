@@ -364,9 +364,7 @@ export async function openDemoProject() {
   $('#btnFit').click();
   // a grade–tonnage window on the model (FE grade, SG density) — computed, so the
   // newcomer sees the curve, not an empty panel — DOCKED RIGHT so the model stays the hero
-  // its pages, composed: the map at 1 : 5 000 and the three sections (File → Figures)
-  let figs = [];
-  if (bm) { $('#meta').textContent = 'Site C — composing the map and the sections…'; try { figs = await buildSiteCFigures({ blocks: bm, drillholes: dh }); } catch (e) { console.warn('micro: Site C figures —', e); } }
+  // (no figures here: Site C's map and sections are composed for Site C's coordinates — openSiteC)
   if (bm) {
     setActiveLayer(bm.id);
     try {

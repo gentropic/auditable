@@ -10696,6 +10696,17 @@ if (take()) {
   });
   chk(`layer menu: a right-click opens ${dom.root} entries; hovering Analyse opens its submenu (${dom.sub.length} items: ${dom.sub.slice(0, 4).join(' · ')}…)`,
     dom.root <= 14 && dom.menus === 2 && dom.sub.some((t) => /^Grade-tonnage/.test(t)));
+  // the demo project composes no Site C figures: those are aimed at Site C's ground (19 km north of the
+  // demo's), so built over the demo's layers every view frame came out a blank white rectangle. Any view
+  // frame a demo figure does carry must have drawn something.
+  const figs = await pg.evaluate(() => window._micro.figures().map((f) => ({ name: f.name,
+    blank: f.doc.frames.filter((x) => x.source && x.source.kind === 'view' && x._img).filter((x) => {
+      const d = x._img.getContext('2d').getImageData(0, 0, x._img.width, x._img.height).data;
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 245 || d[i + 1] < 245 || d[i + 2] < 245) return false;
+      return true;
+    }).map((x) => x.id) })));
+  chk(`demo project: no Site C figures (${JSON.stringify(figs.map((f) => f.name))}), no blank view frames (${JSON.stringify(figs.filter((f) => f.blank.length))})`,
+    !figs.some((f) => /^Site C/.test(f.name)) && !figs.some((f) => f.blank.length));
   await pg.close();
 }
 
