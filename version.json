@@ -1,0 +1,1 @@
+{"version":"v0.7.16","notes":"**micro**\n- Selection undo uses an eighth of the memory (up to ~700 MB less on a 16 M-record model).\n- Queries by solid or surface on big meshes and drillhole sets no longer spike hundreds of MB while iterating positions.\n"}
