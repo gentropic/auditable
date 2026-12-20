@@ -571,26 +571,35 @@ export function pqGroupBboxIntersects(rg, coordNames, bb) {
 // "Outside a solid" is every block the solid's bbox doesn't touch too, so those
 // callers pass null (passing the bbox silently dropped every far-away row group
 // from an outside selection / flag / fraction on Parquet models).
+const POS_CHUNK = 1 << 20;
+
 export async function* layerPositions(L, bbox = null) {
   const d = L.docs;
   const n = attrRowCountOf(L);
+  // (a mesh's vertices and a drillhole set's pieces in chunks of POS_CHUNK, as a block model's come:
+  // the whole lot at once was 28 bytes a record of transient peak — ~450 MB for a 16 M-vertex mesh)
   if (d.meshDoc) {                                         // the `vertices` location: the records ARE positions
     const v = await meshVertexData(L);
     if (!v) return;
-    const x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n), recs = new Uint32Array(n);
-    for (let r = 0; r < n; r++) { x[r] = v.vertices[r * 3]; y[r] = v.vertices[r * 3 + 1]; z[r] = v.vertices[r * 3 + 2]; recs[r] = r; }
-    yield { x, y, z, recs, base: 0, count: n };
+    for (let r0 = 0; r0 < n; r0 += POS_CHUNK) {
+      const c = Math.min(POS_CHUNK, n - r0);
+      const x = new Float64Array(c), y = new Float64Array(c), z = new Float64Array(c), recs = new Uint32Array(c);
+      for (let i = 0; i < c; i++) { const r = r0 + i; x[i] = v.vertices[r * 3]; y[i] = v.vertices[r * 3 + 1]; z[i] = v.vertices[r * 3 + 2]; recs[i] = r; }
+      yield { x, y, z, recs, base: r0, count: c };
+    }
     return;
   }
   if (d.dhDoc && d.dhDoc.recordPosition) {
-    const x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n);
-    let count = 0;
-    const recs = new Uint32Array(n);
-    for (let r = 0; r < n; r++) {
-      const pos = d.dhDoc.recordPosition(r);
-      if (pos) { x[count] = pos[0]; y[count] = pos[1]; z[count] = pos[2]; recs[count] = r; count++; }
+    for (let r0 = 0; r0 < n; r0 += POS_CHUNK) {
+      const c = Math.min(POS_CHUNK, n - r0);
+      const x = new Float64Array(c), y = new Float64Array(c), z = new Float64Array(c), recs = new Uint32Array(c);
+      let count = 0;
+      for (let r = r0; r < r0 + c; r++) {
+        const pos = d.dhDoc.recordPosition(r);
+        if (pos) { x[count] = pos[0]; y[count] = pos[1]; z[count] = pos[2]; recs[count] = r; count++; }
+      }
+      if (count) yield { x, y, z, recs, base: r0, count };
     }
-    yield { x, y, z, recs, base: 0, count };
     return;
   }
   if (canScanColumnar(L)) {

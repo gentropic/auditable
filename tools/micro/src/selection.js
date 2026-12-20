@@ -43,12 +43,25 @@ export function pipTest(x, y, poly) {
 // selection (a progressive scan) coalesce into one step.
 const SEL_UNDO_MAX = 16_000_000;
 
+// a selection kept for undo / redo, packed a bit per record ({ n, b }): it's only read back when
+// someone undoes, and the stack holds up to 50 — a byte a record was up to 800 MB on a 16 M model
+function packSel(m) {
+  const n = m.length, b = new Uint8Array((n + 7) >> 3);
+  for (let i = 0; i < n; i++) if (m[i]) b[i >> 3] |= 1 << (i & 7);
+  return { n, b };
+}
+function unpackSel(p) {
+  const m = new Uint8Array(p.n);
+  for (let i = 0; i < p.n; i++) m[i] = (p.b[i >> 3] >> (i & 7)) & 1;
+  return m;
+}
+
 function recordSelectionUndo(L, label) {
   if (!L || (L._selShadow === undefined && !L._selMask)) { if (L) L._selShadow = null; return; }
   const prev = L._selShadow || null, lid = L.id, cur = L._selMask;
   if (!prev && !cur) return;                               // nothing before, nothing now
-  if (prev && cur && prev.length === cur.length) { let same = true; for (let i = 0; i < cur.length; i++) if (!prev[i] !== !cur[i]) { same = false; break; } if (same) return; }   // a re-apply, not a change
-  const restore = (m) => { const Lx = layerById(lid); if (!Lx) return; Lx._selMask = m ? m.slice() : null; applyLayerSelection(Lx); };
+  if (prev && cur && prev.n === cur.length) { let same = true; for (let i = 0; i < cur.length; i++) if (((prev.b[i >> 3] >> (i & 7)) & 1) !== (cur[i] ? 1 : 0)) { same = false; break; } if (same) return; }   // a re-apply, not a change
+  const restore = (m) => { const Lx = layerById(lid); if (!Lx) return; Lx._selMask = m ? unpackSel(m) : null; applyLayerSelection(Lx); };
   // the redo's AFTER is the shadow shadowSelection takes right after this (shared, not
   // a second copy); past SEL_UNDO_MAX there is no shadow, so no redo either
   const box = { next: null }; L._selRedoBox = cur && cur.length > SEL_UNDO_MAX ? null : box;
@@ -56,7 +69,7 @@ function recordSelectionUndo(L, label) {
 }
 
 function shadowSelection(L) {
-  L._selShadow = L._selMask && L._selMask.length <= SEL_UNDO_MAX ? L._selMask.slice() : null;
+  L._selShadow = L._selMask && L._selMask.length <= SEL_UNDO_MAX ? packSel(L._selMask) : null;
   if (L._selRedoBox) { L._selRedoBox.next = L._selShadow; L._selRedoBox = null; }
 }
 
